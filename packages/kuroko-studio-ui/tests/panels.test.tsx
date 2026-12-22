@@ -1,6 +1,6 @@
 import { type AccessibilityNode, afterEach, beforeEach, expect, test } from "nsh/test";
 
-import { writeFile } from "fs/promises";
+import { mkdir, writeFile } from "fs/promises";
 import { Buffer } from "buffer";
 
 import { type Opened, openStudio, picture, STARTER } from "./game";
@@ -132,4 +132,14 @@ test("menus and tooltips open above the stage", async () => {
   const menu = app.layout("text:Show where it is used")!;
   const beside = app.layout("id:stage")!;
   expect(menu.x + menu.width > beside.x && menu.y < beside.y + beside.height).toBe(true);
+});
+
+test("a problem in a translation says where it is", async () => {
+  const { app, folder } = studio;
+  await mkdir(`${folder}/locales`, { recursive: true });
+  await writeFile(`${folder}/locales/ja.json`, "{");
+  await app.press("label:Problems and unresolved assets");
+  await app.waitFor("text:KRK-E001", { timeout: 15000 });
+  await app.press("text:KRK-E001");
+  await app.waitFor("Translations are edited outside Studio");
 });

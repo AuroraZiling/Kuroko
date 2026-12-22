@@ -304,6 +304,10 @@ export class Studio {
 
   /** Shows a place, whatever kind of file it is in. */
   go(file: string, at: Position = { line: 0, column: 0 }): void {
+    if (file.startsWith("locales/")) {
+      say({ title: "Translations are edited outside Studio", detail: `${file}, line ${at.line + 1}` });
+      return;
+    }
     const { characters, lore } = this.#snapshot();
     const character = characters.find((character) => character.file === file);
     const page = lore.find((page) => page.file === file);

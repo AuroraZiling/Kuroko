@@ -184,6 +184,7 @@ fn is_text(path: &str) -> bool {
     matches!(path, MANIFEST_FILE | "theme.json" | "ui/extensions.json")
         || (path.starts_with("characters/") && path.ends_with(".yaml"))
         || (path.starts_with("world/") && path.ends_with(".md"))
+        || (path.starts_with("locales/") && path.ends_with(".json"))
         || (path.starts_with("scenes/") && path.ends_with(".scene.md"))
 }
 
@@ -703,6 +704,24 @@ pub(crate) mod tests {
         assert_eq!(game.text(SCENE), Some("## start\n\nThree.\n"));
         fs::remove_file(folder.0.join("world/town.md")).expect("gone");
         assert_eq!(game.sync().expect("read").files, ["world/town.md"]);
+    }
+
+    #[test]
+    fn translations_are_read_and_checked_with_the_game() {
+        let (folder, mut game) = game("translated");
+        folder.write("locales/ja.json", "{");
+        assert_eq!(game.sync().expect("read").files, ["locales/ja.json"]);
+        assert!(
+            game.report()
+                .diagnostics
+                .iter()
+                .any(|found| found.file == "locales/ja.json"),
+            "a damaged file is reported"
+        );
+        let words = r#"{ "schema_version": 1, "language": "ja", "beats": {} }"#;
+        folder.write("locales/ja.json", words);
+        assert_eq!(game.sync().expect("read").files, ["locales/ja.json"]);
+        assert!(game.project().translation("ja").is_some());
     }
 
     #[test]

@@ -1,6 +1,8 @@
 import { exists } from "fs/promises";
 import { cleanup, type JSX, mount, resource, signal, View } from "nsh";
 import { Application, Window } from "nsh/desktop";
+import { addTranslations } from "nsh/i18n";
+import { WORDS } from "kuroko-player-ui";
 import { StudioProject } from "kuroko/studio";
 
 import { pickFolder } from "./src/files";
@@ -100,6 +102,9 @@ function App(): JSX.Element {
     </View>
   );
 }
+
+// The stage shows parts of the player, whose words come with its own app only.
+addTranslations({ en: WORDS });
 
 mount(() => (
   <Window

@@ -1,7 +1,7 @@
 import { computed, type JSX, Text, View } from "nsh";
 
 import type { Player } from "../player";
-import type { PageLine, Speaker } from "../runtime/protocol";
+import type { PageLine, Speaker, TextRun } from "../runtime/protocol";
 import { plain } from "../text";
 import { textOn } from "../theme";
 import type { Typewriter } from "../typewriter";
@@ -9,6 +9,7 @@ import { FrameContext, Icon, useInsets } from "../ui";
 import { Choices } from "./Choices";
 import { QuickBar } from "./QuickBar";
 import { RichText } from "./RichText";
+import { Subtitle } from "./Subtitle";
 
 /** The blur behind a surface of the theme. */
 export function blur(player: Player): string {
@@ -47,7 +48,8 @@ interface LineProps {
   /** A line that is shown whole, such as the one a menu answers. */
   settled?: PageLine;
   typewriter?: Typewriter;
-  color?: string;
+  /** The same in the player's second language. */
+  subtitle?: readonly TextRun[];
 }
 
 function Line(props: LineProps) {
@@ -55,15 +57,18 @@ function Line(props: LineProps) {
   const theme = () => player.game().theme;
   const runs = () => props.settled?.runs ?? props.typewriter?.runs ?? [];
   return (
-    <View accessible accessibilityLabel={plain(runs())} accessibilityLiveRegion={props.typewriter ? "polite" : "none"}>
-      <RichText
-        runs={runs()}
-        typewriter={props.typewriter}
-        size={theme().dialogue_font_size}
-        lineHeight={theme().line_height}
-        color={props.color ?? "text-dialogue-foreground"}
-        end={props.typewriter ? <EndMark player={player} size={theme().dialogue_font_size} /> : null}
-      />
+    <View>
+      <View accessible accessibilityLabel={plain(runs())} accessibilityLiveRegion={props.typewriter ? "polite" : "none"}>
+        <RichText
+          runs={runs()}
+          typewriter={props.typewriter}
+          size={theme().dialogue_font_size}
+          lineHeight={theme().line_height}
+          color="text-dialogue-foreground"
+          end={props.typewriter ? <EndMark player={player} size={theme().dialogue_font_size} /> : null}
+        />
+      </View>
+      <Subtitle runs={props.subtitle ?? props.settled?.subtitle} size={theme().dialogue_font_size} />
     </View>
   );
 }
@@ -81,7 +86,7 @@ function current(player: Player): Shown | null {
   const { beat } = view;
   const typewriter = player.line();
   if (beat.type === "line" && typewriter !== null) {
-    return { key: typewriter, speaker: beat.speaker, line: () => <Line player={player} typewriter={typewriter} /> };
+    return { key: typewriter, speaker: beat.speaker, line: () => <Line player={player} typewriter={typewriter} subtitle={beat.subtitle} /> };
   }
   if (beat.type === "choice" && beat.prompt !== null) {
     const { prompt } = beat;
@@ -166,7 +171,7 @@ export function DialoguePage(props: { player: Player; rehearsal?: boolean }) {
             {(line) => (
               <View class="pointer-events-none">
                 {speaker(line())}
-                <Line player={player} settled={line()} color="text-dialogue-foreground" />
+                <Line player={player} settled={line()} />
               </View>
             )}
           </Each>
@@ -174,7 +179,7 @@ export function DialoguePage(props: { player: Player; rehearsal?: boolean }) {
             {(item) => (
               <View class="pointer-events-none">
                 {speaker(page().at(-1) ?? { speaker: null, runs: [] })}
-                <Line player={player} typewriter={item()} />
+                <Line player={player} typewriter={item()} subtitle={page().at(-1)?.subtitle} />
               </View>
             )}
           </Each>

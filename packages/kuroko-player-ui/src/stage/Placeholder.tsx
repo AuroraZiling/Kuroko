@@ -5,6 +5,7 @@
 // web draws the stage without gradients.
 
 import { Text, View } from "nsh";
+import { t } from "nsh/i18n";
 
 import { Icon } from "../ui/Icon";
 import { darken, fade } from "../theme";
@@ -43,7 +44,7 @@ export function BackdropPlaceholder(props: BackdropPlaceholderProps) {
         <View class="flex-row items-center" style={{ gap: unit() }}>
           <Icon name="gallery" size="sm" class="tint-stage-foreground opacity-60" />
           <Text class="text-stage-foreground/70" style={{ fontSize: unit() * 2.2 }}>
-            {props.backdrop.kind === "cg" ? "CG" : "Background"} · {props.backdrop.key}
+            {props.backdrop.kind === "cg" ? "CG" : t("stage.background")} · {props.backdrop.key}
           </Text>
         </View>
         <Text class="font-semibold text-pretty text-stage-foreground" style={{ fontSize: unit() * 3.4 }}>

@@ -1,4 +1,5 @@
 import { ErrorBoundary, type JSX, Text, View } from "nsh";
+import { t } from "nsh/i18n";
 
 import type { Player } from "../player";
 import type { CallBeat, Json } from "../runtime/protocol";
@@ -20,7 +21,7 @@ export function CallHost(props: { player: Player }) {
     };
     return (
       <ErrorBoundary fallback={(error) => <Missing player={player} call={beat} error={error} />}>
-        <Screen args={beat.args} variables={player.variables()} complete={complete} />
+        <Screen args={beat.args} variables={player.variables()} language={player.game().language} complete={complete} />
       </ErrorBoundary>
     );
   };
@@ -48,17 +49,19 @@ function Missing(props: { player: Player; call: CallBeat; error?: unknown }) {
         <Text class="text-xl font-semibold text-card-foreground">{call.target}</Text>
         <Text class="text-base leading-6 text-muted-foreground">
           {props.error === undefined
-            ? "This screen is not made yet. The story goes on with its mock value."
-            : `This screen failed: ${props.error instanceof Error ? props.error.message : String(props.error)}`}
+            ? t("call.missing")
+            : t("call.failed", { reason: props.error instanceof Error ? props.error.message : String(props.error) })}
         </Text>
       </View>
       <View class="gap-2 rounded-(--radius) bg-muted p-4">
         <Each of={args} key={([name]) => name}>
           {(arg) => <Text class="text-sm text-foreground">{`${arg()[0]} = ${JSON.stringify(arg()[1])}`}</Text>}
         </Each>
-        <Text class="text-sm font-medium text-foreground">{`returns ${JSON.stringify(mock ?? null)}`}</Text>
+        <Text class="text-sm font-medium text-foreground">{t("call.returns", { value: JSON.stringify(mock ?? null) })}</Text>
       </View>
-      <Button variant="primary" class="self-end" onPress={() => player.complete(call.id, mock)}>Continue</Button>
+      <Button variant="primary" class="self-end" onPress={() => player.complete(call.id, mock)}>
+        {t("call.continue")}
+      </Button>
     </View>
   );
 }

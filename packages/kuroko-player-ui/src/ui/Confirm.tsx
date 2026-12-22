@@ -1,5 +1,6 @@
 import { Text, View } from "nsh";
 import { Dialog } from "nsh/base";
+import { t } from "nsh/i18n";
 
 import { Button } from "./Button";
 import { FrameContext } from "./frame";
@@ -42,7 +43,7 @@ export function Confirm(props: ConfirmProps) {
             <Text class="text-base leading-6 text-muted-foreground">{props.message}</Text>
           </View>
           <View class="flex-row justify-end gap-3">
-            <Button variant="ghost" onPress={props.onClose}>Cancel</Button>
+            <Button variant="ghost" onPress={props.onClose}>{t("ask.cancel")}</Button>
             <Button
               variant={props.danger ? "danger" : "primary"}
               onPress={props.onConfirm}

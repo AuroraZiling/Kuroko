@@ -13,7 +13,7 @@ export interface Sound {
   dispose(): void;
 }
 
-/** The runtime plays its sound itself. */
+/** The runtime plays its sound itself, and reads the next sounds ahead by itself. */
 export function nativeSound(session: Session): Sound {
   return { run() {}, configure() {}, preload() {}, voiceEnd: () => session.voiceEnd(), dispose() {} };
 }

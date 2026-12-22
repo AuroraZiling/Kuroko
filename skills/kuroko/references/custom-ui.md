@@ -58,7 +58,8 @@ export default function NameInput(props: CallProps) {
 ```
 
 - `props.args`: the arguments. `props.variables`: the story's variables, to read. `props.complete(value)`: ends the
-  call; a value that does not fit `returns_schema` leaves the screen open.
+  call; a value that does not fit `returns_schema` leaves the screen open. `props.language`: the language the story is
+  told in, such as `ja`, for words of the screen's own.
 - A component runs once. Read signals and props inside the JSX; do not take props apart.
 - The screen stands over the dimmed stage. Lay it out for 1280 × 720; the player scales it.
 - Colors come from the game's theme: `bg-card`, `text-card-foreground`, `bg-muted`, `text-muted-foreground`,
@@ -95,7 +96,8 @@ export default function HudOverlay(props: HudProps) {
 }
 ```
 
-It only shows. The story changes variables; a screen that should change one returns a value.
+It only shows. The story changes variables; a screen that should change one returns a value. `props.language()` is the
+language the story is told in.
 
 ## Checking
 

@@ -1,5 +1,6 @@
 import { Image, keymap, Scroll, signal, Text, View } from "nsh";
 import { Button, Dialog } from "nsh/base";
+import { t } from "nsh/i18n";
 
 import type { Player } from "../player";
 import type { Gallery as GalleryInfo } from "../runtime/protocol";
@@ -30,12 +31,12 @@ function Viewer(props: { player: Player; pictures: readonly Picture[]; shown: nu
     <Dialog
       open={props.shown !== null}
       animation="fade"
-      accessibilityLabel="Picture"
+      accessibilityLabel={t("gallery.picture")}
       onOpenChange={({ open }) => !open && props.onShow(null)}
       class="flex-1 bg-stage"
     >
       <Button
-        accessibilityLabel="Close the picture"
+        accessibilityLabel={t("gallery.close")}
         class="flex-1"
         onPress={() => props.onShow(null)}
         onLayout={({ bounds }) => height.set(bounds.size.height)}
@@ -64,7 +65,9 @@ export function Gallery(props: { player: Player }) {
   const columns = () => (frame().compact ? 2 : 4);
   const cell = () => Math.floor((width() - 16 * (columns() - 1)) / columns());
   const count = () =>
-    tab() === "images" ? `${unlocked.length} of ${images.length}` : `${endings.filter((ending) => ending.reached).length} of ${endings.length}`;
+    tab() === "images"
+      ? t("gallery.count", { seen: unlocked.length, all: images.length })
+      : t("gallery.count", { seen: endings.filter((ending) => ending.reached).length, all: endings.length });
 
   const pictures = () => (
     <View class="flex-row flex-wrap gap-4" onLayout={({ bounds }) => width.set(bounds.size.width)}>
@@ -72,7 +75,7 @@ export function Gallery(props: { player: Player }) {
         {(image, index) => (
           <Button
             disabled={!image().unlocked}
-            accessibilityLabel={image().unlocked ? (image().description ?? image().key) : `Picture ${index() + 1}, locked`}
+            accessibilityLabel={image().unlocked ? (image().description ?? image().key) : t("gallery.locked", { number: index() + 1 })}
             onPress={() => shown.set(unlocked.indexOf(image()))}
             class={`overflow-hidden rounded-(--radius) border border-border bg-muted hover:border-primary ${PRESSABLE}`}
             style={{ width: cell(), height: (cell() * 9) / 16 }}
@@ -99,7 +102,7 @@ export function Gallery(props: { player: Player }) {
           <View class="h-14 flex-row items-center gap-4 rounded-(--radius) border border-border bg-card px-5">
             <Icon name={ending().reached ? "gallery" : "lock"} class={ending().reached ? "tint-primary" : "tint-muted-foreground"} />
             <Text class={`text-base ${ending().reached ? "font-medium text-card-foreground" : "text-muted-foreground"}`}>
-              {ending().reached ? (ending().title ?? "An ending") : "Not reached yet"}
+              {ending().reached ? (ending().title ?? t("gallery.unnamed")) : t("gallery.unreached")}
             </Text>
           </View>
         )}
@@ -111,11 +114,11 @@ export function Gallery(props: { player: Player }) {
       <View class="flex-row items-center gap-4">
         <If when={images.length > 0 && endings.length > 0}>
           <Tabs
-            label="Gallery"
+            label={t("page.gallery")}
             variant="row"
             items={[
-              { value: "images", label: "Pictures" },
-              { value: "endings", label: "Endings" },
+              { value: "images", label: t("gallery.pictures") },
+              { value: "endings", label: t("gallery.endings") },
             ]}
             value={tab()}
             onChange={tab.set}

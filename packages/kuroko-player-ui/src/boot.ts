@@ -4,6 +4,7 @@
 import { platform, setTheme } from "nsh";
 import { KurokoSession } from "kuroko/runtime";
 
+import { DEVICE_LANGUAGES, speak } from "./language";
 import { Player } from "./player";
 import { studio } from "./remote";
 import { collector, type CustomUi, type CustomUiApi, NO_CUSTOM_UI } from "./runtime/custom";
@@ -32,6 +33,8 @@ export async function openGame(): Promise<Player> {
     custom,
     sound: web ? webSound(session, url) : nativeSound(session),
     onBeat: remote.report,
+    languages: DEVICE_LANGUAGES,
+    onLanguage: speak,
   });
   await player.open();
   remote.follow(player);

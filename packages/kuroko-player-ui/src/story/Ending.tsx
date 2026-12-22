@@ -1,4 +1,5 @@
 import { Text, View } from "nsh";
+import { t } from "nsh/i18n";
 
 import type { Player } from "../player";
 import { Button, Presence } from "../ui";
@@ -15,7 +16,7 @@ export function Ending(props: { player: Player }) {
       <Each of={ended() ? [ended()!] : []} key={(beat) => beat}>
         {(beat) => (
           <View class="items-center gap-3">
-            <Text class="text-base text-stage-foreground/70">{beat().ending === null ? "The end" : "Ending"}</Text>
+            <Text class="text-base text-stage-foreground/70">{beat().ending === null ? t("story.end") : t("story.ending")}</Text>
             <If when={beat().title}>
               {(title) => (
                 <Text role="header" class="text-center text-5xl leading-tight font-bold text-stage-foreground">
@@ -27,7 +28,7 @@ export function Ending(props: { player: Player }) {
         )}
       </Each>
       <Button variant="stage" size="lg" onPress={() => player.toTitle()}>
-        Title screen
+        {t("menu.title")}
       </Button>
     </Presence>
   );

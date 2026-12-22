@@ -1,4 +1,5 @@
 import { signal, Text, Video, View } from "nsh";
+import { t } from "nsh/i18n";
 
 import type { Player } from "../player";
 import type { VideoBeat } from "../runtime/protocol";
@@ -23,7 +24,7 @@ export function VideoScreen(props: { player: Player; rect: Rect }) {
         else={
           <View class="flex-1 items-center justify-center gap-2">
             <Text class="text-xl font-semibold text-stage-foreground">{beat.key}</Text>
-            <Text class="text-base text-stage-foreground/60">{failed() ?? "Video"}</Text>
+            <Text class="text-base text-stage-foreground/60">{failed() ?? t("stage.video")}</Text>
           </View>
         }
       >

@@ -15,6 +15,10 @@ export interface GameInfo {
   version: string;
   /** The language scripts are written in. */
   locale: string;
+  /** The language the story is told in. */
+  language: string;
+  /** The languages it can be told in, the scripts' first; `name` is what each calls itself. */
+  languages: { tag: string; name: string }[];
   stage: { width: number; height: number; fit_mode: FitMode };
   theme: ThemeInfo;
   hud: "top-left" | "top-right" | "bottom-left" | "bottom-right";
@@ -143,25 +147,28 @@ export interface Voice {
   character: string | null;
 }
 
-export interface PageLine {
-  speaker: Speaker | null;
+/** What is said, and the same in the player's second language where there is one. */
+export interface Said {
   runs: TextRun[];
+  subtitle?: TextRun[];
 }
 
-export interface LineBeat {
+export interface PageLine extends Said {
+  speaker: Speaker | null;
+}
+
+export interface LineBeat extends Said {
   type: "line";
   speaker: Speaker | null;
-  runs: TextRun[];
   marks: TextMark[];
   voice: Voice | null;
   /** The story goes on by itself once the line is shown. */
   auto_advance: boolean;
 }
 
-export interface OptionView {
+export interface OptionView extends Said {
   /** Its position in the script: what `choose` takes. */
   index: number;
-  runs: TextRun[];
   enabled: boolean;
   /** Why it is not. */
   hint: string | null;
@@ -238,11 +245,10 @@ export type Click = { type: "snapped"; frame: Frame } | { type: "settled" } | { 
 
 // Menus
 
-export interface BacklogEntry {
+export interface BacklogEntry extends Said {
   /** How many beats back it is. */
   steps: number;
   speaker: Speaker | null;
-  runs: TextRun[];
   voice: Voice | null;
 }
 
@@ -275,6 +281,10 @@ export interface Preferences {
   voice_interrupt: boolean | null;
   /** By character id. */
   voices: { [id: string]: { volume: number; muted: boolean } };
+  /** The language the story is told in; the scripts' when `null`. */
+  language: string | null;
+  /** A second language, shown under the first. */
+  subtitles: string | null;
 }
 
 /** What Studio asks for, as the host event `kuroko.command`. */
@@ -294,6 +304,10 @@ export const REPORT_EVENT = "kuroko.report";
 /** `KurokoSession` of `kuroko/runtime`, with the types of its JSON. */
 export interface Session {
   readonly game: GameInfo;
+  /** The current beat in the player's languages, as after a change of them. */
+  readonly view: View;
+  /** Tells the story in the first of these languages the game has, for a player who has not chosen one. */
+  greet(languages: string[]): void;
   title(): AudioCommand[];
   start(): Step;
   advance(): Step;

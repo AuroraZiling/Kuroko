@@ -1,5 +1,6 @@
 import { type JSX, Text, View, windowSize } from "nsh";
 import { Dialog } from "nsh/base";
+import { t } from "nsh/i18n";
 
 import type { PageName, Player } from "../player";
 import { motion } from "../theme";
@@ -9,13 +10,8 @@ import { Gallery } from "./Gallery";
 import { Saves } from "./Saves";
 import { Settings } from "./Settings";
 
-const PAGES: Readonly<Record<PageName, { label: string; icon: IconName }>> = {
-  save: { label: "Save", icon: "save" },
-  load: { label: "Load", icon: "load" },
-  backlog: { label: "Backlog", icon: "backlog" },
-  settings: { label: "Settings", icon: "settings" },
-  gallery: { label: "Gallery", icon: "gallery" },
-};
+const ICONS: Readonly<Record<PageName, IconName>> = { save: "save", load: "load", backlog: "backlog", settings: "settings", gallery: "gallery" };
+const nameOf = (page: PageName) => t(`page.${page}`);
 
 export interface MenuProps {
   player: Player;
@@ -51,19 +47,19 @@ export function Menu(props: MenuProps) {
     <Dialog
       open={player.page() !== null}
       animation="fade"
-      accessibilityLabel={PAGES[page()].label}
+      accessibilityLabel={nameOf(page())}
       onOpenChange={({ open }) => !open && player.closePage()}
       class="flex-1 bg-background"
     >
       <InterfaceFrame rect={{ x: 0, y: 0, width: windowSize().width, height: windowSize().height }}>
         <MenuLayout
           player={player}
-          title={PAGES[page()].label}
+          title={nameOf(page())}
           rail={
             <Tabs
-              label="Menu"
+              label={t("menu.label")}
               variant={FrameContext()().compact ? "row" : "rail"}
-              items={names().map((value) => ({ value, ...PAGES[value] }))}
+              items={names().map((value) => ({ value, label: nameOf(value), icon: ICONS[value] }))}
               value={page()}
               onChange={(value) => player.openPage(value)}
             />
@@ -91,7 +87,7 @@ function MenuLayout(props: { player: Player; title: string; rail: JSX.Element; c
   const leave = () => (
     <If when={inStory()}>
       <Button variant="ghost" icon="home" class="self-start" onPress={() => player.askTitle()}>
-        Title screen
+        {t("menu.title")}
       </Button>
     </If>
   );
@@ -120,7 +116,7 @@ function MenuLayout(props: { player: Player; title: string; rail: JSX.Element; c
             </Text>
             <View class="flex-row gap-2">
               <If when={frame().compact}>{leave()}</If>
-              <IconButton icon="close" label={inStory() ? "Back to the story" : "Close"} onPress={() => player.closePage()} />
+              <IconButton icon="close" label={inStory() ? t("menu.back") : t("menu.close")} onPress={() => player.closePage()} />
             </View>
           </View>
           <If when={frame().compact}>

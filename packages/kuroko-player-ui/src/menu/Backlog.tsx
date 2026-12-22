@@ -1,8 +1,10 @@
 import { List, Text, View } from "nsh";
+import { t } from "nsh/i18n";
 
 import type { Player } from "../player";
 import type { BacklogEntry } from "../runtime/protocol";
 import { RichText } from "../story/RichText";
+import { Subtitle } from "../story/Subtitle";
 import { plain } from "../text";
 import { FrameContext, IconButton } from "../ui";
 
@@ -20,16 +22,21 @@ function Entry(props: { player: Player; entry: BacklogEntry }) {
       </Text>
       <View class="flex-1 pt-0.5">
         <Each of={[entry()]} key={(item) => item.runs}>
-          {(item) => <RichText runs={item().runs} size={18} lineHeight={1.55} color="text-foreground" />}
+          {(item) => (
+            <>
+              <RichText runs={item().runs} size={18} lineHeight={1.55} color="text-foreground" />
+              <Subtitle runs={item().subtitle} size={18} color="text-muted-foreground" />
+            </>
+          )}
         </Each>
       </View>
       {/* Taller than a line of text: centered on the first one. */}
       <View class="-mt-1.5 flex-row">
         <If when={entry().voice?.path ? entry().voice : null}>
-          {(voice) => <IconButton icon="voice" label={`Play the voice: ${says()}`} onPress={() => props.player.replayVoice(voice())} />}
+          {(voice) => <IconButton icon="voice" label={t("backlog.voice", { line: says() })} onPress={() => props.player.replayVoice(voice())} />}
         </If>
         <If when={entry().steps > 0}>
-          <IconButton icon="rewind" label={`Go back to: ${says()}`} onPress={() => props.player.rollback(entry().steps)} />
+          <IconButton icon="rewind" label={t("backlog.back", { line: says() })} onPress={() => props.player.rollback(entry().steps)} />
         </If>
       </View>
     </View>
@@ -49,7 +56,7 @@ export function Backlog(props: { player: Player }) {
       contentStyle={{ gap: 4, paddingBottom: 24 }}
       empty={
         <View class="items-center py-24">
-          <Text class="text-base text-muted-foreground">Nothing was said yet.</Text>
+          <Text class="text-base text-muted-foreground">{t("backlog.empty")}</Text>
         </View>
       }
     >

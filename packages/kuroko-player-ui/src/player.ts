@@ -1,4 +1,5 @@
 import { type Accessor, batch, Image, type Signal, signal } from "nsh";
+import { t } from "nsh/i18n";
 
 import { type CustomUi, NO_CUSTOM_UI } from "./runtime/custom";
 import type {
@@ -45,6 +46,10 @@ export interface PlayerOptions {
   loadImage?: (url: string) => Promise<void>;
   /** Hears after each beat, as Studio does. */
   onBeat?: () => void;
+  /** The device's languages, best first: the story starts in the first the game has. */
+  languages?: readonly string[];
+  /** Hears which language the story is told in, once it is open and after each change. */
+  onLanguage?: (language: string) => void;
 }
 
 export const QUICK_SLOT = "quick";
@@ -79,6 +84,8 @@ export class Player {
   /** When the ending was reached, on the clock of `performance.now()`. */
   #endedAt = 0;
   readonly #onBeat: () => void;
+  readonly #languages: readonly string[];
+  readonly #onLanguage: (language: string) => void;
 
   readonly #game: Signal<GameInfo>;
   readonly #preferences: Signal<Preferences>;
@@ -113,6 +120,8 @@ export class Player {
     this.#sound = options.sound;
     this.#loadImage = options.loadImage ?? ((url) => Image.prefetch(url));
     this.#onBeat = options.onBeat ?? (() => {});
+    this.#languages = options.languages ?? [];
+    this.#onLanguage = options.onLanguage ?? (() => {});
     this.#game = signal(options.session.game);
     this.#preferences = signal(options.session.preferences());
   }
@@ -188,7 +197,10 @@ export class Player {
   /** Takes up the player's profile and saves, and shows the title screen. */
   async open(): Promise<void> {
     await this.#session.restore();
+    this.#session.greet([...this.#languages]);
     this.#preferences.set(this.#session.preferences());
+    this.#game.set(this.#session.game);
+    this.#onLanguage(this.#game().language);
     this.#sound.configure(this.#session.audioConfig());
     await this.#loadSaves();
     if (this.#step === null) this.toTitle();
@@ -306,7 +318,7 @@ export class Player {
   remote(command: unknown): void {
     try {
       const step = this.#session.remote(command);
-      this.#game.set(this.#session.game);
+      this.#know();
       if (step !== null) this.#play(step);
     } catch (error) {
       this.#say(message(error));
@@ -358,10 +370,51 @@ export class Player {
   }
 
   setPreferences(change: Partial<Preferences>): void {
+    const { language, subtitles } = this.#preferences();
     this.#session.setPreferences({ ...this.#preferences(), ...change });
-    this.#preferences.set(this.#session.preferences());
+    const now = this.#session.preferences();
+    this.#preferences.set(now);
     this.#sound.configure(this.#session.audioConfig());
+    if (now.language !== language || now.subtitles !== subtitles) this.#retell();
     this.#flushSoon();
+  }
+
+  /** Takes up what the game is now. The interface follows its language. */
+  #know(): void {
+    const told = this.#game().language;
+    this.#game.set(this.#session.game);
+    const { language } = this.#game();
+    if (language === told) return;
+    this.#onLanguage(language);
+    void this.#loadSaves();
+  }
+
+  /** Shows everything in the player's languages, where the story stands. */
+  #retell(): void {
+    this.#know();
+    if (this.#step === null) return;
+    // A line that is being written is shown whole: its other half would be in another language.
+    const line = this.#entered ? this.#line() : null;
+    if (line !== null && line.state() !== "done") {
+      const click = this.#session.interrupt();
+      if (click.type === "snapped") this.#snap(click.frame);
+    }
+    const view = this.#session.view;
+    const { beat } = view;
+    // What has no words goes on as it is, such as a screen the player is typing into.
+    const says = beat.type === "line" || beat.type === "choice" || beat.type === "ended";
+    this.#step.view = says ? view : { ...view, beat: this.#step.view.beat };
+    if (this.#entered) {
+      batch(() => {
+        if (beat.type === "line") {
+          const whole = this.#typewriter(beat, "restore", this.#turn);
+          whole.finish();
+          this.#line.set(whole);
+        }
+        this.#view.set(this.#step!.view);
+      });
+    }
+    this.#preload();
   }
 
   // Saves
@@ -370,9 +423,9 @@ export class Player {
     try {
       const info = await this.#session.save(slot);
       this.#saves.update((saves) => new Map(saves).set(slot, info));
-      this.#say("Saved");
+      this.#say(t("notice.saved"));
     } catch (error) {
-      this.#say(`Not saved: ${message(error)}`);
+      this.#say(t("notice.notSaved", { reason: message(error) }));
     }
     await this.flush();
   }
@@ -384,18 +437,18 @@ export class Player {
       return;
     }
     this.ask({
-      title: "Load this save?",
-      message: "The story goes back to it. What you read since your last save is not kept.",
-      action: "Load",
+      title: t("ask.loadTitle"),
+      message: t("ask.loadMessage"),
+      action: t("page.load"),
       run: () => void this.load(slot),
     });
   }
 
   askTitle(): void {
     this.ask({
-      title: "Return to the title screen?",
-      message: "What you read since your last save is not kept.",
-      action: "Return",
+      title: t("ask.titleTitle"),
+      message: t("ask.titleMessage"),
+      action: t("ask.return"),
       run: () => this.toTitle(),
     });
   }
@@ -406,9 +459,9 @@ export class Player {
     try {
       const step = await this.#session.load(slot);
       this.#play(step);
-      if (step.level === "label_start") this.#say("The story has changed since: this is the start of the chapter");
+      if (step.level === "label_start") this.#say(t("notice.changed"));
     } catch (error) {
-      this.#say(`Not loaded: ${message(error)}`);
+      this.#say(t("notice.notLoaded", { reason: message(error) }));
     }
   }
 
@@ -613,7 +666,7 @@ export class Player {
       return;
     }
     this.stopSkip();
-    if (step?.view.beat.type === "line" && !step.view.seen) this.#say("New text: skipping stopped");
+    if (step?.view.beat.type === "line" && !step.view.seen) this.#say(t("notice.unread"));
   }
 
   async #runFunction(call: CallBeat, turn: number): Promise<void> {
@@ -621,7 +674,7 @@ export class Player {
     const run = this.custom.functions.get(name);
     let value: Json | undefined;
     try {
-      if (run === undefined) throw new Error("the game has no such function");
+      if (run === undefined) throw new Error(t("call.unknown"));
       value = await run(call.args);
     } catch (error) {
       console.error(`${name}:`, error);

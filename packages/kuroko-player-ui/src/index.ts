@@ -2,6 +2,7 @@
 // over a `Player`, or only its `Story` with controls of their own.
 
 export { follow } from "./follow";
+export { DEVICE_LANGUAGES, speak, WORDS } from "./language";
 export { Player, type PageName, type PlayerOptions, QUICK_SLOT, type Question } from "./player";
 export { PlayerView, type PlayerViewProps } from "./PlayerView";
 export {

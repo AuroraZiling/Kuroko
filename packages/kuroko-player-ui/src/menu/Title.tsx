@@ -1,4 +1,5 @@
 import { type AnimatedNode, createMotion, Image, type JSX, reduceMotion, Text, View } from "nsh";
+import { t } from "nsh/i18n";
 
 import type { Player } from "../player";
 import { motion } from "../theme";
@@ -63,22 +64,22 @@ export function Title(props: { player: Player }) {
         <If when={newest()}>
           {(save) => (
             <Button variant="primary" size="lg" align="start" onPress={() => void player.load(save().slot)}>
-              Continue
+              {t("title.continue")}
             </Button>
           )}
         </If>
         <Button variant={newest() ? "stage" : "primary"} size="lg" align="start" onPress={() => player.start()}>
-          New game
+          {t("title.start")}
         </Button>
         <Button variant="stage" size="lg" align="start" onPress={() => player.openPage("load")}>
-          Load
+          {t("page.load")}
         </Button>
         <Button variant="stage" size="lg" align="start" onPress={() => player.openPage("settings")}>
-          Settings
+          {t("page.settings")}
         </Button>
         <If when={player.game().gallery}>
           <Button variant="stage" size="lg" align="start" onPress={() => player.openPage("gallery")}>
-            Gallery
+            {t("page.gallery")}
           </Button>
         </If>
       </Rise>

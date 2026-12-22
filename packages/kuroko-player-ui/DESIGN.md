@@ -25,6 +25,7 @@ whole window and the stage sits in its middle. Design in interface points: a 44-
 | `text-base` | 16 | Controls, lists |
 | `text-xl` | 20 | Titles of menus, the nameplate |
 | dialogue | `typography.dialogue_font_size` | Dialogue, choices |
+| second language | 0.72 of the text above it, never below 14 | Under a line, an option, a line of the backlog |
 | `text-6xl` | 60 | The game's title |
 
 Spacing follows Tailwind's scale; menus use 48 at the sides, 24 between sections and 12 between items.
@@ -51,7 +52,7 @@ the writer's overrides.
 ## Controls (`src/ui`)
 
 Screens are composed from these only: `Button` (`primary`, `secondary`, `ghost`, `danger`; `sm`, `md`, `lg`),
-`IconButton`, `Slider`, `Switch`, `Tabs`, `Page` (a full-window menu), `Confirm`, `Toaster`, `Icon`. Icons are one
+`IconButton`, `Slider`, `Switch`, `Choice` (one of a few, as chips under a label), `Tabs`, `Page` (a full-window menu), `Confirm`, `Toaster`, `Icon`. Icons are one
 family, drawn on 24 points with a stroke of 2 and round ends.
 
 Hover washes the surface, pressing scales it (0.97, small controls 0.94), the keyboard's focus shows a ring of 2 points
@@ -89,6 +90,8 @@ The staging's own durations are the script's. "Reduced" is what a player who ask
 | Box appears, disappears | Rises 12 points and fades, `base` | Fade |
 | Text | Revealed at the player's speed, in place | Same |
 | `{shake}`, `{wave}` | Letters move in their own boxes | Still |
+| Second language | Whole from the start, under the line, and quieter: nobody waits for it | Same |
+| Language changed | The line stands there whole in the new one; it is not written again | Same |
 | Line finished | The mark at the end breathes, 2 points | Still |
 | Speaker's name changes | None: it belongs to the line | |
 | Auto and skip | The button fills with the accent, `fast` | Same |
@@ -117,7 +120,18 @@ The HUD stands in its corner of the stage; in a bottom corner it stands above th
 | Save written | The slot's picture fades in, `slow`; a toast comes down from the top, 200 ms | Fade |
 | Slider dragged | Follows the pointer, no easing | Same |
 | Switch | Thumb slides, `base` | Jumps |
+| Choice | The chip fills with the accent, `fast` | Same |
 | Dialog opens | Fades and grows from 0.96, `settle` | Fade |
+
+## Languages
+
+The interface speaks the language the story is told in, not the device's: a page of Japanese under English buttons looks
+unfinished. Its words are in `locales/`, one file a language, English where there is none. Read them with `t` inside the
+JSX, so that they follow a change; a constant holds a key, never a word. Labels are as short as in English, since a
+German or a Japanese one has to fit the same quick bar.
+
+A game in one language shows no language setting. The second language is never a substitute for the first: it has its own
+accessible text, and a screen reader hears the line before it.
 
 ## Sound
 

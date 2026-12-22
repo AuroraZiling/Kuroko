@@ -6,15 +6,17 @@ import { Button } from "nsh/base";
 import { Window } from "nsh/desktop";
 import { KurokoSession } from "kuroko/runtime";
 
-import { collector, gameTheme, Player, PlayerView, type Session, type Sound } from "../src/index";
+import { collector, DEVICE_LANGUAGES, gameTheme, Player, PlayerView, type Session, type Sound, speak } from "../src/index";
 
-const { scene, files: whole, root, manifest, assets = [], theme } = host.params as {
+const { scene, files: whole, root, manifest, assets = [], theme, locales = {} } = host.params as {
   scene?: string;
   files?: Record<string, string>;
   root?: string;
   manifest?: object;
   assets?: string[];
   theme?: object;
+  /** Translations by language. */
+  locales?: Record<string, object>;
 };
 
 const files = whole ?? {
@@ -37,6 +39,7 @@ const files = whole ?? {
     },
   }),
   "scenes/main.scene.md": scene!,
+  ...Object.fromEntries(Object.entries(locales).map(([language, made]) => [`locales/${language}.json`, JSON.stringify(made)])),
 };
 
 const { api, ui } = collector();
@@ -61,6 +64,8 @@ const player = new Player({
   sound: silent,
   url: (path) => (root ?? "file:///") + path,
   custom: ui,
+  languages: DEVICE_LANGUAGES,
+  onLanguage: speak,
   // The pictures of a small game do not exist.
   ...(root === undefined ? { loadImage: () => Promise.resolve() } : {}),
 });

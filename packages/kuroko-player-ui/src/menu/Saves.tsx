@@ -1,5 +1,6 @@
 import { locale, Scroll, signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
+import { t } from "nsh/i18n";
 
 import { type Player, QUICK_SLOT } from "../player";
 import type { SaveInfo, StageSnapshot } from "../runtime/protocol";
@@ -39,9 +40,9 @@ function Slot(props: SlotProps) {
     else if (save() === undefined) void player.save(props.slot);
     else {
       player.ask({
-        title: `Overwrite ${props.name}?`,
-        message: "The save in it is replaced by the current moment.",
-        action: "Overwrite",
+        title: t("saves.overwriteTitle", { slot: props.name }),
+        message: t("saves.overwriteMessage"),
+        action: t("saves.overwrite"),
         run: () => void player.save(props.slot),
       });
     }
@@ -50,7 +51,7 @@ function Slot(props: SlotProps) {
     <View style={{ width: props.width }}>
       <Button
         disabled={props.mode === "load" && save() === undefined}
-        accessibilityLabel={save() ? `${props.name}: ${save()!.scene_title}, ${when(save()!.timestamp_ms)}` : `${props.name}, empty`}
+        accessibilityLabel={save() ? `${props.name}: ${save()!.scene_title}, ${when(save()!.timestamp_ms)}` : t("saves.none", { slot: props.name })}
         onPress={press}
         testID={`slot-${props.slot}`}
         class={`overflow-hidden rounded-(--radius) border border-border bg-card hover:border-primary ${PRESSABLE}`}
@@ -60,7 +61,7 @@ function Slot(props: SlotProps) {
             when={save()}
             else={
               <View class="flex-1 items-center justify-center">
-                <Text class="text-sm text-muted-foreground">{props.mode === "save" ? "Save here" : "Empty"}</Text>
+                <Text class="text-sm text-muted-foreground">{props.mode === "save" ? t("saves.here") : t("saves.empty")}</Text>
               </View>
             }
           >
@@ -97,13 +98,13 @@ function Slot(props: SlotProps) {
         <View class="absolute right-1 top-1 rounded-(--radius) bg-card/85">
           <IconButton
             icon="delete"
-            label={`Delete ${props.name}`}
+            label={t("saves.deleteLabel", { slot: props.name })}
             variant="danger"
             onPress={() =>
               player.ask({
-                title: `Delete ${props.name}?`,
-                message: "The save cannot be brought back.",
-                action: "Delete",
+                title: t("saves.deleteTitle", { slot: props.name }),
+                message: t("saves.deleteMessage"),
+                action: t("saves.delete"),
                 danger: true,
                 run: () => void player.deleteSave(props.slot),
               })
@@ -127,14 +128,14 @@ export function Saves(props: { player: Player; mode: "save" | "load" }) {
   const slots = () => {
     const page = Number(lastPage()) - 1;
     const slots = Array.from({ length: SLOTS }, (_, i) => page * SLOTS + i + 1);
-    return slots.map((n) => ({ slot: String(n), name: `Slot ${n}` }));
+    return slots.map((n) => ({ slot: String(n), name: t("saves.slot", { number: n }) }));
   };
   const quick = () => props.mode === "load" && lastPage() === "1" && props.player.saves().has(QUICK_SLOT);
-  const all = () => (quick() ? [{ slot: QUICK_SLOT, name: "Quick save" }, ...slots()] : slots());
+  const all = () => (quick() ? [{ slot: QUICK_SLOT, name: t("saves.quick") }, ...slots()] : slots());
   return (
     <View class="flex-1 gap-4">
       <Tabs
-        label="Pages of slots"
+        label={t("saves.pages")}
         variant="row"
         items={Array.from({ length: PAGES }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }))}
         value={lastPage()}

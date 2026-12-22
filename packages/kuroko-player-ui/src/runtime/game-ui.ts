@@ -12,6 +12,8 @@ export interface CallProps {
   args: { [name: string]: Json };
   /** The story's variables when it was called, by name. Changing them changes nothing. */
   variables: { [name: string]: Json };
+  /** The language the story is told in, such as `ja`. */
+  language: string;
   /** Ends the call with a JSON value. The story goes on when it fits `returns_schema`. */
   complete: (value?: Json) => void;
 }
@@ -20,6 +22,8 @@ export interface CallProps {
 export interface HudProps {
   /** The story's variables, `persistent.` ones included; follows the story. */
   variables: () => { [name: string]: Json };
+  /** The language the story is told in, such as `ja`; follows the player's choice. */
+  language: () => string;
 }
 
 /** The default export of the module of a `ui:` call. */

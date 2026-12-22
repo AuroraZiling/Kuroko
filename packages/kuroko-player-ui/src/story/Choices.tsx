@@ -1,5 +1,6 @@
 import { type AnimatedNode, createMotion, keymap, platform, reduceMotion, signal, Text, View, type ViewRef } from "nsh";
 import { Button } from "nsh/base";
+import { t } from "nsh/i18n";
 
 import type { Player } from "../player";
 import type { ChoiceBeat, OptionView } from "../runtime/protocol";
@@ -8,6 +9,7 @@ import { motion } from "../theme";
 import { Icon } from "../ui";
 import { blur } from "./Dialogue";
 import { RichText } from "./RichText";
+import { Subtitle } from "./Subtitle";
 
 interface OptionProps {
   player: Player;
@@ -48,6 +50,7 @@ function Option(props: OptionProps) {
             color="text-dialogue-foreground"
             class="text-center"
           />
+          <Subtitle runs={option.subtitle} size={theme().dialogue_font_size * 0.92} class="text-center" />
           <If when={option.hint}>{(hint) => <Text class="text-center text-sm text-dialogue-foreground">{hint()}</Text>}</If>
         </View>
         <View class="w-4 items-center">
@@ -105,7 +108,7 @@ export function Choices(props: ChoicesProps) {
     return (
       <View
         role="group"
-        accessibilityLabel="Choices"
+        accessibilityLabel={t("story.choices")}
         class="w-full max-w-160 gap-3 self-center"
         style={{ pointerEvents: chosen() === null ? "box-none" : "none" }}
       >

@@ -7,5 +7,6 @@
   "exports": { "kuroko-player-ui": "src/index.ts" },
   "dependencies": { "kuroko-web-audio": { "path": "../kuroko-web-audio" } },
   "theme": "theme.json",
+  "locales": ["de", "es", "fr", "hi", "id", "it", "ja", "ko", "nl", "pl", "pt", "ru", "sv", "th", "tr", "vi", "zh"],
   "extensions": { "api": "1.0", "roots": ["AgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="] }
 }

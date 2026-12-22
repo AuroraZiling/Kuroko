@@ -1,17 +1,25 @@
-//! What the `kuroko` command and Kuroko Studio share: starting a game,
-//! reading it from its folder, compiling its own screens, and exporting it.
+//! What the `kuroko` command and Kuroko Studio share:
+//! starting a game, reading it from its folder, changing single values of
+//! its files, compiling its own screens, saying what is wrong with it, and
+//! exporting it.
 //!
 //! These use the file system and other programs, unlike the core crates, and
 //! leave it to their caller to show what they return.
 
+pub mod cache;
+pub mod change;
 pub mod export;
 pub mod files;
 mod finding;
 mod game;
+pub mod import;
 pub mod init;
+pub mod json_edit;
 pub mod player;
 pub mod playtest;
+pub mod report;
 pub mod ui;
+pub mod yaml_edit;
 
 pub use finding::Finding;
 pub use game::Game;

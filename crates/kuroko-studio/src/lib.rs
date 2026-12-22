@@ -6,13 +6,10 @@
 //! The interface is `packages/kuroko-studio-ui`.
 
 pub mod card;
-pub mod change;
 pub mod complete;
 mod dialog;
 pub mod document;
 pub mod editor;
-pub mod import;
-pub mod json_edit;
 pub mod language;
 mod pictures;
 pub mod playtest;
@@ -23,7 +20,6 @@ pub mod stage;
 pub mod text;
 pub mod watch;
 pub mod workspace;
-pub mod yaml_edit;
 
 use nsh_base::rich_editor::extensions::extension::RichExtensionRegistry;
 use nsh_core::prelude::*;

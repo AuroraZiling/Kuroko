@@ -10,7 +10,6 @@ use std::{
     collections::{BTreeMap, BTreeSet},
     fs, io,
     path::{Path, PathBuf},
-    time::{SystemTime, UNIX_EPOCH},
 };
 
 use kuroko_project::{
@@ -18,13 +17,14 @@ use kuroko_project::{
     SourceError, check,
 };
 use kuroko_script::Diagnostic;
+use kuroko_tools::{
+    cache::{self, CACHE},
+    files,
+};
 use serde::Serialize;
 use thiserror::Error;
 
 use crate::pictures::{self, Stamp};
-
-/// The folder of what the Studio keeps for itself.
-pub const CACHE: &str = ".cache";
 
 /// Why something could not be done with a file.
 #[derive(Debug, Error)]
@@ -311,15 +311,7 @@ impl Workspace {
 
     /// Where a file is, if its path stays inside the game.
     pub fn path(&self, file: &str) -> Result<PathBuf, WorkspaceError> {
-        let inside = !file.is_empty()
-            && file.split('/').all(|part| {
-                !part.is_empty() && !matches!(part, "." | "..") && !part.contains('\\')
-            })
-            && !file.contains(':');
-        match inside {
-            true => Ok(self.root.join(file)),
-            false => Err(WorkspaceError::Outside(file.to_owned())),
-        }
+        files::inside(&self.root, file).ok_or_else(|| WorkspaceError::Outside(file.to_owned()))
     }
 
     /// Which text of another program a file was taken from: what is written on
@@ -557,13 +549,7 @@ impl Workspace {
 
     /// The folder for the Studio's own files, which no version control sees.
     pub fn cache(&self) -> io::Result<PathBuf> {
-        let folder = self.root.join(CACHE);
-        fs::create_dir_all(&folder)?;
-        let ignore = folder.join(".gitignore");
-        if !ignore.exists() {
-            fs::write(ignore, "# Kuroko Studio's own files.\n*\n")?;
-        }
-        Ok(folder)
+        cache::folder(&self.root)
     }
 
     /// Keeps a version of a file that is about to be lost.
@@ -572,12 +558,8 @@ impl Workspace {
             path: file.to_owned(),
             error,
         };
-        let now = SystemTime::now().duration_since(UNIX_EPOCH);
-        let now = now.unwrap_or_default().as_millis();
-        let folder = self.cache().map_err(error)?.join("recovered");
-        fs::create_dir_all(&folder).map_err(error)?;
-        let name = format!("{now}-{}", file.replace('/', "_"));
-        fs::write(folder.join(name), text).map_err(error)
+        let kept = cache::recovered(&self.root, file).map_err(error)?;
+        fs::write(kept, text).map_err(error)
     }
 
     fn entry(&mut self, file: &str) -> Result<&mut TextFile, WorkspaceError> {

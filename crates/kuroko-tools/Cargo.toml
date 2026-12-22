@@ -1,6 +1,6 @@
 [package]
 name = "kuroko-tools"
-description = "What the kuroko command and Kuroko Studio share: starting, compiling and exporting a game"
+description = "What the kuroko command and Kuroko Studio share: starting, changing, checking and exporting a game"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -11,8 +11,12 @@ publish.workspace = true
 anyhow.workspace = true
 kuroko-project.workspace = true
 kuroko-script.workspace = true
+kuroko-vm.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
 
 [lints]
 workspace = true

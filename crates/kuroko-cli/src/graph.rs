@@ -2,24 +2,12 @@
 
 use std::path::Path;
 
-use kuroko_project::{EdgeKind, StoryGraph};
-use serde::Serialize;
-
 use crate::output::{Outcome, Output};
-use kuroko_tools::Game;
-
-#[derive(Serialize)]
-struct Report {
-    ok: bool,
-    #[serde(flatten)]
-    graph: StoryGraph,
-}
+use kuroko_project::{EdgeKind, StoryGraph};
+use kuroko_tools::{Game, report::Graph};
 
 pub(crate) fn run(output: &Output, dir: &Path) -> anyhow::Result<Outcome> {
-    let game = Game::open(dir)?;
-    let graph = game.report.graph;
-    let ok = !graph.edges.iter().any(|edge| edge.dangling);
-    let report = Report { ok, graph };
+    let report = Graph::of(&Game::open(dir)?);
     output.result(&report, |report| describe(&report.graph))?;
     Ok(Outcome::of(report.ok))
 }

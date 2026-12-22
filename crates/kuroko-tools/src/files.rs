@@ -76,3 +76,13 @@ pub fn slashes(path: &Path) -> String {
         false => path.into_owned(),
     }
 }
+
+/// Where the game at `root` has `file`, if that path stays inside the game.
+pub fn inside(root: &Path, file: &str) -> Option<PathBuf> {
+    let inside = !file.is_empty()
+        && !file.contains(':')
+        && file
+            .split('/')
+            .all(|part| !part.is_empty() && !matches!(part, "." | "..") && !part.contains('\\'));
+    inside.then(|| root.join(file))
+}

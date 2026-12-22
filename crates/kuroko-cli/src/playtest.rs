@@ -1,80 +1,27 @@
 //! `kuroko playtest`.
 
 use std::path::Path;
-use std::sync::Arc;
 
-use kuroko_vm::{PlaytestRunner, RouteReport, Story, SweepReport};
-use serde::Serialize;
+use kuroko_tools::{
+    Finding, Game,
+    report::{Playtest, Sweep},
+};
+use kuroko_vm::RouteReport;
 
 use crate::output::{self, Outcome, Output};
-use kuroko_tools::Finding;
-use kuroko_tools::Game;
-
-/// A game that cannot be played as it is.
-#[derive(Serialize)]
-struct Unplayable {
-    ok: bool,
-    diagnostics: Vec<Finding>,
-}
-
-#[derive(Serialize)]
-struct Route {
-    ok: bool,
-    route: Vec<usize>,
-    #[serde(flatten)]
-    report: RouteReport,
-}
-
-#[derive(Serialize)]
-struct Sweep {
-    ok: bool,
-    endings_reached: usize,
-    endings_total: usize,
-    #[serde(flatten)]
-    report: SweepReport,
-}
 
 pub(crate) fn run(
     output: &Output,
     dir: &Path,
     route: Option<Vec<usize>>,
 ) -> anyhow::Result<Outcome> {
-    let game = Game::open(dir)?;
-    if !game.report.is_playable() {
-        let report = Unplayable {
-            ok: false,
-            diagnostics: game.errors(),
-        };
-        output.result(&report, |report| output::findings(&report.diagnostics))?;
-        return Ok(Outcome::Problems);
-    }
-    let runner = PlaytestRunner::new(Arc::new(Story::new(game.loaded.project)));
-    let ok = match route {
-        Some(route) => {
-            let report = runner.route(&route);
-            let ok = report.finished && report.diagnostics.is_empty();
-            output.result(&Route { ok, route, report }, |route| {
-                describe_route(&route.report)
-            })?;
-            ok
-        }
-        None => {
-            let report = runner.sweep();
-            let sweep = Sweep {
-                ok: report.passed(),
-                endings_reached: report
-                    .endings
-                    .iter()
-                    .filter(|ending| ending.reached)
-                    .count(),
-                endings_total: report.endings.len(),
-                report,
-            };
-            output.result(&sweep, describe_sweep)?;
-            sweep.ok
-        }
-    };
-    Ok(Outcome::of(ok))
+    let report = Playtest::run(Game::open(dir)?, route);
+    output.result(&report, |report| match report {
+        Playtest::Unplayable { diagnostics, .. } => output::findings(diagnostics),
+        Playtest::Route(route) => describe_route(&route.report),
+        Playtest::Sweep(sweep) => describe_sweep(sweep),
+    })?;
+    Ok(Outcome::of(report.ok()))
 }
 
 fn describe_route(report: &RouteReport) -> String {

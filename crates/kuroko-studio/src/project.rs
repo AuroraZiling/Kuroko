@@ -4,16 +4,16 @@ use std::path::{Path, PathBuf};
 
 use kuroko_project::{AssetKind, BeatAnchor, PRESETS, ProjectBundle, Theme};
 use kuroko_runtime::{Game, KurokoSession, Player, RemoteCommand};
-use kuroko_tools::player::Target;
+use kuroko_tools::{change, import, player::Target};
 use nsh_core::{JsonValue, prelude::*};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::json;
 use tokio::sync::mpsc;
 
 use crate::{
-    card, change, complete,
+    card, complete,
     document::{Doc, Placed},
-    editor, import,
+    editor,
     playtest::{Playtest, Said},
     search::{INDEX, Index},
     snapshot, stage,
@@ -236,7 +236,7 @@ impl StudioProject {
         let kind = AssetKind::named(&kind).ok_or_else(|| format!("no asset is a `{kind}`"))?;
         let from = Path::new(&from);
         let key = key.unwrap_or_else(|| import::key_of(from));
-        let file = import::import(&self.workspace, kind, &key, from)?;
+        let file = import::import(self.workspace.root(), kind, &key, from).map_err(chain)?;
         self.sync()?;
         Ok(file)
     }
@@ -249,7 +249,9 @@ impl StudioProject {
         from: String,
     ) -> Result<(), String> {
         let key = format!("{id}/{expression}");
-        let file = import::import(&self.workspace, AssetKind::Sprite, &key, Path::new(&from))?;
+        let root = self.workspace.root();
+        let file = import::import(root, AssetKind::Sprite, &key, Path::new(&from));
+        let file = file.map_err(chain)?;
         self.set_character(id, vec!["expressions".to_owned(), expression], json!(file))?;
         self.sync().map(|_| ())
     }

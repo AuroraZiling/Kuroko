@@ -1287,8 +1287,10 @@ dependencies = [
  "anyhow",
  "kuroko-project",
  "kuroko-script",
+ "kuroko-vm",
  "serde",
  "serde_json",
+ "tempfile",
 ]
 
 [[package]]

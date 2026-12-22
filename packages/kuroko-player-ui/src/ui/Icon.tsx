@@ -1,30 +1,39 @@
 import { Image } from "nsh";
 
-import auto from "./icons/auto.svg";
-import back from "./icons/back.svg";
-import backlog from "./icons/backlog.svg";
-import close from "./icons/close.svg";
-import trash from "./icons/delete.svg";
-import gallery from "./icons/gallery.svg";
-import hide from "./icons/hide.svg";
-import home from "./icons/home.svg";
-import load from "./icons/load.svg";
-import lock from "./icons/lock.svg";
-import more from "./icons/more.svg";
-import quickLoad from "./icons/quick-load.svg";
-import quickSave from "./icons/quick-save.svg";
-import rewind from "./icons/rewind.svg";
-import save from "./icons/save.svg";
-import settings from "./icons/settings.svg";
-import skip from "./icons/skip.svg";
-import voice from "./icons/voice.svg";
-
-const ICONS = {
-  auto, back, backlog, close, delete: trash, gallery, hide, home, load, lock, more, quickLoad, quickSave, rewind, save,
-  settings, skip, voice,
+// The drawings are here and not in files: Studio shows parts of this interface, and an app ships only the files of its
+// own folder. Each is on a 24 by 24 grid, in strokes of 2.
+const DRAWINGS = {
+  auto: '<path d="M8 5.5v13l10.5-6.5z"/>',
+  back: '<path d="M20 12H4"/><path d="m10 6-6 6 6 6"/>',
+  backlog: '<path d="M4 6h16"/><path d="M4 12h16"/><path d="M4 18h10"/>',
+  close: '<path d="M6 6l12 12"/><path d="M18 6 6 18"/>',
+  delete: '<path d="M4 7h16"/><path d="M9 7V4h6v3"/><path d="m6 7 1 13h10l1-13"/><path d="M10 11v5"/><path d="M14 11v5"/>',
+  gallery: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.500" cy="10" r="1.500"/><path d="m21 16-5-5-8 8"/>',
+  hide: '<path d="M4 4l16 16"/><path d="M10 5.3A9.6 9.6 0 0 1 12 5c5 0 8.5 4 9.5 7a12 12 0 0 1-2.6 4"/><path d="M6.4 6.9A12 12 0 0 0 2.5 12c1 3 4.5 7 9.500 7a9.500 9.500 0 0 0 4.800-1.300"/><path d="M9.900 9.900a3 3 0 0 0 4.200 4.200"/>',
+  home: '<path d="m4 11 8-7 8 7"/><path d="M6 9.500V20h12V9.500"/><path d="M10 20v-6h4v6"/>',
+  load: '<path d="M12 14V3"/><path d="M7.5 7.5 12 3l4.5 4.5"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>',
+  lock: '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+  more: '<path d="M7 10l5 5 5-5"/>',
+  quickLoad: '<path d="M10 14V3"/><path d="M5.5 7.5 10 3l4.5 4.5"/><path d="M4 20h9"/><path d="m18.5 11-2 4.5h4L18.5 20"/>',
+  quickSave: '<path d="M10 3v11"/><path d="M5.5 9.5 10 14l4.5-4.5"/><path d="M4 20h9"/><path d="m18.5 11-2 4.5h4L18.5 20"/>',
+  rewind: '<path d="M4 5v5h5"/><path d="M4.600 10A8.200 8.200 0 1 1 4 14.500"/>',
+  save: '<path d="M12 3v11"/><path d="M7.5 9.5 12 14l4.5-4.5"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>',
+  settings: '<path d="M4 7h8"/><path d="M18 7h2"/><circle cx="15" cy="7" r="3"/><path d="M4 17h2"/><path d="M12 17h8"/><circle cx="9" cy="17" r="3"/>',
+  skip: '<path d="M4 6v12l8-6z"/><path d="M13 6v12l8-6z"/>',
+  voice: '<path d="M4 9.500v5h3.500L12 19V5L7.500 9.500z"/><path d="M15.500 9a4.200 4.200 0 0 1 0 6"/><path d="M18.300 6.200a8.200 8.200 0 0 1 0 11.600"/>',
 } as const;
 
-export type IconName = keyof typeof ICONS;
+export type IconName = keyof typeof DRAWINGS;
+
+/** A drawing as a picture an `Image` shows. */
+function picture(drawing: string): string {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="#000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${drawing}</svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+}
+
+const ICONS = Object.fromEntries(
+  Object.entries(DRAWINGS).map(([name, drawing]) => [name, picture(drawing)]),
+) as Record<IconName, string>;
 
 export interface IconProps {
   name: IconName;

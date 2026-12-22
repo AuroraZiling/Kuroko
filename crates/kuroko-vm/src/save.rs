@@ -204,16 +204,4 @@ impl Vm {
             level: found.level,
         })
     }
-
-    /// Goes on with an edited `story` at the current beat, as Studio does
-    /// after every change. A story that has not started stays so.
-    pub fn reload(&mut self, story: Arc<Story>) -> Result<Option<LoadOutcome>, VmError> {
-        let slot = self.save(SaveInfo::default()).ok();
-        let mut fresh = Self::new(story, self.persistent.clone());
-        // The audio layer goes on from what plays now.
-        fresh.session.stage = self.session.stage.clone();
-        let outcome = slot.map(|slot| fresh.load(&slot)).transpose()?;
-        *self = fresh;
-        Ok(outcome)
-    }
 }

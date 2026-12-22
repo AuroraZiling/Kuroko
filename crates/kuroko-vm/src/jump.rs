@@ -1,4 +1,5 @@
-//! Going to any beat of the script: Studio's cursor-as-preview.
+//! Going to any beat of the script, and staying there while it is edited:
+//! Studio's cursor-as-preview.
 
 use std::{
     collections::{HashMap, VecDeque},
@@ -6,9 +7,11 @@ use std::{
 };
 
 use kuroko_project::{BeatAnchor, MatchLevel};
+use kuroko_script::ast::AssignOp;
 use serde::Serialize;
 
 use crate::{
+    SaveInfo,
     compile::{Op, StopOp},
     error::VmError,
     explore::{Explorer, Leg, Walker},
@@ -24,7 +27,7 @@ use crate::{
 /// within a moment.
 const SEARCH_BUDGET: usize = 50_000;
 
-/// What jumping to a beat gave.
+/// What jumping to a beat, or staying at it in an edited story, gave.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct JumpOutcome {
     /// The beat, shown at once.
@@ -106,6 +109,112 @@ impl Vm {
             exact,
         })
     }
+
+    /// Goes on with an edited `story` at the current beat, as Studio does
+    /// after every change: what was decided so far is played through it again,
+    /// so that changes before the beat show too. Where that no longer leads to
+    /// the beat, the state stays as it was and the outcome is not `exact`. A
+    /// story that has not started stays so.
+    pub fn reload(&mut self, story: Arc<Story>) -> Result<Option<JumpOutcome>, VmError> {
+        let slot = self.save(SaveInfo::default()).ok();
+        let mut fresh = Self::new(story, self.persistent.clone());
+        // The audio layer goes on from what plays now.
+        fresh.session.stage = self.session.stage.clone();
+        let outcome = slot.map(|slot| {
+            let loaded = fresh.load(&slot)?;
+            let way = fresh.at.and_then(|op| {
+                let pass = self.passes();
+                retrace(&fresh, op, &slot.decisions, pass)
+            });
+            let exact = way.is_some();
+            let transition = match (way, fresh.at) {
+                (Some(way), Some(op)) => {
+                    fresh.session.stage = self.session.stage.clone();
+                    fresh.settle(op, way.before, way.history, way.decisions)?
+                }
+                _ => loaded.transition,
+            };
+            Ok(JumpOutcome {
+                transition,
+                level: loaded.level,
+                exact,
+            })
+        });
+        let outcome = outcome.transpose()?;
+        *self = fresh;
+        Ok(outcome)
+    }
+
+    /// How often the beat that is saved was met since the last decision: more
+    /// than once in a loop.
+    fn passes(&self) -> usize {
+        let Some(current) = self.history.back() else {
+            return 1;
+        };
+        let same =
+            |other: &&Checkpoint| other.op == current.op && other.decisions == current.decisions;
+        self.history.iter().filter(same).count()
+    }
+}
+
+/// Plays `decisions` from the start of the story up to the `pass`th time
+/// `target` is met after them; `None` where they lead elsewhere.
+fn retrace(vm: &Vm, target: usize, decisions: &[Decision], mut pass: usize) -> Option<Way> {
+    let story = &*vm.story;
+    let (before, mut pc) = vm.opening().ok()?;
+    let mut way = Way {
+        before,
+        history: VecDeque::new(),
+        decisions: Vec::new(),
+        persistent: vm.persistent.scratch(),
+    };
+    let mut left = decisions.iter();
+    for _ in 0..SEARCH_BUDGET {
+        let mut reducer =
+            Reducer::new(story, &mut way.before, &mut way.persistent, Staging::Settle);
+        let Stop::Beat { op, before, beat } = reducer.run(pc).ok()? else {
+            return None;
+        };
+        if op == target && left.len() == 0 {
+            pass -= 1;
+            if pass == 0 {
+                way.before = before;
+                return Some(way);
+            }
+        }
+        way.pass(op, before, &beat);
+        pc = match &beat {
+            Beat::Choice(choice) => {
+                let decision = left.next()?;
+                let Decision::Choice(index) = decision else {
+                    return None;
+                };
+                let mut options = choice.options.iter();
+                options.find(|option| option.index == *index && option.enabled)?;
+                way.decisions.push(decision.clone());
+                story.option_target(op, *index)?
+            }
+            Beat::Call(_) => {
+                let decision = left.next()?;
+                let Decision::Call(value) = decision else {
+                    return None;
+                };
+                way.decisions.push(decision.clone());
+                if let Op::Beat {
+                    stop: StopOp::Call(call),
+                    ..
+                } = &story.program.ops[op]
+                    && let (Some(var), Some(value)) = (&call.bind, value)
+                {
+                    Reducer::new(story, &mut way.before, &mut way.persistent, Staging::Settle)
+                        .assign(var, AssignOp::Set, value.clone(), op);
+                }
+                op + 1
+            }
+            _ => op + 1,
+        };
+    }
+    None
 }
 
 /// The options to choose on the shortest playthrough to `target`.

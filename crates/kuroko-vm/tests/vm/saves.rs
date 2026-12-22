@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use kuroko_project::MatchLevel;
 use kuroko_script::Value;
-use kuroko_vm::{AudioCommand, Beat, PersistentStore, SaveInfo, SaveSlot, Vm, VmError};
+use kuroko_vm::{AudioCommand, Beat, Decision, PersistentStore, SaveInfo, SaveSlot, Vm, VmError};
 
 use crate::{MANIFEST, RICH, go_on, int, source, started, story, story_of, text, vm};
 
@@ -173,5 +173,56 @@ fn an_edited_story_goes_on_where_it_was() {
         .any(|c| matches!(c, AudioCommand::PlayBgm { .. }));
     assert!(!restarted, "the music goes on");
     vm.rollback(1).unwrap();
-    assert_eq!(text(&vm), "One.");
+    assert_eq!(text(&vm), "New.");
+}
+
+#[test]
+fn what_changes_before_the_beat_shows_at_it() {
+    let scene = |place: &str, gift: i64| {
+        format!(
+            "@show rin at={place}\nOne.\n\n@choice\n- Give -> @set love += {gift}\n- Keep -> @set met = true\n\nTwo.\n"
+        )
+    };
+    let mut vm = vm(&scene("left", 1));
+    vm.start().unwrap();
+    vm.step_advance().unwrap();
+    vm.choose(0).unwrap();
+    assert_eq!(text(&vm), "Two.");
+    let outcome = vm.reload(story(&scene("(0.9, 1)", 5))).unwrap().unwrap();
+    assert!(outcome.exact);
+    assert_eq!(text(&vm), "Two.");
+    assert_eq!(vm.snapshot().characters[0].x, 0.9);
+    assert_eq!(vm.vars().get("love"), Some(&int(5)));
+    assert_eq!(vm.vars().get("met"), Some(&Value::Bool(false)));
+    assert_eq!(vm.decisions(), [Decision::Choice(0)]);
+}
+
+#[test]
+fn a_story_that_leads_elsewhere_now_keeps_its_state() {
+    let before = "@set love = 3\nOne.\n\n@choice\n- On -> @jump #on\n- Off -> @jump #off\n\n## on\nHere.\n\n## off\nThere.\n";
+    let after = before.replace("- On -> @jump #on", "- On -> @jump #off");
+    let mut vm = vm(before);
+    vm.start().unwrap();
+    vm.step_advance().unwrap();
+    vm.choose(0).unwrap();
+    let outcome = vm.reload(story(&after)).unwrap().unwrap();
+    assert!(!outcome.exact);
+    assert_eq!(text(&vm), "Here.");
+    assert_eq!(vm.vars().get("love"), Some(&int(3)));
+}
+
+#[test]
+fn a_loop_stays_in_its_round() {
+    let scene = "## start\n@set love += 1\nAgain.\n\n@if love < 5\n@jump #start\n@endif\nOut.\n";
+    let mut vm = vm(scene);
+    vm.start().unwrap();
+    vm.step_advance().unwrap();
+    vm.step_advance().unwrap();
+    assert_eq!(vm.vars().get("love"), Some(&int(3)));
+    let outcome = vm
+        .reload(story(&format!("{scene}\nMore.\n")))
+        .unwrap()
+        .unwrap();
+    assert!(outcome.exact);
+    assert_eq!(vm.vars().get("love"), Some(&int(3)));
 }

@@ -44,6 +44,17 @@ async function begin(): Promise<Reader> {
   return new Reader(app, draws);
 }
 
+test("it plays inside another app as well", async () => {
+  const app = await open("../App.tsx", { platform: "windows", width: 1280, height: 720, storage: SETTINGS, host: { handlers: { greet: "Hello" } } });
+  await app.press("New game");
+  await app.waitFor("label:/closes today/");
+  for (let clicks = 0; clicks < 10 && !app.shows("label:/^You came/"); clicks++) {
+    await app.keyboard.press("space");
+    await app.wait(100);
+  }
+  await app.waitFor("label:/^You came/");
+});
+
 test("the letter is read, and the lamp stays lit", async () => {
   const reader = await begin();
   const { app } = reader;

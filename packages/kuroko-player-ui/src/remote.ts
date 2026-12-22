@@ -1,5 +1,7 @@
 // The line to Kuroko Studio: a player it started as a program hears it over
-// `KurokoLink`, one in a view of another app over the host channel.
+// `KurokoLink`, one in a view of another app over the host channel. That app
+// hears reports only from a player whose `nsh.json` grants the host function
+// `kuroko.report` (and then names every other permission as well).
 
 import { host } from "nsh";
 import { Application } from "nsh/desktop";
@@ -18,16 +20,28 @@ export interface Remote {
 /** The line to the Studio, silent where there is none. */
 export function studio(session: Session): Remote {
   const link = KurokoLink.open();
+  let heard = host.available();
   return {
     report() {
       if (link) link.report(session.report());
-      else if (host.available()) host.post(REPORT_EVENT, session.report());
+      else if (heard) heard = tell(session.report());
     },
     follow(player) {
       if (link) void listen(link, player);
       else host.on<unknown>(COMMAND_EVENT, (command) => player.remote(command));
     },
   };
+}
+
+/** Tells the app around the player, and gives whether it may: a player without the permission just plays. */
+function tell(report: unknown): boolean {
+  try {
+    host.post(REPORT_EVENT, report);
+    return true;
+  } catch (error) {
+    if ((error as { code?: string }).code !== "ERR_ACCESS_DENIED") throw error;
+    return false;
+  }
 }
 
 async function listen(link: KurokoLink, player: Player): Promise<void> {

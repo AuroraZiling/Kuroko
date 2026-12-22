@@ -1,6 +1,7 @@
 //! Speaks to the server as an agent's client does: over its stdin and stdout.
 
 mod game;
+mod live;
 mod protocol;
 mod studio;
 

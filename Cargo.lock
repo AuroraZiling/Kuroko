@@ -1271,6 +1271,7 @@ dependencies = [
  "kuroko-project",
  "kuroko-script",
  "kuroko-tools",
+ "png",
  "schemars",
  "serde",
  "serde_json",

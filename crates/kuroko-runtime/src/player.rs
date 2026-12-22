@@ -11,9 +11,10 @@ use kuroko_vm::{
 use serde::Serialize;
 
 use crate::{
-    game::{Game, GameError},
+    game::{Game, GameError, GameInfo},
+    language::best_match,
     remote::{RemoteCommand, RemoteEvent},
-    save::{Keys, StoredSave},
+    save::{Keys, SaveInfo, StoredSave},
     sound::Sound,
 };
 
@@ -139,6 +140,26 @@ impl Player {
     /// The VM.
     pub fn vm(&self) -> &Vm {
         &self.vm
+    }
+
+    /// What the player shows of the game, in their language.
+    pub fn info(&self) -> GameInfo {
+        let mut info = self.game.info();
+        info.title = self.vm.title(&info.title);
+        for character in &mut info.cast {
+            character.name = self.vm.name(&character.name);
+        }
+        let chosen = self.preferences().language.as_ref();
+        let known = |tag: &&String| info.languages.iter().any(|known| known.tag == **tag);
+        if let Some(language) = chosen.filter(known) {
+            info.language.clone_from(language);
+        }
+        info
+    }
+
+    /// The current beat in the player's languages.
+    pub fn view(&self) -> View {
+        without_cues(self.vm.view().clone())
     }
 
     /// Plays the game's sound on this device, if its folder is known.
@@ -273,14 +294,10 @@ impl Player {
         self.dirty = true;
         let Transition {
             frames,
-            mut view,
+            view,
             instant,
             notices,
         } = transition;
-        // The staging inside a line comes from `next_cue`, when it is time.
-        if let Beat::Line(line) = &mut view.beat {
-            line.cues.clear();
-        }
         // The VM keeps the frames of a transition that plays, and none of one
         // that shows everything at once.
         let first = self.vm.next_frame().or(frames.into_iter().next());
@@ -297,7 +314,7 @@ impl Player {
         }
         Step {
             frame,
-            view,
+            view: without_cues(view),
             instant,
             notices,
             level: None,
@@ -401,8 +418,23 @@ impl Player {
         preferences.text_speed = preferences.text_speed.clamp(0.0, 1000.0);
         preferences.auto_delay_ms = preferences.auto_delay_ms.min(60_000);
         self.vm.persistent_mut().preferences = preferences;
+        self.vm.retell();
         self.dirty = true;
         self.sound.configure(self.audio_config());
+    }
+
+    /// Tells the story in the first of these languages the game has, for a
+    /// player who has not chosen one. They are the device's, best first.
+    pub fn greet(&mut self, languages: &[String]) {
+        if self.preferences().language.is_some() {
+            return;
+        }
+        let offered = self.game.story.project().languages();
+        if let Some(language) = best_match(languages, &offered) {
+            self.vm.persistent_mut().preferences.language = Some(language.to_owned());
+            self.vm.retell();
+            self.dirty = true;
+        }
     }
 
     /// The files the next beats use, nearest first. The sounds among them that
@@ -437,9 +469,7 @@ impl Player {
         let endings = self.game.story.endings().iter().map(|ending| {
             let reached = profile.endings.contains(&ending.id);
             EndingEntry {
-                title: reached
-                    .then_some(ending.title.as_ref().unwrap_or(&ending.id))
-                    .cloned(),
+                title: reached.then(|| self.vm.title(ending.title.as_ref().unwrap_or(&ending.id))),
                 reached,
             }
         });
@@ -488,6 +518,15 @@ impl Player {
         Ok(StoredSave::new(save, &self.vm.snapshot()))
     }
 
+    /// What the screens show of a save, in the player's language. The line is
+    /// as it was read.
+    pub fn save_info(&self, slot: &str, stored: StoredSave) -> SaveInfo {
+        let mut info = stored.info(slot);
+        info.scene_title = self.vm.title(&info.scene_title);
+        info.label_title = info.label_title.map(|title| self.vm.title(&title));
+        info
+    }
+
     pub(crate) fn keys(&self) -> &Keys {
         &self.keys
     }
@@ -501,6 +540,15 @@ impl Player {
             exact: self.exact,
         }
     }
+}
+
+/// The staging inside a line comes from [`next_cue`](Player::next_cue), when
+/// it is time.
+fn without_cues(mut view: View) -> View {
+    if let Beat::Line(line) = &mut view.beat {
+        line.cues.clear();
+    }
+    view
 }
 
 /// Why Studio's command failed.

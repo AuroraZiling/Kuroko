@@ -10,6 +10,7 @@
 //! `packages/kuroko-web-audio`; elsewhere they are played here.
 
 mod game;
+mod language;
 mod link;
 mod player;
 mod remote;
@@ -20,7 +21,9 @@ mod sound;
 use nsh_core::prelude::*;
 
 pub use crate::{
-    game::{BUNDLE_FILE, CastInfo, GAME_VARIABLE, Game, GameError, GameInfo, StageInfo},
+    game::{
+        BUNDLE_FILE, CastInfo, GAME_VARIABLE, Game, GameError, GameInfo, LanguageInfo, StageInfo,
+    },
     link::{KurokoLink, STUDIO_VARIABLE},
     player::{Click, EndingEntry, Frame, Gallery, GalleryEntry, Player, RemoteError, Step},
     remote::{COMMAND_EVENT, REPORT_EVENT, RemoteCommand, RemoteEvent},

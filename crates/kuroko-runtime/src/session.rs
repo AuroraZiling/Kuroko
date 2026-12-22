@@ -50,10 +50,18 @@ impl KurokoSession {
         open(folder)
     }
 
-    /// What there is to know about the game before it starts.
+    /// What there is to know about the game before it starts, in the player's
+    /// language.
     #[getter]
     pub fn game(&self) -> JsonValue {
-        json(&self.player.game().info())
+        json(&self.player.info())
+    }
+
+    /// The current beat in the player's languages, as after a change of them.
+    /// The story does not move.
+    #[getter]
+    pub fn view(&self) -> JsonValue {
+        json(&self.player.view())
     }
 
     // Commands
@@ -162,6 +170,12 @@ impl KurokoSession {
         Ok(())
     }
 
+    /// Tells the story in the first of the device's languages the game has,
+    /// for a player who has not chosen one.
+    pub fn greet(&mut self, languages: Vec<String>) {
+        self.player.greet(&languages);
+    }
+
     /// The lines the player can go back to, oldest first.
     pub fn backlog(&self) -> JsonValue {
         json(&self.player.backlog())
@@ -220,7 +234,9 @@ impl KurokoSession {
         let stored = stored.map_err(message)?;
         let text = serde_json::to_string(&stored).map_err(message)?;
         Storage::set_item(key, text).map_err(message)?;
-        Ok(json(&stored.info(&slot)))
+        Ok(json(
+            &this.with(|session| session.player.save_info(&slot, stored)),
+        ))
     }
 
     /// Goes on from the save in `slot`.
@@ -237,7 +253,7 @@ impl KurokoSession {
         let info = |key: &String| {
             let slot = keys.slot(key)?;
             match read_save(&Storage::get_item(key)?) {
-                Ok(stored) => Some(stored.info(slot)),
+                Ok(stored) => Some(this.with(|session| session.player.save_info(slot, stored))),
                 Err(error) => {
                     log::warn!("slot {slot}: {error}");
                     None

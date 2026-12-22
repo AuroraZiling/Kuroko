@@ -4,7 +4,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use kuroko_project::{AssetKind, BUNDLE_FORMAT, LoadError, Project, ProjectBundle, ProjectSource};
+use kuroko_project::{
+    AssetKind, BUNDLE_FORMAT, LoadError, Project, ProjectBundle, ProjectSource, language_name,
+};
 use kuroko_vm::Story;
 use serde::Serialize;
 use thiserror::Error;
@@ -62,6 +64,10 @@ pub struct GameInfo {
     pub version: String,
     /// The language scripts are written in.
     pub locale: String,
+    /// The language the story is told in.
+    pub language: String,
+    /// The languages it can be told in, the scripts' first.
+    pub languages: Vec<LanguageInfo>,
     /// The logical stage.
     pub stage: StageInfo,
     /// The look.
@@ -83,6 +89,15 @@ pub struct GameInfo {
     /// The `file:` URL of the folder with the assets, ending in a slash.
     /// `None` on the web, where they lie next to the page.
     pub root_url: Option<String>,
+}
+
+/// A language, as the settings list it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct LanguageInfo {
+    /// Its tag, such as `ja`.
+    pub tag: String,
+    /// What it calls itself.
+    pub name: String,
 }
 
 /// The logical stage.
@@ -192,9 +207,16 @@ impl Game {
         game
     }
 
-    /// What the player shows of the game.
+    /// What the player shows of the game, in the words of its scripts.
     pub fn info(&self) -> GameInfo {
         let project = self.story.project();
+        let languages = project.languages().into_iter().map(|tag| LanguageInfo {
+            tag: tag.to_owned(),
+            name: match project.translation(tag) {
+                Some(translation) => translation.own_name(),
+                None => language_name(tag),
+            },
+        });
         let manifest = &project.manifest;
         let cast = project.cast.iter().map(|card| CastInfo {
             id: card.id.clone(),
@@ -206,6 +228,8 @@ impl Game {
             title: manifest.title.clone(),
             version: manifest.version.clone(),
             locale: manifest.locales.default.clone(),
+            language: manifest.locales.default.clone(),
+            languages: languages.collect(),
             stage: StageInfo {
                 width: manifest.stage.width,
                 height: manifest.stage.height,

@@ -1,0 +1,146 @@
+//! The stage as the story knows it.
+
+use std::collections::BTreeMap;
+
+use kuroko_script::ast::{DialogueMode, Placement};
+use serde::{Deserialize, Serialize};
+
+use crate::view::{PageLine, VoiceView};
+
+/// Everything on stage. It rolls back and is saved with the variables.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct StageState {
+    /// The background.
+    pub background: Option<ImageState>,
+    /// The CG over the background. It hides the characters who were on stage
+    /// when it opened, until the next `@bg` closes it.
+    pub cg: Option<ImageState>,
+    /// The looping video over the background.
+    pub video: Option<VideoState>,
+    /// The characters, in the order they came on.
+    pub characters: Vec<CharacterState>,
+    /// The character whose line it is.
+    pub focus: Option<String>,
+    /// The camera.
+    pub camera: Camera,
+    /// Lasting screen effects and their intensity, by name.
+    pub effects: BTreeMap<String, f64>,
+    /// Whether the HUD is shown.
+    pub hud: bool,
+    /// The music.
+    pub bgm: Option<Bgm>,
+    /// The ambient loops, by name.
+    pub bgs: BTreeMap<String, Bgs>,
+    /// How dialogue is shown.
+    pub mode: DialogueMode,
+    /// The lines of the current full-screen page.
+    pub page: Vec<PageLine>,
+    /// The last line shown, which a choice menu answers.
+    pub last_line: Option<PageLine>,
+    /// The voice clip started since the last line, which belongs to the next one.
+    pub voice: Option<VoiceView>,
+}
+
+impl Default for StageState {
+    fn default() -> Self {
+        Self {
+            background: None,
+            cg: None,
+            video: None,
+            characters: Vec::new(),
+            focus: None,
+            camera: Camera::default(),
+            effects: BTreeMap::new(),
+            hud: true,
+            bgm: None,
+            bgs: BTreeMap::new(),
+            mode: DialogueMode::Adv,
+            page: Vec::new(),
+            last_line: None,
+            voice: None,
+        }
+    }
+}
+
+/// A background or CG.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ImageState {
+    /// The key scripts use.
+    pub key: String,
+    /// What it should show, for the placeholder.
+    pub description: Option<String>,
+}
+
+/// A looping video.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct VideoState {
+    /// The key scripts use.
+    pub key: String,
+}
+
+/// A character on stage.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CharacterState {
+    /// The character's id.
+    pub id: String,
+    /// The expression shown.
+    pub expression: String,
+    /// The position given by the script; `None` leaves it to the formation.
+    pub at: Option<Placement>,
+    /// A factor on the character's default scale.
+    pub scale: f64,
+    /// Whether the sprite is mirrored.
+    pub flip: bool,
+    /// Drawing order; higher is nearer.
+    pub z: i32,
+    /// Whether the current CG hides the character.
+    pub behind_cg: bool,
+}
+
+/// The camera.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Camera {
+    /// The magnification.
+    pub zoom: f64,
+    /// Horizontal offset of the view, as a fraction of the stage's width.
+    pub x: f64,
+    /// Vertical offset of the view, as a fraction of the stage's height.
+    pub y: f64,
+}
+
+impl Default for Camera {
+    fn default() -> Self {
+        Self {
+            zoom: 1.0,
+            x: 0.0,
+            y: 0.0,
+        }
+    }
+}
+
+/// Playing music.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Bgm {
+    /// The key scripts use.
+    pub key: String,
+    /// The file.
+    pub path: Option<String>,
+    /// From 0 to 1.
+    pub volume: f64,
+    /// Where the loop starts, in seconds.
+    pub loop_start: Option<f64>,
+    /// Where the loop ends, in seconds.
+    pub loop_end: Option<f64>,
+}
+
+/// A playing ambient loop.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Bgs {
+    /// The key scripts use.
+    pub key: String,
+    /// The file.
+    pub path: Option<String>,
+    /// From 0 to 1.
+    pub volume: f64,
+}

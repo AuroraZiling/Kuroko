@@ -1,0 +1,560 @@
+//! The VM's commands.
+
+use std::{
+    collections::{BTreeMap, VecDeque},
+    sync::Arc,
+};
+
+use kuroko_project::BeatAnchor;
+use kuroko_script::ast::{AssignOp, DialogueMode};
+
+use crate::{
+    audio::{AudioCommand, restore},
+    compile::{Op, StopOp},
+    error::VmError,
+    persistent::PersistentStore,
+    reduce::{Recorder, Reducer, Session, Staging, Stop, lookup},
+    snapshot::{StageFrame, StageSnapshot, snapshot},
+    stage::StageState,
+    story::Story,
+    vars::StoryVars,
+    view::{BacklogEntry, Beat, Decision, EndedView, HudValue, Transition, View},
+};
+
+/// How many beats the player can go back.
+pub const BACKLOG_LIMIT: usize = 200;
+
+/// A playthrough of a [`Story`].
+#[derive(Debug, Clone)]
+pub struct Vm {
+    pub(crate) story: Arc<Story>,
+    pub(crate) persistent: PersistentStore,
+    pub(crate) session: Session,
+    /// The op of the current beat.
+    pub(crate) at: Option<usize>,
+    pub(crate) view: View,
+    /// The beats the player can go back to; the last one is the current beat
+    /// when that is `recorded`.
+    pub(crate) history: VecDeque<Checkpoint>,
+    pub(crate) recorded: bool,
+    pub(crate) decisions: Vec<Decision>,
+    pending: Pending,
+}
+
+/// A beat to return to: entering `op` from `before` gives it again.
+#[derive(Debug, Clone)]
+pub(crate) struct Checkpoint {
+    pub(crate) op: usize,
+    pub(crate) before: Session,
+    /// How many decisions led here.
+    pub(crate) decisions: usize,
+}
+
+/// What the host has not played yet of the current transition.
+#[derive(Debug, Clone, Default)]
+struct Pending {
+    frames: VecDeque<StageFrame>,
+    cues: VecDeque<StageFrame>,
+    /// Whether the line's text is still being revealed, or the pause or video runs.
+    presenting: bool,
+}
+
+/// What [`Vm::interrupt`] did.
+#[derive(Debug, Clone, PartialEq)]
+pub enum Interrupt {
+    /// Everything still under way snapped to its end: show this frame and the
+    /// whole text. If it cut a pause or a video short, advance.
+    Snapped(Box<StageFrame>),
+    /// Nothing was under way: advance.
+    Settled,
+    /// The script does not let the player cut this short.
+    Locked,
+}
+
+impl Vm {
+    /// A playthrough that has not started.
+    pub fn new(story: Arc<Story>, mut persistent: PersistentStore) -> Self {
+        persistent.conform(&story.project.manifest);
+        let vars = StoryVars::defaults(&story.project.manifest.variables);
+        Self {
+            story,
+            persistent,
+            session: Session {
+                vars,
+                ..Session::default()
+            },
+            at: None,
+            view: View {
+                beat: Beat::Ready,
+                mode: DialogueMode::Adv,
+                page: Vec::new(),
+                hud: None,
+                seen: false,
+                rollback: 0,
+            },
+            history: VecDeque::new(),
+            recorded: false,
+            decisions: Vec::new(),
+            pending: Pending::default(),
+        }
+    }
+
+    /// The story.
+    pub fn story(&self) -> &Arc<Story> {
+        &self.story
+    }
+
+    /// What the player sees now.
+    pub fn view(&self) -> &View {
+        &self.view
+    }
+
+    /// The settled stage of the current beat.
+    pub fn snapshot(&self) -> StageSnapshot {
+        snapshot(&self.story.project, &self.session.stage)
+    }
+
+    /// The story's variables.
+    pub fn vars(&self) -> &StoryVars {
+        &self.session.vars
+    }
+
+    /// The stage as the story knows it.
+    pub fn stage(&self) -> &StageState {
+        &self.session.stage
+    }
+
+    /// The player's profile.
+    pub fn persistent(&self) -> &PersistentStore {
+        &self.persistent
+    }
+
+    /// The player's profile, for changing settings.
+    pub fn persistent_mut(&mut self) -> &mut PersistentStore {
+        &mut self.persistent
+    }
+
+    /// What the player decided so far.
+    pub fn decisions(&self) -> &[Decision] {
+        &self.decisions
+    }
+
+    /// Where the current beat is in the script.
+    pub fn anchor(&self) -> Option<BeatAnchor> {
+        self.at.map(|op| self.story.anchor(op))
+    }
+
+    // Commands
+
+    /// Starts a new game.
+    pub fn start(&mut self) -> Result<Transition, VmError> {
+        let (session, pc) = self.opening()?;
+        let lead = restore(&self.session.stage, &session.stage);
+        let mut fresh = Self::new(
+            Arc::clone(&self.story),
+            std::mem::take(&mut self.persistent),
+        );
+        fresh.session = session;
+        match fresh.play(pc, lead) {
+            Ok(transition) => {
+                *self = fresh;
+                Ok(transition)
+            }
+            Err(error) => {
+                self.persistent = fresh.persistent;
+                Err(error)
+            }
+        }
+    }
+
+    /// The state of a new game and its first op.
+    pub(crate) fn opening(&self) -> Result<(Session, usize), VmError> {
+        let manifest = &self.story.project.manifest;
+        let (scene, label) = (&manifest.entry_scene, &manifest.entry_label);
+        let pc = self.story.program.label(scene, label);
+        let pc = pc.ok_or_else(|| VmError::NoEntry(format!("{scene}#{label}")))?;
+        let mut session = Session {
+            vars: StoryVars::defaults(&manifest.variables),
+            ..Session::default()
+        };
+        let scene = self.story.project.scene(scene);
+        session.stage.mode = scene.map(|scene| scene.default_mode()).unwrap_or_default();
+        Ok((session, pc))
+    }
+
+    /// Goes on from a line, a pause or a video.
+    pub fn step_advance(&mut self) -> Result<Transition, VmError> {
+        match (&self.view.beat, self.at) {
+            (Beat::Line(_) | Beat::Wait(_) | Beat::Video(_), Some(op)) => self.leave(op + 1),
+            (beat, _) => Err(VmError::WrongState {
+                command: "advance",
+                state: beat.state(),
+            }),
+        }
+    }
+
+    /// Chooses the option with this [`index`](crate::OptionView::index).
+    pub fn choose(&mut self, index: usize) -> Result<Transition, VmError> {
+        let Beat::Choice(choice) = &self.view.beat else {
+            let state = self.view.beat.state();
+            return Err(VmError::WrongState {
+                command: "choose",
+                state,
+            });
+        };
+        if !choice
+            .options
+            .iter()
+            .any(|option| option.index == index && option.enabled)
+        {
+            return Err(VmError::InvalidChoice(index));
+        }
+        let target = self.at.and_then(|op| self.story.option_target(op, index));
+        let target = target.ok_or(VmError::InvalidChoice(index))?;
+        self.decide(Decision::Choice(index), target)
+    }
+
+    /// Ends the suspended call `id` with what it returned.
+    pub fn resume_call(
+        &mut self,
+        id: u32,
+        result: &serde_json::Value,
+    ) -> Result<Transition, VmError> {
+        let Beat::Call(view) = &self.view.beat else {
+            return Err(VmError::StaleCall(id));
+        };
+        let Some(op) = self.at.filter(|_| view.id == id) else {
+            return Err(VmError::StaleCall(id));
+        };
+        let spec = &self.story.project.extensions.calls[&view.target];
+        let value = match &spec.returns_schema {
+            None => None,
+            Some(schema) => {
+                let expected = schema.value_type;
+                let value = serde_json::from_value::<kuroko_script::Value>(result.clone()).ok();
+                let value = value.and_then(|value| value.coerce(expected));
+                Some(value.ok_or_else(|| VmError::InvalidReturn {
+                    target: view.target.clone(),
+                    expected,
+                    found: result.to_string(),
+                })?)
+            }
+        };
+        let before = self.session.clone();
+        let story = Arc::clone(&self.story);
+        if let (
+            Some(value),
+            Op::Beat {
+                stop: StopOp::Call(call),
+                ..
+            },
+        ) = (&value, &story.program.ops[op])
+            && let Some(var) = &call.bind
+        {
+            Reducer::new(
+                &story,
+                &mut self.session,
+                &mut self.persistent,
+                Staging::Settle,
+            )
+            .assign(var, AssignOp::Set, value.clone(), op);
+        }
+        self.decide(Decision::Call(value), op + 1)
+            .inspect_err(|_| self.session = before)
+    }
+
+    fn decide(&mut self, decision: Decision, target: usize) -> Result<Transition, VmError> {
+        self.decisions.push(decision);
+        let result = self.leave(target);
+        if result.is_err() {
+            self.decisions.pop();
+        }
+        result
+    }
+
+    /// Goes back `steps` beats, or as far as possible.
+    pub fn rollback(&mut self, steps: usize) -> Result<Transition, VmError> {
+        let steps = steps.min(self.view.rollback);
+        if steps == 0 {
+            return Err(VmError::NothingToRollBack);
+        }
+        // A pause or an ending is not in the history: the last beat there is
+        // already one step back.
+        let dropped = steps - usize::from(!self.recorded);
+        let kept = self.history.len() - dropped;
+        let mut history = self.history.clone();
+        history.truncate(kept);
+        let Some(checkpoint) = history.pop_back() else {
+            return Err(VmError::NothingToRollBack);
+        };
+        let decisions = self.decisions[..checkpoint.decisions].to_vec();
+        let Checkpoint { op, before, .. } = checkpoint;
+        self.settle(op, before, history, decisions)
+    }
+
+    /// The lines the player can go back to, oldest first, the current one included.
+    pub fn backlog(&self) -> Vec<BacklogEntry> {
+        let mut persistent = self.persistent.scratch();
+        let newest = self.history.len() - usize::from(self.recorded);
+        let entry = |(i, checkpoint): (usize, &Checkpoint)| {
+            let mut session = checkpoint.before.clone();
+            let stop = Reducer::new(&self.story, &mut session, &mut persistent, Staging::Settle)
+                .run(checkpoint.op);
+            match stop {
+                Ok(Stop::Beat {
+                    beat: Beat::Line(line),
+                    ..
+                }) => Some(BacklogEntry {
+                    steps: newest - i,
+                    speaker: line.speaker,
+                    runs: line.runs,
+                    voice: line.voice,
+                }),
+                _ => None,
+            }
+        };
+        self.history.iter().enumerate().filter_map(entry).collect()
+    }
+
+    // Playing a transition
+
+    /// The next staging frame. Ask for the first one right after a command,
+    /// and for each other when the one before has held for its time.
+    pub fn next_frame(&mut self) -> Option<StageFrame> {
+        self.pending.frames.pop_front()
+    }
+
+    /// The staging of the line's next cue mark, once the typewriter gets there.
+    pub fn next_cue(&mut self) -> Option<StageFrame> {
+        self.pending.cues.pop_front()
+    }
+
+    /// Reports that the line is fully shown, or that the pause or video is over.
+    pub fn finish_beat(&mut self) {
+        self.pending.presenting = false;
+    }
+
+    /// Whether staging frames are still to come.
+    pub fn has_frames(&self) -> bool {
+        !self.pending.frames.is_empty()
+    }
+
+    /// Whether nothing of the beat is still under way.
+    pub fn is_settled(&self) -> bool {
+        self.pending.frames.is_empty() && !self.pending.presenting
+    }
+
+    /// What a click does while the beat is still under way: text and staging
+    /// snap to their end.
+    pub fn interrupt(&mut self) -> Interrupt {
+        if self.is_settled() {
+            return Interrupt::Settled;
+        }
+        let locked = match &self.view.beat {
+            Beat::Wait(wait) => wait.locked,
+            Beat::Video(video) => !video.skippable,
+            _ => false,
+        };
+        // The staging before a locked pause can be cut short, the pause cannot.
+        if locked && self.pending.frames.is_empty() {
+            return Interrupt::Locked;
+        }
+        let audio = self.drain(true);
+        self.pending.presenting = locked;
+        Interrupt::Snapped(Box::new(self.settled_frame(audio)))
+    }
+
+    /// What holding the skip key does: like [`interrupt`](Self::interrupt),
+    /// but it ends locked pauses and leaves sound effects and voices out.
+    pub fn skip(&mut self) -> StageFrame {
+        let audio = self.drain(false);
+        self.settled_frame(audio)
+    }
+
+    fn settled_frame(&self, audio: Vec<AudioCommand>) -> StageFrame {
+        StageFrame {
+            snapshot: self.snapshot(),
+            cues: Vec::new(),
+            audio,
+            hold_ms: 0,
+        }
+    }
+
+    /// Ends the presentation and returns the audio it had left. A sound
+    /// effect plays once, however often it was still to come.
+    fn drain(&mut self, sounds: bool) -> Vec<AudioCommand> {
+        let Pending { frames, cues, .. } = std::mem::take(&mut self.pending);
+        let mut audio: Vec<AudioCommand> = Vec::new();
+        for command in frames.into_iter().chain(cues).flat_map(|frame| frame.audio) {
+            let keep = match command {
+                AudioCommand::PlaySe { .. } => sounds && !audio.contains(&command),
+                AudioCommand::PlayVoice { .. } => sounds,
+                _ => true,
+            };
+            if keep {
+                audio.push(command);
+            }
+        }
+        audio
+    }
+
+    // The common ground of every command
+
+    /// Leaves the current beat for `pc`.
+    fn leave(&mut self, pc: usize) -> Result<Transition, VmError> {
+        let pending = self.pending.clone();
+        let mut lead = self.drain(false);
+        lead.push(AudioCommand::Advance);
+        let left = self.at;
+        match self.play(pc, lead) {
+            Ok(transition) => {
+                if let Some(op) = left {
+                    let key = self.story.seen_key(op);
+                    self.persistent.seen_beats.insert(key);
+                }
+                Ok(transition)
+            }
+            Err(error) => {
+                self.pending = pending;
+                Err(error)
+            }
+        }
+    }
+
+    /// Runs from `pc` to the next beat, recording the way there. `lead` is
+    /// what the audio layer does first.
+    fn play(&mut self, pc: usize, lead: Vec<AudioCommand>) -> Result<Transition, VmError> {
+        let mut session = self.session.clone();
+        let story = Arc::clone(&self.story);
+        let staging = Staging::Record(Recorder::leading(lead));
+        let mut reducer = Reducer::new(&story, &mut session, &mut self.persistent, staging);
+        let stop = reducer.run(pc)?;
+        let notices = std::mem::take(&mut reducer.notices);
+        let Staging::Record(Recorder { frames, .. }) = reducer.staging else {
+            unreachable!("the reducer keeps its staging")
+        };
+        self.session = session;
+        self.arrive(stop);
+        self.pending = Pending {
+            frames: frames.iter().cloned().collect(),
+            cues: match &self.view.beat {
+                Beat::Line(line) => line.cues.iter().cloned().collect(),
+                _ => VecDeque::new(),
+            },
+            presenting: matches!(
+                self.view.beat,
+                Beat::Line(_) | Beat::Wait(_) | Beat::Video(_)
+            ),
+        };
+        Ok(Transition {
+            frames,
+            view: self.view.clone(),
+            instant: false,
+            notices,
+        })
+    }
+
+    /// `apply_beat_instant`: takes the state `before` the beat at `op`,
+    /// enters the beat and shows it settled. `history` leads up to it.
+    pub(crate) fn settle(
+        &mut self,
+        op: usize,
+        before: Session,
+        history: VecDeque<Checkpoint>,
+        decisions: Vec<Decision>,
+    ) -> Result<Transition, VmError> {
+        let mut session = before;
+        let story = Arc::clone(&self.story);
+        let mut reducer = Reducer::new(&story, &mut session, &mut self.persistent, Staging::Settle);
+        let stop = reducer.run(op)?;
+        let notices = std::mem::take(&mut reducer.notices);
+        let audio = restore(&self.session.stage, &session.stage);
+        self.session = session;
+        self.history = history;
+        self.decisions = decisions;
+        self.arrive(stop);
+        self.pending = Pending::default();
+        let frames = vec![self.settled_frame(audio)];
+        Ok(Transition {
+            frames,
+            view: self.view.clone(),
+            instant: true,
+            notices,
+        })
+    }
+
+    /// Makes `stop` the current beat.
+    fn arrive(&mut self, stop: Stop) {
+        let beat = match stop {
+            Stop::Ended(view) => {
+                (self.at, self.recorded) = (None, false);
+                Beat::Ended(view)
+            }
+            Stop::Beat { op, before, beat } => {
+                self.at = Some(op);
+                self.recorded = beat.is_kept();
+                if self.recorded {
+                    let decisions = self.decisions.len();
+                    self.history.push_back(Checkpoint {
+                        op,
+                        before,
+                        decisions,
+                    });
+                    if self.history.len() > BACKLOG_LIMIT + 1 {
+                        self.history.pop_front();
+                    }
+                }
+                beat
+            }
+        };
+        self.view = View {
+            seen: self.at.is_some_and(|op| {
+                self.persistent
+                    .seen_beats
+                    .contains(&self.story.seen_key(op))
+            }),
+            rollback: self.history.len() - usize::from(self.recorded),
+            hud: self.hud(),
+            mode: self.session.stage.mode,
+            page: self.session.stage.page.clone(),
+            beat,
+        };
+    }
+
+    fn hud(&self) -> Option<Vec<HudValue>> {
+        let value = |path: &str| lookup(&self.session.vars, &self.persistent, path);
+        self.session.stage.hud.then(|| {
+            self.story
+                .hud
+                .iter()
+                .filter_map(|(label, expr)| {
+                    let value = kuroko_script::expr::evaluate(expr, &value).ok()?;
+                    Some(HudValue {
+                        label: label.clone(),
+                        value,
+                    })
+                })
+                .collect()
+        })
+    }
+
+    /// Whether the story is over.
+    pub fn ending(&self) -> Option<&EndedView> {
+        match &self.view.beat {
+            Beat::Ended(ended) => Some(ended),
+            _ => None,
+        }
+    }
+
+    /// Every variable as scripts write it, `persistent.` ones included: what a
+    /// custom HUD or an `@call` screen may read.
+    pub fn variables(&self) -> BTreeMap<String, kuroko_script::Value> {
+        let paths = self.story.project.manifest.variable_paths();
+        paths
+            .filter_map(|path| {
+                let value = lookup(&self.session.vars, &self.persistent, &path)?;
+                Some((path, value))
+            })
+            .collect()
+    }
+}

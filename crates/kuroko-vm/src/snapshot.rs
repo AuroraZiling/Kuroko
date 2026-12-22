@@ -1,0 +1,341 @@
+//! The stage as a renderer sees it.
+
+use kuroko_project::{AssetKind, Facing, FitMode, Project};
+use kuroko_script::ast::Placement;
+use serde::Serialize;
+
+use crate::{
+    audio::AudioCommand,
+    stage::{Camera, CharacterState, StageState},
+};
+
+/// How much larger the speaker is drawn.
+const SPEAKER_SCALE: f64 = 1.02;
+
+/// The settled stage. Two backends given the same snapshot show the same
+/// picture: formation, speaker focus and placeholders are decided here.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct StageSnapshot {
+    /// The stage's logical width.
+    pub width: u32,
+    /// The stage's logical height.
+    pub height: u32,
+    /// How the stage fits a window of another shape.
+    pub fit_mode: FitMode,
+    /// The background, or the CG over it.
+    pub backdrop: Option<Backdrop>,
+    /// A looping video over the background.
+    pub video: Option<VideoSnapshot>,
+    /// The characters, in the order they came on; `z` tells which is in front.
+    pub characters: Vec<CharacterSnapshot>,
+    /// The camera.
+    pub camera: Camera,
+    /// Lasting screen effects, by name.
+    pub effects: Vec<EffectSnapshot>,
+}
+
+/// The image behind the characters.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Backdrop {
+    /// [`AssetKind::Bg`] or [`AssetKind::Cg`].
+    pub kind: AssetKind,
+    /// The key scripts use.
+    pub key: String,
+    /// What it should show, for the placeholder.
+    pub description: Option<String>,
+    /// The file; without one a placeholder card stands in.
+    pub path: Option<String>,
+}
+
+/// A looping video.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct VideoSnapshot {
+    /// The key scripts use.
+    pub key: String,
+    /// The file; without one a placeholder card stands in.
+    pub path: Option<String>,
+}
+
+/// A character, ready to be drawn.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct CharacterSnapshot {
+    /// The character's id.
+    pub id: String,
+    /// The character's name.
+    pub name: String,
+    /// The character's color.
+    pub color: String,
+    /// The expression shown.
+    pub expression: String,
+    /// The images, from bottom to top; none means a placeholder.
+    pub layers: Vec<String>,
+    /// What the placeholder should show.
+    pub placeholder: Option<String>,
+    /// Which way the sprite looks as drawn.
+    pub facing: Facing,
+    /// Where the anchor is on stage, from 0 to 1.
+    pub x: f64,
+    /// Where the anchor is on stage, from 0 to 1.
+    pub y: f64,
+    /// The point of the sprite at `x`, from 0 to 1.
+    pub anchor_x: f64,
+    /// The point of the sprite at `y`, from 0 to 1.
+    pub anchor_y: f64,
+    /// The scale, every factor included.
+    pub scale: f64,
+    /// Whether the sprite is mirrored.
+    pub flip: bool,
+    /// The drawing order, from 0 at the back.
+    pub z: usize,
+    /// 1 for full light; less while someone else speaks.
+    pub brightness: f64,
+    /// Whether it is the character's line.
+    pub speaking: bool,
+}
+
+/// A lasting screen effect.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct EffectSnapshot {
+    /// Its name.
+    pub name: String,
+    /// From 0 to 1.
+    pub intensity: f64,
+}
+
+/// One step of staging.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct StageFrame {
+    /// The stage once the step is done.
+    pub snapshot: StageSnapshot,
+    /// How the changes are animated. A position that changed without a cue
+    /// moves gently.
+    pub cues: Vec<StageCue>,
+    /// What the audio layer does at the start of the step.
+    pub audio: Vec<AudioCommand>,
+    /// How long until the next step may start, in milliseconds.
+    pub hold_ms: u32,
+}
+
+/// How one change of the stage is animated.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "cue", rename_all = "snake_case")]
+#[allow(missing_docs)]
+pub enum StageCue {
+    /// The backdrop changes.
+    Backdrop {
+        transition: String,
+        duration_ms: u32,
+    },
+    /// A character comes on.
+    Enter {
+        character: String,
+        animation: String,
+        duration_ms: u32,
+    },
+    /// A character, no longer in the snapshot, leaves.
+    Exit {
+        character: Box<CharacterSnapshot>,
+        animation: String,
+        duration_ms: u32,
+    },
+    /// A character moves or changes size.
+    Move {
+        character: String,
+        duration_ms: u32,
+        ease: String,
+    },
+    /// The camera moves.
+    Camera { duration_ms: u32 },
+    /// The camera shakes and comes to rest.
+    Shake { intensity: f64, duration_ms: u32 },
+    /// A lasting effect comes in or goes away.
+    Effect { name: String, duration_ms: u32 },
+    /// An effect that is over by itself.
+    Burst {
+        name: String,
+        intensity: f64,
+        duration_ms: u32,
+    },
+}
+
+pub(crate) fn snapshot(project: &Project, stage: &StageState) -> StageSnapshot {
+    let settings = &project.manifest.stage;
+    let (kind, image) = match &stage.cg {
+        Some(cg) => (AssetKind::Cg, Some(cg)),
+        None => (AssetKind::Bg, stage.background.as_ref()),
+    };
+    let path = |kind, key: &str| project.asset(kind, key).map(str::to_owned);
+    StageSnapshot {
+        width: settings.width,
+        height: settings.height,
+        fit_mode: settings.fit_mode,
+        backdrop: image.map(|image| Backdrop {
+            kind,
+            key: image.key.clone(),
+            description: image.description.clone(),
+            path: path(kind, &image.key),
+        }),
+        video: stage.video.as_ref().map(|video| VideoSnapshot {
+            key: video.key.clone(),
+            path: path(AssetKind::Video, &video.key),
+        }),
+        characters: characters(project, stage),
+        camera: stage.camera,
+        effects: stage
+            .effects
+            .iter()
+            .map(|(name, intensity)| EffectSnapshot {
+                name: name.clone(),
+                intensity: *intensity,
+            })
+            .collect(),
+    }
+}
+
+fn characters(project: &Project, stage: &StageState) -> Vec<CharacterSnapshot> {
+    let settings = &project.manifest.stage;
+    let shown: Vec<&CharacterState> = stage
+        .characters
+        .iter()
+        .filter(|character| !character.behind_cg)
+        .collect();
+    let focus = stage.focus.as_deref().filter(|focus| {
+        settings.auto_speaker_focus && shown.iter().any(|character| character.id == *focus)
+    });
+    let positions = formation(&shown, settings.auto_formation);
+
+    // Drawing order: the script's `z`, then the speaker, then who came last.
+    let mut order: Vec<usize> = (0..shown.len()).collect();
+    order.sort_by_key(|i| (shown[*i].z, focus == Some(shown[*i].id.as_str()), *i));
+    let mut ranks = vec![0; shown.len()];
+    for (rank, i) in order.into_iter().enumerate() {
+        ranks[i] = rank;
+    }
+
+    let snapshot = |((character, (x, y)), z): ((&&CharacterState, (f64, f64)), usize)| {
+        let CharacterState { id, expression, .. } = *character;
+        let card = project.cast.get(id);
+        let sprite = project.sprite(id, expression).unwrap_or_default();
+        let speaking = focus == Some(id);
+        let emphasis = if speaking { SPEAKER_SCALE } else { 1.0 };
+        let (anchor_x, anchor_y) = card.map_or((0.5, 1.0), |card| card.anchor);
+        CharacterSnapshot {
+            id: id.clone(),
+            name: card.map_or(id, |card| &card.name).clone(),
+            color: card.map_or("#94a3b8", |card| &card.theme_color).to_owned(),
+            expression: expression.clone(),
+            layers: sprite.layers,
+            placeholder: sprite.description,
+            facing: card.map(|card| card.facing).unwrap_or_default(),
+            x,
+            y,
+            anchor_x,
+            anchor_y,
+            scale: character.scale * card.map_or(1.0, |card| card.default_scale) * emphasis,
+            flip: character.flip,
+            z,
+            brightness: match focus {
+                Some(_) if !speaking => settings.dim_non_speaker_brightness,
+                _ => 1.0,
+            },
+            speaking,
+        }
+    };
+    shown
+        .iter()
+        .zip(positions)
+        .zip(ranks)
+        .map(snapshot)
+        .collect()
+}
+
+/// Where each character stands. A character placed by the script takes the
+/// nearest place of the formation; the others share the rest, from left to
+/// right in the order they came on.
+fn formation(characters: &[&CharacterState], automatic: bool) -> Vec<(f64, f64)> {
+    let mut free = if automatic {
+        slots(characters.len())
+    } else {
+        Vec::new()
+    };
+    let given: Vec<Option<(f64, f64)>> = characters
+        .iter()
+        .map(|character| {
+            let at = match character.at? {
+                Placement::Slot(slot) => (slot.x(), 1.0),
+                Placement::Point(x, y) => (x, y),
+            };
+            let distance = |i: &usize| (free[*i] - at.0).abs();
+            let nearest = (0..free.len()).min_by(|a, b| distance(a).total_cmp(&distance(b)));
+            if let Some(nearest) = nearest {
+                free.remove(nearest);
+            }
+            Some(at)
+        })
+        .collect();
+    let mut free = free.into_iter();
+    given
+        .into_iter()
+        .map(|at| at.unwrap_or_else(|| (free.next().unwrap_or(0.5), 1.0)))
+        .collect()
+}
+
+fn slots(count: usize) -> Vec<f64> {
+    match count {
+        0 => Vec::new(),
+        1 => vec![0.5],
+        2 => vec![0.3, 0.7],
+        3 => vec![0.2, 0.5, 0.8],
+        4 => vec![0.15, 0.38, 0.62, 0.85],
+        _ => {
+            let step = 0.8 / (count - 1) as f64;
+            (0..count).map(|i| 0.1 + step * i as f64).collect()
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use kuroko_script::ast::Slot;
+
+    use super::*;
+
+    fn places(at: &[Option<Placement>]) -> Vec<f64> {
+        let characters: Vec<CharacterState> = at
+            .iter()
+            .map(|at| CharacterState {
+                id: String::new(),
+                expression: String::new(),
+                at: *at,
+                scale: 1.0,
+                flip: false,
+                z: 0,
+                behind_cg: false,
+            })
+            .collect();
+        let characters: Vec<_> = characters.iter().collect();
+        formation(&characters, true)
+            .into_iter()
+            .map(|(x, _)| x)
+            .collect()
+    }
+
+    #[test]
+    fn characters_spread_evenly() {
+        assert_eq!(places(&[None]), [0.5]);
+        assert_eq!(places(&[None; 2]), [0.3, 0.7]);
+        assert_eq!(places(&[None; 3]), [0.2, 0.5, 0.8]);
+        assert_eq!(places(&[None; 4]), [0.15, 0.38, 0.62, 0.85]);
+        assert_eq!(places(&[None; 5]).len(), 5);
+    }
+
+    #[test]
+    fn placed_characters_take_a_place_of_the_formation() {
+        let left = Some(Placement::Slot(Slot::Left));
+        assert_eq!(places(&[None, left]), [0.7, 0.25]);
+        assert_eq!(
+            places(&[None, Some(Placement::Point(0.9, 0.5)), None]),
+            [0.2, 0.9, 0.5]
+        );
+    }
+}

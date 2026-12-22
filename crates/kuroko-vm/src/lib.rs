@@ -1,0 +1,66 @@
+//! The deterministic, snapshotable visual novel VM.
+//!
+//! One reducer runs everything: playing, rollback, saves, Studio's
+//! cursor-as-preview and headless playtests. The VM knows nothing of time,
+//! windows or sound devices. A command such as [`Vm::step_advance`] returns a
+//! [`Transition`]: the stage frames and audio commands on the way, and what
+//! the player sees next. The host plays it and reports back.
+//!
+//! State has three tiers. [`StoryVars`] and [`StageState`] roll back and are
+//! saved; the [`PersistentStore`] is separate and never rolls back.
+//!
+//! ```
+//! use kuroko_project::{MemorySource, Project};
+//! use kuroko_vm::{Beat, PersistentStore, Story, Vm};
+//!
+//! let source = MemorySource::new()
+//!     .with("kuroko.json", r#"{ "schema_version": 1, "id": "com.example.a", "title": "A",
+//!         "version": "1", "entry_scene": "main" }"#)
+//!     .with("scenes/main.scene.md", "Hello.\n\n@ending done \"Done\"\n");
+//! let story = Story::new(Project::load(&source).unwrap().project);
+//! let mut vm = Vm::new(story.into(), PersistentStore::default());
+//! assert!(matches!(vm.start().unwrap().view.beat, Beat::Line(_)));
+//! assert!(matches!(vm.step_advance().unwrap().view.beat, Beat::Ended(_)));
+//! ```
+
+mod audio;
+mod compile;
+mod error;
+mod explore;
+mod jump;
+mod persistent;
+mod playtest;
+mod preload;
+mod reduce;
+mod save;
+mod snapshot;
+mod stage;
+mod story;
+mod text;
+mod vars;
+mod view;
+mod vm;
+
+pub use crate::{
+    audio::AudioCommand,
+    error::{Location, VmError},
+    jump::JumpOutcome,
+    persistent::{PersistentStore, Preferences, VoicePreference},
+    playtest::{
+        EndingReport, LabelRef, PlaytestLimits, PlaytestRunner, RouteReport, RouteStep, SweepReport,
+    },
+    save::{LoadOutcome, SAVE_FORMAT, SaveInfo, SaveSlot, SavedBeat},
+    snapshot::{
+        Backdrop, CharacterSnapshot, EffectSnapshot, StageCue, StageFrame, StageSnapshot,
+        VideoSnapshot,
+    },
+    stage::{Bgm, Bgs, Camera, CharacterState, ImageState, StageState, VideoState},
+    story::{EndingInfo, GalleryImage, Story},
+    text::{TextMark, TextMarkKind, TextRun},
+    vars::StoryVars,
+    view::{
+        BacklogEntry, Beat, CallView, ChoiceView, Decision, EndedView, HudValue, LineView,
+        OptionView, PageLine, Speaker, Transition, VideoView, View, VoiceView, WaitView,
+    },
+    vm::{BACKLOG_LIMIT, Interrupt, Vm},
+};

@@ -1,0 +1,924 @@
+//! The one reducer behind everything the VM does.
+
+use std::borrow::Cow;
+
+use kuroko_project::{AssetKind, PERSISTENT_PREFIX};
+use kuroko_script::{
+    Expr, Value,
+    ast::{
+        Action, Animation, AssignOp, CallDirective, Dialogue, DialogueMode, Directive, Inline,
+        ModeChange, StopTarget,
+    },
+    expr::{assign, evaluate},
+};
+
+use crate::{
+    audio::{AudioCommand, play_bgm, play_bgs},
+    compile::{Op, OptionOp, StopOp},
+    error::VmError,
+    persistent::PersistentStore,
+    snapshot::{StageCue, StageFrame, snapshot},
+    stage::{Bgm, Bgs, Camera, CharacterState, ImageState, StageState, VideoState},
+    story::Story,
+    text::{TextRun, flatten},
+    vars::StoryVars,
+    view::{
+        Beat, CallView, ChoiceView, EndedView, LineView, OptionView, PageLine, Speaker, VideoView,
+        VoiceView, WaitView,
+    },
+};
+
+/// Operations between two stops before the story counts as looping. No
+/// script gets near it: a scene has some hundred lines.
+const STEP_LIMIT: usize = 100_000;
+
+/// Durations of animations whose script gives none, in milliseconds.
+mod default {
+    pub(super) const TRANSITION: u32 = 500;
+    pub(super) const ENTER: u32 = 300;
+    pub(super) const EXIT: u32 = 300;
+    pub(super) const MOVE: u32 = 400;
+    pub(super) const CAMERA: u32 = 600;
+    pub(super) const SHAKE: u32 = 500;
+    pub(super) const EFFECT: u32 = 400;
+    pub(super) const CROSSFADE: u32 = 500;
+    pub(super) const STOP: u32 = 500;
+}
+
+/// The state that rolls back.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub(crate) struct Session {
+    pub(crate) vars: StoryVars,
+    pub(crate) stage: StageState,
+    /// How many beats were entered so far; it names suspended calls.
+    pub(crate) beats: u32,
+}
+
+/// What becomes of staging.
+#[derive(Debug)]
+pub(crate) enum Staging {
+    /// Every step is recorded, for playing it.
+    Record(Recorder),
+    /// Only the settled stage is kept: `apply_beat_instant`.
+    Settle,
+    /// The stage is left alone, for exploring where the story can go.
+    Ignore,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct Recorder {
+    pub(crate) frames: Vec<StageFrame>,
+    pub(crate) cues: Vec<StageCue>,
+    pub(crate) audio: Vec<AudioCommand>,
+    /// Inside a line, a cue is one frame, however long its parts wait.
+    cue_hold: Option<u32>,
+}
+
+impl Recorder {
+    /// A recorder whose first frame starts with `audio`.
+    pub(crate) fn leading(audio: Vec<AudioCommand>) -> Self {
+        Self {
+            audio,
+            ..Self::default()
+        }
+    }
+}
+
+/// Where a run stopped.
+#[derive(Debug)]
+#[allow(
+    clippy::large_enum_variant,
+    reason = "moved once per beat, never stored"
+)]
+pub(crate) enum Stop {
+    Beat {
+        op: usize,
+        /// The state from which entering `op` gives this beat again.
+        before: Session,
+        beat: Beat,
+    },
+    Ended(EndedView),
+}
+
+pub(crate) struct Reducer<'a> {
+    pub(crate) story: &'a Story,
+    pub(crate) session: &'a mut Session,
+    pub(crate) persistent: &'a mut PersistentStore,
+    pub(crate) staging: Staging,
+    pub(crate) notices: Vec<String>,
+}
+
+impl<'a> Reducer<'a> {
+    pub(crate) fn new(
+        story: &'a Story,
+        session: &'a mut Session,
+        persistent: &'a mut PersistentStore,
+        staging: Staging,
+    ) -> Self {
+        Self {
+            story,
+            session,
+            persistent,
+            staging,
+            notices: Vec::new(),
+        }
+    }
+
+    /// Runs from `pc` to the next beat, and enters it.
+    pub(crate) fn run(&mut self, mut pc: usize) -> Result<Stop, VmError> {
+        let story = self.story;
+        for _ in 0..STEP_LIMIT {
+            pc = match &story.program.ops[pc] {
+                Op::Goto(target) => *target,
+                Op::Branch {
+                    condition,
+                    otherwise,
+                } => {
+                    if self.condition(condition, pc) {
+                        pc + 1
+                    } else {
+                        *otherwise
+                    }
+                }
+                Op::Dangling(target) => {
+                    self.notice(pc, &format!("the jump target `{target}` does not exist"));
+                    return Ok(self.end(None, None));
+                }
+                Op::Ending { id, title } => {
+                    self.persistent.endings.insert(id.clone());
+                    return Ok(self.end(Some(id.clone()), title.clone()));
+                }
+                Op::End => return Ok(self.end(None, None)),
+                Op::Beat { stop, .. } => {
+                    let before = self.session.clone();
+                    match self.enter(pc, stop) {
+                        Entered::Beat(beat) => {
+                            return Ok(Stop::Beat {
+                                op: pc,
+                                before,
+                                beat,
+                            });
+                        }
+                        Entered::Passed(next) => next,
+                    }
+                }
+                Op::Stage(_) | Op::Set { .. } => {
+                    self.apply(pc);
+                    pc + 1
+                }
+            };
+        }
+        Err(VmError::InfiniteLoop(story.location(pc)))
+    }
+
+    /// Enters the beat at `op`, if it is one and stops here, and returns the
+    /// state before it too.
+    pub(crate) fn stop_at(&mut self, op: usize) -> Option<(Session, Beat)> {
+        let Op::Beat { stop, .. } = &self.story.program.ops[op] else {
+            return None;
+        };
+        let before = self.session.clone();
+        match self.enter(op, stop) {
+            Entered::Beat(beat) => Some((before, beat)),
+            Entered::Passed(_) => None,
+        }
+    }
+
+    /// Applies an op that neither stops nor moves the story.
+    pub(crate) fn apply(&mut self, pc: usize) {
+        match &self.story.program.ops[pc] {
+            Op::Stage(directive) => self.stage(directive, pc),
+            Op::Set { var, op, value } => {
+                if let Some(value) = self.evaluate(value, pc) {
+                    self.assign(var, *op, value, pc);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn end(&mut self, ending: Option<String>, title: Option<String>) -> Stop {
+        self.close(0);
+        Stop::Ended(EndedView { ending, title })
+    }
+
+    fn notice(&mut self, op: usize, message: &str) {
+        self.notices
+            .push(format!("{}: {message}", self.story.location(op)));
+    }
+
+    // Variables
+
+    fn lookup(&self, path: &str) -> Option<Value> {
+        lookup(&self.session.vars, self.persistent, path)
+    }
+
+    fn evaluate(&mut self, expr: &Expr, op: usize) -> Option<Value> {
+        match evaluate(expr, &|path| self.lookup(path)) {
+            Ok(value) => Some(value),
+            Err(error) => {
+                self.notice(op, &error.message);
+                None
+            }
+        }
+    }
+
+    /// Whether a condition holds; one that fails to evaluate does not.
+    fn condition(&mut self, expr: &Expr, op: usize) -> bool {
+        matches!(self.evaluate(expr, op), Some(Value::Bool(true)))
+    }
+
+    pub(crate) fn assign(&mut self, var: &str, op: AssignOp, value: Value, at: usize) {
+        let declared = self.story.project.manifest.variable_type(var);
+        let (Some(declared), Some(current)) = (declared, self.lookup(var)) else {
+            return self.notice(at, &format!("undeclared variable `{var}`"));
+        };
+        let result = match assign(op, current, value, Default::default()) {
+            Ok(result) => result,
+            Err(error) => return self.notice(at, &format!("`{var}` is unchanged: {error}")),
+        };
+        let found = result.value_type();
+        let Some(result) = result.coerce(declared) else {
+            let message = format!("`{var}` is unchanged: it is {declared}, this is {found}");
+            return self.notice(at, &message);
+        };
+        match var.strip_prefix(PERSISTENT_PREFIX) {
+            Some(name) => self.persistent.vars.insert(name.to_owned(), result),
+            None => self.session.vars.0.insert(var.to_owned(), result),
+        };
+    }
+
+    // Recording
+
+    fn cue(&mut self, cue: impl FnOnce() -> StageCue) {
+        if let Staging::Record(recorder) = &mut self.staging {
+            recorder.cues.push(cue());
+        }
+    }
+
+    fn audio(&mut self, command: impl FnOnce() -> AudioCommand) {
+        if let Staging::Record(recorder) = &mut self.staging {
+            recorder.audio.push(command());
+        }
+    }
+
+    /// Ends a frame that holds for `hold_ms`.
+    fn close(&mut self, hold_ms: u32) {
+        if let Staging::Record(recorder) = &mut self.staging {
+            recorder.frames.push(StageFrame {
+                snapshot: snapshot(&self.story.project, &self.session.stage),
+                cues: std::mem::take(&mut recorder.cues),
+                audio: std::mem::take(&mut recorder.audio),
+                hold_ms,
+            });
+        }
+    }
+
+    /// `wait`: what follows starts once `duration_ms` have passed.
+    fn wait(&mut self, wait: bool, duration_ms: u32) {
+        if !wait {
+            return;
+        }
+        if let Staging::Record(Recorder {
+            cue_hold: Some(hold),
+            ..
+        }) = &mut self.staging
+        {
+            *hold = (*hold).max(duration_ms);
+        } else {
+            self.close(duration_ms);
+        }
+    }
+
+    /// The staging of a `{do: ...}` cue as one frame.
+    fn cue_frame(&mut self, actions: &[Action], op: usize) -> Option<StageFrame> {
+        if let Staging::Record(recorder) = &mut self.staging {
+            recorder.cue_hold = Some(0);
+        }
+        for action in actions {
+            self.stage(&action.directive, op);
+        }
+        let Staging::Record(recorder) = &mut self.staging else {
+            return None;
+        };
+        let hold = recorder.cue_hold.take().unwrap_or_default();
+        self.close(hold);
+        let Staging::Record(recorder) = &mut self.staging else {
+            return None;
+        };
+        recorder.frames.pop()
+    }
+
+    // Beats
+
+    fn enter(&mut self, op: usize, stop: &StopOp) -> Entered {
+        let beat = match stop {
+            StopOp::Dialogue(dialogue) => self.line(op, Some(dialogue), &dialogue.text),
+            StopOp::Narration(text) => self.line(op, None, text),
+            StopOp::Choice { options, end } => match self.choice(op, options) {
+                Some(choice) => Beat::Choice(choice),
+                None => return Entered::Passed(*end),
+            },
+            StopOp::Call(call) => match self.call(op, call) {
+                Some(call) => Beat::Call(call),
+                None => return Entered::Passed(op + 1),
+            },
+            StopOp::Wait {
+                duration_ms,
+                locked,
+            } => {
+                self.close(0);
+                Beat::Wait(WaitView {
+                    duration_ms: *duration_ms,
+                    locked: *locked,
+                })
+            }
+            StopOp::Video { key, skippable } => {
+                self.close(0);
+                let path = self.path(AssetKind::Video, key);
+                Beat::Video(VideoView {
+                    key: key.clone(),
+                    path,
+                    skippable: *skippable,
+                })
+            }
+        };
+        self.session.beats += 1;
+        Entered::Beat(beat)
+    }
+
+    fn line(&mut self, op: usize, dialogue: Option<&Dialogue>, text: &[Inline]) -> Beat {
+        let mut view = LineView {
+            speaker: None,
+            runs: Vec::new(),
+            marks: Vec::new(),
+            cues: Vec::new(),
+            voice: None,
+            auto_advance: false,
+        };
+        if matches!(self.staging, Staging::Ignore) {
+            return Beat::Line(view);
+        }
+        let id = dialogue.and_then(|dialogue| self.resolve(&dialogue.speaker));
+        if let Some(dialogue) = dialogue {
+            view.speaker = Some(self.speaker(dialogue, id.as_deref()));
+            if let Some(id) = &id
+                && let Some(expression) = &dialogue.expression
+                && let Some(character) = on_stage(&mut self.session.stage, id)
+            {
+                character.expression.clone_from(expression);
+            }
+            if let Some(key) = &dialogue.voice {
+                self.voice(key, id.clone());
+            }
+        }
+        self.session.stage.focus = id;
+        view.voice = self.session.stage.voice.take();
+        self.close(0);
+
+        let flat = flatten(text, &mut |path| {
+            self.lookup(path)
+                .map_or_else(|| format!("{{{{{path}}}}}"), |value| value.to_string())
+        });
+        view.cues = flat
+            .cues
+            .iter()
+            .filter_map(|cue| self.cue_frame(cue, op))
+            .collect();
+        view.marks = flat.marks;
+        view.auto_advance = flat.no_wait;
+        view.runs = flat.runs;
+
+        let line = PageLine {
+            speaker: view.speaker.clone(),
+            runs: view.runs.clone(),
+        };
+        let stage = &mut self.session.stage;
+        if stage.mode == DialogueMode::Nvl {
+            stage.page.push(line.clone());
+        }
+        stage.last_line = Some(line);
+        Beat::Line(view)
+    }
+
+    fn speaker(&self, dialogue: &Dialogue, id: Option<&str>) -> Speaker {
+        let card = id.and_then(|id| self.story.project.cast.get(id));
+        let name = dialogue.display_as.as_ref().or(card.map(|card| &card.name));
+        Speaker {
+            id: card.map(|card| card.id.clone()),
+            name: name.unwrap_or(&dialogue.speaker).clone(),
+            color: card.map(|card| card.theme_color.clone()),
+        }
+    }
+
+    /// The menu, or `None` when no option can be chosen.
+    fn choice(&mut self, op: usize, options: &[OptionOp]) -> Option<ChoiceView> {
+        let mut shown = Vec::new();
+        for (index, option) in options.iter().enumerate() {
+            if let Some(condition) = &option.condition
+                && !self.condition(condition, op)
+            {
+                continue;
+            }
+            let disabled = option.disabled_if.as_ref();
+            let disabled = disabled.filter(|disabled| self.condition(&disabled.condition, op));
+            shown.push(OptionView {
+                index,
+                runs: self.runs(&option.label),
+                enabled: disabled.is_none(),
+                hint: disabled.and_then(|disabled| disabled.hint.clone()),
+            });
+        }
+        if !shown.iter().any(|option| option.enabled) {
+            return None;
+        }
+        self.close(0);
+        Some(ChoiceView {
+            prompt: self.session.stage.last_line.clone(),
+            options: shown,
+        })
+    }
+
+    fn runs(&self, text: &[Inline]) -> Vec<TextRun> {
+        if matches!(self.staging, Staging::Ignore) {
+            return Vec::new();
+        }
+        let value = |path: &str| self.lookup(path).map(|value| value.to_string());
+        flatten(text, &mut |path| value(path).unwrap_or_default()).runs
+    }
+
+    fn call(&mut self, op: usize, call: &CallDirective) -> Option<CallView> {
+        let target = &call.target;
+        let Some(spec) = self.story.project.extensions.calls.get(target) else {
+            self.notice(
+                op,
+                &format!("`{target}` is not registered in ui/extensions.json"),
+            );
+            return None;
+        };
+        let mut args = std::collections::BTreeMap::new();
+        for (name, value) in &call.args {
+            if let Some(value) = self.evaluate(value, op) {
+                let declared = spec.args_schema.get(name).map(|arg| arg.value_type);
+                let coerced = declared.and_then(|declared| value.clone().coerce(declared));
+                args.insert(name.clone(), coerced.unwrap_or(value));
+            }
+        }
+        self.close(0);
+        Some(CallView {
+            id: self.session.beats,
+            target: target.clone(),
+            kind: spec.kind,
+            module: spec.module_path(),
+            args,
+        })
+    }
+
+    // Staging
+
+    fn resolve(&self, name: &str) -> Option<String> {
+        self.story
+            .project
+            .cast
+            .resolve(name)
+            .map(|character| character.id.clone())
+    }
+
+    /// The character a directive names, on stage.
+    fn known(&mut self, name: &str, op: usize) -> Option<String> {
+        let id = self.resolve(name);
+        if id.is_none() {
+            self.notice(op, &format!("there is no character `{name}`"));
+        }
+        id
+    }
+
+    fn path(&self, kind: AssetKind, key: &str) -> Option<String> {
+        self.story.project.asset(kind, key).map(str::to_owned)
+    }
+
+    fn voice(&mut self, key: &str, character: Option<String>) {
+        let path = self.path(AssetKind::Voice, key);
+        let voice = VoiceView {
+            key: key.to_owned(),
+            path,
+            character,
+        };
+        let card = voice
+            .character
+            .as_ref()
+            .and_then(|id| self.story.project.cast.get(id));
+        let gain = card.map_or(1.0, |card| card.voice_gain);
+        self.audio(|| AudioCommand::PlayVoice {
+            key: voice.key.clone(),
+            path: voice.path.clone(),
+            character: voice.character.clone(),
+            gain,
+        });
+        self.session.stage.voice = Some(voice);
+    }
+
+    fn backdrop(&mut self, transition: Option<&Animation>, wait: bool) {
+        let (name, duration_ms) = animation(transition, "dissolve", default::TRANSITION);
+        self.cue(|| StageCue::Backdrop {
+            transition: name.into_owned(),
+            duration_ms,
+        });
+        self.wait(wait, duration_ms);
+    }
+
+    fn stage(&mut self, directive: &Directive, op: usize) {
+        if matches!(self.staging, Staging::Ignore) {
+            return;
+        }
+        match directive {
+            Directive::Bg {
+                key,
+                description,
+                transition,
+                wait,
+            } => {
+                let stage = &mut self.session.stage;
+                stage.background = Some(ImageState {
+                    key: key.clone(),
+                    description: description.clone(),
+                });
+                stage.cg = None;
+                stage.video = None;
+                for character in &mut stage.characters {
+                    character.behind_cg = false;
+                }
+                self.backdrop(transition.as_ref(), *wait);
+            }
+            Directive::Cg {
+                key,
+                description,
+                transition,
+                unlock,
+                wait,
+            } => {
+                let stage = &mut self.session.stage;
+                stage.cg = Some(ImageState {
+                    key: key.clone(),
+                    description: description.clone(),
+                });
+                stage.video = None;
+                for character in &mut stage.characters {
+                    character.behind_cg = true;
+                }
+                if *unlock != Some(false) {
+                    self.persistent.unlocked_cgs.insert(key.clone());
+                }
+                self.backdrop(transition.as_ref(), *wait);
+            }
+            Directive::Video { key, .. } => {
+                self.session.stage.video = Some(VideoState { key: key.clone() });
+            }
+            Directive::Show {
+                character, wait, ..
+            } => {
+                if let Some(id) = self.known(character, op) {
+                    let duration = self.show(id, directive);
+                    self.wait(*wait, duration);
+                }
+            }
+            Directive::Move {
+                character,
+                at,
+                scale,
+                duration_ms,
+                ease,
+                wait,
+            } => {
+                let Some(id) = self.known(character, op) else {
+                    return;
+                };
+                let Some(character) = on_stage(&mut self.session.stage, &id) else {
+                    return self.notice(op, &format!("`{id}` is not on stage"));
+                };
+                character.at = at.or(character.at);
+                character.scale = scale.unwrap_or(character.scale);
+                let duration_ms = duration_ms.unwrap_or(default::MOVE);
+                let ease = ease.clone().unwrap_or_else(|| "ease_in_out".to_owned());
+                self.cue(|| StageCue::Move {
+                    character: id,
+                    duration_ms,
+                    ease,
+                });
+                self.wait(*wait, duration_ms);
+            }
+            Directive::Hide {
+                character,
+                exit,
+                wait,
+            } => {
+                let leaving = match character {
+                    None => self
+                        .session
+                        .stage
+                        .characters
+                        .iter()
+                        .map(|c| c.id.clone())
+                        .collect(),
+                    Some(name) => self.known(name, op).into_iter().collect::<Vec<_>>(),
+                };
+                let duration = self.hide(&leaving, exit.as_ref());
+                self.wait(*wait, duration);
+            }
+            Directive::Camera {
+                zoom,
+                pan,
+                shake,
+                duration_ms,
+                reset,
+                wait,
+            } => {
+                let camera = &mut self.session.stage.camera;
+                let before = *camera;
+                if *reset {
+                    *camera = Camera::default();
+                }
+                camera.zoom = zoom.unwrap_or(camera.zoom);
+                (camera.x, camera.y) = pan.unwrap_or((camera.x, camera.y));
+                let moved = *camera != before;
+                let mut longest = 0;
+                if moved {
+                    let duration_ms = duration_ms.unwrap_or(default::CAMERA);
+                    longest = duration_ms;
+                    self.cue(|| StageCue::Camera { duration_ms });
+                }
+                if let Some((intensity, shake)) = *shake {
+                    let duration_ms = shake.or(*duration_ms).unwrap_or(default::SHAKE);
+                    longest = longest.max(duration_ms);
+                    self.cue(|| StageCue::Shake {
+                        intensity,
+                        duration_ms,
+                    });
+                }
+                self.wait(*wait, longest);
+            }
+            Directive::Fx {
+                effect,
+                intensity,
+                duration_ms,
+                clear,
+            } => {
+                self.effect(effect, intensity.unwrap_or(1.0), *duration_ms, *clear);
+            }
+            Directive::Hud { visible } => self.session.stage.hud = *visible,
+            Directive::Mode { mode } => {
+                let stage = &mut self.session.stage;
+                if *mode != ModeChange::Nvl {
+                    stage.page.clear();
+                }
+                stage.mode = match mode {
+                    ModeChange::Adv => DialogueMode::Adv,
+                    ModeChange::Nvl | ModeChange::NvlClear => DialogueMode::Nvl,
+                };
+            }
+            Directive::Voice { key, character } => {
+                let character = character.as_ref().and_then(|name| self.known(name, op));
+                self.voice(key, character);
+            }
+            Directive::Bgm { .. }
+            | Directive::Bgs { .. }
+            | Directive::Se { .. }
+            | Directive::Stop { .. } => self.sound(directive),
+            Directive::Wait { .. }
+            | Directive::Set { .. }
+            | Directive::Jump(_)
+            | Directive::Call(_)
+            | Directive::Ending { .. }
+            | Directive::Return => {}
+        }
+    }
+
+    /// `@show`; returns how long the entrance takes.
+    fn show(&mut self, id: String, directive: &Directive) -> u32 {
+        let Directive::Show {
+            expression,
+            at,
+            scale,
+            flip,
+            z,
+            enter,
+            ..
+        } = directive
+        else {
+            return 0;
+        };
+        let card = self.story.project.cast.get(&id);
+        let stage = &mut self.session.stage;
+        let entering = on_stage(stage, &id).is_none_or(|character| character.behind_cg);
+        if on_stage(stage, &id).is_none() {
+            let expression = card
+                .and_then(|card| card.default_expression())
+                .unwrap_or("normal");
+            stage.characters.push(CharacterState {
+                id: id.clone(),
+                expression: expression.to_owned(),
+                at: None,
+                scale: 1.0,
+                flip: false,
+                z: 0,
+                behind_cg: false,
+            });
+        }
+        if let Some(character) = on_stage(stage, &id) {
+            character.behind_cg = false;
+            if let Some(expression) = expression {
+                character.expression.clone_from(expression);
+            }
+            character.at = at.or(character.at);
+            character.scale = scale.unwrap_or(character.scale);
+            character.flip = flip.unwrap_or(character.flip);
+            character.z = z.unwrap_or(character.z);
+        }
+        if !entering && enter.is_none() {
+            return 0;
+        }
+        let (animation, duration_ms) = animation(enter.as_ref(), "fade", default::ENTER);
+        let animation = animation.into_owned();
+        self.cue(|| StageCue::Enter {
+            character: id,
+            animation,
+            duration_ms,
+        });
+        duration_ms
+    }
+
+    /// `@hide`; returns how long the exit takes.
+    fn hide(&mut self, leaving: &[String], exit: Option<&Animation>) -> u32 {
+        let (animation, duration_ms) = animation(exit, "fade", default::EXIT);
+        let mut visible = Vec::new();
+        if matches!(self.staging, Staging::Record(_)) {
+            visible = snapshot(&self.story.project, &self.session.stage).characters;
+            visible.retain(|character| leaving.contains(&character.id));
+        }
+        let stage = &mut self.session.stage;
+        stage
+            .characters
+            .retain(|character| !leaving.contains(&character.id));
+        if stage
+            .focus
+            .as_ref()
+            .is_some_and(|focus| leaving.contains(focus))
+        {
+            stage.focus = None;
+        }
+        for character in visible {
+            let animation = animation.clone().into_owned();
+            let character = Box::new(character);
+            self.cue(|| StageCue::Exit {
+                character,
+                animation,
+                duration_ms,
+            });
+        }
+        duration_ms
+    }
+
+    fn effect(&mut self, effect: &str, intensity: f64, duration_ms: Option<u32>, clear: bool) {
+        let name = effect.to_owned();
+        let effects = &mut self.session.stage.effects;
+        // A flash is over by itself, and so is a glitch of a given length.
+        let burst = effect == "flash" || (effect == "glitch" && duration_ms.is_some());
+        let duration_ms = duration_ms.unwrap_or(default::EFFECT);
+        if clear {
+            if effects.remove(effect).is_some() {
+                self.cue(|| StageCue::Effect { name, duration_ms });
+            }
+        } else if burst {
+            self.cue(|| StageCue::Burst {
+                name,
+                intensity,
+                duration_ms,
+            });
+        } else {
+            effects.insert(name.clone(), intensity);
+            self.cue(|| StageCue::Effect { name, duration_ms });
+        }
+    }
+
+    fn sound(&mut self, directive: &Directive) {
+        match directive {
+            Directive::Bgm {
+                key,
+                fade_ms,
+                volume,
+                loop_start,
+                loop_end,
+            } => {
+                let bgm = Bgm {
+                    key: key.clone(),
+                    path: self.path(AssetKind::Bgm, key),
+                    volume: volume.unwrap_or(1.0),
+                    loop_start: *loop_start,
+                    loop_end: *loop_end,
+                };
+                let before = self.session.stage.bgm.replace(bgm.clone());
+                let default = if before.is_some() {
+                    default::CROSSFADE
+                } else {
+                    0
+                };
+                self.persistent.heard_bgm.insert(key.clone());
+                self.audio(|| play_bgm(&bgm, fade_ms.unwrap_or(default)));
+            }
+            Directive::Bgs {
+                id,
+                key,
+                fade_ms,
+                volume,
+            } => {
+                let bgs = Bgs {
+                    key: key.clone(),
+                    path: self.path(AssetKind::Bgs, key),
+                    volume: volume.unwrap_or(1.0),
+                };
+                self.session.stage.bgs.insert(id.clone(), bgs.clone());
+                self.audio(|| play_bgs(id, &bgs, fade_ms.unwrap_or(default::CROSSFADE)));
+            }
+            Directive::Se { key, volume, rate } => {
+                let path = self.path(AssetKind::Se, key);
+                self.audio(|| AudioCommand::PlaySe {
+                    key: key.clone(),
+                    path,
+                    volume: volume.unwrap_or(1.0),
+                    rate: rate.unwrap_or(1.0),
+                });
+            }
+            Directive::Stop { target, fade_ms } => {
+                let fade_ms = fade_ms.unwrap_or(default::STOP);
+                let stage = &mut self.session.stage;
+                let command = match target {
+                    StopTarget::Bgm => {
+                        stage.bgm = None;
+                        AudioCommand::StopBgm { fade_ms }
+                    }
+                    StopTarget::Bgs(id) => {
+                        stage
+                            .bgs
+                            .retain(|name, _| id.as_ref().is_some_and(|id| id != name));
+                        AudioCommand::StopBgs {
+                            id: id.clone(),
+                            fade_ms,
+                        }
+                    }
+                    StopTarget::Voice => {
+                        stage.voice = None;
+                        AudioCommand::StopVoice { fade_ms }
+                    }
+                    StopTarget::All => {
+                        stage.bgm = None;
+                        stage.bgs.clear();
+                        stage.voice = None;
+                        AudioCommand::StopAll { fade_ms }
+                    }
+                };
+                self.audio(|| command);
+            }
+            _ => {}
+        }
+    }
+}
+
+#[allow(
+    clippy::large_enum_variant,
+    reason = "moved once per beat, never stored"
+)]
+enum Entered {
+    Beat(Beat),
+    /// The beat has nothing to stop for; the story goes on at this op.
+    Passed(usize),
+}
+
+pub(crate) fn lookup(vars: &StoryVars, persistent: &PersistentStore, path: &str) -> Option<Value> {
+    match path.strip_prefix(PERSISTENT_PREFIX) {
+        Some(name) => persistent.vars.get(name).cloned(),
+        None => vars.get(path).cloned(),
+    }
+}
+
+fn on_stage<'s>(stage: &'s mut StageState, id: &str) -> Option<&'s mut CharacterState> {
+    stage
+        .characters
+        .iter_mut()
+        .find(|character| character.id == id)
+}
+
+/// The name and duration of an animation; `none` takes no time.
+fn animation<'n>(
+    given: Option<&'n Animation>,
+    name: &'n str,
+    duration_ms: u32,
+) -> (Cow<'n, str>, u32) {
+    match given {
+        Some(given) if given.name == "none" => (Cow::Borrowed("none"), 0),
+        Some(given) => (
+            Cow::Borrowed(given.name.as_str()),
+            given.duration_ms.unwrap_or(duration_ms),
+        ),
+        None => (Cow::Borrowed(name), duration_ms),
+    }
+}

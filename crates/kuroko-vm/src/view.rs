@@ -1,0 +1,235 @@
+//! What the player sees and may do.
+
+use std::collections::BTreeMap;
+
+use kuroko_project::CallKind;
+use kuroko_script::{Value, ast::DialogueMode};
+use serde::{Deserialize, Serialize};
+
+use crate::{
+    snapshot::StageFrame,
+    text::{TextMark, TextRun},
+};
+
+/// The result of a command: how the stage gets to the next beat, and the beat.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Transition {
+    /// The staging before the beat, in order; never empty. Each frame holds
+    /// for its `hold_ms` before the next one. The beat starts with the last.
+    pub frames: Vec<StageFrame>,
+    /// The beat.
+    pub view: View,
+    /// Whether everything is shown at once, as after a rollback: no
+    /// typewriter, no staging on the way.
+    pub instant: bool,
+    /// Problems in the script that were passed over.
+    pub notices: Vec<String>,
+}
+
+/// What the player sees besides the stage.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct View {
+    /// What the story stopped for.
+    pub beat: Beat,
+    /// How dialogue is shown.
+    pub mode: DialogueMode,
+    /// The full-screen page in `nvl` mode, the current line included.
+    pub page: Vec<PageLine>,
+    /// The built-in HUD's values, or `None` while it is hidden.
+    pub hud: Option<Vec<HudValue>>,
+    /// Whether the player has read this beat before.
+    pub seen: bool,
+    /// How many beats the player can go back.
+    pub rollback: usize,
+}
+
+/// What the story stopped for.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
+pub enum Beat {
+    /// The story has not started.
+    Ready,
+    /// A line, until the player advances.
+    Line(LineView),
+    /// A menu, until the player chooses.
+    Choice(ChoiceView),
+    /// A custom screen or function, until it returns.
+    Call(CallView),
+    /// A pause that ends by itself.
+    Wait(WaitView),
+    /// A video that plays once.
+    Video(VideoView),
+    /// The story is over.
+    Ended(EndedView),
+}
+
+impl Beat {
+    /// Whether the player can go back to it. Going back to a pause would only
+    /// play it again, and to a function only run it again.
+    pub(crate) fn is_kept(&self) -> bool {
+        match self {
+            Beat::Wait(_) | Beat::Video(_) => false,
+            Beat::Call(call) => call.kind == CallKind::Ui,
+            _ => true,
+        }
+    }
+
+    pub(crate) fn state(&self) -> &'static str {
+        match self {
+            Beat::Ready => "not started",
+            Beat::Line(_) => "showing a line",
+            Beat::Choice(_) => "waiting for a choice",
+            Beat::Call(_) => "waiting for a call",
+            Beat::Wait(_) => "pausing",
+            Beat::Video(_) => "playing a video",
+            Beat::Ended(_) => "over",
+        }
+    }
+}
+
+/// Who speaks.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Speaker {
+    /// The character's id, or `None` for a name without a card.
+    pub id: Option<String>,
+    /// The name on the nameplate.
+    pub name: String,
+    /// The nameplate's color.
+    pub color: Option<String>,
+}
+
+/// A line of dialogue or narration.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct LineView {
+    /// Who speaks; `None` for narration.
+    pub speaker: Option<Speaker>,
+    /// The text.
+    pub runs: Vec<TextRun>,
+    /// Pauses and staging between its characters.
+    pub marks: Vec<TextMark>,
+    /// The staging of each cue mark, in order.
+    pub cues: Vec<StageFrame>,
+    /// The voice clip that goes with it.
+    pub voice: Option<VoiceView>,
+    /// Whether the story goes on by itself once the line is shown (`{nw}`).
+    pub auto_advance: bool,
+}
+
+/// A voice clip.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct VoiceView {
+    /// The key scripts use.
+    pub key: String,
+    /// The file.
+    pub path: Option<String>,
+    /// The id of the speaking character.
+    pub character: Option<String>,
+}
+
+/// A line already shown.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PageLine {
+    /// Who spoke.
+    pub speaker: Option<Speaker>,
+    /// The text.
+    pub runs: Vec<TextRun>,
+}
+
+/// A choice menu.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ChoiceView {
+    /// The line the menu answers.
+    pub prompt: Option<PageLine>,
+    /// The options shown.
+    pub options: Vec<OptionView>,
+}
+
+/// One option of a menu.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct OptionView {
+    /// Its position in the script, hidden options included: what
+    /// [`choose`](crate::Vm::choose) takes.
+    pub index: usize,
+    /// The text.
+    pub runs: Vec<TextRun>,
+    /// Whether it can be chosen.
+    pub enabled: bool,
+    /// Why not.
+    pub hint: Option<String>,
+}
+
+/// A suspended `@call`.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct CallView {
+    /// What [`resume_call`](crate::Vm::resume_call) must name.
+    pub id: u32,
+    /// `ui:Name` or `logic:Name`.
+    pub target: String,
+    /// What runs it.
+    pub kind: CallKind,
+    /// Its module, project-relative.
+    pub module: String,
+    /// The arguments.
+    pub args: BTreeMap<String, Value>,
+}
+
+/// A timed pause.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct WaitView {
+    /// How long, in milliseconds.
+    pub duration_ms: u32,
+    /// Whether a click cannot end it early.
+    pub locked: bool,
+}
+
+/// A video that plays once.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct VideoView {
+    /// The key scripts use.
+    pub key: String,
+    /// The file; without one the video is a placeholder card.
+    pub path: Option<String>,
+    /// Whether a click ends it early.
+    pub skippable: bool,
+}
+
+/// The end of the story.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct EndedView {
+    /// The ending's id; `None` when the story just stopped or returned.
+    pub ending: Option<String>,
+    /// Its title.
+    pub title: Option<String>,
+}
+
+/// One value of the HUD.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct HudValue {
+    /// The label.
+    pub label: String,
+    /// The value.
+    pub value: Value,
+}
+
+/// A line of the backlog.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct BacklogEntry {
+    /// How many beats back it is: what [`rollback`](crate::Vm::rollback) takes.
+    pub steps: usize,
+    /// Who spoke.
+    pub speaker: Option<Speaker>,
+    /// The text.
+    pub runs: Vec<TextRun>,
+    /// The voice clip, for replaying it.
+    pub voice: Option<VoiceView>,
+}
+
+/// What the player decided at a beat that asked them to.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Decision {
+    /// The option they chose.
+    Choice(usize),
+    /// What the call returned.
+    Call(Option<Value>),
+}

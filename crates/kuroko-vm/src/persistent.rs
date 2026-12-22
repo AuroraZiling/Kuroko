@@ -1,0 +1,111 @@
+//! What outlives every playthrough.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use kuroko_project::{Manifest, VariableDecl};
+use kuroko_script::Value;
+use serde::{Deserialize, Serialize};
+
+/// The profile of a player: it never rolls back and belongs to no save.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct PersistentStore {
+    /// `persistent.*` variables, without the prefix.
+    pub vars: BTreeMap<String, Value>,
+    /// Beats the player has read, as opaque keys.
+    pub seen_beats: BTreeSet<String>,
+    /// Keys of the CGs shown so far.
+    pub unlocked_cgs: BTreeSet<String>,
+    /// Keys of the music heard so far.
+    pub heard_bgm: BTreeSet<String>,
+    /// Ids of the endings reached.
+    pub endings: BTreeSet<String>,
+    /// The player's settings.
+    pub preferences: Preferences,
+}
+
+/// The player's settings.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Preferences {
+    /// Characters the typewriter reveals per second; 0 shows text at once.
+    pub text_speed: f64,
+    /// How long auto-play lingers on a finished line, in milliseconds.
+    pub auto_delay_ms: u32,
+    /// Whether skipping goes on through text not read yet.
+    pub skip_unread: bool,
+    /// Volume of everything, from 0 to 1.
+    pub master_volume: f64,
+    /// Volume of the music.
+    pub bgm_volume: f64,
+    /// Volume of the ambience.
+    pub bgs_volume: f64,
+    /// Volume of the sound effects.
+    pub se_volume: f64,
+    /// Volume of the voices.
+    pub voice_volume: f64,
+    /// Whether advancing cuts the voice off; the manifest's choice when absent.
+    pub voice_interrupt: Option<bool>,
+    /// Settings of single characters' voices, by character id.
+    pub voices: BTreeMap<String, VoicePreference>,
+}
+
+/// The setting of one character's voice.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct VoicePreference {
+    /// Volume, from 0 to 1.
+    pub volume: f64,
+    /// Whether the voice is off.
+    pub muted: bool,
+}
+
+impl Default for VoicePreference {
+    fn default() -> Self {
+        Self {
+            volume: 1.0,
+            muted: false,
+        }
+    }
+}
+
+impl Default for Preferences {
+    fn default() -> Self {
+        Self {
+            text_speed: 40.0,
+            auto_delay_ms: 1200,
+            skip_unread: false,
+            master_volume: 1.0,
+            bgm_volume: 0.7,
+            bgs_volume: 0.7,
+            se_volume: 0.8,
+            voice_volume: 1.0,
+            voice_interrupt: None,
+            voices: BTreeMap::new(),
+        }
+    }
+}
+
+impl PersistentStore {
+    /// Gives every declared variable a value of its declared type, and forgets
+    /// variables the game no longer has.
+    pub(crate) fn conform(&mut self, manifest: &Manifest) {
+        let restored = |(name, declared): (&String, &VariableDecl)| {
+            let kept = self.vars.get(name).cloned();
+            let value = kept.and_then(|value| value.coerce(declared.value_type));
+            (
+                name.clone(),
+                value.unwrap_or_else(|| declared.default.clone()),
+            )
+        };
+        self.vars = manifest.persistent_variables.iter().map(restored).collect();
+    }
+
+    /// A store with the same variables and nothing else, for trying things out.
+    pub(crate) fn scratch(&self) -> Self {
+        Self {
+            vars: self.vars.clone(),
+            ..Self::default()
+        }
+    }
+}

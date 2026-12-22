@@ -1,0 +1,7 @@
+{
+  "name": "kuroko-web-audio",
+  "id": "app.kuroko.web-audio",
+  "version": "0.1.0",
+  "nsh": ">=0.10",
+  "exports": { "kuroko-web-audio": "src/index.ts" }
+}

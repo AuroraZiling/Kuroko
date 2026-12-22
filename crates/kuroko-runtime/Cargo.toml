@@ -1,0 +1,25 @@
+[package]
+name = "kuroko-runtime"
+description = "The Kuroko player's native module: one playthrough with its sound and saves, for NSH apps."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+kuroko-audio.workspace = true
+kuroko-project.workspace = true
+kuroko-vm.workspace = true
+log.workspace = true
+nsh-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[[test]]
+name = "runtime"
+path = "tests/runtime/main.rs"

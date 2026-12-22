@@ -1,0 +1,57 @@
+//! What Kuroko Studio says to a player it runs, and what it hears back.
+//!
+//! The messages cross NSH's `HostChannel`: Studio sends [`RemoteCommand`]s as
+//! the event [`COMMAND_EVENT`], and the player posts [`RemoteEvent`]s as
+//! [`REPORT_EVENT`].
+
+use kuroko_project::{BeatAnchor, ProjectBundle};
+use serde::{Deserialize, Serialize};
+
+/// The host event that carries a [`RemoteCommand`].
+pub const COMMAND_EVENT: &str = "kuroko.command";
+/// The host function a [`RemoteEvent`] is posted to.
+pub const REPORT_EVENT: &str = "kuroko.report";
+
+/// What Studio may ask for.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "op", rename_all = "snake_case")]
+pub enum RemoteCommand {
+    /// Starts a new game.
+    Start,
+    /// Goes on from a line, a pause or a video.
+    Advance,
+    /// Chooses an option by its position in the script.
+    Choose {
+        /// The position, from 0, hidden options included.
+        index: usize,
+    },
+    /// Goes back.
+    Rollback {
+        /// How many beats.
+        steps: usize,
+    },
+    /// Goes to a beat, playing up to it where the story leads there.
+    Jump {
+        /// The beat.
+        anchor: BeatAnchor,
+    },
+    /// Takes the edited project and stays at the current beat.
+    Reload {
+        /// The project.
+        bundle: ProjectBundle,
+    },
+}
+
+/// What a player reports.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "event", rename_all = "snake_case")]
+pub enum RemoteEvent {
+    /// A beat is shown.
+    Beat {
+        /// Which; `None` before the story and after its end.
+        anchor: Option<BeatAnchor>,
+        /// Whether the player got there the way the story goes. After a jump
+        /// it may have been forced, with variables at their defaults.
+        exact: bool,
+    },
+}

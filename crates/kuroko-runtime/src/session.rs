@@ -1,0 +1,273 @@
+//! The class TSX plays a game with.
+
+use std::time::Duration;
+
+use nsh_core::{JsonValue, prelude::*, storage::Storage, time::unix_ms};
+use serde::{Serialize, de::DeserializeOwned};
+
+use crate::{
+    game::Game,
+    player::{Player, read_save},
+};
+
+/// How often the end of a voice line is looked for.
+const VOICE_POLL: Duration = Duration::from_millis(50);
+
+/// One player at one game.
+#[class]
+pub struct KurokoSession {
+    player: Player,
+}
+
+#[class]
+impl KurokoSession {
+    /// Opens a game from the text of its `game.json`. The host plays its
+    /// sound.
+    pub fn new(bundle: String) -> Result<Self, String> {
+        let game = Game::from_bundle(&bundle).map_err(message)?;
+        Ok(Self {
+            player: Player::new(game),
+        })
+    }
+
+    /// Opens the game in `folder`, or the one that came with this player, and
+    /// plays its sound on this device. Throws on the web, where games are
+    /// opened with `new`.
+    pub fn open(folder: Option<String>) -> Result<KurokoSession, String> {
+        open(folder)
+    }
+
+    /// What there is to know about the game before it starts.
+    #[getter]
+    pub fn game(&self) -> JsonValue {
+        json(&self.player.game().info())
+    }
+
+    // Commands
+
+    /// Ends the story and plays the title screen's music; what the host has
+    /// to play.
+    pub fn title(&mut self) -> JsonValue {
+        json(&self.player.title())
+    }
+
+    /// Starts a new game.
+    pub fn start(&mut self) -> Result<JsonValue, String> {
+        result(self.player.start())
+    }
+
+    /// Goes on from a line, a pause or a video.
+    pub fn advance(&mut self) -> Result<JsonValue, String> {
+        result(self.player.advance())
+    }
+
+    /// Goes on while the player skips: past a beat they may skip without its
+    /// staging and sounds, and the step is `instant`; else as `advance`.
+    pub fn skip_ahead(&mut self) -> Result<JsonValue, String> {
+        result(self.player.skip_ahead())
+    }
+
+    /// Chooses the option with this `index`.
+    pub fn choose(&mut self, index: u32) -> Result<JsonValue, String> {
+        result(self.player.choose(index as usize))
+    }
+
+    /// Ends the suspended call `id` with what it returned.
+    pub fn resume_call(&mut self, id: u32, value: JsonValue) -> Result<JsonValue, String> {
+        result(self.player.resume_call(id, &value))
+    }
+
+    /// Goes back `steps` beats, or as far as possible.
+    pub fn rollback(&mut self, steps: u32) -> Result<JsonValue, String> {
+        result(self.player.rollback(steps as usize))
+    }
+
+    /// Does what Studio asks; `null` when nothing on stage changes.
+    pub fn remote(&mut self, command: JsonValue) -> Result<JsonValue, String> {
+        let command = parse(command)?;
+        result(self.player.remote(command))
+    }
+
+    /// What Studio hears after each step.
+    pub fn report(&self) -> JsonValue {
+        json(&self.player.report())
+    }
+
+    // Playing a step
+
+    /// The next staging frame of the current step, or `null`.
+    pub fn next_frame(&mut self) -> JsonValue {
+        json(&self.player.next_frame())
+    }
+
+    /// The staging of the line's next cue mark, or `null`.
+    pub fn next_cue(&mut self) -> JsonValue {
+        json(&self.player.next_cue())
+    }
+
+    /// Reports that the line is fully shown, or that the pause or video is
+    /// over.
+    pub fn finish_beat(&mut self) {
+        self.player.finish_beat();
+    }
+
+    /// What a click does while the beat is still under way.
+    pub fn interrupt(&mut self) -> JsonValue {
+        json(&self.player.interrupt())
+    }
+
+    // Sound
+
+    /// Resolves once no voice line plays on this device.
+    pub async fn voice_end(this: Instance<Self>) {
+        while this.with_mut(|session| session.player.voice_playing()) {
+            timer(VOICE_POLL).await;
+        }
+    }
+
+    /// Plays a voice line of the backlog again; what the host has to play.
+    pub fn replay_voice(&mut self, voice: JsonValue) -> Result<JsonValue, String> {
+        let voice = parse(voice)?;
+        Ok(json(&self.player.replay_voice(voice)))
+    }
+
+    /// The settings of the audio layer, for a host that plays the sound.
+    pub fn audio_config(&self) -> JsonValue {
+        json(&self.player.audio_config())
+    }
+
+    // Menus
+
+    /// The player's settings.
+    pub fn preferences(&self) -> JsonValue {
+        json(self.player.preferences())
+    }
+
+    /// Changes the player's settings.
+    pub fn set_preferences(&mut self, preferences: JsonValue) -> Result<(), String> {
+        self.player.set_preferences(parse(preferences)?);
+        Ok(())
+    }
+
+    /// The lines the player can go back to, oldest first.
+    pub fn backlog(&self) -> JsonValue {
+        json(&self.player.backlog())
+    }
+
+    /// The CGs and endings, and which of them the player has found.
+    pub fn gallery(&self) -> JsonValue {
+        json(&self.player.gallery())
+    }
+
+    /// The files the next beats use, nearest first, for loading them ahead of
+    /// time.
+    pub fn upcoming(&self) -> Vec<String> {
+        self.player.vm().upcoming_assets()
+    }
+
+    /// The story's variables by name, `persistent.` ones included.
+    pub fn variables(&self) -> JsonValue {
+        json(&self.player.vm().variables())
+    }
+
+    /// What a call returns when its component is missing.
+    pub fn mock_return(&self, target: String) -> JsonValue {
+        self.player.mock_return(&target)
+    }
+
+    // Storage
+
+    /// Takes the player's profile from the device. Await it before the first
+    /// command.
+    pub async fn restore(this: Instance<Self>) {
+        let key = this.with(|session| session.player.keys().profile());
+        if let Some(profile) = Storage::get_item(&key) {
+            this.with_mut(|session| session.player.restore(&profile));
+        }
+    }
+
+    /// Keeps the player's profile on the device, if it changed.
+    pub async fn flush(this: Instance<Self>) -> Result<(), String> {
+        let (key, profile) = this.with_mut(|session| {
+            let profile = session.player.take_profile();
+            (session.player.keys().profile(), profile)
+        });
+        match profile {
+            Some(profile) => Storage::set_item(key, profile).map_err(message),
+            None => Ok(()),
+        }
+    }
+
+    /// Saves the current beat in `slot`; what the slot then shows.
+    pub async fn save(this: Instance<Self>, slot: String) -> Result<JsonValue, String> {
+        let (key, stored) = this.with(|session| {
+            let stored = session.player.save(unix_ms() as u64);
+            (session.player.keys().save(&slot), stored)
+        });
+        let stored = stored.map_err(message)?;
+        let text = serde_json::to_string(&stored).map_err(message)?;
+        Storage::set_item(key, text).map_err(message)?;
+        Ok(json(&stored.info(&slot)))
+    }
+
+    /// Goes on from the save in `slot`.
+    pub async fn load(this: Instance<Self>, slot: String) -> Result<JsonValue, String> {
+        let key = this.with(|session| session.player.keys().save(&slot));
+        let text = Storage::get_item(&key).ok_or("the slot is empty")?;
+        let stored = read_save(&text)?;
+        result(this.with_mut(|session| session.player.load(&stored)))
+    }
+
+    /// Every slot that holds a save of this game. Damaged ones are left out.
+    pub async fn saves(this: Instance<Self>) -> JsonValue {
+        let keys = this.with(|session| session.player.keys().clone());
+        let info = |key: &String| {
+            let slot = keys.slot(key)?;
+            match read_save(&Storage::get_item(key)?) {
+                Ok(stored) => Some(stored.info(slot)),
+                Err(error) => {
+                    log::warn!("slot {slot}: {error}");
+                    None
+                }
+            }
+        };
+        let saves: Vec<_> = Storage::get_all_keys().iter().filter_map(info).collect();
+        json(&saves)
+    }
+
+    /// Empties `slot`.
+    pub async fn delete_save(this: Instance<Self>, slot: String) {
+        let key = this.with(|session| session.player.keys().save(&slot));
+        Storage::remove_item(&key);
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+fn open(_: Option<String>) -> Result<KurokoSession, String> {
+    Err("a browser cannot read folders: open a game with `new KurokoSession(bundle)`".to_owned())
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn open(folder: Option<String>) -> Result<KurokoSession, String> {
+    let folder = folder.map_or_else(Game::folder, Into::into);
+    let mut player = Player::new(Game::from_folder(&folder).map_err(message)?);
+    player.play_sound();
+    Ok(KurokoSession { player })
+}
+
+/// The types here always have a JSON form.
+fn json(value: &impl Serialize) -> JsonValue {
+    serde_json::to_value(value).unwrap_or_default()
+}
+
+fn result<T: Serialize, E: ToString>(value: Result<T, E>) -> Result<JsonValue, String> {
+    value.map(|value| json(&value)).map_err(message)
+}
+
+fn parse<T: DeserializeOwned>(value: JsonValue) -> Result<T, String> {
+    serde_json::from_value(value).map_err(message)
+}
+
+fn message(error: impl ToString) -> String {
+    error.to_string()
+}

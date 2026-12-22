@@ -1,0 +1,140 @@
+# The player's design
+
+Kuroko are the stagehands in black: on stage all evening, never looked at. The player's interface does the same. The
+picture and the words are the show; everything else keeps still, stays at the edges, and answers at once when touched.
+
+## Principles
+
+- **The story has the screen.** One surface at a time: the dialogue, or a menu over it, never both.
+- **A game looks like itself.** Every color, radius and font comes from the game's `theme.json`, through the tokens
+  below. No component names a color. Characters' colors and `{color}` are the writer's data.
+- **Nothing moves the words.** A line is laid out once, whole; revealing it changes visibility only.
+- **Every state is the VM's.** The interface shows steps and sends commands. It decides nothing about the story.
+- **Missing art is a storyboard.** A placeholder says what belongs there, in the character's color, and looks meant.
+
+## Scale
+
+The stage is 1920 × 1080 logical points, scaled to the window. The interface is laid out for 1280 × 720 and scaled with
+the stage, never below 0.62, so that dialogue stays above 13 points on a phone. On a tall window the interface takes the
+whole window and the stage sits in its middle. Design in interface points: a 44-point target is `h-11`.
+
+| Step | Points | Use |
+|---|---|---|
+| `text-xs` | 12 | Slot numbers, dates, hints |
+| `text-sm` | 14 | Quick actions, secondary text |
+| `text-base` | 16 | Controls, lists |
+| `text-xl` | 20 | Titles of menus, the nameplate |
+| dialogue | `typography.dialogue_font_size` | Dialogue, choices |
+| `text-6xl` | 60 | The game's title |
+
+Spacing follows Tailwind's scale; menus use 48 at the sides, 24 between sections and 12 between items.
+
+## Tokens
+
+`src/theme.ts` turns the resolved `theme.json` into these. The menus' palette belongs to the preset, the rest follows
+the writer's overrides.
+
+| Token | Role |
+|---|---|
+| `background`, `foreground` | Menus |
+| `card`, `card-foreground` | Slots, rows, dialogs |
+| `muted`, `muted-foreground` | Tracks, secondary text |
+| `border`, `ring` | Hairlines, keyboard focus |
+| `primary`, `primary-foreground` | The accent: main action, value, selection |
+| `destructive` | Deleting a save |
+| `dialogue`, `dialogue-foreground`, `dialogue-muted` | The dialogue box, choices, the HUD |
+| `nameplate`, `nameplate-foreground` | The speaker's name, where the character has no color |
+| `stage` | Behind the stage |
+| `scrim` | Under dialogs and custom screens |
+| `radius`, `radius-lg` | Controls and boxes; large surfaces |
+
+## Controls (`src/ui`)
+
+Screens are composed from these only: `Button` (`primary`, `secondary`, `ghost`, `danger`; `sm`, `md`, `lg`),
+`IconButton`, `Slider`, `Switch`, `Tabs`, `Page` (a full-window menu), `Confirm`, `Toaster`, `Icon`. Icons are one
+family, drawn on 24 points with a stroke of 2 and round ends.
+
+Hover washes the surface, pressing scales it (0.97, small controls 0.94), the keyboard's focus shows a ring of 2 points
+in `ring`. Targets are at least 44 points high, the quick actions through their hit area.
+
+## Motion
+
+| Token | Value | Use |
+|---|---|---|
+| `fast` | 120 ms, ease-out | Press, hover |
+| `base` | 200 ms, ease-out | Selections, small surfaces |
+| `slow` | 320 ms, ease-in-out | Pages, the interface hiding |
+| `settle` | spring 320 / 30 | Choices, dialogs |
+
+The staging's own durations are the script's. "Reduced" is what a player who asked for less motion sees.
+
+### Stage
+
+| Change | Motion | Reduced |
+|---|---|---|
+| Background or CG changes | The script's transition, through its WGSL program | Cross-fade |
+| Character enters, leaves | The script's animation: fade, slide 160 points, or pop from 0.92 | Fade |
+| Character moves without a cue (formation) | Glides, 400 ms, ease-in-out | Jumps |
+| Expression changes | New face fades in over the old, 160 ms | Same |
+| Speaker changes | Others dim, speaker grows by 1.02, 180 ms | Same, no growth |
+| Camera | Zoom and pan together, the script's duration | Jumps |
+| Shake | Decays over its duration | None |
+| Flash | White, falling off | Dimmed to a third |
+| Rain, glitch | Continuous while they last, still while a menu is open | Still |
+
+### Dialogue
+
+| Change | Motion | Reduced |
+|---|---|---|
+| Box appears, disappears | Rises 12 points and fades, `base` | Fade |
+| Text | Revealed at the player's speed, in place | Same |
+| `{shake}`, `{wave}` | Letters move in their own boxes | Still |
+| Line finished | The mark at the end breathes, 2 points | Still |
+| Speaker's name changes | None: it belongs to the line | |
+| Auto and skip | The button fills with the accent, `fast` | Same |
+| Interface hidden | Fades, `slow` | Same |
+
+### Choices, calls, HUD
+
+| Change | Motion | Reduced |
+|---|---|---|
+| Menu opens | Options rise 16 points, 50 ms apart, `settle` | Fade together |
+| Option hovered, focused | Wash, accent edge, `fast` | Same |
+| Option chosen | It stays while the others fade, `base` | Same |
+| Custom screen opens | Scrim fades, content rises, `base` | Fade |
+| HUD value changes | None: it is read, not watched | |
+| Ending | Its title fades in over the last picture, 900 ms, and stays 1.5 s before a press leaves it | Same |
+
+### Menus
+
+| Change | Motion | Reduced |
+|---|---|---|
+| Title appears | Title, then the menu, 60 ms apart, `slow` | Fade |
+| Page opens, closes | Fades; opening, it grows from 0.985, `settle` | Fade |
+| Tab, page of slots changes | The mark slides, `base`; the content cross-fades, `fast` | Fade |
+| Save written | The slot's picture fades in, `slow`; a toast comes down from the top, 200 ms | Fade |
+| Slider dragged | Follows the pointer, no easing | Same |
+| Switch | Thumb slides, `base` | Jumps |
+| Dialog opens | Fades and grows from 0.96, `settle` | Fade |
+
+## Sound
+
+The interface is silent. The game's own sound is the only one.
+
+## Storyboards
+
+A background without a picture says what it is in the top left corner, where characters rarely stand. A character
+without one is a figure in shades of their color, opaque, with name, expression and stage direction. Each gradient has a
+solid color under it: while a screen effect is on, the web draws the stage without gradients.
+
+## Keyboard
+
+Space or Enter advances, the wheel or Page Up goes back, Ctrl held skips, A toggles auto, S and L save and load, B opens
+the backlog, H or a right-click hides the interface, F5 and F9 save and load quickly, Escape opens the menu and closes
+what is on top, 1 to 9 choose. Every control is also a stop of Tab. The story's keys are bound only while the story has the
+window; during a custom screen only Escape, F5 and F9 stay, as the letters may be typed into it.
+
+On the web the browser has the full-screen switch, so the settings show none.
+
+By touch: a tap advances, a swipe to the right goes back, a swipe up opens the backlog, a long press hides the
+interface.

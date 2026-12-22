@@ -1,0 +1,73 @@
+// The app the tests open: the whole player at a game of `host.params`, either
+// a `scene` in a small game, or the `files` of a whole one in the folder `root`.
+
+import { host, mount, setTheme, Text, View } from "nsh";
+import { Button } from "nsh/base";
+import { Window } from "nsh/desktop";
+import { KurokoSession } from "kuroko/runtime";
+
+import { collector, gameTheme, Player, PlayerView, type Session, type Sound } from "../src/index";
+
+const { scene, files: whole, root, manifest, assets = [], theme } = host.params as {
+  scene?: string;
+  files?: Record<string, string>;
+  root?: string;
+  manifest?: object;
+  assets?: string[];
+  theme?: object;
+};
+
+const files = whole ?? {
+  "kuroko.json": JSON.stringify({
+    schema_version: 1,
+    id: "com.example.test",
+    title: "Test Game",
+    version: "1.0.0",
+    entry_scene: "main",
+    variables: { name: { type: "string", default: "Yuma" }, love: { type: "int", default: 0 } },
+    ...manifest,
+  }),
+  "theme.json": JSON.stringify(theme ?? { hud: { enabled: true, items: [{ label: "Love", expr: "love" }] } }),
+  "characters/rin.yaml": 'id: rin\nname: Rin\ntheme_color: "#f472b6"\nexpressions:\n  normal:\n    placeholder: "A work apron"\n  shy:\n    placeholder: "Turned away"\n',
+  "ui/extensions.json": JSON.stringify({
+    calls: {
+      "ui:Sign": { kind: "ui", module: "./Sign.tsx", returns_schema: { type: "string" }, mock_return: "Mock" },
+      "ui:Later": { kind: "ui", module: "./Later.tsx", returns_schema: { type: "string" }, mock_return: "Mock" },
+      "logic:double": { kind: "logic", module: "./logic.ts", args_schema: { n: { type: "int" } }, returns_schema: { type: "int" }, mock_return: 0 },
+    },
+  }),
+  "scenes/main.scene.md": scene!,
+};
+
+const { api, ui } = collector();
+api.screen("ui:Sign", (props) => (
+  <View class="gap-2 bg-card p-4">
+    <Text>Sign here</Text>
+    <Button accessibilityLabel="Sign as Mio" onPress={() => props.complete("Mio")}>
+      <Text>Mio</Text>
+    </Button>
+    <Button accessibilityLabel="Sign with a number" onPress={() => props.complete(7)}>
+      <Text>7</Text>
+    </Button>
+  </View>
+));
+api.function("logic:double", ({ n }) => (n as number) * 2);
+
+const silent: Sound = { run() {}, configure() {}, preload() {}, voiceEnd: () => Promise.resolve(), dispose() {} };
+const session = new KurokoSession(JSON.stringify({ format: 1, files, assets })) as unknown as Session;
+setTheme(gameTheme(session.game.theme));
+const player = new Player({
+  session,
+  sound: silent,
+  url: (path) => (root ?? "file:///") + path,
+  custom: ui,
+  // The pictures of a small game do not exist.
+  ...(root === undefined ? { loadImage: () => Promise.resolve() } : {}),
+});
+void player.open();
+
+mount(() => (
+  <Window id="main" defaultSize={{ width: 1280, height: 720 }}>
+    <PlayerView player={player} ownWindow />
+  </Window>
+));

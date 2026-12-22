@@ -1,0 +1,22 @@
+// The Kuroko player as a library: Studio and other hosts mount `PlayerView`
+// over a `Player`, or draw a `StageSnapshot` with `StageRenderer`.
+
+export { Player, type PageName, type PlayerOptions, QUICK_SLOT, type Question } from "./player";
+export { PlayerView, type PlayerViewProps } from "./PlayerView";
+export {
+  type CallFunction,
+  type CallProps,
+  type CallScreen,
+  collector,
+  type CustomUi,
+  type CustomUiApi,
+  type HudOverlay,
+  type HudProps,
+  NO_CUSTOM_UI,
+} from "./runtime/custom";
+export * from "./runtime/protocol";
+export { nativeSound, type Sound, webSound } from "./runtime/sound";
+export { type Rect, StageRenderer, type StageRendererProps, stageRect, type StageState } from "./stage/StageRenderer";
+export { RichText, type RichTextProps } from "./story/RichText";
+export { gameTheme } from "./theme";
+export { Typewriter } from "./typewriter";

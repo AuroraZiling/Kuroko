@@ -1,0 +1,86 @@
+import { type JSX, Text } from "nsh";
+import { Button as Base } from "nsh/base";
+
+import { Icon, type IconName } from "./Icon";
+
+export interface ButtonProps {
+  /** `primary`: the one main action. `secondary`: beside it. `ghost`: quiet. `danger`: takes something away. `stage`: on a picture. */
+  variant?: "primary" | "secondary" | "ghost" | "danger" | "stage";
+  size?: "sm" | "md" | "lg";
+  /** Where the label stands (default: the middle). */
+  align?: "start" | "center";
+  icon?: IconName;
+  disabled?: boolean;
+  /** Where it stands: `"self-start"`, `"flex-1"`. */
+  class?: string;
+  onPress: () => void;
+  children: JSX.Element;
+}
+
+const SURFACES = {
+  primary: "bg-primary hover:bg-primary/90",
+  secondary: "border border-border bg-card hover:bg-muted",
+  ghost: "hover:bg-muted",
+  danger: "border border-destructive/40 bg-card hover:bg-destructive/10",
+  stage: "hover:bg-stage-foreground/15",
+} as const;
+const LABELS = {
+  primary: "text-primary-foreground",
+  secondary: "text-card-foreground",
+  ghost: "text-foreground",
+  danger: "text-destructive",
+  stage: "text-stage-foreground",
+} as const;
+const TINTS = {
+  primary: "tint-primary-foreground",
+  secondary: "tint-card-foreground",
+  ghost: "tint-foreground",
+  danger: "tint-destructive",
+  stage: "tint-stage-foreground",
+} as const;
+const SIZES = { sm: "h-9 gap-2 px-3", md: "h-11 gap-2 px-4", lg: "h-14 gap-3 px-6" } as const;
+const TEXTS = { sm: "text-sm", md: "text-base", lg: "text-xl" } as const;
+
+/** What every pressable shares: its press, its hover and the keyboard's ring. */
+export const PRESSABLE =
+  "transition duration-120 ease-out active:scale-97 motion-reduce:active:scale-100 " +
+  "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-45";
+
+export function Button(props: ButtonProps) {
+  const variant = () => props.variant ?? "secondary";
+  const size = () => props.size ?? "md";
+  return (
+    <Base
+      disabled={props.disabled}
+      onPress={props.onPress}
+      hitSlop={size() === "sm" ? 4 : 0}
+      class={`flex-row items-center ${props.align === "start" ? "justify-start" : "justify-center"} rounded-(--radius) ${PRESSABLE} ${SURFACES[variant()]} ${SIZES[size()]} ${props.class ?? ""}`}
+    >
+      <If when={props.icon}>{(icon) => <Icon name={icon()} size={size() === "sm" ? "sm" : "md"} class={TINTS[variant()]} />}</If>
+      <Text class={`font-medium ${TEXTS[size()]} ${LABELS[variant()]}`}>{props.children}</Text>
+    </Base>
+  );
+}
+
+export interface IconButtonProps {
+  icon: IconName;
+  label: string;
+  /** `plain`: on a menu. `danger`: takes something away. */
+  variant?: "plain" | "danger";
+  disabled?: boolean;
+  onPress: () => void;
+}
+
+/** A button that shows only an icon; `label` is its name. */
+export function IconButton(props: IconButtonProps) {
+  return (
+    <Base
+      accessibilityLabel={props.label}
+      disabled={props.disabled}
+      onPress={props.onPress}
+      class={`size-11 items-center justify-center rounded-(--radius) hover:bg-muted active:scale-94 ${PRESSABLE}`}
+    >
+      <Icon name={props.icon} class={props.variant === "danger" ? "tint-destructive" : "tint-foreground"} />
+    </Base>
+  );
+}

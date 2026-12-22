@@ -1,0 +1,60 @@
+import { Text, View } from "nsh";
+
+import type { Player } from "../player";
+import type { Json } from "../runtime/protocol";
+import { FrameContext } from "../ui";
+import { blur } from "./Dialogue";
+
+/** A script value as the player reads it. */
+export function display(value: Json): string {
+  if (typeof value === "boolean") return value ? "Yes" : "No";
+  if (Array.isArray(value)) return value.length === 0 ? "–" : value.map(display).join(", ");
+  if (typeof value === "number") return Number.isInteger(value) ? String(value) : value.toFixed(2).replace(/0$/, "");
+  return value === null || value === "" ? "–" : String(value);
+}
+
+const CORNERS = {
+  "top-left": "left-6 top-5",
+  "top-right": "right-6 top-5",
+  "bottom-left": "left-6 bottom-6",
+  "bottom-right": "right-6 bottom-6",
+} as const;
+
+/** The story's values in a corner of the stage. It only shows them: they change in the script. */
+export function Hud(props: { player: Player }) {
+  const { player } = props;
+  const frame = FrameContext();
+  const values = () => player.view()?.hud ?? [];
+  const Custom = player.custom.hud;
+  if (Custom !== null) {
+    // Read again after every beat.
+    const variables = () => (player.view() === null ? {} : player.variables());
+    return (
+      <If when={player.view()?.hud != null}>
+        <Custom variables={variables} />
+      </If>
+    );
+  }
+  return (
+    <If when={values().length > 0}>
+      <View
+        class={`pointer-events-none absolute flex-row flex-wrap gap-2 ${CORNERS[player.game().hud]}`}
+        style={{ maxWidth: frame().width * 0.6 }}
+      >
+        <Each of={values()} key="index">
+          {(item) => (
+            <View
+              accessible
+              accessibilityLabel={`${item().label}: ${display(item().value)}`}
+              class="h-9 flex-row items-center gap-2.5 rounded-(--radius) border border-dialogue-border bg-dialogue px-3.5"
+              style={{ backdropFilter: blur(player) }}
+            >
+              <Text class="text-sm text-dialogue-muted">{item().label}</Text>
+              <Text class="text-base font-semibold text-dialogue-foreground tabular-nums">{display(item().value)}</Text>
+            </View>
+          )}
+        </Each>
+      </View>
+    </If>
+  );
+}

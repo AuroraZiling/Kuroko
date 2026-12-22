@@ -1,0 +1,11 @@
+{
+  "name": "Kuroko Player",
+  "id": "app.kuroko.player",
+  "version": "0.1.0",
+  "nsh": ">=0.10",
+  "rust": "../../crates/kuroko-runtime",
+  "exports": { "kuroko-player-ui": "src/index.ts" },
+  "dependencies": { "kuroko-web-audio": { "path": "../kuroko-web-audio" } },
+  "theme": "theme.json",
+  "extensions": { "api": "1.0", "roots": ["AgAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="] }
+}

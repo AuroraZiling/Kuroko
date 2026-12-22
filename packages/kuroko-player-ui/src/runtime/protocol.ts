@@ -1,0 +1,327 @@
+// The JSON of `kuroko-runtime` and `kuroko-vm`: the Rust types of the same
+// names, field by field.
+
+import type { AudioBusConfig, AudioCommand } from "kuroko-web-audio";
+
+import type { Json } from "./game-ui";
+
+export type { AudioBusConfig, AudioCommand, Json };
+
+// The game
+
+export interface GameInfo {
+  id: string;
+  title: string;
+  version: string;
+  /** The language scripts are written in. */
+  locale: string;
+  stage: { width: number; height: number; fit_mode: FitMode };
+  theme: ThemeInfo;
+  hud: "top-left" | "top-right" | "bottom-left" | "bottom-right";
+  /** `ui/HudOverlay.tsx` takes the place of the built-in HUD. */
+  custom_hud: boolean;
+  /** The game has TSX modules of its own. */
+  custom_ui: boolean;
+  /** The background of the title screen. */
+  title_image: string | null;
+  cast: { id: string; name: string; color: string }[];
+  voiced: boolean;
+  gallery: boolean;
+  /** The URL of the folder with the assets; `null` on the web, where they lie next to the page. */
+  root_url: string | null;
+}
+
+export type FitMode = "letterbox" | "cover_safe";
+
+/** `theme.json` with every value filled in. */
+export interface ThemeInfo {
+  preset: string;
+  accent: string;
+  dialogue_bg: string;
+  dialogue_text: string;
+  nameplate_bg: string;
+  radius_px: number;
+  backdrop_blur_px: number;
+  font_family: string;
+  dialogue_font_size: number;
+  line_height: number;
+}
+
+// The stage
+
+export interface StageSnapshot {
+  width: number;
+  height: number;
+  fit_mode: FitMode;
+  backdrop: Backdrop | null;
+  /** A looping video over the background. */
+  video: { key: string; path: string | null } | null;
+  characters: CharacterSnapshot[];
+  camera: { zoom: number; x: number; y: number };
+  effects: { name: string; intensity: number }[];
+}
+
+export interface Backdrop {
+  kind: "bg" | "cg";
+  key: string;
+  description: string | null;
+  path: string | null;
+}
+
+export interface CharacterSnapshot {
+  id: string;
+  name: string;
+  color: string;
+  expression: string;
+  /** From bottom to top; none means a placeholder. */
+  layers: string[];
+  placeholder: string | null;
+  facing: "left" | "right";
+  /** Where the anchor is on stage, from 0 to 1. */
+  x: number;
+  y: number;
+  /** The point of the sprite there, from 0 to 1. */
+  anchor_x: number;
+  anchor_y: number;
+  scale: number;
+  flip: boolean;
+  z: number;
+  /** 1 for full light; less while someone else speaks. */
+  brightness: number;
+  speaking: boolean;
+}
+
+/** How one change of the stage is animated. */
+export type StageCue =
+  | { cue: "backdrop"; transition: string; duration_ms: number }
+  | { cue: "enter"; character: string; animation: string; duration_ms: number }
+  | { cue: "exit"; character: CharacterSnapshot; animation: string; duration_ms: number }
+  | { cue: "move"; character: string; duration_ms: number; ease: string }
+  | { cue: "camera"; duration_ms: number }
+  | { cue: "shake"; intensity: number; duration_ms: number }
+  | { cue: "effect"; name: string; duration_ms: number }
+  | { cue: "burst"; name: string; intensity: number; duration_ms: number };
+
+/** One step of staging. */
+export interface Frame {
+  /** The stage once the step is done. */
+  snapshot: StageSnapshot;
+  cues: StageCue[];
+  /** What the host plays; nothing where the runtime plays the sound itself. */
+  audio: AudioCommand[];
+  /** How long until the next frame. */
+  hold_ms: number;
+  /** No other frame follows. */
+  last: boolean;
+}
+
+// The beat
+
+export interface TextRun {
+  text: string;
+  speed?: number;
+  size?: number;
+  color?: string;
+  shake?: boolean;
+  wave?: boolean;
+  ruby?: string;
+}
+
+/** Something between two characters; `at` counts Unicode scalar values. */
+export type TextMark = { at: number } & ({ kind: "pause"; ms: number | null } | { kind: "cue" });
+
+export interface Speaker {
+  /** `null` for a name without a card. */
+  id: string | null;
+  name: string;
+  color: string | null;
+}
+
+export interface Voice {
+  key: string;
+  path: string | null;
+  character: string | null;
+}
+
+export interface PageLine {
+  speaker: Speaker | null;
+  runs: TextRun[];
+}
+
+export interface LineBeat {
+  type: "line";
+  speaker: Speaker | null;
+  runs: TextRun[];
+  marks: TextMark[];
+  voice: Voice | null;
+  /** The story goes on by itself once the line is shown. */
+  auto_advance: boolean;
+}
+
+export interface OptionView {
+  /** Its position in the script: what `choose` takes. */
+  index: number;
+  runs: TextRun[];
+  enabled: boolean;
+  /** Why it is not. */
+  hint: string | null;
+}
+
+export interface ChoiceBeat {
+  type: "choice";
+  prompt: PageLine | null;
+  options: OptionView[];
+}
+
+export interface CallBeat {
+  type: "call";
+  id: number;
+  /** `ui:Name` or `logic:Name`. */
+  target: string;
+  kind: "ui" | "logic";
+  module: string;
+  args: { [name: string]: Json };
+}
+
+export interface WaitBeat {
+  type: "wait";
+  duration_ms: number;
+  locked: boolean;
+}
+
+export interface VideoBeat {
+  type: "video";
+  key: string;
+  path: string | null;
+  skippable: boolean;
+}
+
+export interface EndedBeat {
+  type: "ended";
+  ending: string | null;
+  title: string | null;
+}
+
+export type Beat = { type: "ready" } | LineBeat | ChoiceBeat | CallBeat | WaitBeat | VideoBeat | EndedBeat;
+
+export interface HudValue {
+  label: string;
+  value: Json;
+}
+
+/** What the player sees besides the stage. */
+export interface View {
+  beat: Beat;
+  mode: "adv" | "nvl";
+  /** The full-screen page in `nvl` mode, the current line included. */
+  page: PageLine[];
+  hud: HudValue[] | null;
+  /** The player has read this beat before. */
+  seen: boolean;
+  /** How many beats the player can go back. */
+  rollback: number;
+}
+
+/** The way to the next beat, and the beat. */
+export interface Step {
+  frame: Frame;
+  view: View;
+  /** Everything is shown at once, as after a rollback. */
+  instant: boolean;
+  /** Problems in the script that were passed over. */
+  notices: string[];
+  /** How well a save was found again in the script. */
+  level: "id" | "fingerprint" | "ordinal" | "label_start" | null;
+}
+
+export type Click = { type: "snapped"; frame: Frame } | { type: "settled" } | { type: "locked" };
+
+// Menus
+
+export interface BacklogEntry {
+  /** How many beats back it is. */
+  steps: number;
+  speaker: Speaker | null;
+  runs: TextRun[];
+  voice: Voice | null;
+}
+
+export interface Gallery {
+  images: { key: string; description: string | null; path: string | null; unlocked: boolean }[];
+  endings: { title: string | null; reached: boolean }[];
+}
+
+export interface SaveInfo {
+  slot: string;
+  timestamp_ms: number;
+  scene_title: string;
+  label_title: string | null;
+  summary: string;
+  /** The stage when it was made; anything after an update of the engine. */
+  stage: unknown;
+}
+
+export interface Preferences {
+  /** Characters per second; 0 shows text at once. */
+  text_speed: number;
+  auto_delay_ms: number;
+  skip_unread: boolean;
+  master_volume: number;
+  bgm_volume: number;
+  bgs_volume: number;
+  se_volume: number;
+  voice_volume: number;
+  /** Advancing cuts the voice off; the game's choice when `null`. */
+  voice_interrupt: boolean | null;
+  /** By character id. */
+  voices: { [id: string]: { volume: number; muted: boolean } };
+}
+
+/** What Studio asks for, as the host event `kuroko.command`. */
+export type RemoteCommand =
+  | { op: "start" }
+  | { op: "advance" }
+  | { op: "choose"; index: number }
+  | { op: "rollback"; steps: number }
+  | { op: "jump"; anchor: Json }
+  | { op: "reload"; bundle: Json };
+
+/** The host event Studio sends its commands as. */
+export const COMMAND_EVENT = "kuroko.command";
+/** The host function the player posts its reports to. */
+export const REPORT_EVENT = "kuroko.report";
+
+/** `KurokoSession` of `kuroko/runtime`, with the types of its JSON. */
+export interface Session {
+  readonly game: GameInfo;
+  title(): AudioCommand[];
+  start(): Step;
+  advance(): Step;
+  /** `instant` where the player may pass; else as `advance`. */
+  skipAhead(): Step;
+  choose(index: number): Step;
+  resumeCall(id: number, value: unknown): Step;
+  rollback(steps: number): Step;
+  remote(command: unknown): Step | null;
+  report(): Json;
+  nextFrame(): Frame | null;
+  nextCue(): Frame | null;
+  finishBeat(): void;
+  interrupt(): Click;
+  voiceEnd(): Promise<void>;
+  replayVoice(voice: Voice): AudioCommand[];
+  audioConfig(): AudioBusConfig;
+  preferences(): Preferences;
+  setPreferences(preferences: Preferences): void;
+  backlog(): BacklogEntry[];
+  gallery(): Gallery;
+  upcoming(): string[];
+  variables(): { [name: string]: Json };
+  mockReturn(target: string): Json;
+  restore(): Promise<void>;
+  flush(): Promise<void>;
+  save(slot: string): Promise<SaveInfo>;
+  load(slot: string): Promise<Step>;
+  saves(): Promise<SaveInfo[]>;
+  deleteSave(slot: string): Promise<void>;
+}

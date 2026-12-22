@@ -9,6 +9,8 @@ publish.workspace = true
 
 [dependencies]
 anyhow.workspace = true
+getrandom.workspace = true
+interprocess.workspace = true
 kuroko-project.workspace = true
 kuroko-script.workspace = true
 kuroko-vm.workspace = true

@@ -15,6 +15,7 @@ mod game;
 pub mod import;
 pub mod init;
 pub mod json_edit;
+pub mod live;
 pub mod player;
 pub mod playtest;
 pub mod report;

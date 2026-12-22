@@ -1,0 +1,275 @@
+// The JSON of `kuroko-studio`: the Rust types of the same names, field by
+// field. Lines and columns count from 0, columns in UTF-16 units.
+
+import type { Json, ThemeInfo } from "kuroko-player-ui";
+
+export type { Json, ThemeInfo };
+
+export interface Position {
+  line: number;
+  column: number;
+}
+
+export interface Range {
+  start: Position;
+  end: Position;
+}
+
+// `snapshot.rs`
+
+export interface Snapshot {
+  folder: string;
+  /** Why the files as they are now are no game; the rest is then from before. */
+  broken: string | null;
+  manifest: Manifest;
+  theme: GameTheme;
+  /** The theme with every value filled in. */
+  look: ThemeInfo;
+  characters: CharacterCard[];
+  scenes: SceneInfo[];
+  lore: LorePage[];
+  calls: string[];
+  assets: AssetFile[];
+  /** Where the pictures that were replaced are read from. */
+  copies: { [file: string]: string };
+  unresolved: MissingAsset[];
+  problems: Problem[];
+  unsaved: string[];
+  conflicts: string[];
+  /** How often the scenes mention each variable. */
+  uses: { [variable: string]: number };
+  custom_ui: boolean;
+}
+
+export type VariableType = "bool" | "int" | "float" | "string" | "list";
+
+export interface VariableDecl {
+  type: VariableType;
+  default: Json;
+}
+
+export interface Manifest {
+  id: string;
+  title: string;
+  version: string;
+  entry_scene: string;
+  entry_label: string;
+  stage: { width: number; height: number };
+  variables: { [name: string]: VariableDecl };
+  persistent_variables: { [name: string]: VariableDecl };
+}
+
+export type HudPosition = "top-left" | "top-right" | "bottom-left" | "bottom-right";
+
+export interface HudItem {
+  label: string;
+  expr: string;
+}
+
+export interface GameTheme {
+  preset?: string;
+  tokens: {
+    accent?: string;
+    dialogue_bg?: string;
+    dialogue_text?: string;
+    nameplate_bg?: string;
+    radius_px?: number;
+    backdrop_blur_px?: number;
+  };
+  typography: { font_family?: string; dialogue_font_size?: number; line_height?: number };
+  hud: { enabled: boolean; position: HudPosition; items: HudItem[] };
+}
+
+export type ExpressionSource = string | { layers: string[] } | { placeholder: string };
+
+export interface CharacterCard {
+  id: string;
+  name: string;
+  aliases: string[];
+  theme_color: string;
+  voice_gain: number;
+  facing: "left" | "right";
+  anchor: [number, number];
+  default_scale: number;
+  profile: string;
+  expressions: { [key: string]: ExpressionSource };
+  file: string;
+  sprites: { [key: string]: { layers: string[]; missing: string[]; description: string | null } };
+}
+
+export interface LabelInfo {
+  id: string;
+  title: string | null;
+  line: number;
+  beats: number;
+  endings: string[];
+  reachable: boolean;
+  dead_end: boolean;
+}
+
+export interface SceneInfo {
+  id: string;
+  title: string;
+  file: string;
+  /** The story starts here. */
+  entry: boolean;
+  beats: number;
+  labels: LabelInfo[];
+}
+
+export interface LorePage {
+  file: string;
+  title: string;
+  tags: string[];
+}
+
+export type AssetKind = "bg" | "cg" | "sprite" | "bgm" | "bgs" | "se" | "voice" | "video";
+
+export interface AssetFile {
+  file: string;
+  kind: AssetKind | null;
+  key: string;
+}
+
+export interface MissingAsset {
+  kind: AssetKind;
+  key: string;
+  description: string | null;
+  /** Where its file is looked for. */
+  expected: string[];
+  uses: number;
+  file: string | null;
+  line: number;
+}
+
+export interface Problem {
+  code: string;
+  severity: "error" | "warning";
+  message: string;
+  help: string | null;
+  file: string;
+  range: Range;
+}
+
+// `workspace.rs`
+
+export interface Changes {
+  files: string[];
+  conflicts: string[];
+  /** Files came or went. */
+  listing: boolean;
+}
+
+export interface Saved {
+  saved: string[];
+  conflicts: string[];
+  errors: string[];
+}
+
+// `search.rs`
+
+export interface Found {
+  hit: { kind: "line" | "label" | "character" | "lore"; file: string; title: string; excerpt: string };
+  at: Position;
+}
+
+// `card.rs`
+
+export type FieldKind =
+  | { kind: "asset"; asset: AssetKind }
+  | { kind: "choice" | "animation"; options: string[] }
+  | { kind: "number"; min: number; max: number; step: number }
+  | {
+      kind:
+        | "character"
+        | "expression"
+        | "text"
+        | "name"
+        | "duration"
+        | "flag"
+        | "bool"
+        | "placement"
+        | "point"
+        | "shake"
+        | "variable"
+        | "expr"
+        | "label"
+        | "call"
+        | "args";
+    };
+
+/** One value of a directive, as the script writes it. */
+export type Field = FieldKind & { key: string; value: string | null; required: boolean };
+
+export interface Card {
+  name: string;
+  fields: Field[];
+}
+
+export interface DirectiveInfo {
+  name: string;
+  example: string;
+  about: string;
+}
+
+// `document.rs`
+
+/** A node of the visual editor's document, as ProseMirror writes it. */
+export interface DocNode {
+  type: string;
+  attrs?: { [name: string]: Json };
+  content?: DocNode[];
+  marks?: { type: string; attrs?: { [name: string]: Json } }[];
+  text?: string;
+}
+
+export interface Placed {
+  doc: DocNode;
+  /** Where each top-level node is written; `null` for one that is not written. */
+  ranges: (Range | null)[];
+  /** How deep each is inside conditions. */
+  depths: number[];
+}
+
+// `complete.rs`
+
+export interface CompletionItem {
+  label: string;
+  detail?: string;
+  insertText?: string;
+}
+
+// `playtest.rs`
+
+export interface Anchor {
+  scene: string;
+  label: string;
+  ordinal: number;
+  text_hash: string;
+  beat_id?: string;
+}
+
+export type Said =
+  | { event: "beat"; anchor: Anchor | null; exact: boolean }
+  | { event: "ended"; ok: boolean; code: number | null; log: string[] };
+
+/** What the exporter and the playtest say is wrong; lines and columns from 1. */
+export interface Finding {
+  code: string;
+  severity: "error" | "warning";
+  message: string;
+  file: string;
+  line: number;
+  col: number;
+  help?: string;
+}
+
+export interface ExportReport {
+  ok: boolean;
+  target: string;
+  out: string;
+  entry: string;
+  files: number;
+  bytes: number;
+  diagnostics?: Finding[];
+}

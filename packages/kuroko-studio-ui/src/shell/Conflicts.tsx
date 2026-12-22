@@ -1,0 +1,35 @@
+import { type JSX, Text, View } from "nsh";
+
+import type { Studio } from "../studio";
+import { Button, Icon } from "../ui";
+
+/** What needs a decision before the files are right again. */
+export function Conflicts(props: { studio: Studio }): JSX.Element {
+  const { studio } = props;
+  return (
+    <View accessibilityLiveRegion="polite">
+      <If when={studio.snapshot().broken}>
+        {(why) => (
+          <View class="flex-row items-center gap-2.5 border-b border-border bg-destructive/10 px-4 py-2">
+            <Icon name="error" class="tint-destructive" />
+            <Text class="flex-1 text-sm text-foreground">
+              {`The files do not make a game right now: ${why()}. Studio shows the last ones that did.`}
+            </Text>
+          </View>
+        )}
+      </If>
+      <Each of={studio.snapshot().conflicts} key={(file) => file}>
+        {(file) => (
+          <View class="flex-row items-center gap-2.5 border-b border-border bg-warning/12 px-4 py-2">
+            <Icon name="warning" class="tint-warning" />
+            <Text class="flex-1 text-sm text-foreground">
+              {`Another program changed ${file()} while you did. The version you do not keep stays in .cache/recovered.`}
+            </Text>
+            <Button size="sm" onPress={() => studio.resolve(file(), false)}>Take theirs</Button>
+            <Button size="sm" variant="primary" onPress={() => studio.resolve(file(), true)}>Keep mine</Button>
+          </View>
+        )}
+      </Each>
+    </View>
+  );
+}

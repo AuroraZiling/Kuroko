@@ -1,38 +1,35 @@
-//! `kuroko export`: a prebuilt player, the game's bundle and assets, and its
-//! compiled screens, put together into one folder.
+//! `kuroko export`.
 
-use std::fs;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
-use anyhow::Context as _;
-use kuroko_project::{Manifest, ProjectBundle};
-use serde::Serialize;
-use serde_json::{Value, json};
+use clap::ValueEnum;
+use kuroko_tools::export::{self, Report};
+use kuroko_tools::player;
 
-use crate::files;
-use crate::output::{self, Finding, Outcome, Output};
-use crate::player::{self, Target};
-use crate::project::Game;
-use crate::ui::UiProject;
+use crate::output::{self, Outcome, Output};
 
-/// Marks a folder that an export may replace.
-const MARKER: &str = "kuroko-export.json";
-/// The folder of the game's data, next to the page or the program.
-const GAME: &str = "game";
-const BUNDLE: &str = "game.json";
+/// Where the game will run.
+#[derive(Debug, Clone, Copy, ValueEnum)]
+pub(crate) enum Target {
+    /// A folder for any web server
+    Web,
+    /// A folder with a program for Windows
+    Windows,
+    /// An app for macOS
+    Macos,
+    /// A folder with a program for Linux
+    Linux,
+}
 
-#[derive(Serialize)]
-struct Report {
-    ok: bool,
-    target: Target,
-    /// The folder.
-    out: String,
-    /// What a player opens in it.
-    entry: String,
-    files: usize,
-    bytes: u64,
-    #[serde(skip_serializing_if = "Vec::is_empty")]
-    diagnostics: Vec<Finding>,
+impl From<Target> for player::Target {
+    fn from(target: Target) -> Self {
+        match target {
+            Target::Web => Self::Web,
+            Target::Windows => Self::Windows,
+            Target::Macos => Self::Macos,
+            Target::Linux => Self::Linux,
+        }
+    }
 }
 
 pub(crate) fn run(
@@ -41,328 +38,24 @@ pub(crate) fn run(
     target: Target,
     out: &Path,
 ) -> anyhow::Result<Outcome> {
-    let game = Game::open(dir)?;
-    let mut errors = game.errors();
-    let ui = UiProject::prepare(&game, dir)?;
-    if let Some(ui) = &ui {
-        let (found, _) = ui.check()?;
-        errors.extend(found.into_iter().filter(Finding::is_error));
-    }
-    let mut report = Report {
-        ok: errors.is_empty(),
-        target,
-        out: files::slashes(out),
-        entry: String::new(),
-        files: 0,
-        bytes: 0,
-        diagnostics: errors,
-    };
-    if !report.ok {
-        output.result(&report, |report| output::findings(&report.diagnostics))?;
-        return Ok(Outcome::Problems);
-    }
-
-    clear(out)?;
-    let player = player::find(output, target)?;
-    output.step("Assembling the game");
-    let manifest = &game.project().manifest;
-    // A half-written export can be replaced as well.
-    let marker = json!({ "game": manifest.id, "version": manifest.version, "target": target });
-    files::write(&out.join(MARKER), format!("{marker:#}\n"))?;
-    let app = App {
-        manifest,
-        player: &player,
-        out,
-    };
-    let (entry, data) = match target {
-        Target::Web => app.web(ui.as_ref())?,
-        Target::Windows => app.program(".exe", ui.as_ref())?,
-        Target::Linux => app.program("", ui.as_ref())?,
-        Target::Macos => app.bundle(ui.as_ref())?,
-    };
-    let bundle = ProjectBundle::new(&game.source)?;
-    files::write(&data.join(BUNDLE), serde_json::to_string(&bundle)?)?;
-    let assets = dir.join("assets");
-    if assets.is_dir() {
-        files::copy_all(&assets, &data.join("assets"))?;
-    }
-
-    report.entry = files::slashes(&entry);
-    for file in files::list(out)? {
-        report.files += 1;
-        report.bytes += fs::metadata(out.join(file))?.len();
-    }
+    let report = export::run(&|step| output.step(step), dir, target.into(), out)?;
     output.result(&report, describe)?;
-    Ok(Outcome::Clean)
+    Ok(Outcome::of(report.ok))
 }
 
 fn describe(report: &Report) -> String {
+    if !report.ok {
+        return output::findings(&report.diagnostics);
+    }
     let size = report.bytes as f64 / 1_000_000.0;
     let Report {
         out, entry, files, ..
     } = report;
     let hint = match report.target {
-        Target::Web => {
+        player::Target::Web => {
             "Upload the folder to any web host. A page opened from disk cannot load it.".to_owned()
         }
         _ => format!("Open {out}/{entry} to play."),
     };
     format!("Exported to {out}: {files} files, {size:.1} MB\n{hint}")
-}
-
-/// Makes room for the export. Only an earlier export is removed.
-fn clear(out: &Path) -> anyhow::Result<()> {
-    let taken = fs::read_dir(out).is_ok_and(|mut entries| entries.next().is_some());
-    if !taken {
-        return Ok(());
-    }
-    if !out.join(MARKER).is_file() {
-        anyhow::bail!(
-            "`{}` is not empty, and not an earlier export",
-            out.display()
-        );
-    }
-    fs::remove_dir_all(out).with_context(|| format!("cannot replace `{}`", out.display()))
-}
-
-/// What browsers install a page by.
-const WEB_MANIFEST: &str = "manifest.webmanifest";
-
-/// Where an app's updates come from, and whose extensions it runs. NSH takes
-/// the id that extensions are signed for from here, not from `app.json`.
-const UPDATER: &str = "nsh-updater.json";
-
-struct App<'a> {
-    manifest: &'a Manifest,
-    player: &'a Path,
-    out: &'a Path,
-}
-
-/// What to open, and the folder for the game's data.
-type Assembled = (PathBuf, PathBuf);
-
-impl App<'_> {
-    fn web(&self, ui: Option<&UiProject>) -> anyhow::Result<Assembled> {
-        files::copy_all(self.player, self.out)?;
-        let index = self.out.join("index.html");
-        let page = fs::read_to_string(&index).context("the web player has no index.html")?;
-        files::write(&index, titled(&page, &self.manifest.title))?;
-        let install = self.out.join(WEB_MANIFEST);
-        if install.is_file() {
-            let Manifest { id, title, .. } = self.manifest;
-            edit_json(&install, |app| {
-                app["id"] = json!(id);
-                app["name"] = json!(title);
-                app["short_name"] = json!(title);
-            })?;
-        }
-        // The player's compressed copies of these say what they said before.
-        for name in ["index.html", WEB_MANIFEST] {
-            for compressed in ["br", "gz"] {
-                let copy = self.out.join(format!("{name}.{compressed}"));
-                if copy.is_file() {
-                    fs::remove_file(&copy)
-                        .with_context(|| format!("cannot remove `{}`", copy.display()))?;
-                }
-            }
-        }
-        let data = self.out.join(GAME);
-        if let Some(ui) = ui {
-            ui.bundle(&data.join("ui.js"))?;
-        }
-        Ok((PathBuf::from("index.html"), data))
-    }
-
-    /// A folder with a program, as for Windows and Linux.
-    fn program(&self, extension: &str, ui: Option<&UiProject>) -> anyhow::Result<Assembled> {
-        files::copy_all(self.player, self.out)?;
-        let name = format!("{}{extension}", file_name(&self.manifest.title));
-        let program = self.program_in(self.out, extension)?;
-        fs::rename(&program, self.out.join(&name))?;
-        self.resources(&self.out.join("nsh"), ui)?;
-        Ok((PathBuf::from(name), self.out.join(GAME)))
-    }
-
-    /// An app of macOS. Its signature ends with its first change, so it has
-    /// to be signed again, on a Mac.
-    fn bundle(&self, ui: Option<&UiProject>) -> anyhow::Result<Assembled> {
-        let name = format!("{}.app", file_name(&self.manifest.title));
-        let app = self.out.join(&name);
-        files::copy_all(self.player, &app)?;
-        let resources = app.join("Contents/Resources");
-        let info = app.join("Contents/Info.plist");
-        let plist = fs::read_to_string(&info).context("the macOS player has no Info.plist")?;
-        let Manifest {
-            id, title, version, ..
-        } = self.manifest;
-        let plist = [
-            ("CFBundleName", title),
-            ("CFBundleDisplayName", title),
-            ("CFBundleIdentifier", id),
-            ("CFBundleShortVersionString", version),
-        ]
-        .iter()
-        .fold(plist, |plist, (key, value)| {
-            with_plist_string(&plist, key, value)
-        });
-        files::write(&info, plist)?;
-        self.resources(&resources.join("nsh"), ui)?;
-        Ok((PathBuf::from(name), resources.join(GAME)))
-    }
-
-    /// The player's one program in `folder`.
-    fn program_in(&self, folder: &Path, extension: &str) -> anyhow::Result<PathBuf> {
-        let text = fs::read_to_string(self.player.join("nsh/app.json"))
-            .context("the player has no nsh/app.json")?;
-        let app: Value = serde_json::from_str(&text)?;
-        let name = app["name"].as_str().context("nsh/app.json has no name")?;
-        // On Linux the program's name has no capitals and no spaces.
-        let plain = name.to_lowercase().replace(' ', "-");
-        [name, &plain]
-            .iter()
-            .map(|name| folder.join(format!("{name}{extension}")))
-            .find(|path| path.is_file())
-            .with_context(|| format!("the player has no program `{name}{extension}`"))
-    }
-
-    /// Who the app is, and its screens as a package it trusts.
-    fn resources(&self, nsh: &Path, ui: Option<&UiProject>) -> anyhow::Result<()> {
-        edit_json(&nsh.join("app.json"), |app| self.name(app))?;
-        // The player as built trusts a key nobody can sign for: `nsh package`
-        // wants one, and `y = 2` is no point of the curve. The game's own
-        // screens bring theirs; a game without any runs no extensions.
-        let assets = nsh.join("assets");
-        let updater = assets.join(UPDATER);
-        let Some(ui) = ui else {
-            return self.without_extensions(&updater);
-        };
-        let package = assets.join("extensions/ui.nshpkg");
-        let root = ui.package(&self.manifest.id, &package)?;
-        edit_json(&updater, |config| {
-            self.name(config);
-            config["extensions"]["roots"] = json!([root]);
-        })
-    }
-
-    /// Takes the extensions out of the update configuration, and the file
-    /// away where nothing else is configured.
-    fn without_extensions(&self, updater: &Path) -> anyhow::Result<()> {
-        if !updater.is_file() {
-            return Ok(());
-        }
-        let mut updates = false;
-        edit_json(updater, |config| {
-            self.name(config);
-            if let Some(keys) = config.as_object_mut() {
-                keys.remove("extensions");
-                updates = ["github", "url", "packages"]
-                    .iter()
-                    .any(|key| keys.contains_key(*key));
-            }
-        })?;
-        if updates {
-            return Ok(());
-        }
-        fs::remove_file(updater).with_context(|| format!("cannot remove `{}`", updater.display()))
-    }
-
-    /// Makes the app of `config` the game.
-    fn name(&self, config: &mut Value) {
-        config["name"] = json!(self.manifest.title);
-        config["id"] = json!(self.manifest.id);
-        config["version"] = json!(self.manifest.version);
-    }
-}
-
-fn edit_json(path: &Path, edit: impl FnOnce(&mut Value)) -> anyhow::Result<()> {
-    let text = fs::read_to_string(path)
-        .with_context(|| format!("the player has no `{}`", path.display()))?;
-    let mut value =
-        serde_json::from_str(&text).with_context(|| format!("`{}` is not JSON", path.display()))?;
-    edit(&mut value);
-    files::write(path, serde_json::to_string(&value)?)
-}
-
-/// `page` with the game's title.
-fn titled(page: &str, title: &str) -> String {
-    let (Some(start), Some(end)) = (page.find("<title>"), page.find("</title>")) else {
-        return page.to_owned();
-    };
-    format!("{}<title>{}{}", &page[..start], escape(title), &page[end..])
-}
-
-/// `plist` with another value for `key`, where it has the key.
-fn with_plist_string(plist: &str, key: &str, value: &str) -> String {
-    let edit = || {
-        let at = plist.find(&format!("<key>{key}</key>"))?;
-        let start = at + plist[at..].find("<string>")? + "<string>".len();
-        let end = start + plist[start..].find("</string>")?;
-        Some(format!(
-            "{}{}{}",
-            &plist[..start],
-            escape(value),
-            &plist[end..]
-        ))
-    };
-    edit().unwrap_or_else(|| plist.to_owned())
-}
-
-fn escape(text: &str) -> String {
-    text.replace('&', "&amp;")
-        .replace('<', "&lt;")
-        .replace('>', "&gt;")
-}
-
-/// `title` as a file name on every system.
-fn file_name(title: &str) -> String {
-    let name: String = title
-        .chars()
-        .map(|c| {
-            if c.is_control() || r#"<>:"/\|?*"#.contains(c) {
-                ' '
-            } else {
-                c
-            }
-        })
-        .collect();
-    let name = name.split_whitespace().collect::<Vec<_>>().join(" ");
-    let name = name.trim_matches(['.', ' ']);
-    if name.is_empty() {
-        "Game".to_owned()
-    } else {
-        name.to_owned()
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn titles_become_file_names() {
-        assert_eq!(file_name("Who? Me: a/b story..."), "Who Me a b story");
-        assert_eq!(file_name("放課後"), "放課後");
-        assert_eq!(file_name("???"), "Game");
-    }
-
-    #[test]
-    fn a_page_gets_the_title() {
-        let page = "<head><title>Player</title></head>";
-        assert_eq!(
-            titled(page, "A < B"),
-            "<head><title>A &lt; B</title></head>"
-        );
-    }
-
-    #[test]
-    fn a_plist_gets_the_games_strings() {
-        let plist =
-            "<key>CFBundleName</key>\n<string>Player</string><key>Other</key><string>x</string>";
-        let edited = with_plist_string(plist, "CFBundleName", "Mine");
-        assert_eq!(
-            edited,
-            "<key>CFBundleName</key>\n<string>Mine</string><key>Other</key><string>x</string>"
-        );
-        assert_eq!(with_plist_string(plist, "Missing", "Mine"), plist);
-    }
 }

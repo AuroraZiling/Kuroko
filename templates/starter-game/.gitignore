@@ -1,2 +1,4 @@
-# What kuroko builds.
+# What kuroko and its Studio make.
 .kuroko/
+.cache/
+dist/

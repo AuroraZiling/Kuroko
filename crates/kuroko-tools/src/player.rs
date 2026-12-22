@@ -11,18 +11,25 @@ use std::time::SystemTime;
 use std::{env, fs};
 
 use anyhow::Context as _;
-use clap::ValueEnum;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
-use crate::output::Output;
+use crate::Progress;
 
 /// Names the folder with the players, for those kept elsewhere.
 const PLAYERS_VARIABLE: &str = "KUROKO_PLAYERS";
 
+/// Crates and packages whose changes leave the player as it is.
+const NOT_IN_THE_PLAYER: &[&str] = &[
+    "kuroko-cli",
+    "kuroko-studio",
+    "kuroko-studio-ui",
+    "kuroko-tools",
+];
+
 /// Where an exported game runs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
-pub(crate) enum Target {
+pub enum Target {
     /// A folder for any web server
     Web,
     /// A folder with a program for Windows
@@ -34,7 +41,11 @@ pub(crate) enum Target {
 }
 
 impl Target {
-    pub(crate) fn name(self) -> &'static str {
+    /// Every target.
+    pub const ALL: [Self; 4] = [Self::Web, Self::Windows, Self::Macos, Self::Linux];
+
+    /// Its name, as NSH spells it.
+    pub fn name(self) -> &'static str {
         match self {
             Target::Web => "web",
             Target::Windows => "windows",
@@ -44,13 +55,13 @@ impl Target {
     }
 
     /// Whether `nsh package` can make a player for it here.
-    fn builds_here(self) -> bool {
+    pub fn builds_here(self) -> bool {
         self == Target::Web || self.name() == env::consts::OS
     }
 }
 
 /// The folder of the prebuilt player for `target`.
-pub(crate) fn find(output: &Output, target: Target) -> anyhow::Result<PathBuf> {
+pub fn find(progress: Progress<'_>, target: Target) -> anyhow::Result<PathBuf> {
     let mut places = Vec::new();
     if let Some(folder) = env::var_os(PLAYERS_VARIABLE) {
         places.push(PathBuf::from(folder));
@@ -66,7 +77,7 @@ pub(crate) fn find(output: &Output, target: Target) -> anyhow::Result<PathBuf> {
     if let Some(checkout) = checkout()
         && target.builds_here()
     {
-        return build(output, &checkout, target);
+        return build(progress, &checkout, target);
     }
     let looked: Vec<_> = places
         .iter()
@@ -100,7 +111,7 @@ fn plain(path: PathBuf) -> PathBuf {
 }
 
 /// Packages the player, unless nothing changed since it was last.
-fn build(output: &Output, checkout: &Path, target: Target) -> anyhow::Result<PathBuf> {
+fn build(progress: Progress<'_>, checkout: &Path, target: Target) -> anyhow::Result<PathBuf> {
     let players = checkout.join("target/kuroko-players");
     let player = players.join(target.name());
     let stamp = players.join(format!("{}.stamp", target.name()));
@@ -112,7 +123,7 @@ fn build(output: &Output, checkout: &Path, target: Target) -> anyhow::Result<Pat
     if player.is_dir() && packaged > changed {
         return Ok(player);
     }
-    output.step(&format!(
+    progress(&format!(
         "Packaging the player for {} (a few minutes the first time)",
         target.name()
     ));
@@ -171,8 +182,9 @@ fn newest(path: &Path) -> Option<SystemTime> {
             let name = entry.file_name();
             // Generated folders, and code that is not in the player.
             !name.to_string_lossy().starts_with('.')
-                && !["target", "tests", "kuroko-cli", "nsh.lock"]
+                && !["target", "tests", "nsh.lock"]
                     .iter()
+                    .chain(NOT_IN_THE_PLAYER)
                     .any(|part| name == *part)
         })
         .filter_map(|entry| newest(&entry.path()))

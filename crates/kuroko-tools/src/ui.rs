@@ -18,11 +18,11 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::files;
-use crate::output::Finding;
-use crate::project::Game;
+use crate::finding::Finding;
+use crate::game::Game;
 
 /// The folder of generated files in a game.
-const BUILD_FOLDER: &str = ".kuroko";
+pub(crate) const BUILD_FOLDER: &str = ".kuroko";
 const ENTRY: &str = "entry.ts";
 const HUD: &str = "ui/HudOverlay.tsx";
 /// The types a game's screens import, as the player declares them.
@@ -35,7 +35,7 @@ const TSCONFIG: &str = r#"{ "extends": "./.nsh/tsconfig.json", "include": ["**/*
 /// Whether a game's screens were checked.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 #[serde(tag = "status", rename_all = "snake_case")]
-pub(crate) enum UiCheck {
+pub enum UiCheck {
     /// The game has none.
     None,
     /// `nsh check` ran; its findings are among the others.
@@ -48,7 +48,7 @@ pub(crate) enum UiCheck {
 }
 
 /// The generated project.
-pub(crate) struct UiProject {
+pub struct UiProject {
     folder: PathBuf,
     id: String,
     /// The line of `entry.ts` that registers each module, and the module.
@@ -76,7 +76,7 @@ struct NshDiagnostic {
 
 impl UiProject {
     /// Writes the project, or gives `None` when the game has no TSX.
-    pub(crate) fn prepare(game: &Game, dir: &Path) -> anyhow::Result<Option<Self>> {
+    pub fn prepare(game: &Game, dir: &Path) -> anyhow::Result<Option<Self>> {
         let sources = dir.join("ui");
         if !sources.is_dir() {
             return Ok(None);
@@ -117,7 +117,7 @@ impl UiProject {
     }
 
     /// Runs `nsh check`.
-    pub(crate) fn check(&self) -> anyhow::Result<(Vec<Finding>, UiCheck)> {
+    pub fn check(&self) -> anyhow::Result<(Vec<Finding>, UiCheck)> {
         let finished = match nsh(&["check", "--format", "json"], &self.folder) {
             Ok(finished) => finished,
             Err(error) if error.kind() == io::ErrorKind::NotFound => {
@@ -168,7 +168,7 @@ impl UiProject {
     }
 
     /// Compiles the screens into one JavaScript module for the web.
-    pub(crate) fn bundle(&self, out: &Path) -> anyhow::Result<()> {
+    pub fn bundle(&self, out: &Path) -> anyhow::Result<()> {
         let folder = self.folder.join("out");
         self.run(&["build", "--release", "-o", &folder.to_string_lossy()])?;
         files::copy(&folder.join("bundle.js"), out)
@@ -181,7 +181,7 @@ impl UiProject {
     /// Each package has an id of its own. Players keep what an app installed,
     /// by its id, and the game's next version trusts another key: under the
     /// same id it would find the old screens and refuse them.
-    pub(crate) fn package(&self, host: &str, out: &Path) -> anyhow::Result<String> {
+    pub fn package(&self, host: &str, out: &Path) -> anyhow::Result<String> {
         let keys = self.folder.join("keys");
         if keys.is_dir() {
             fs::remove_dir_all(&keys)?;

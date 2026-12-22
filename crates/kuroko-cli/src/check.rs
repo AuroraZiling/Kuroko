@@ -5,9 +5,10 @@ use std::path::Path;
 use kuroko_project::UnresolvedAsset;
 use serde::Serialize;
 
-use crate::output::{self, Finding, Outcome, Output};
-use crate::project::Game;
-use crate::ui::{UiCheck, UiProject};
+use crate::output::{self, Outcome, Output};
+use kuroko_tools::Finding;
+use kuroko_tools::Game;
+use kuroko_tools::ui::{UiCheck, UiProject};
 
 #[derive(Serialize)]
 struct Report {

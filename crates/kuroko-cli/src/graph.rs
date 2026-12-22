@@ -6,7 +6,7 @@ use kuroko_project::{EdgeKind, StoryGraph};
 use serde::Serialize;
 
 use crate::output::{Outcome, Output};
-use crate::project::Game;
+use kuroko_tools::Game;
 
 #[derive(Serialize)]
 struct Report {

@@ -5,17 +5,21 @@ use std::path::Path;
 use anyhow::Context as _;
 use kuroko_project::{CheckReport, DirSource, LoadedProject, MANIFEST_FILE, Project, check};
 
-use crate::output::Finding;
+use crate::finding::Finding;
 
 /// A game and what is wrong with it.
-pub(crate) struct Game {
-    pub(crate) source: DirSource,
-    pub(crate) loaded: LoadedProject,
-    pub(crate) report: CheckReport,
+pub struct Game {
+    /// Its files.
+    pub source: DirSource,
+    /// What they say.
+    pub loaded: LoadedProject,
+    /// What is wrong between them.
+    pub report: CheckReport,
 }
 
 impl Game {
-    pub(crate) fn open(dir: &Path) -> anyhow::Result<Self> {
+    /// Reads the game in `dir`.
+    pub fn open(dir: &Path) -> anyhow::Result<Self> {
         let source = DirSource::new(dir)
             .with_context(|| format!("cannot read the folder `{}`", dir.display()))?;
         if !dir.join(MANIFEST_FILE).is_file() {
@@ -33,16 +37,18 @@ impl Game {
         })
     }
 
-    pub(crate) fn project(&self) -> &Project {
+    /// The game itself.
+    pub fn project(&self) -> &Project {
         &self.loaded.project
     }
 
-    pub(crate) fn findings(&self) -> Vec<Finding> {
+    /// Everything wrong with it, its own screens aside.
+    pub fn findings(&self) -> Vec<Finding> {
         self.report.diagnostics.iter().map(Finding::from).collect()
     }
 
     /// The errors that keep the story from being played.
-    pub(crate) fn errors(&self) -> Vec<Finding> {
+    pub fn errors(&self) -> Vec<Finding> {
         let mut findings = self.findings();
         findings.retain(Finding::is_error);
         findings

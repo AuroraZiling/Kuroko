@@ -14,6 +14,7 @@ publish = false
 kuroko-audio = { path = "crates/kuroko-audio" }
 kuroko-project = { path = "crates/kuroko-project" }
 kuroko-script = { path = "crates/kuroko-script" }
+kuroko-tools = { path = "crates/kuroko-tools" }
 kuroko-vm = { path = "crates/kuroko-vm" }
 
 # Native Shell

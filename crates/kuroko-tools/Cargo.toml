@@ -1,0 +1,18 @@
+[package]
+name = "kuroko-tools"
+description = "What the kuroko command and Kuroko Studio share: starting, compiling and exporting a game"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+anyhow.workspace = true
+kuroko-project.workspace = true
+kuroko-script.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

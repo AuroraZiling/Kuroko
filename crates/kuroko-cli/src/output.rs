@@ -1,6 +1,6 @@
 //! What a command prints.
 
-use kuroko_script::{Diagnostic, Severity, Span};
+use kuroko_tools::Finding;
 use serde::Serialize;
 
 /// How a command ended when it did its work.
@@ -57,61 +57,6 @@ impl Output {
         } else {
             eprintln!("error: {error:#}");
         }
-    }
-}
-
-/// A diagnostic of a game's scripts and data, or of its own screens.
-#[derive(Debug, Clone, Serialize)]
-pub(crate) struct Finding {
-    pub(crate) code: String,
-    pub(crate) severity: Severity,
-    pub(crate) message: String,
-    /// Relative to the game's folder, with forward slashes.
-    pub(crate) file: String,
-    pub(crate) line: u32,
-    pub(crate) col: u32,
-    /// Byte range in the file, for scripts and data.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) span: Option<Span>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub(crate) help: Option<String>,
-}
-
-impl From<&Diagnostic> for Finding {
-    fn from(diagnostic: &Diagnostic) -> Self {
-        Self {
-            code: diagnostic.code.as_str().to_owned(),
-            severity: diagnostic.severity,
-            message: diagnostic.message.clone(),
-            file: diagnostic.file.clone(),
-            line: diagnostic.line,
-            col: diagnostic.col,
-            span: Some(diagnostic.span),
-            help: diagnostic.help.clone(),
-        }
-    }
-}
-
-impl Finding {
-    pub(crate) fn is_error(&self) -> bool {
-        self.severity == Severity::Error
-    }
-
-    fn line(&self) -> String {
-        let severity = if self.is_error() { "error" } else { "warning" };
-        let Self {
-            file,
-            line,
-            col,
-            code,
-            message,
-            ..
-        } = self;
-        let mut text = format!("{file}:{line}:{col}: {severity} {code}: {message}");
-        if let Some(help) = &self.help {
-            text.push_str(&format!("\n    {help}"));
-        }
-        text
     }
 }
 

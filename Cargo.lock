@@ -1001,6 +1001,7 @@ dependencies = [
  "clap",
  "kuroko-project",
  "kuroko-script",
+ "kuroko-tools",
  "kuroko-vm",
  "serde",
  "serde_json",
@@ -1040,6 +1041,17 @@ dependencies = [
  "serde-saphyr 3.1.0",
  "serde_json",
  "thiserror 2.0.21",
+]
+
+[[package]]
+name = "kuroko-tools"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "kuroko-project",
+ "kuroko-script",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

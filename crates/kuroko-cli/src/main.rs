@@ -7,15 +7,11 @@
 
 mod check;
 mod export;
-mod files;
 mod freeze;
 mod graph;
 mod init;
 mod output;
-mod player;
 mod playtest;
-mod project;
-mod ui;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -88,7 +84,7 @@ enum Command {
         dir: PathBuf,
         /// Where the game will run
         #[arg(long, value_enum)]
-        target: player::Target,
+        target: export::Target,
         /// The folder to write
         #[arg(long)]
         out: PathBuf,

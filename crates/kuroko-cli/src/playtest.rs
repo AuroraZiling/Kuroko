@@ -6,8 +6,9 @@ use std::sync::Arc;
 use kuroko_vm::{PlaytestRunner, RouteReport, Story, SweepReport};
 use serde::Serialize;
 
-use crate::output::{self, Finding, Outcome, Output};
-use crate::project::Game;
+use crate::output::{self, Outcome, Output};
+use kuroko_tools::Finding;
+use kuroko_tools::Game;
 
 /// A game that cannot be played as it is.
 #[derive(Serialize)]

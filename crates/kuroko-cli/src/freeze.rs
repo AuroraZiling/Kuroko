@@ -6,9 +6,10 @@ use std::path::Path;
 use kuroko_project::freeze_ids;
 use serde::Serialize;
 
-use crate::files;
-use crate::output::{self, Finding, Outcome, Output};
-use crate::project::Game;
+use crate::output::{self, Outcome, Output};
+use kuroko_tools::Finding;
+use kuroko_tools::Game;
+use kuroko_tools::files;
 
 #[derive(Serialize)]
 struct Report {

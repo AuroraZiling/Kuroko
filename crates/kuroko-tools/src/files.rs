@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use anyhow::Context as _;
 
 /// Writes `content`, and the folders on the way.
-pub(crate) fn write(path: &Path, content: impl AsRef<[u8]>) -> anyhow::Result<()> {
+pub fn write(path: &Path, content: impl AsRef<[u8]>) -> anyhow::Result<()> {
     if let Some(folder) = path.parent() {
         fs::create_dir_all(folder)
             .with_context(|| format!("cannot make the folder `{}`", folder.display()))?;
@@ -16,7 +16,7 @@ pub(crate) fn write(path: &Path, content: impl AsRef<[u8]>) -> anyhow::Result<()
 
 /// Writes `content` unless the file has it already, so that tools that watch
 /// times see only real changes.
-pub(crate) fn write_changed(path: &Path, content: impl AsRef<[u8]>) -> anyhow::Result<()> {
+pub fn write_changed(path: &Path, content: impl AsRef<[u8]>) -> anyhow::Result<()> {
     if fs::read(path).is_ok_and(|old| old == content.as_ref()) {
         return Ok(());
     }
@@ -25,7 +25,7 @@ pub(crate) fn write_changed(path: &Path, content: impl AsRef<[u8]>) -> anyhow::R
 
 /// Every file under `folder`, relative to it and sorted. Names that start
 /// with a dot are left out.
-pub(crate) fn list(folder: &Path) -> anyhow::Result<Vec<PathBuf>> {
+pub fn list(folder: &Path) -> anyhow::Result<Vec<PathBuf>> {
     fn walk(root: &Path, at: &Path, files: &mut Vec<PathBuf>) -> std::io::Result<()> {
         for entry in fs::read_dir(root.join(at))? {
             let entry = entry?;
@@ -49,7 +49,7 @@ pub(crate) fn list(folder: &Path) -> anyhow::Result<Vec<PathBuf>> {
 }
 
 /// Copies every file of `from` into `to`.
-pub(crate) fn copy_all(from: &Path, to: &Path) -> anyhow::Result<()> {
+pub fn copy_all(from: &Path, to: &Path) -> anyhow::Result<()> {
     for file in list(from)? {
         copy(&from.join(&file), &to.join(&file))?;
     }
@@ -57,7 +57,7 @@ pub(crate) fn copy_all(from: &Path, to: &Path) -> anyhow::Result<()> {
 }
 
 /// Copies one file, its permissions included.
-pub(crate) fn copy(from: &Path, to: &Path) -> anyhow::Result<()> {
+pub fn copy(from: &Path, to: &Path) -> anyhow::Result<()> {
     if let Some(folder) = to.parent() {
         fs::create_dir_all(folder)
             .with_context(|| format!("cannot make the folder `{}`", folder.display()))?;
@@ -68,7 +68,7 @@ pub(crate) fn copy(from: &Path, to: &Path) -> anyhow::Result<()> {
 }
 
 /// `path` with forward slashes.
-pub(crate) fn slashes(path: &Path) -> String {
+pub fn slashes(path: &Path) -> String {
     let path = path.to_string_lossy();
     match cfg!(windows) {
         true => path.replace('\\', "/"),

@@ -1,6 +1,6 @@
 //! Which files the story needs next.
 
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 
 use kuroko_project::AssetKind;
 use kuroko_script::ast::Directive;
@@ -11,13 +11,16 @@ use crate::{
     vm::Vm,
 };
 
-/// How many ops ahead files are looked for, on all ways together.
-const HORIZON: usize = 120;
+/// How many beats ahead files are looked for, on every way the story can
+/// take: enough for them to be there in time, and few enough that no picture
+/// is loaded for a scene the reader may never see.
+const BEATS_AHEAD: usize = 5;
 
 impl Vm {
-    /// The files the next beats use, whichever way the story goes, nearest
-    /// first. Hosts load them ahead of time, so that a transition finds its
-    /// images; the list is a hint and may leave files out.
+    /// The files the next five beats use, whichever way the story goes, nearest
+    /// first: backgrounds, sprites, music, sounds and voice clips. Hosts load
+    /// them ahead of time, so that a transition finds them; the list is a hint
+    /// and may leave files out.
     pub fn upcoming_assets(&self) -> Vec<String> {
         let story = &self.story;
         let start = match self.at {
@@ -33,28 +36,37 @@ impl Vm {
             story,
             paths: Vec::new(),
         };
-        let mut seen = BTreeSet::new();
-        let mut ways: VecDeque<usize> = start.into_iter().collect();
-        while let Some(at) = ways.pop_front() {
-            let Some(op) = story.program.ops.get(at).filter(|_| seen.insert(at)) else {
+        // The beats nearer than any other come first, so an op is seen at the
+        // fewest beats it can be reached with.
+        let mut seen = HashMap::new();
+        // Before the story starts, its first beat is ahead too.
+        let beats = usize::from(self.at.is_none());
+        let mut ways: VecDeque<_> = start.map(|op| (op, beats)).into_iter().collect();
+        while let Some((at, beats)) = ways.pop_front() {
+            let Some(op) = story.program.ops.get(at) else {
                 continue;
             };
-            if seen.len() > HORIZON {
-                break;
+            if seen.get(&at).is_some_and(|before| *before <= beats) {
+                continue;
             }
+            seen.insert(at, beats);
             found.add(op);
             match op {
-                Op::Goto(to) => ways.push_back(*to),
-                Op::Branch { otherwise, .. } => ways.extend([at + 1, *otherwise]),
-                Op::Dangling(_) | Op::Ending { .. } | Op::End => {}
-                Op::Beat {
-                    stop: StopOp::Choice { options, end },
-                    ..
-                } => {
-                    ways.extend(options.iter().map(|option| option.target));
-                    ways.push_back(*end);
+                Op::Goto(to) => ways.push_front((*to, beats)),
+                Op::Branch { otherwise, .. } => {
+                    ways.push_front((*otherwise, beats));
+                    ways.push_front((at + 1, beats));
                 }
-                Op::Stage(_) | Op::Set { .. } | Op::Beat { .. } => ways.push_back(at + 1),
+                Op::Stage(_) | Op::Set { .. } => ways.push_front((at + 1, beats)),
+                Op::Dangling(_) | Op::Ending { .. } | Op::End => {}
+                Op::Beat { .. } if beats == BEATS_AHEAD => {}
+                Op::Beat { stop, .. } => match stop {
+                    StopOp::Choice { options, end } => {
+                        let targets = options.iter().map(|option| option.target);
+                        ways.extend(targets.chain([*end]).map(|to| (to, beats + 1)));
+                    }
+                    _ => ways.push_back((at + 1, beats + 1)),
+                },
             }
         }
         found.paths

@@ -259,3 +259,27 @@ fn the_files_of_the_next_beats_are_known_ahead() {
     vm.choose(0).unwrap();
     assert!(!vm.upcoming_assets().contains(&all[0].to_owned()));
 }
+
+#[test]
+fn files_are_loaded_five_beats_ahead_on_every_way() {
+    // Three lines, a menu, and then a way of its own for each option.
+    let scene = "One.\n\nTwo.\n\nThree.\n\n@choice\n- A -> @jump #a\n- B -> @jump #b\n\n\
+        ## a\n@if met\n@show rin\n@endif\nFive.\n\n@bgm theme\nSix.\n\n@bg roof\nSeven.\n\n@jump #a\n\n\
+        ## b\n@bgm sad\nFive.\n\n@ending done\n";
+    let (mut vm, _) = started(scene);
+    let [rin, sad, theme, roof] = [
+        "assets/chars/rin_normal.png",
+        "assets/audio/bgm/sad.ogg",
+        "assets/audio/bgm/theme.ogg",
+        "assets/bg/roof.png",
+    ];
+    // At the first line: both ways, and the nearer beats first.
+    assert_eq!(vm.upcoming_assets(), [rin, sad, theme]);
+    vm.step_advance().unwrap();
+    assert_eq!(vm.upcoming_assets(), [rin, sad, theme, roof]);
+    vm.step_advance().unwrap();
+    vm.step_advance().unwrap();
+    // Past the menu only the way that was chosen counts.
+    vm.choose(1).unwrap();
+    assert!(vm.upcoming_assets().is_empty());
+}

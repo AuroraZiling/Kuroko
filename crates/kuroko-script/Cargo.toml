@@ -1,0 +1,19 @@
+[package]
+name = "kuroko-script"
+description = "Parser, formatter, safe expression engine and linter for Kuroko `.scene.md` screenplays."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true
+serde-saphyr.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

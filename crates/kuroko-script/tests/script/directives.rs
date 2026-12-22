@@ -1,0 +1,345 @@
+use kuroko_script::{
+    ast::{Animation, AssignOp, BlockKind, Directive, ModeChange, Placement, Slot, StopTarget},
+    format_expr,
+};
+
+use crate::{blocks, directive, problem};
+
+fn animation(name: &str, duration_ms: impl Into<Option<u32>>) -> Option<Animation> {
+    Some(Animation {
+        name: name.to_owned(),
+        duration_ms: duration_ms.into(),
+    })
+}
+
+#[test]
+fn bg_takes_a_description_a_transition_and_wait() {
+    assert_eq!(
+        directive(r#"@bg misty_shrine "Twilight torii gate" transition=dissolve(0.8s) wait"#),
+        Directive::Bg {
+            key: "misty_shrine".into(),
+            description: Some("Twilight torii gate".into()),
+            transition: animation("dissolve", 800),
+            wait: true,
+        }
+    );
+    assert_eq!(
+        directive("@bg school/gate.day"),
+        Directive::Bg {
+            key: "school/gate.day".into(),
+            description: None,
+            transition: None,
+            wait: false
+        }
+    );
+}
+
+#[test]
+fn cg_can_stay_locked() {
+    assert_eq!(
+        directive("@cg rooftop_kiss transition=fade_white(1200ms) unlock=false"),
+        Directive::Cg {
+            key: "rooftop_kiss".into(),
+            description: None,
+            transition: animation("fade_white", 1200),
+            unlock: Some(false),
+            wait: false,
+        }
+    );
+}
+
+#[test]
+fn show_reads_every_option() {
+    assert_eq!(
+        directive(
+            "@show rin/school_shy at=(0.3, 1) scale=1.1 flip=true z=-2 enter=fade(0.3s) wait"
+        ),
+        Directive::Show {
+            character: "rin".into(),
+            expression: Some("school_shy".into()),
+            at: Some(Placement::Point(0.3, 1.0)),
+            scale: Some(1.1),
+            flip: Some(true),
+            z: Some(-2),
+            enter: animation("fade", 300),
+            wait: true,
+        }
+    );
+    let Directive::Show { at, enter, .. } = directive("@show 凛 at=far_left enter=pop") else {
+        panic!()
+    };
+    assert_eq!(at, Some(Placement::Slot(Slot::FarLeft)));
+    assert_eq!(enter, animation("pop", None));
+}
+
+#[test]
+fn move_reads_duration_and_ease() {
+    assert_eq!(
+        directive("@move rin at=right scale=0.9 duration=0.5s ease=ease_in_out wait"),
+        Directive::Move {
+            character: "rin".into(),
+            at: Some(Placement::Slot(Slot::Right)),
+            scale: Some(0.9),
+            duration_ms: Some(500),
+            ease: Some("ease_in_out".into()),
+            wait: true,
+        }
+    );
+}
+
+#[test]
+fn hide_one_or_all() {
+    assert_eq!(
+        directive("@hide rin exit=slide_left(0.4s)"),
+        Directive::Hide {
+            character: Some("rin".into()),
+            exit: animation("slide_left", 400),
+            wait: false
+        }
+    );
+    assert_eq!(
+        directive("@hide all wait"),
+        Directive::Hide {
+            character: None,
+            exit: None,
+            wait: true
+        }
+    );
+}
+
+#[test]
+fn camera_reads_zoom_pan_shake_and_reset() {
+    assert_eq!(
+        directive("@camera zoom=1.2 pan=(0.1,-0.05) shake=0.6(0.4s) duration=1s wait"),
+        Directive::Camera {
+            zoom: Some(1.2),
+            pan: Some((0.1, -0.05)),
+            shake: Some((0.6, Some(400))),
+            duration_ms: Some(1000),
+            reset: false,
+            wait: true,
+        }
+    );
+    let Directive::Camera { reset, .. } = directive("@camera reset duration=0.5s") else {
+        panic!()
+    };
+    assert!(reset);
+    assert!(problem("@camera wait").contains("changes nothing"));
+}
+
+#[test]
+fn fx_names_are_checked() {
+    assert_eq!(
+        directive("@fx sepia intensity=0.6 duration=1s"),
+        Directive::Fx {
+            effect: "sepia".into(),
+            intensity: Some(0.6),
+            duration_ms: Some(1000),
+            clear: false
+        }
+    );
+    let Directive::Fx { clear, .. } = directive("@fx rain clear") else {
+        panic!()
+    };
+    assert!(clear);
+    assert!(problem("@fx vignete").contains("did you mean `vignette`?"));
+}
+
+#[test]
+fn video_reads_skippable_and_loop() {
+    assert_eq!(
+        directive("@video op skippable=true loop=false"),
+        Directive::Video {
+            key: "op".into(),
+            skippable: Some(true),
+            looped: Some(false)
+        }
+    );
+}
+
+#[test]
+fn bgm_reads_loop_points() {
+    assert_eq!(
+        directive("@bgm sunset fade=1.5s volume=0.8 loop_start=12.5 loop_end=96.25"),
+        Directive::Bgm {
+            key: "sunset".into(),
+            fade_ms: Some(1500),
+            volume: Some(0.8),
+            loop_start: Some(12.5),
+            loop_end: Some(96.25),
+        }
+    );
+    assert!(problem("@bgm sunset loop_start=5 loop_end=4").contains("must come after"));
+}
+
+#[test]
+fn bgs_se_and_voice() {
+    assert_eq!(
+        directive("@bgs rain rain_heavy fade=2s volume=0.5"),
+        Directive::Bgs {
+            id: "rain".into(),
+            key: "rain_heavy".into(),
+            fade_ms: Some(2000),
+            volume: Some(0.5)
+        }
+    );
+    assert_eq!(
+        directive("@se door/slam volume=1 rate=1.25"),
+        Directive::Se {
+            key: "door/slam".into(),
+            volume: Some(1.0),
+            rate: Some(1.25)
+        }
+    );
+    assert_eq!(
+        directive("@voice rin/001 char=rin"),
+        Directive::Voice {
+            key: "rin/001".into(),
+            character: Some("rin".into())
+        }
+    );
+}
+
+#[test]
+fn stop_targets_one_bus_one_loop_or_everything() {
+    let target = |source: &str| match directive(source) {
+        Directive::Stop { target, .. } => target,
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(target("@stop bgm fade=1s"), StopTarget::Bgm);
+    assert_eq!(target("@stop bgs"), StopTarget::Bgs(None));
+    assert_eq!(
+        target("@stop bgs:rain"),
+        StopTarget::Bgs(Some("rain".into()))
+    );
+    assert_eq!(target("@stop voice"), StopTarget::Voice);
+    assert_eq!(target("@stop all"), StopTarget::All);
+    assert!(problem("@stop music").contains("does not know `music`"));
+}
+
+#[test]
+fn mode_hud_and_wait() {
+    assert_eq!(
+        directive("@mode nvl_clear"),
+        Directive::Mode {
+            mode: ModeChange::NvlClear
+        }
+    );
+    assert_eq!(directive("@hud hide"), Directive::Hud { visible: false });
+    assert_eq!(
+        directive("@wait 1.5s lock"),
+        Directive::Wait {
+            duration_ms: 1500,
+            lock: true
+        }
+    );
+    assert_eq!(
+        directive("@wait 250ms"),
+        Directive::Wait {
+            duration_ms: 250,
+            lock: false
+        }
+    );
+    assert!(problem("@wait 500").contains("durations have a unit"));
+}
+
+#[test]
+fn set_reads_every_operator() {
+    for (source, expected) in [
+        ("@set has_letter = true", (AssignOp::Set, "true")),
+        ("@set affection.rin += 2 * 3", (AssignOp::Add, "2 * 3")),
+        ("@set hp -= 1", (AssignOp::Sub, "1")),
+        ("@set persistent.runs *= 2", (AssignOp::Mul, "2")),
+    ] {
+        let Directive::Set { op, value, .. } = directive(source) else {
+            panic!("{source}")
+        };
+        assert_eq!((op, format_expr(&value).as_str()), expected);
+    }
+    assert!(problem("@set a == 1").contains("single `=`"));
+    assert!(problem("@set 1a = 1").contains("expected a variable"));
+}
+
+#[test]
+fn jump_within_and_across_scenes() {
+    let target = |source: &str| match directive(source) {
+        Directive::Jump(target) => (target.scene, target.label),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(target("@jump #confess"), (None, "confess".into()));
+    assert_eq!(
+        target("@jump ch02_rain#start"),
+        (Some("ch02_rain".into()), "start".into())
+    );
+    assert!(problem("@jump confess").contains("write `@jump #confess`"));
+}
+
+#[test]
+fn call_reads_named_arguments_and_the_binding() {
+    let Directive::Call(call) = directive(
+        r#"@call ui:NameInput(default=player.name, maxLength=max(8, 12)) -> player.name"#,
+    ) else {
+        panic!()
+    };
+    assert_eq!(call.target, "ui:NameInput");
+    let args: Vec<_> = call
+        .args
+        .iter()
+        .map(|(k, v)| (k.as_str(), format_expr(v)))
+        .collect();
+    assert_eq!(
+        args,
+        [
+            ("default", "player.name".to_owned()),
+            ("maxLength", "max(8, 12)".to_owned())
+        ]
+    );
+    assert_eq!(call.bind.as_deref(), Some("player.name"));
+
+    let Directive::Call(call) = directive("@call logic:shake()") else {
+        panic!()
+    };
+    assert!(call.args.is_empty() && call.bind.is_none());
+    assert!(problem("@call NameInput()").contains("`ui:Name` or `logic:Name`"));
+    assert!(problem("@call ui:NameInput(12)").contains("arguments are named"));
+}
+
+#[test]
+fn ending_and_return() {
+    assert_eq!(
+        directive(r#"@ending true_end "The Promise Kept""#),
+        Directive::Ending {
+            id: "true_end".into(),
+            title: Some("The Promise Kept".into())
+        }
+    );
+    assert_eq!(directive("@return"), Directive::Return);
+}
+
+#[test]
+fn directives_that_stop_the_player_are_beats() {
+    for (source, beat) in [
+        ("@wait 1s", true),
+        ("@call logic:roll(dc=3)", true),
+        ("@video op", true),
+        ("@video loop_bg loop=true", false),
+        ("@se slap", false),
+        ("@ending bad", false),
+    ] {
+        let block = blocks(source).remove(0);
+        assert_eq!(block.is_beat(), beat, "{source}");
+        assert!(matches!(block.kind, BlockKind::Directive(_)));
+    }
+}
+
+#[test]
+fn unknown_directives_and_options_suggest_the_closest() {
+    assert!(problem("@shwo rin").contains("did you mean `@show`?"));
+    assert!(problem("@bg roof transitoin=dissolve(1s)").contains("did you mean `transition`?"));
+    assert!(problem("@bg roof transition=disolve(1s)").contains("did you mean `dissolve`?"));
+    assert!(problem("@show rin at=centre").contains("did you mean `center`?"));
+    assert!(problem("@show rin at=(960, 1080)").contains("from 0 to 1"));
+    assert!(problem("@bgm sunset volume=80").contains("between 0 and 1"));
+    assert!(problem("@bg roof wait wait").contains("unexpected `wait`"));
+    assert!(problem("@bg ../secret").contains("not a valid asset key"));
+}

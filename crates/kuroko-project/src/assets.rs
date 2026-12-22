@@ -48,8 +48,15 @@ impl AssetKind {
         }
     }
 
+    /// The kind that reports call `name`.
+    pub fn named(name: &str) -> Option<Self> {
+        use AssetKind::*;
+        let kinds = [Bg, Cg, Sprite, Bgm, Bgs, Se, Voice, Video, Module];
+        kinds.into_iter().find(|kind| kind.as_str() == name)
+    }
+
     /// Where a key is looked for, in order.
-    fn directories(self) -> &'static [&'static str] {
+    pub fn directories(self) -> &'static [&'static str] {
         match self {
             AssetKind::Bg => &["assets/bg/"],
             AssetKind::Cg => &["assets/cg/", "assets/bg/"],
@@ -63,7 +70,8 @@ impl AssetKind {
         }
     }
 
-    fn extensions(self) -> &'static [&'static str] {
+    /// The formats a file may have, the preferred one first.
+    pub fn extensions(self) -> &'static [&'static str] {
         match self {
             AssetKind::Bg | AssetKind::Cg | AssetKind::Sprite => IMAGES,
             AssetKind::Bgm | AssetKind::Bgs | AssetKind::Se | AssetKind::Voice => SOUNDS,
@@ -170,6 +178,20 @@ impl Project {
             layers,
             missing,
             description: None,
+        })
+    }
+
+    /// The keys that name the files of a kind.
+    pub fn asset_keys(&self, kind: AssetKind) -> impl Iterator<Item = String> + '_ {
+        self.files.iter().filter_map(move |file| {
+            let directory = kind
+                .directories()
+                .iter()
+                .find(|directory| file.starts_with(**directory))?;
+            let (key, extension) = file[directory.len()..].rsplit_once('.')?;
+            kind.extensions()
+                .contains(&extension)
+                .then(|| key.to_owned())
         })
     }
 

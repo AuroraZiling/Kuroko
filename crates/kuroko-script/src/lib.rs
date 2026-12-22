@@ -30,7 +30,10 @@ pub use crate::{
     ast::SceneAst,
     diagnostic::{Code, Diagnostic, Severity},
     expr::{Expr, parse_expr},
-    format::{format_directive, format_expr, format_inlines, format_scene},
+    format::{
+        format_directive, format_expr, format_inlines, format_line, format_option_text,
+        format_scene,
+    },
     lint::{LintConfig, display_width, lint_scene},
     parser::{IMPLICIT_LABEL, ParsedScene, parse_scene},
     span::{LineIndex, Span, Trivia},

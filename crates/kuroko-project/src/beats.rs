@@ -30,6 +30,8 @@ pub struct BeatInfo {
     pub id: Option<String>,
     /// The fingerprint of its normalized text.
     pub text_hash: u64,
+    /// Who says it, as the script writes them.
+    pub speaker: Option<String>,
     /// Its text without tags, for lists.
     pub text: String,
     /// Where it was written.
@@ -91,7 +93,8 @@ pub struct AnchorMatch {
 }
 
 impl Scene {
-    fn label_beats(&self, label: &str) -> Option<&LabelBeats> {
+    /// The beats of a label.
+    pub fn label_beats(&self, label: &str) -> Option<&LabelBeats> {
         self.beats().iter().find(|beats| beats.label == label)
     }
 
@@ -212,8 +215,13 @@ fn collect(blocks: &[Block], beats: &mut Vec<BeatInfo>) {
             }
             BlockKind::Comment(_) | BlockKind::Invalid(_) => continue,
         };
+        let speaker = match &block.kind {
+            BlockKind::Dialogue(dialogue) => Some(dialogue.speaker.clone()),
+            _ => None,
+        };
         beats.push(BeatInfo {
             kind,
+            speaker,
             id: block.id.as_ref().map(|id| id.id.clone()),
             text_hash: fingerprint(kind, &key),
             text,
@@ -226,6 +234,7 @@ fn collect(blocks: &[Block], beats: &mut Vec<BeatInfo>) {
                     let text_hash = fingerprint(kind, &text);
                     beats.push(BeatInfo {
                         kind,
+                        speaker: None,
                         id: None,
                         text_hash,
                         text,

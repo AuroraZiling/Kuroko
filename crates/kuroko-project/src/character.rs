@@ -83,6 +83,11 @@ pub enum ExpressionSource {
 }
 
 impl Character {
+    /// Reads the card in `text`, the content of `file`.
+    pub fn parse(file: &str, text: &str) -> Result<Self, Diagnostic> {
+        DataFile::new(file, text.to_owned()).yaml()
+    }
+
     /// The expression shown when a script names none: `normal`, else the
     /// first by name.
     pub fn default_expression(&self) -> Option<&str> {

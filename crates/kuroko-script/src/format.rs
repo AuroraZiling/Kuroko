@@ -203,6 +203,17 @@ pub fn format_inlines(inlines: &[Inline]) -> String {
     inline_text(inlines, Context::Narration)
 }
 
+/// Writes inline content as it appears after `**Speaker**:`, where nothing
+/// has to be escaped for starting the line.
+pub fn format_line(inlines: &[Inline]) -> String {
+    inline_text(inlines, Context::Dialogue)
+}
+
+/// Writes inline content as it appears in an option of a `@choice`.
+pub fn format_option_text(inlines: &[Inline]) -> String {
+    inline_text(inlines, Context::Option)
+}
+
 fn inline_text(inlines: &[Inline], context: Context) -> String {
     let mut out = String::new();
     write_inlines(&mut out, inlines, context);

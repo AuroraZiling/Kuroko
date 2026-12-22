@@ -1,6 +1,6 @@
 ---
 name: kuroko
-description: Write, stage, check, playtest and export visual novels made with Kuroko. Use for projects with a `kuroko.json`, for `.scene.md` scripts, character cards in `characters/*.yaml`, `theme.json`, `ui/extensions.json` and custom TSX screens, and whenever the `kuroko` command is mentioned.
+description: Write, stage, check, playtest and export visual novels made with Kuroko. Use for projects with a `kuroko.json`, for `.scene.md` scripts, character cards in `characters/*.yaml`, `theme.json`, `ui/extensions.json` and custom TSX screens, for translating a game (`locales/*.json`), and whenever the `kuroko` command is mentioned.
 ---
 
 # Kuroko
@@ -16,6 +16,7 @@ characters/<id>.yaml     a card per character: names, color, expressions
 scenes/<id>.scene.md     the script
 ui/extensions.json       what `@call` may call; ui/*.tsx are the screens
 world/*.md               the lorebook: facts to keep consistent (never shipped)
+locales/<language>.json  the texts in another language, by beat
 assets/                  bg/ cg/ chars/ audio/{bgm,bgs,se,voice}/ video/
 ```
 
@@ -48,6 +49,7 @@ Studio keeps nothing about the story anywhere else.
 | Characters, pictures, sound, camera, placeholders | [staging.md](references/staging.md) |
 | Commands, their JSON, diagnostics, exporting | [commands.md](references/commands.md) |
 | A screen or function of the game's own (`@call`, HUD) | [custom-ui.md](references/custom-ui.md) |
+| Other languages: extracting, translating, checking | [translations.md](references/translations.md) |
 
 ## Rules
 

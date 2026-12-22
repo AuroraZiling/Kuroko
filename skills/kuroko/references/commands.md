@@ -12,6 +12,7 @@ stdout. The same input prints the same output. Exit codes: 0 well, 1 the game ha
 | `kuroko playtest [dir] --sweep` | Tries every option; which endings are reached, and by which route |
 | `kuroko playtest [dir] --route 0,2,1` | Plays one way; the numbers are options of the menus in order, from 0 as written |
 | `kuroko freeze-ids [dir]` | Writes an id over every beat that has none |
+| `kuroko i18n extract [dir]` | Writes the texts to translate into `locales/<language>.json`. `--lang ja,zh-CN` names languages |
 | `kuroko export [dir] --target web --out <dir>` | A folder to give to players. Also `windows`, `macos`, `linux` |
 
 ## `check --json`
@@ -39,6 +40,7 @@ stdout. The same input prints the same output. Exit codes: 0 well, 1 the game ha
 | `KRK-W002` | A label nothing leads to |
 | `KRK-W003` | A way that ends without an ending |
 | `KRK-W004` | A very long line |
+| `KRK-W005` | A text that is not translated, or was translated from other words; a language file nobody can choose |
 | `TS…`, `nsh-…` | A problem in `ui/*.tsx` |
 
 `ui.status` is `none` without screens, and `skipped` with a `reason` where the `nsh` command is not installed: say so
@@ -56,6 +58,13 @@ end: read it to judge pacing and continuity. Calls return their `mock_return`.
 
 Run `kuroko freeze-ids` once text goes to voice actors or translators, or players have saves to keep. It never changes an
 id that exists, and running it again only covers new beats.
+
+## `i18n extract --json`
+
+`files` has one entry per language: `language`, `file`, `changed`, `offered` (players can choose it), and how many
+`texts` there are, `translated`, `missing`, `outdated`, and `unused`. Running it again never loses a translation. It
+exits 1 and leaves the file alone when beats have no id (`unfrozen` lists the files) or a file cannot be read
+(`diagnostics`). [translations.md](translations.md) describes the files.
 
 ## Exporting
 

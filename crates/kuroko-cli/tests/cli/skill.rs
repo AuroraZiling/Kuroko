@@ -123,6 +123,11 @@ fn the_card_and_the_calls_are_read() {
         found.iter().all(|found| found.starts_with("KRK-W001")),
         "{found:#?}"
     );
+    let [translation] = &blocks("references/translations.md", "json")[..] else {
+        panic!("one translation")
+    };
+    let found = syntax_errors("locales/ja.json", translation);
+    assert!(found.is_empty(), "{found:#?}");
     let [calls] = &blocks("references/custom-ui.md", "json")[..] else {
         panic!("one manifest")
     };

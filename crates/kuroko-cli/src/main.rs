@@ -9,6 +9,7 @@ mod check;
 mod export;
 mod freeze;
 mod graph;
+mod i18n;
 mod init;
 mod output;
 mod playtest;
@@ -77,6 +78,11 @@ enum Command {
         #[arg(default_value = ".")]
         dir: PathBuf,
     },
+    /// Translate the game
+    I18n {
+        #[command(subcommand)]
+        command: I18n,
+    },
     /// Make a folder that players can open
     Export {
         /// The game's folder
@@ -88,6 +94,21 @@ enum Command {
         /// The folder to write
         #[arg(long)]
         out: PathBuf,
+    },
+}
+
+#[derive(Subcommand)]
+enum I18n {
+    /// Write what players read to locales/<language>.json, and keep what is
+    /// translated there
+    Extract {
+        /// The game's folder
+        #[arg(default_value = ".")]
+        dir: PathBuf,
+        /// The languages, such as `ja,zh-CN` (default: those of
+        /// `locales.supported`)
+        #[arg(long, value_delimiter = ',')]
+        lang: Vec<String>,
     },
 }
 
@@ -104,6 +125,9 @@ fn main() -> ExitCode {
             sweep: _,
         } => playtest::run(&output, &dir, route),
         Command::FreezeIds { dir } => freeze::run(&output, &dir),
+        Command::I18n {
+            command: I18n::Extract { dir, lang },
+        } => i18n::extract(&output, &dir, &lang),
         Command::Export { dir, target, out } => export::run(&output, &dir, target, &out),
     };
     match outcome {

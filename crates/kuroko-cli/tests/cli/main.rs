@@ -1,6 +1,7 @@
 //! Runs the program as a person or an agent does.
 
 mod export;
+mod i18n;
 mod skill;
 
 use std::fs;

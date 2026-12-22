@@ -19,6 +19,8 @@ world/*.md               the lorebook: facts to keep consistent (never shipped)
 assets/                  bg/ cg/ chars/ audio/{bgm,bgs,se,voice}/ video/
 ```
 
+`.kuroko/`, `.cache/` and `dist/` are made by Kuroko and its Studio: read nothing from them, and commit none of them.
+
 ## Work in this loop
 
 1. Read `kuroko.json`, the character cards and `world/`, then the scene you change. Reuse names, variables and keys
@@ -30,6 +32,13 @@ assets/                  bg/ cg/ chars/ audio/{bgm,bgs,se,voice}/ video/
 
 Exit codes: 0 all is well, 1 the game has a problem, 2 the command could not run. Report warnings you leave behind;
 `KRK-W001` (missing art) is normal while a game is being written.
+
+## When Studio has the game open
+
+Somebody may be working on the same game in Kuroko Studio. It takes in what you write at once, on the page, on the
+stage and in a game that is being played, so write a file whole, not in steps. If they have unsaved edits in the same
+file, Studio asks them which version to keep; the other one stays in `.cache/recovered/`, named by its time and file.
+Studio keeps nothing about the story anywhere else.
 
 ## Read what you need
 

@@ -1,0 +1,106 @@
+import type { Accessor, JSX } from "nsh";
+import { Text, View } from "nsh";
+
+import type { CharacterCard } from "../native/types";
+import type { Studio } from "../studio";
+import { ColorInput, Field, NumberInput, Section, Sheet, Slider, Tabs, TextInput } from "../ui";
+import { Expressions, MoreButton } from "./Expressions";
+
+/** A character's card, as a form. */
+export function Character(props: { studio: Studio; character: Accessor<CharacterCard> }): JSX.Element {
+  const { studio, character } = props;
+  const set = (path: string[], value: Parameters<Studio["setCharacter"]>[2]) =>
+    studio.setCharacter(character().id, path, value);
+  const percent = (value: number) => `${Math.round(value * 100)}%`;
+  return (
+    <Sheet>
+      <View class="flex-row items-center gap-4">
+        <View class="h-12 w-1.5 rounded-full" style={{ backgroundColor: character().theme_color }} />
+        <View class="flex-1 gap-0.5">
+          <Text role="header" class="text-2xl leading-tight font-semibold text-foreground">{character().name}</Text>
+          <Text class="text-xs text-faint">{`${character().id} · ${character().file}`}</Text>
+        </View>
+        <MoreButton
+          label={`What to do with ${character().name}`}
+          commands={[
+            { label: "Remove", icon: "trash", danger: true, run: () => studio.remove(character().file, character().name) },
+          ]}
+        />
+      </View>
+
+      <Section title="Expressions" hint="Drop pictures on a card, or beside the cards to add new ones.">
+        <Expressions studio={studio} character={character} />
+      </Section>
+
+      <Section title="Profile" hint="Voice, history, secrets. Players never see it.">
+        <TextInput
+          label="Profile"
+          rows={6}
+          value={character().profile}
+          placeholder="How do they speak? What do they want?"
+          onChange={(value) => set(["profile"], value)}
+        />
+      </Section>
+
+      <View class="flex-row flex-wrap gap-8">
+        <View class="min-w-72 flex-1">
+          <Section title="Name and color">
+            <Field layout="row" label="Name">
+              <TextInput label="Name" value={character().name} onChange={(value) => value.trim() && set(["name"], value.trim())} />
+            </Field>
+            <Field layout="row" label="Also known as" hint="Other names scripts may use, with commas between them.">
+              <TextInput
+                label="Also known as"
+                value={character().aliases.join(", ")}
+                onChange={(value) =>
+                  set(["aliases"], value.split(/[,，、]/).map((name) => name.trim()).filter(Boolean))
+                }
+              />
+            </Field>
+            <Field layout="row" label="Color">
+              <ColorInput label="Color" value={character().theme_color} onChange={(value) => set(["theme_color"], value)} />
+            </Field>
+          </Section>
+        </View>
+        <View class="min-w-72 flex-1">
+          <Section title="On stage">
+            <Field layout="row" label="Drawn facing">
+              <View class="flex-row">
+                <Tabs
+                  label="Drawn facing"
+                  value={character().facing}
+                  onChange={(value) => set(["facing"], value)}
+                  items={[
+                    { value: "left", label: "Left" },
+                    { value: "right", label: "Right" },
+                  ]}
+                />
+              </View>
+            </Field>
+            <Field layout="row" label="Scale">
+              <NumberInput
+                label="Scale"
+                min={0.05}
+                max={10}
+                step={0.05}
+                value={character().default_scale}
+                onChange={(value) => value !== null && set(["default_scale"], value)}
+              />
+            </Field>
+            <Field layout="row" label="Voice volume">
+              <Slider
+                label="Voice volume"
+                min={0}
+                max={2}
+                step={0.05}
+                format={percent}
+                value={character().voice_gain}
+                onChange={(value) => set(["voice_gain"], value)}
+              />
+            </Field>
+          </Section>
+        </View>
+      </View>
+    </Sheet>
+  );
+}

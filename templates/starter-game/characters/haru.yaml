@@ -1,0 +1,15 @@
+id: haru
+name: Haru
+aliases: ["Haru", "Postmaster"]
+theme_color: "#38bdf8"
+facing: left
+anchor: [0.5, 1.0]
+default_scale: 1.04
+profile: |
+  The postmaster of Lantern Hill, for one more evening. Forty years of walking
+  uphill have made him patient.
+expressions:
+  normal:
+    placeholder: "Navy uniform with one brass button missing, cap in his hand"
+  laugh:
+    placeholder: "Laughing with his eyes closed, one hand on the counter"

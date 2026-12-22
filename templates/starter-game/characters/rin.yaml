@@ -1,0 +1,21 @@
+id: rin
+name: Rin
+aliases: ["Rin"]
+theme_color: "#f472b6"
+facing: right
+anchor: [0.5, 1.0]
+default_scale: 1.0
+profile: |
+  Has sorted the hill's mail every summer since she was twelve. Says what she
+  thinks at once, except when it matters.
+expressions:
+  normal:
+    placeholder: "Work apron over a school shirt, a bundle of envelopes under one arm"
+  smile:
+    placeholder: "Small smile, looking at you a moment longer than she needs to"
+  surprised:
+    placeholder: "Eyes wide, one hand still on the shelf"
+  shy:
+    placeholder: "Turned half away, tucking her hair behind her ear"
+  sad:
+    placeholder: "Smiling with her mouth only, the keys held tight"

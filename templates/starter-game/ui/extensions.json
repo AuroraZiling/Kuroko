@@ -1,0 +1,14 @@
+{
+  "calls": {
+    "ui:NameInput": {
+      "kind": "ui",
+      "module": "./NameInput.tsx",
+      "args_schema": {
+        "default": { "type": "string", "optional": true },
+        "maxLength": { "type": "int", "optional": true }
+      },
+      "returns_schema": { "type": "string" },
+      "mock_return": "Yuma"
+    }
+  }
+}

@@ -1,0 +1,29 @@
+{
+  "schema_version": 1,
+  "id": "app.kuroko.starter",
+  "title": "The Last Lamp on Lantern Hill",
+  "version": "0.1.0",
+  "entry_scene": "ch01_post_office",
+  "entry_label": "start",
+  "stage": {
+    "width": 1920,
+    "height": 1080,
+    "fit_mode": "letterbox",
+    "auto_formation": true,
+    "auto_speaker_focus": true,
+    "dim_non_speaker_brightness": 0.72
+  },
+  "audio": {
+    "voice_ducking_db": -6.0,
+    "voice_interrupt_on_advance": true
+  },
+  "variables": {
+    "player.name": { "type": "string", "default": "Yuma" },
+    "affection.rin": { "type": "int", "default": 0 },
+    "read_letter": { "type": "bool", "default": false }
+  },
+  "persistent_variables": {
+    "evenings": { "type": "int", "default": 0 }
+  },
+  "locales": { "default": "en", "supported": ["en"] }
+}

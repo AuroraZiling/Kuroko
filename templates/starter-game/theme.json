@@ -1,0 +1,17 @@
+{
+  "preset": "glass-light",
+  "tokens": {
+    "accent": "#f59e0b",
+    "nameplate_bg": "#f59e0b"
+  },
+  "typography": {
+    "font_family": "sans",
+    "dialogue_font_size": 22,
+    "line_height": 1.6
+  },
+  "hud": {
+    "enabled": true,
+    "position": "top-right",
+    "items": [{ "label": "Rin", "expr": "affection.rin" }]
+  }
+}

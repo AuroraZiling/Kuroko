@@ -2,7 +2,8 @@
 //!
 //! [`Player`] is one player at one game: the [VM](kuroko_vm), its sound and
 //! what is kept on the device. [`KurokoSession`] is the same as a class for
-//! TSX, with storage, and [`KurokoLink`] is the line to a Studio. The TypeScript types of the JSON it returns are in
+//! TSX, with storage, and [`KurokoLink`] is the line to a Studio. The
+//! TypeScript types of their JSON are in
 //! `packages/kuroko-player-ui/src/runtime/protocol.ts`.
 //!
 //! On the web the sound commands of each step go to

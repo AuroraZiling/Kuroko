@@ -14,6 +14,7 @@ use crate::{
     card, complete,
     document::{Doc, Placed},
     editor,
+    flow::{self, Flow, Moved},
     playtest::{Playtest, Said},
     search::{INDEX, Index},
     snapshot, stage,
@@ -169,6 +170,28 @@ impl StudioProject {
         // An open index keeps the folder of the game from being moved.
         self.index = None;
         self.stale = true;
+    }
+
+    // The storyboard
+
+    /// The storyboard: `Flow` of `flow.rs`.
+    pub fn flow(&self) -> JsonValue {
+        let workspace = &self.workspace;
+        let title = |file: &str| {
+            let scene = workspace.project().scene_in(file)?;
+            Some(scene.title().to_owned())
+        };
+        let moved = workspace.cache().map(|folder| flow::moved(&folder));
+        let graph = &workspace.report().graph;
+        json(&Flow::new(graph, title, moved.unwrap_or_default()))
+    }
+
+    /// Keeps where the author put parts of the storyboard: `moved` of
+    /// `flow`, with what changed.
+    pub fn arrange(&self, moved: JsonValue) -> Result<(), String> {
+        let moved: Moved = parse(moved)?;
+        let folder = self.workspace.cache().map_err(message)?;
+        flow::keep(&folder, moved).map_err(message)
     }
 
     // New files and single values, saved as they are made

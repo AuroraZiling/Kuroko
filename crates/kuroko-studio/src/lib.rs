@@ -10,6 +10,7 @@ pub mod complete;
 mod dialog;
 pub mod document;
 pub mod editor;
+pub mod flow;
 pub mod language;
 mod pictures;
 pub mod playtest;

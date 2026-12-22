@@ -16,6 +16,7 @@ use crate::{
     audio::{AudioCommand, play_bgm, play_bgs},
     compile::{Op, OptionOp, StopOp},
     error::VmError,
+    language::{Teller, spoken_after},
     persistent::PersistentStore,
     snapshot::{StageCue, StageFrame, snapshot},
     stage::{Bgm, Bgs, Camera, CharacterState, ImageState, StageState, VideoState},
@@ -213,6 +214,16 @@ impl<'a> Reducer<'a> {
         lookup(&self.session.vars, self.persistent, path)
     }
 
+    /// The text of `{{path}}` in a line.
+    fn shown(&self, path: &str) -> String {
+        shown(&self.session.vars, self.persistent, path)
+    }
+
+    /// The story in the player's languages.
+    fn teller(&self) -> Teller<'a> {
+        Teller::new(self.story, &self.persistent.preferences)
+    }
+
     fn evaluate(&mut self, expr: &Expr, op: usize) -> Option<Value> {
         match evaluate(expr, &|path| self.lookup(path)) {
             Ok(value) => Some(value),
@@ -351,6 +362,7 @@ impl<'a> Reducer<'a> {
         let mut view = LineView {
             speaker: None,
             runs: Vec::new(),
+            subtitle: None,
             marks: Vec::new(),
             cues: Vec::new(),
             voice: None,
@@ -369,17 +381,20 @@ impl<'a> Reducer<'a> {
                 character.expression.clone_from(expression);
             }
             if let Some(key) = &dialogue.voice {
-                self.voice(key, id.clone());
+                self.voice(key, id.clone(), Some(op));
             }
+        }
+        // A line can have a voice in one language only.
+        if self.session.stage.voice.is_none()
+            && let Some(key) = self.teller().voice(op)
+        {
+            self.voice(key, id.clone(), None);
         }
         self.session.stage.focus = id;
         view.voice = self.session.stage.voice.take();
         self.close(0);
 
-        let flat = flatten(text, &mut |path| {
-            self.lookup(path)
-                .map_or_else(|| format!("{{{{{path}}}}}"), |value| value.to_string())
-        });
+        let flat = flatten(text, &mut |path| self.shown(path));
         view.cues = flat
             .cues
             .iter()
@@ -389,9 +404,14 @@ impl<'a> Reducer<'a> {
         view.auto_advance = flat.no_wait;
         view.runs = flat.runs;
 
+        let story = self.story;
         let line = PageLine {
             speaker: view.speaker.clone(),
             runs: view.runs.clone(),
+            subtitle: None,
+            origin: story
+                .languages
+                .origin(story, op, text, &|path| self.shown(path)),
         };
         let stage = &mut self.session.stage;
         if stage.mode == DialogueMode::Nvl {
@@ -425,6 +445,7 @@ impl<'a> Reducer<'a> {
             shown.push(OptionView {
                 index,
                 runs: self.runs(&option.label),
+                subtitle: None,
                 enabled: disabled.is_none(),
                 hint: disabled.and_then(|disabled| disabled.hint.clone()),
             });
@@ -497,7 +518,11 @@ impl<'a> Reducer<'a> {
         self.story.project.asset(kind, key).map(str::to_owned)
     }
 
-    fn voice(&mut self, key: &str, character: Option<String>) {
+    /// Plays `key`, or what the player's language has for it at the line
+    /// `spoken`.
+    fn voice(&mut self, key: &str, character: Option<String>, spoken: Option<usize>) {
+        let teller = self.teller();
+        let key = spoken.and_then(|op| teller.voice(op)).unwrap_or(key);
         let path = self.path(AssetKind::Voice, key);
         let voice = VoiceView {
             key: key.to_owned(),
@@ -678,7 +703,8 @@ impl<'a> Reducer<'a> {
             }
             Directive::Voice { key, character } => {
                 let character = character.as_ref().and_then(|name| self.known(name, op));
-                self.voice(key, character);
+                let spoken = spoken_after(&self.story.program, op);
+                self.voice(key, character, spoken);
             }
             Directive::Bgm { .. }
             | Directive::Bgs { .. }
@@ -898,6 +924,12 @@ pub(crate) fn lookup(vars: &StoryVars, persistent: &PersistentStore, path: &str)
         Some(name) => persistent.vars.get(name).cloned(),
         None => vars.get(path).cloned(),
     }
+}
+
+/// The text of `{{path}}` in a line.
+pub(crate) fn shown(vars: &StoryVars, persistent: &PersistentStore, path: &str) -> String {
+    lookup(vars, persistent, path)
+        .map_or_else(|| format!("{{{{{path}}}}}"), |value| value.to_string())
 }
 
 fn on_stage<'s>(stage: &'s mut StageState, id: &str) -> Option<&'s mut CharacterState> {

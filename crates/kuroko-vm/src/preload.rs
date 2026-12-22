@@ -7,6 +7,7 @@ use kuroko_script::ast::Directive;
 
 use crate::{
     compile::{Op, StopOp},
+    language::{Teller, spoken_after},
     story::Story,
     vm::Vm,
 };
@@ -18,9 +19,9 @@ const BEATS_AHEAD: usize = 5;
 
 impl Vm {
     /// The files the next five beats use, whichever way the story goes, nearest
-    /// first: backgrounds, sprites, music, sounds and voice clips. Hosts load
-    /// them ahead of time, so that a transition finds them; the list is a hint
-    /// and may leave files out.
+    /// first: backgrounds, sprites, music, sounds, and voice clips in the
+    /// player's language. Hosts load them ahead of time, so that a transition
+    /// finds them; the list is a hint and may leave files out.
     pub fn upcoming_assets(&self) -> Vec<String> {
         let story = &self.story;
         let start = match self.at {
@@ -34,6 +35,7 @@ impl Vm {
         };
         let mut found = Files {
             story,
+            teller: self.teller(),
             paths: Vec::new(),
         };
         // The beats nearer than any other come first, so an op is seen at the
@@ -50,7 +52,7 @@ impl Vm {
                 continue;
             }
             seen.insert(at, beats);
-            found.add(op);
+            found.add(at, op);
             match op {
                 Op::Goto(to) => ways.push_front((*to, beats)),
                 Op::Branch { otherwise, .. } => {
@@ -75,11 +77,12 @@ impl Vm {
 
 struct Files<'a> {
     story: &'a Story,
+    teller: Teller<'a>,
     paths: Vec<String>,
 }
 
 impl Files<'_> {
-    fn add(&mut self, op: &Op) {
+    fn add(&mut self, at: usize, op: &Op) {
         match op {
             Op::Stage(directive) => match directive {
                 Directive::Bg { key, .. } => self.asset(AssetKind::Bg, key),
@@ -92,7 +95,9 @@ impl Files<'_> {
                 Directive::Bgm { key, .. } => self.asset(AssetKind::Bgm, key),
                 Directive::Bgs { key, .. } => self.asset(AssetKind::Bgs, key),
                 Directive::Se { key, .. } => self.asset(AssetKind::Se, key),
-                Directive::Voice { key, .. } => self.asset(AssetKind::Voice, key),
+                Directive::Voice { key, .. } => {
+                    self.voice(spoken_after(&self.story.program, at), Some(key));
+                }
                 _ => {}
             },
             Op::Beat {
@@ -102,10 +107,12 @@ impl Files<'_> {
                 if let Some(expression) = &line.expression {
                     self.sprite(&line.speaker, Some(expression));
                 }
-                if let Some(voice) = &line.voice {
-                    self.asset(AssetKind::Voice, voice);
-                }
+                self.voice(Some(at), line.voice.as_deref());
             }
+            Op::Beat {
+                stop: StopOp::Narration(_),
+                ..
+            } => self.voice(Some(at), None),
             _ => {}
         }
     }
@@ -113,6 +120,14 @@ impl Files<'_> {
     fn asset(&mut self, kind: AssetKind, key: &str) {
         if let Some(path) = self.story.project.asset(kind, key) {
             self.push(path.to_owned());
+        }
+    }
+
+    /// The clip of the line at `spoken`, which `key` is without a translation.
+    fn voice(&mut self, spoken: Option<usize>, key: Option<&str>) {
+        let told = spoken.and_then(|op| self.teller.voice(op));
+        if let Some(key) = told.or(key) {
+            self.asset(AssetKind::Voice, key);
         }
     }
 

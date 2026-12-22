@@ -7,6 +7,7 @@ use kuroko_script::{Value, ast::DialogueMode};
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    language::Origin,
     snapshot::StageFrame,
     text::{TextMark, TextRun},
 };
@@ -105,6 +106,9 @@ pub struct LineView {
     pub speaker: Option<Speaker>,
     /// The text.
     pub runs: Vec<TextRun>,
+    /// The text in the player's second language.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub subtitle: Option<Vec<TextRun>>,
     /// Pauses and staging between its characters.
     pub marks: Vec<TextMark>,
     /// The staging of each cue mark, in order.
@@ -133,6 +137,13 @@ pub struct PageLine {
     pub speaker: Option<Speaker>,
     /// The text.
     pub runs: Vec<TextRun>,
+    /// The text in the player's second language.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle: Option<Vec<TextRun>>,
+    /// Where it came from, in a story that has translations. What the player
+    /// sees leaves it out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub origin: Option<Origin>,
 }
 
 /// A choice menu.
@@ -152,6 +163,9 @@ pub struct OptionView {
     pub index: usize,
     /// The text.
     pub runs: Vec<TextRun>,
+    /// The text in the player's second language.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub subtitle: Option<Vec<TextRun>>,
     /// Whether it can be chosen.
     pub enabled: bool,
     /// Why not.
@@ -220,6 +234,9 @@ pub struct BacklogEntry {
     pub speaker: Option<Speaker>,
     /// The text.
     pub runs: Vec<TextRun>,
+    /// The text in the player's second language.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub subtitle: Option<Vec<TextRun>>,
     /// The voice clip, for replaying it.
     pub voice: Option<VoiceView>,
 }

@@ -12,8 +12,9 @@ use crate::{
     audio::{AudioCommand, restore},
     compile::{Op, StopOp},
     error::VmError,
+    language::Teller,
     persistent::PersistentStore,
-    reduce::{Recorder, Reducer, Session, Staging, Stop, lookup},
+    reduce::{Recorder, Reducer, Session, Staging, Stop, lookup, shown},
     snapshot::{StageFrame, StageSnapshot, snapshot},
     stage::StageState,
     story::Story,
@@ -32,6 +33,9 @@ pub struct Vm {
     pub(crate) session: Session,
     /// The op of the current beat.
     pub(crate) at: Option<usize>,
+    /// The current beat in the words of the scripts.
+    beat: Beat,
+    /// What the player sees of it, in their languages.
     pub(crate) view: View,
     /// The beats the player can go back to; the last one is the current beat
     /// when that is `recorded`.
@@ -84,6 +88,7 @@ impl Vm {
                 ..Session::default()
             },
             at: None,
+            beat: Beat::Ready,
             view: View {
                 beat: Beat::Ready,
                 mode: DialogueMode::Adv,
@@ -302,14 +307,20 @@ impl Vm {
                 .run(checkpoint.op);
             match stop {
                 Ok(Stop::Beat {
-                    beat: Beat::Line(line),
+                    op,
+                    beat: Beat::Line(mut line),
                     ..
-                }) => Some(BacklogEntry {
-                    steps: newest - i,
-                    speaker: line.speaker,
-                    runs: line.runs,
-                    voice: line.voice,
-                }),
+                }) => {
+                    let value = |path: &str| shown(&session.vars, &self.persistent, path);
+                    self.teller().line(op, &mut line, &value);
+                    Some(BacklogEntry {
+                        steps: newest - i,
+                        speaker: line.speaker,
+                        runs: line.runs,
+                        subtitle: line.subtitle,
+                        voice: line.voice,
+                    })
+                }
                 _ => None,
             }
         };
@@ -507,21 +518,52 @@ impl Vm {
                 beat
             }
         };
-        self.view = View {
-            seen: self.at.is_some_and(|op| {
-                self.persistent
-                    .seen_beats
-                    .contains(&self.story.seen_key(op))
-            }),
-            rollback: self.history.len() - usize::from(self.recorded),
-            hud: self.hud(),
-            mode: self.session.stage.mode,
-            page: self.session.stage.page.clone(),
-            beat,
-        };
+        self.beat = beat;
+        self.view.seen = self.at.is_some_and(|op| {
+            self.persistent
+                .seen_beats
+                .contains(&self.story.seen_key(op))
+        });
+        self.view.rollback = self.history.len() - usize::from(self.recorded);
+        self.view.mode = self.session.stage.mode;
+        self.retell();
     }
 
-    fn hud(&self) -> Option<Vec<HudValue>> {
+    pub(crate) fn teller(&self) -> Teller<'_> {
+        Teller::new(&self.story, &self.persistent.preferences)
+    }
+
+    /// A title of the game, a scene, a label or an ending in the player's
+    /// language.
+    pub fn title(&self, title: &str) -> String {
+        let mut title = title.to_owned();
+        self.teller().title(&mut title);
+        title
+    }
+
+    /// A character's name in the player's language.
+    pub fn name(&self, name: &str) -> String {
+        let mut name = name.to_owned();
+        self.teller().name(&mut name);
+        name
+    }
+
+    /// Puts what the player sees into the languages of their settings, after
+    /// those changed. The story does not move.
+    pub fn retell(&mut self) -> &View {
+        let teller = self.teller();
+        let value = |path: &str| shown(&self.session.vars, &self.persistent, path);
+        let beat = teller.beat(self.at, &self.beat, &value);
+        let page = self.session.stage.page.iter();
+        let page = page.map(|line| teller.page_line(line)).collect();
+        let hud = self.hud(&teller);
+        self.view.beat = beat;
+        self.view.page = page;
+        self.view.hud = hud;
+        &self.view
+    }
+
+    fn hud(&self, teller: &Teller<'_>) -> Option<Vec<HudValue>> {
         let value = |path: &str| lookup(&self.session.vars, &self.persistent, path);
         self.session.stage.hud.then(|| {
             self.story
@@ -529,10 +571,9 @@ impl Vm {
                 .iter()
                 .filter_map(|(label, expr)| {
                     let value = kuroko_script::expr::evaluate(expr, &value).ok()?;
-                    Some(HudValue {
-                        label: label.clone(),
-                        value,
-                    })
+                    let mut label = label.clone();
+                    teller.hud(&mut label);
+                    Some(HudValue { label, value })
                 })
                 .collect()
         })

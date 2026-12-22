@@ -7,6 +7,7 @@ use serde::Serialize;
 use crate::{
     compile::{Op, Program, StopOp},
     error::Location,
+    language::Languages,
 };
 
 /// A project compiled for the VM. It is immutable, so that any number of VMs
@@ -18,6 +19,7 @@ pub struct Story {
     endings: Vec<EndingInfo>,
     /// The labels and expressions of the built-in HUD.
     pub(crate) hud: Vec<(String, Expr)>,
+    pub(crate) languages: Languages,
 }
 
 /// An ending the story declares.
@@ -59,6 +61,7 @@ impl Story {
             .filter_map(|item| Some((item.label.clone(), parse_expr(&item.expr, 0).ok()?)))
             .collect();
         Self {
+            languages: Languages::new(&project, &program),
             project,
             program,
             endings,

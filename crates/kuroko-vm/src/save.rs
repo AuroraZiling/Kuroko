@@ -43,11 +43,11 @@ pub struct SaveSlot {
     pub game_version: String,
     /// When it was made, in milliseconds since 1970.
     pub timestamp_ms: u64,
-    /// The scene's title.
+    /// The scene's title, as the script has it.
     pub scene_title: String,
-    /// The label's title.
+    /// The label's title, as the script has it.
     pub label_title: Option<String>,
-    /// The beginning of the current line.
+    /// The beginning of the current line, in the player's language.
     pub summary: String,
     /// A picture of the stage, as the host names it.
     pub thumbnail: Option<String>,
@@ -138,7 +138,9 @@ impl Vm {
         let manifest = &story.project.manifest;
         let (scene, label, _) = story.beat_at(current.op);
         let line = self.session.stage.last_line.as_ref();
-        let text = line.map(|line| plain(&line.runs)).unwrap_or_default();
+        let teller = self.teller();
+        let text = line.map(|line| plain(&teller.page_line(line).runs));
+        let text = text.unwrap_or_default();
         let text = text.split_whitespace().collect::<Vec<_>>().join(" ");
         let earlier = self.history.len() - 1;
         Ok(SaveSlot {

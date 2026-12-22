@@ -48,6 +48,11 @@ pub struct Preferences {
     pub voice_interrupt: Option<bool>,
     /// Settings of single characters' voices, by character id.
     pub voices: BTreeMap<String, VoicePreference>,
+    /// The language the story is told in; the scripts' when absent, or when
+    /// the game does not have it.
+    pub language: Option<String>,
+    /// A second language, shown under the first.
+    pub subtitles: Option<String>,
 }
 
 /// The setting of one character's voice.
@@ -82,6 +87,8 @@ impl Default for Preferences {
             voice_volume: 1.0,
             voice_interrupt: None,
             voices: BTreeMap::new(),
+            language: None,
+            subtitles: None,
         }
     }
 }
@@ -101,10 +108,12 @@ impl PersistentStore {
         self.vars = manifest.persistent_variables.iter().map(restored).collect();
     }
 
-    /// A store with the same variables and nothing else, for trying things out.
+    /// A store with the same variables and settings and nothing else, for
+    /// trying things out.
     pub(crate) fn scratch(&self) -> Self {
         Self {
             vars: self.vars.clone(),
+            preferences: self.preferences.clone(),
             ..Self::default()
         }
     }

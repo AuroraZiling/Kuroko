@@ -28,6 +28,7 @@ mod compile;
 mod error;
 mod explore;
 mod jump;
+mod language;
 mod persistent;
 mod playtest;
 mod preload;
@@ -45,6 +46,7 @@ pub use crate::{
     audio::AudioCommand,
     error::{Location, VmError},
     jump::JumpOutcome,
+    language::Origin,
     persistent::{PersistentStore, Preferences, VoicePreference},
     playtest::{
         EndingReport, LabelRef, PlaytestLimits, PlaytestRunner, RouteReport, RouteStep, SweepReport,

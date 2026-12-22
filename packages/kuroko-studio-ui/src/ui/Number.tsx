@@ -1,0 +1,111 @@
+import { signal, Text, untracked, View } from "nsh";
+import { NumberInput as Base, Slider as BaseSlider } from "nsh/base";
+
+import { follow } from "kuroko-player-ui";
+
+import { Icon } from "./Icon";
+import { FIELD } from "./surface";
+
+export interface NumberInputProps {
+  label: string;
+  value: number | null;
+  min?: number;
+  max?: number;
+  step?: number;
+  placeholder?: string;
+  class?: string;
+  /** Hears the value once it is done. */
+  onChange: (value: number | null) => void;
+}
+
+/** A number with steppers. */
+export function NumberInput(props: NumberInputProps) {
+  const draft = signal(untracked(() => props.value));
+  let editing = false;
+  follow(
+    () => props.value,
+    (value) => {
+      if (!editing) draft.set(value);
+    },
+  );
+  const commit = () => {
+    if (draft() !== props.value) props.onChange(draft());
+  };
+  const step = "h-4 w-6 items-center justify-center hover:bg-hover active:bg-press";
+  return (
+    <Base
+      accessibilityLabel={props.label}
+      value={draft()}
+      min={props.min}
+      max={props.max}
+      step={props.step ?? 1}
+      placeholder={props.placeholder}
+      controlsRight
+      onChange={({ value }) => {
+        draft.set(value);
+        if (!editing) commit();
+      }}
+      onFocus={() => {
+        editing = true;
+      }}
+      onBlur={() => {
+        editing = false;
+        commit();
+      }}
+      onSubmit={commit}
+      class={`h-8 flex-row items-center overflow-hidden focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25 ${FIELD} ${props.class ?? ""}`}
+      inputClass="flex-1 self-stretch bg-transparent px-2 text-sm text-foreground tabular-nums placeholder:text-faint outline-none"
+      controlsClass="border-l border-border"
+      incrementButtonClass={step}
+      decrementButtonClass={step}
+      incrementButton={<Icon name="chevronDown" size="sm" class="rotate-180 tint-muted-foreground" />}
+      decrementButton={<Icon name="chevronDown" size="sm" class="tint-muted-foreground" />}
+    />
+  );
+}
+
+export interface SliderProps {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step?: number;
+  /** The value as text. */
+  format: (value: number) => string;
+  /** Hears it move. */
+  onInput?: (value: number) => void;
+  /** Hears where it was let go. */
+  onChange: (value: number) => void;
+}
+
+/** A slider with its value beside it. */
+export function Slider(props: SliderProps) {
+  const moving = signal<number | null>(null);
+  const value = () => moving() ?? props.value;
+  return (
+    <View class="h-8 flex-row items-center gap-3">
+      <BaseSlider
+        accessibilityLabel={props.label}
+        value={value()}
+        min={props.min}
+        max={props.max}
+        step={props.step ?? 1}
+        onChange={({ value }) => {
+          if (typeof value !== "number") return;
+          moving.set(value);
+          props.onInput?.(value);
+        }}
+        onChangeEnd={({ value }) => {
+          if (typeof value === "number") props.onChange(value);
+          moving.set(null);
+        }}
+        class="flex-1"
+        trackClass="h-8 justify-center"
+        indicatorClass="h-1 rounded-full bg-input"
+        rangeClass="rounded-full bg-accent"
+        thumbClass="size-4 rounded-full border border-input bg-thumb shadow-sm transition-transform duration-120 hover:scale-110 active:scale-110 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
+      />
+      <Text class="w-12 text-right text-xs text-muted-foreground tabular-nums">{props.format(value())}</Text>
+    </View>
+  );
+}

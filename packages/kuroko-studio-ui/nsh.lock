@@ -1,0 +1,24 @@
+{
+  "version": 2,
+  "packages": [
+    {
+      "name": "kuroko-player-ui",
+      "version": "0.1.0",
+      "path": "../kuroko-player-ui",
+      "exports": {
+        "kuroko-player-ui": "src/index.ts"
+      },
+      "dependencies": [
+        "kuroko-web-audio"
+      ]
+    },
+    {
+      "name": "kuroko-web-audio",
+      "version": "0.1.0",
+      "path": "../kuroko-web-audio",
+      "exports": {
+        "kuroko-web-audio": "src/index.ts"
+      }
+    }
+  ]
+}

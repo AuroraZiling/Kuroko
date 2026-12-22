@@ -1,0 +1,55 @@
+import { type JSX, Text, View } from "nsh";
+import { Dialog as Base } from "nsh/base";
+
+import { Button } from "./Button";
+
+export interface DialogProps {
+  open: boolean;
+  title: string;
+  /** What it is about, under the title. */
+  message?: string;
+  /** What the button that does it says; the owner closes the dialog. */
+  action: string;
+  danger?: boolean;
+  disabled?: boolean;
+  onConfirm: () => void;
+  onClose: () => void;
+  children?: JSX.Element;
+}
+
+/** A question, or a short form. */
+export function Dialog(props: DialogProps) {
+  return (
+    <Base
+      open={props.open}
+      role={props.children === undefined ? "alertdialog" : "dialog"}
+      animation="fade"
+      accessibilityLabel={props.title}
+      accessibilityDescription={props.message}
+      onOpenChange={({ open }) => !open && props.onClose()}
+      backdropClass="bg-veil"
+      class="flex-1 items-center justify-center"
+      style={{ pointerEvents: "box-none" }}
+    >
+      <View class="w-105 gap-5 rounded-(--radius-popup) border border-border bg-popover p-5 shadow-xl">
+        <View class="gap-1.5">
+          <Text role="header" class="text-base font-semibold text-popover-foreground">{props.title}</Text>
+          <If when={props.message}>
+            {(message) => <Text class="text-sm leading-5 text-muted-foreground">{message()}</Text>}
+          </If>
+        </View>
+        {props.children}
+        <View class="flex-row justify-end gap-2">
+          <Button variant="ghost" onPress={props.onClose}>Cancel</Button>
+          <Button
+            variant={props.danger ? "danger" : "primary"}
+            disabled={props.disabled}
+            onPress={props.onConfirm}
+          >
+            {props.action}
+          </Button>
+        </View>
+      </View>
+    </Base>
+  );
+}

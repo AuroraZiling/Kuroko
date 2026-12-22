@@ -1,0 +1,123 @@
+# The Studio's design
+
+Kuroko are the stagehands in black: they move the scenery while the audience looks at the play. The Studio is their
+side of the stage. The script and the picture are what a writer looks at; everything else is quiet, near, and gone when
+it is not needed.
+
+## Principles
+
+- **The files are the truth.** Every panel shows what is in the game's folder. Controls save as they are used, text
+  saves when it is left, and nothing the Studio keeps for itself is needed to open a game elsewhere.
+- **The caret is the playhead.** Where the caret is, the stage is. There is no separate timeline to keep in step.
+- **One script, two ways to write it.** What the visual editor cannot say it shows as it is written. Neither way
+  rewrites what the writer did not touch.
+- **Say what is missing where it is missing.** A picture that is not there yet is a dashed frame with its description,
+  and a file to drop on it. Nothing stops for it.
+- **The game's look stays on the stage.** Only the stage, the dialogue box and the presets show the game's colors. The
+  rest is the Studio's own, so that no theme makes the tool hard to read.
+
+## Layout
+
+A bar of 40 points holds the game's menu, the four workspaces, the search and the play button. Below it each workspace
+is a set of docks the writer arranges; their arrangement is kept per workspace. The window is 1480 × 920 at first and
+not smaller than 1024 × 640.
+
+| Workspace | Left | Middle | Right | Bottom |
+|---|---|---|---|---|
+| Bible and cast | Cast, lorebook | A card or page, variables | | |
+| Storyboard | | Every scene with its parts | | |
+| Stage and script | Scenes, assets | The script | Stage, details | Problems, unresolved assets (closed) |
+| Theme and export | Theme, values on screen | Preview | Export | |
+
+## Scale
+
+| Step | Points | Use |
+|---|---|---|
+| `text-xs` | 12 | Labels, tabs, hints, details |
+| `text-sm` | 14 | Controls, rows, forms |
+| `text-base` | 16 | The script, pages, titles of dialogs |
+| `text-xl` and up | 20 | Titles of scenes and cards |
+
+Controls are 28 (`sm`) or 32 (`md`) points high, rows 28, tabs 32, headings of panels 36. Space is 4, 6, 8, 12, 16, 24.
+
+## Tokens
+
+`theme.json` has them for light and dark. Screens name roles, never colors; the game's own colors (characters, presets,
+swatches) are data and come through `style`.
+
+| Token | Role |
+|---|---|
+| `background` | The bar, tab strips, around the stage |
+| `panel` | Panels |
+| `card`, `popover`, `field` | Cards, what floats, what is typed in |
+| `muted` | Tracks, quiet cards in the script |
+| `foreground`, `muted-foreground`, `faint` | Text, its labels, its details |
+| `border`, `input` | Hairlines, edges of controls |
+| `hover`, `press`, `chosen` | Washes over any surface |
+| `accent` | The main action, what is chosen, the caret. Persimmon |
+| `success`, `warning`, `destructive` | Done and endings, missing and to look at, broken and taking away |
+| `ring` | The keyboard's focus |
+| `tip`, `thumb`, `veil` | Tooltips, the handle of sliders and switches, under dialogs |
+| `radius-control`, `radius-card`, `radius-popup` | 6, 8 and 10 points |
+
+`src/theme.ts` adds the open game's `primary`, `dialogue*`, `nameplate*`, `stage*`, `scrim`, `radius` and `radius-lg`:
+the player's own components on the stage are drawn with those. The Studio's controls do not use them.
+
+## Controls (`src/ui`)
+
+Screens are composed from these only: `Button`, `IconButton`, `ButtonFace`, `TextInput`, `NumberInput`, `Slider`,
+`Switch`, `Select`, `Suggest` (one of a list, or what is typed), `ColorInput`, `Tabs`, `Menu`, `ContextMenu`, `Popover`,
+`Dialog`, `Tooltip`, `Toaster`, and for panels `Heading`, `Section`, `Sheet`, `Field`, `Row`, `Empty`. Each wraps its
+counterpart in `nsh/base`. Icons are one family, drawn on 24 points with a stroke of 1.8 and round ends.
+
+An icon alone always has a tooltip, with its keys where it has some. What takes something away is red and last, and the
+file's last version stays in `.cache/recovered`.
+
+## Motion
+
+| Token | Value | Use |
+|---|---|---|
+| fast | 120 ms, ease-out | Hover, press, popups |
+| base | 180 ms, ease-out | Switches, notices |
+
+"Reduced" is what a writer who asked for less motion sees. What the pointer drags follows it in the same frame.
+
+| Change | Motion | Reduced |
+|---|---|---|
+| A control is hovered, pressed | Its wash, fast | Same |
+| Menu, select, popover opens | Down 4 points and in, fast; out, it fades | At once |
+| Dialog and search open | Fade with their veil | Same |
+| Tooltip | Fades, fast, after a rest of the pointer | Same |
+| Workspace, editor mode, view changes | The mark slides to the new one | At once |
+| Switch turns | Thumb slides, base | At once |
+| Notice comes, goes | Up 12 points and in, base; out, it fades | At once |
+| Panels are resized, tabs dragged | Follow the pointer; the place to drop is outlined | Same |
+| A block of the script is dragged | A copy of its words at the pointer, a line where it lands | Same |
+| Files are dragged over a card | The card takes the accent, fast | Same |
+| Somebody is dragged on the stage | They follow the pointer, and hold on to the script's named places | Same |
+| The rehearsal moves the caret | The script scrolls to it | Same |
+| Exporting | A bar that breathes, and what is being done | A still bar |
+| Preparing a playtest | None: the button says what is being done | |
+| The stage | As the player's DESIGN.md | As there |
+
+## Keyboard
+
+| Keys | Do |
+|---|---|
+| Ctrl+1 to Ctrl+4 | The workspaces |
+| Ctrl+K | Find a line, a label, a character, a page |
+| Ctrl+S | Save everything |
+| F5, Shift+F5 | Play from the title, from the line at the caret |
+| `/`, `@`, `{` in the script | Staging and story, a character's line, a tag inside a line |
+| Ctrl+Enter in the script | The form of the card or line at the caret |
+| Alt+Up, Alt+Down in the script | Move the block |
+| Space, Page Up on the stage | On, and back |
+| Arrows on somebody on the stage | Move them by a hundredth, with Shift by five |
+
+Ctrl is Command on a Mac. Everything is also a stop of Tab, and says its name and state to a screen reader.
+
+## Words
+
+Buttons say what they do ("Export for Web"), and a message says what happened and what is left to do. A notice goes by
+itself, unless it offers something: then it stays until it is answered or no longer true. The files' own words (`@show`,
+`label`) are used where the writer will meet them in the source, and plain ones elsewhere.

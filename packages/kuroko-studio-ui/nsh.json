@@ -1,0 +1,17 @@
+{
+  "name": "Kuroko Studio",
+  "id": "app.kuroko.studio",
+  "version": "0.1.0",
+  "nsh": ">=0.10",
+  "rust": "../../crates/kuroko-studio",
+  "dependencies": { "kuroko-player-ui": { "path": "../kuroko-player-ui" } },
+  "theme": "theme.json",
+  "capabilities": {
+    "fs": { "read": ["/"], "write": ["${homeDir}/AppData/Local/Temp/kuroko-studio", "${homeDir}/.cache/kuroko-studio"] },
+    "homeDir": true,
+    "clipboard": true,
+    "application": true,
+    "windows": { "kinds": ["normal"] },
+    "openUrl": { "schemes": ["https", "http"] }
+  }
+}

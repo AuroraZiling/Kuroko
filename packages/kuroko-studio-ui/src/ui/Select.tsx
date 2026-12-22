@@ -1,0 +1,136 @@
+import { Text, View } from "nsh";
+import { Combobox as BaseCombobox, Select as Base } from "nsh/base";
+
+import { Icon } from "./Icon";
+import { FIELD, POPUP, POPUP_ROW } from "./surface";
+
+export interface Option {
+  value: string;
+  title: string;
+  group?: string;
+}
+
+export interface SelectProps {
+  label: string;
+  options: readonly Option[];
+  value: string | null;
+  /** What it says with nothing chosen. */
+  placeholder?: string;
+  /** Lets the user look for one. */
+  searchable?: boolean;
+  /** `field`: in a form. `plain`: among text and in toolbars. */
+  variant?: "field" | "plain";
+  /** Lets the user take the choice back. */
+  clearable?: boolean;
+  disabled?: boolean;
+  class?: string;
+  onChange: (value: string | null) => void;
+}
+
+const LIST = "max-h-80";
+const EMPTY = "px-2 py-1.5 text-xs text-faint";
+const SEARCH = "h-7 border-b border-border px-2 text-sm text-foreground placeholder:text-faint outline-none";
+const GROUP = "px-2 pt-2 pb-1 text-xs font-medium text-faint";
+
+/** One of a list. */
+export function Select(props: SelectProps) {
+  const title = () => props.options.find((option) => option.value === props.value)?.title ?? props.value;
+  const plain = () => props.variant === "plain";
+  return (
+    <Base
+      accessibilityLabel={props.label}
+      items={props.options as Option[]}
+      value={props.value}
+      searchable={props.searchable}
+      searchPlaceholder="Find"
+      cleanable={props.clearable}
+      disabled={props.disabled}
+      offset={4}
+      cover={false}
+      onChange={({ value }) => value !== props.value && props.onChange(value)}
+      {...POPUP}
+      popupClass={`min-w-44 ${POPUP.popupClass}`}
+      listClass={LIST}
+      groupClass={GROUP}
+      searchClass={SEARCH}
+      itemClass={POPUP_ROW}
+      empty={<Text class={EMPTY}>Nothing matches</Text>}
+      renderItem={(item) => (
+        <View class="h-7 flex-1 flex-row items-center gap-2">
+          <Text class="truncate flex-1 text-sm text-popover-foreground">{item.title}</Text>
+          <View class="opacity-0 group-selected:opacity-100">
+            <Icon name="check" size="sm" class="tint-accent" />
+          </View>
+        </View>
+      )}
+      class={props.class}
+      trigger={
+        <View
+          class={`h-8 flex-row items-center gap-1.5 focus-visible:outline-2 focus-visible:outline-ring ${plain() ? "rounded-(--radius-control) px-2 hover:bg-hover active:bg-press" : `px-2 hover:bg-muted ${FIELD}`}`}
+        >
+          <Text class={`truncate flex-1 text-sm ${props.value === null ? "text-faint" : "text-foreground"}`}>
+            {title() ?? props.placeholder ?? "Choose"}
+          </Text>
+          <Icon name="chevronDown" size="sm" class="tint-faint" />
+        </View>
+      }
+    />
+  );
+}
+
+export interface SuggestProps {
+  label: string;
+  options: readonly Option[];
+  value: string;
+  placeholder?: string;
+  class?: string;
+  onChange: (value: string) => void;
+}
+
+/** One of a list, or whatever else is typed. */
+export function Suggest(props: SuggestProps) {
+  let typed = "";
+  const options = () => {
+    const known = props.options as Option[];
+    return known.some((option) => option.value === props.value) || props.value === ""
+      ? known
+      : [{ value: props.value, title: props.value }, ...known];
+  };
+  const take = (value: string | undefined) => {
+    if (value !== undefined && value !== "" && value !== props.value) props.onChange(value);
+  };
+  return (
+    <BaseCombobox
+      accessibilityLabel={props.label}
+      items={options()}
+      value={props.value === "" ? [] : [props.value]}
+      placeholder={props.placeholder}
+      offset={4}
+      onQueryChange={({ query }) => {
+        typed = query;
+      }}
+      onChange={({ value }) => {
+        typed = "";
+        take(value[0]);
+      }}
+      onClose={() => {
+        // Closed with words that name nothing in the list: they are the value.
+        const words = typed.trim();
+        typed = "";
+        if (words !== "" && !options().some((option) => option.title === words)) take(words);
+      }}
+      {...POPUP}
+      popupClass={`min-w-44 ${POPUP.popupClass}`}
+      listClass={LIST}
+      groupClass={GROUP}
+      itemClass={POPUP_ROW}
+      empty={<Text class={EMPTY}>Enter takes what you typed</Text>}
+      class={`h-8 flex-row items-center gap-1.5 px-2 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25 ${FIELD} ${props.class ?? ""}`}
+      inputClass="flex-1 self-stretch bg-transparent text-sm text-foreground placeholder:text-faint outline-none"
+      triggerButton={<Icon name="chevronDown" size="sm" class="tint-faint" />}
+      renderItem={(item) => (
+        <Text class="truncate flex-1 text-sm text-popover-foreground">{item.title}</Text>
+      )}
+    />
+  );
+}

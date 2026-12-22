@@ -1,0 +1,119 @@
+import { cleanup, type InputRef, type JSX, signal, Text, untracked, View } from "nsh";
+import { Input as Base } from "nsh/base";
+
+import { follow } from "kuroko-player-ui";
+
+import { Icon, type IconName } from "./Icon";
+import { FIELD } from "./surface";
+
+export interface TextInputProps {
+  /** Its name; it shows it only inside a `Field`. */
+  label: string;
+  value: string;
+  placeholder?: string;
+  icon?: IconName;
+  /** Several lines, this many at least. */
+  rows?: number;
+  mono?: boolean;
+  disabled?: boolean;
+  autoFocus?: boolean;
+  /** What is wrong with the value. */
+  invalid?: boolean;
+  class?: string;
+  /** Hears every keystroke. */
+  onInput?: (value: string) => void;
+  /** Hears the value once it is done: Enter, or the focus goes. */
+  onChange?: (value: string) => void;
+  onCancel?: () => void;
+}
+
+/** A text field that keeps its own draft while it is being typed in. */
+export function TextInput(props: TextInputProps) {
+  const draft = signal(untracked(() => props.value));
+  let input: InputRef | undefined;
+  let editing = false;
+  let dropped = false;
+  // What changes elsewhere shows, but never under the caret.
+  follow(
+    () => props.value,
+    (value) => {
+      if (!editing) draft.set(value);
+    },
+  );
+  const commit = () => {
+    if (!dropped && draft() !== props.value) props.onChange?.(draft());
+    dropped = false;
+  };
+  // A panel that goes away keeps what was typed in it.
+  cleanup(() => {
+    if (editing) commit();
+  });
+  return (
+    <View
+      class={`flex-row items-center gap-1.5 px-2 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25 ${FIELD} ${props.rows ? "py-1.5" : "h-8"} ${props.invalid ? "border-destructive" : ""} ${props.class ?? ""}`}
+    >
+      <If when={props.icon}>{(icon) => <Icon name={icon()} size="sm" class="tint-faint" />}</If>
+      <Base
+        ref={(ref) => {
+          input = ref;
+        }}
+        accessibilityLabel={props.label}
+        value={draft()}
+        placeholder={props.placeholder}
+        multiline={props.rows !== undefined}
+        disabled={props.disabled}
+        autoFocus={props.autoFocus}
+        onChange={({ value }) => {
+          draft.set(value);
+          props.onInput?.(value);
+        }}
+        onFocus={() => {
+          editing = true;
+        }}
+        onBlur={() => {
+          editing = false;
+          commit();
+          draft.set(props.value);
+        }}
+        onSubmit={() => props.rows === undefined && commit()}
+        onKeyDown={({ key }) => {
+          if (key !== "Escape") return;
+          dropped = true;
+          draft.set(props.value);
+          props.onCancel?.();
+          input?.blur();
+        }}
+        class={`flex-1 self-stretch bg-transparent text-sm text-foreground placeholder:text-faint outline-none ${props.mono ? "font-mono" : ""}`}
+        style={props.rows ? { minHeight: props.rows * 20 } : {}}
+      />
+    </View>
+  );
+}
+
+export interface FieldProps {
+  label: string;
+  /** Under the control: what it is for, or what is wrong. */
+  hint?: string;
+  problem?: string | null;
+  /** `row`: the label beside the control. */
+  layout?: "column" | "row";
+  children: JSX.Element;
+}
+
+/** A control with its name. */
+export function Field(props: FieldProps) {
+  const row = () => props.layout === "row";
+  return (
+    <View class={row() ? "flex-row items-start gap-3" : "gap-1.5"}>
+      <Text class={`text-xs font-medium text-muted-foreground ${row() ? "w-28 pt-2" : ""}`}>{props.label}</Text>
+      <View class={`gap-1 ${row() ? "flex-1" : ""}`}>
+        {props.children}
+        <If when={props.problem ?? props.hint}>
+          {(hint) => (
+            <Text class={`text-xs leading-4 ${props.problem ? "text-destructive" : "text-faint"}`}>{hint()}</Text>
+          )}
+        </If>
+      </View>
+    </View>
+  );
+}

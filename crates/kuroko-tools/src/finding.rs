@@ -21,8 +21,8 @@ pub struct Finding {
     /// Byte range in the file, for scripts and data.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub span: Option<Span>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     /// How to put it right.
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub help: Option<String>,
 }
 

@@ -2,7 +2,7 @@
 /docs/
 
 # Rust / Cargo
-/target/
+target/
 **/*.rs.bk
 *.pdb
 

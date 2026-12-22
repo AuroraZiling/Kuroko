@@ -1,0 +1,55 @@
+[workspace]
+resolver = "3"
+members = ["crates/*"]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.97"
+license = "Apache-2.0"
+publish = false
+
+[workspace.dependencies]
+# Kuroko crates
+kuroko-audio = { path = "crates/kuroko-audio" }
+kuroko-project = { path = "crates/kuroko-project" }
+kuroko-script = { path = "crates/kuroko-script" }
+kuroko-vm = { path = "crates/kuroko-vm" }
+
+# Native Shell
+nsh-core = "0.10.1"
+
+# Data formats
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+serde-saphyr = { version = "3.1", default-features = false, features = ["deserialize"] }
+
+# Audio: OGG, MP3, WAV and FLAC through Symphonia
+kira = { version = "0.12", default-features = false, features = ["cpal", "mp3", "ogg", "vorbis", "flac", "wav", "pcm"] }
+
+# Logging
+log = "0.4"
+
+# Command line
+clap = { version = "4", features = ["derive"] }
+
+# Errors
+anyhow = "1"
+thiserror = "2"
+
+# Tests
+tempfile = "3"
+
+[workspace.lints.rust]
+missing_docs = "warn"
+unsafe_op_in_unsafe_fn = "warn"
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+dbg_macro = "warn"
+todo = "warn"
+undocumented_unsafe_blocks = "warn"
+
+[profile.dev]
+# Line tables are enough for backtraces and keep the target directory small.
+debug = "line-tables-only"

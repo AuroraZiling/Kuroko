@@ -60,8 +60,16 @@ function Option(props: OptionProps) {
   );
 }
 
-/** The options of a menu. `inline`: under the text of a full-screen page. */
-export function Choices(props: { player: Player; inline?: boolean }) {
+export interface ChoicesProps {
+  player: Player;
+  /** Under the text of a full-screen page. */
+  inline?: boolean;
+  /** The window's keys are not the game's: the options are reached with Tab. */
+  rehearsal?: boolean;
+}
+
+/** The options of a menu. */
+export function Choices(props: ChoicesProps) {
   const { player } = props;
   const beat = () => {
     const beat = player.view()?.beat;
@@ -87,11 +95,13 @@ export function Choices(props: { player: Player; inline?: boolean }) {
       focused = open[to] ?? -1;
       buttons.get(focused)?.focus();
     };
-    const options = { scope: "window", when: "notEditing" } as const;
-    keymap.bind({ down: () => step(1), up: () => step(-1) }, options);
-    choice.options.slice(0, 9).forEach((option, at) => {
-      keymap.bind(String(at + 1), () => !covered() && choose(option), options);
-    });
+    if (!props.rehearsal) {
+      const options = { scope: "window", when: "notEditing" } as const;
+      keymap.bind({ down: () => step(1), up: () => step(-1) }, options);
+      choice.options.slice(0, 9).forEach((option, at) => {
+        keymap.bind(String(at + 1), () => !covered() && choose(option), options);
+      });
+    }
     return (
       <View
         role="group"

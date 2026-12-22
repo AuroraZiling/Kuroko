@@ -90,8 +90,15 @@ function current(player: Player): Shown | null {
   return null;
 }
 
+export interface DialogueBoxProps {
+  player: Player;
+  rehearsal?: boolean;
+  /** Hears how much of the foot of the stage it takes. */
+  onHeight?: (height: number) => void;
+}
+
 /** The dialogue box at the foot of the stage. */
-export function DialogueBox(props: { player: Player }) {
+export function DialogueBox(props: DialogueBoxProps) {
   const { player } = props;
   const frame = FrameContext();
   const insets = useInsets();
@@ -102,6 +109,7 @@ export function DialogueBox(props: { player: Player }) {
   const height = () => player.game().theme.dialogue_font_size * player.game().theme.line_height * lines();
   return (
     <View
+      onLayout={({ bounds }) => props.onHeight?.(bounds.size.height)}
       class="absolute inset-x-0 bottom-0 items-center"
       style={{ pointerEvents: "box-none", paddingHorizontal: frame().compact ? 12 : 60, paddingBottom: frame().compact ? Math.max(12, insets().bottom) : 20 }}
     >
@@ -127,7 +135,7 @@ export function DialogueBox(props: { player: Player }) {
               {(item) => item().line()}
             </Each>
           </View>
-          <QuickBar player={player} />
+          <QuickBar player={player} drawn={props.rehearsal} />
         </View>
       </View>
     </View>
@@ -135,7 +143,7 @@ export function DialogueBox(props: { player: Player }) {
 }
 
 /** The full-screen page of `@mode nvl`: earlier lines stay above the current one. */
-export function DialoguePage(props: { player: Player }) {
+export function DialoguePage(props: { player: Player; rehearsal?: boolean }) {
   const { player } = props;
   const frame = FrameContext();
   const page = () => player.view()?.page ?? [];
@@ -171,11 +179,11 @@ export function DialoguePage(props: { player: Player }) {
             )}
           </Each>
           <If when={beat()?.type === "choice"}>
-            <Choices player={player} inline />
+            <Choices player={player} inline rehearsal={props.rehearsal} />
           </If>
         </View>
       </View>
-      <QuickBar player={player} />
+      <QuickBar player={player} drawn={props.rehearsal} />
     </View>
   );
 }

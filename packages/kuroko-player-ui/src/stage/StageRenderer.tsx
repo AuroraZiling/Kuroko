@@ -100,7 +100,8 @@ export function StageRenderer(props: StageRendererProps) {
     );
     const next = snapshot.backdrop;
     if (backdropKey(next) !== backdropKey(backdrop())) backdrop.set(next);
-    if (snapshot.video?.key !== video()?.key) video.set(snapshot.video);
+    const clip = video();
+    if (snapshot.video?.key !== clip?.key || snapshot.video?.path !== clip?.path) video.set(snapshot.video);
 
     const duration = instant ? 0 : (cue("camera")?.duration_ms ?? CAMERA_MS);
     move(camera.zoom, snapshot.camera.zoom, duration);
@@ -216,7 +217,9 @@ export function StageRenderer(props: StageRendererProps) {
   );
 }
 
-const backdropKey = (backdrop: Backdrop | null) => (backdrop === null ? "" : `${backdrop.kind}:${backdrop.key}`);
+/** Two that look the same have the same one. In Studio a picture arrives, or is described anew, while it is shown. */
+const backdropKey = (backdrop: Backdrop | null) =>
+  backdrop === null ? "" : [backdrop.kind, backdrop.key, backdrop.path ?? `(${backdrop.description})`].join(":");
 
 function BackdropView(props: { backdrop: Backdrop; url: (path: string) => string; height: number }) {
   return (

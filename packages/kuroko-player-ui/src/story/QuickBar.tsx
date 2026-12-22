@@ -35,11 +35,15 @@ function QuickAction(props: QuickActionProps) {
 }
 
 /** The actions a reader wants without leaving the page. */
-export function QuickBar(props: { player: Player }) {
+export function QuickBar(props: { player: Player; /** Only a drawing of itself. */ drawn?: boolean }) {
   const { player } = props;
   const frame = FrameContext();
   return (
-    <View class={`flex-row px-3 pb-2 ${frame().compact ? "justify-between" : "justify-end gap-0.5"}`} style={{ pointerEvents: "box-none" }}>
+    <View
+      class={`flex-row px-3 pb-2 ${frame().compact ? "justify-between" : "justify-end gap-0.5"}`}
+      accessibilityElementsHidden={props.drawn}
+      style={{ pointerEvents: props.drawn ? "none" : "box-none" }}
+    >
       <QuickAction icon="save" label="Save" onPress={() => player.openPage("save")} />
       <QuickAction icon="load" label="Load" onPress={() => player.openPage("load")} />
       <QuickAction icon="quickSave" label="Q.Save" onPress={() => void player.save(QUICK_SLOT)} />

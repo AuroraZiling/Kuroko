@@ -16,15 +16,25 @@ export function display(value: Json): string {
 const CORNERS = {
   "top-left": "left-6 top-5",
   "top-right": "right-6 top-5",
-  "bottom-left": "left-6 bottom-6",
-  "bottom-right": "right-6 bottom-6",
+  "bottom-left": "left-6",
+  "bottom-right": "right-6",
 } as const;
 
+/** The space under values at the foot of the stage. */
+const FOOT = 24;
+
+export interface HudProps {
+  player: Player;
+  /** How much of the foot of the stage the dialogue box takes: the values stand above it. */
+  taken: number;
+}
+
 /** The story's values in a corner of the stage. It only shows them: they change in the script. */
-export function Hud(props: { player: Player }) {
+export function Hud(props: HudProps) {
   const { player } = props;
   const frame = FrameContext();
   const values = () => player.view()?.hud ?? [];
+  const low = () => player.game().hud.startsWith("bottom");
   const Custom = player.custom.hud;
   if (Custom !== null) {
     // Read again after every beat.
@@ -39,7 +49,7 @@ export function Hud(props: { player: Player }) {
     <If when={values().length > 0}>
       <View
         class={`pointer-events-none absolute flex-row flex-wrap gap-2 ${CORNERS[player.game().hud]}`}
-        style={{ maxWidth: frame().width * 0.6 }}
+        style={{ maxWidth: frame().width * 0.6, bottom: low() ? Math.max(FOOT, props.taken) : undefined }}
       >
         <Each of={values()} key="index">
           {(item) => (

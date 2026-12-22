@@ -31,6 +31,8 @@ export interface FrameProps {
   rect: Rect;
   /** Presses beside its controls go to what is under it. */
   open?: boolean;
+  /** A picture of the interface: however small, it is laid out as in a window of its own. */
+  picture?: boolean;
   children: JSX.Element;
 }
 
@@ -38,7 +40,7 @@ export interface FrameProps {
 export function InterfaceFrame(props: FrameProps) {
   const frame = (): Frame => {
     const { width, height } = props.rect;
-    const scale = interfaceScale(width, height);
+    const scale = props.picture ? Math.min(width / 1280, height / 720) : interfaceScale(width, height);
     return { width: width / scale, height: height / scale, scale, compact: width / scale < 900 };
   };
   return (

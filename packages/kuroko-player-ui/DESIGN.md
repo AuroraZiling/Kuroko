@@ -96,6 +96,8 @@ The staging's own durations are the script's. "Reduced" is what a player who ask
 
 ### Choices, calls, HUD
 
+The HUD stands in its corner of the stage; in a bottom corner it stands above the dialogue box, however tall that is.
+
 | Change | Motion | Reduced |
 |---|---|---|
 | Menu opens | Options rise 16 points, 50 ms apart, `settle` | Fade together |

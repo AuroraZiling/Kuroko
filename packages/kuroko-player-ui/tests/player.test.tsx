@@ -277,6 +277,15 @@ test("a full-screen page keeps its earlier lines", async () => {
   await app.waitUntil(() => !app.shows("label:Once there was a hill."));
 });
 
+test("values at the foot of the stage stand above the dialogue", async () => {
+  const theme = { hud: { enabled: true, position: "bottom-left", items: [{ label: "Love", expr: "love" }] } };
+  const app = await begin("**Rin**: Down here.", { params: { theme } });
+  await app.clock!.runFor(1500);
+  const value = app.layout("label:Love: 0")!;
+  const line = app.layout("label:Down here.")!;
+  expect(value.y > 300 && value.y + value.height < line.y).toBe(true);
+});
+
 test("missing art is a storyboard", async () => {
   const app = await begin('@bg post "A small post office at dusk"\n@show rin/shy\n\nQuiet.');
   await app.waitFor("A small post office at dusk");

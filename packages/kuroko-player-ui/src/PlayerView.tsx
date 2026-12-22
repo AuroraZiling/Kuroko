@@ -1,18 +1,11 @@
-import { cleanup, computed, effect, keymap, type JSX, lifecycle, platform, signal, untracked, View, type ViewRef, type WheelEvent } from "nsh";
+import { cleanup, computed, effect, keymap, lifecycle, platform, signal, untracked, View, type ViewRef, type WheelEvent } from "nsh";
 
 import { follow } from "./follow";
 import { Menu } from "./menu/Menu";
 import { Title, TitleBackdrop } from "./menu/Title";
 import { type Player, type Question as Asked, QUICK_SLOT } from "./player";
-import { type Rect, StageRenderer, stageRect } from "./stage/StageRenderer";
-import { CallHost } from "./story/CallHost";
-import { Choices } from "./story/Choices";
-import { DialogueBox, DialoguePage } from "./story/Dialogue";
-import { Ending } from "./story/Ending";
-import { Hud } from "./story/Hud";
-import { VideoScreen } from "./story/VideoScreen";
-import { motion } from "./theme";
-import { Confirm, InterfaceFrame, Presence, Toaster } from "./ui";
+import { Story } from "./story/Story";
+import { Confirm, InterfaceFrame, Toaster } from "./ui";
 
 export interface PlayerViewProps {
   player: Player;
@@ -35,14 +28,6 @@ export function PlayerView(props: PlayerViewProps) {
   const inStory = () => player.screen() === "story";
   const covered = () => player.page() !== null || player.question() !== null;
   const beat = () => player.view()?.beat;
-
-  /** Where the story's interface goes: on the stage, or over an upright window. */
-  const frame = (): Rect => {
-    const { width, height } = size();
-    if (height > width) return { x: 0, y: 0, width, height };
-    const { stage } = player.game();
-    return stageRect(width, height, stage.width / stage.height);
-  };
 
   bindKeys(player);
 
@@ -75,40 +60,6 @@ export function PlayerView(props: PlayerViewProps) {
     turned = 0;
     player.rollback(1);
   };
-
-  const nvl = () => {
-    const view = player.view();
-    const reads = view?.beat.type === "line" || view?.beat.type === "choice" || view?.beat.type === "wait";
-    return view?.mode === "nvl" && view.page.length > 0 && reads;
-  };
-  const adv = () => {
-    const now = beat();
-    return !nvl() && (now?.type === "line" || (now?.type === "choice" && now.prompt !== null));
-  };
-  const open = () => inStory() && !player.hidden() && !player.staging();
-
-  const story = (): JSX.Element => (
-    <>
-      <StageRenderer state={player.stage()} url={player.url} width={size().width} height={size().height} paused={covered()} />
-      <VideoScreen player={player} rect={frame()} />
-      <InterfaceFrame open rect={frame()}>
-        <Presence when={!player.hidden()} duration={motion.slow} class="absolute inset-0" open>
-          <Hud player={player} />
-        </Presence>
-        <Presence when={open() && nvl()} class="absolute inset-0" open>
-          <DialoguePage player={player} />
-        </Presence>
-        <Presence when={open() && adv()} motion="rise" class="absolute inset-0" open>
-          <DialogueBox player={player} />
-        </Presence>
-        <If when={open() && beat()?.type === "choice" && !nvl()}>
-          <Choices player={player} />
-        </If>
-        <CallHost player={player} />
-        <Ending player={player} />
-      </InterfaceFrame>
-    </>
-  );
 
   return (
     <View
@@ -144,7 +95,7 @@ export function PlayerView(props: PlayerViewProps) {
             </>
           }
         >
-          {story}
+          <Story player={player} width={size().width} height={size().height} paused={covered()} />
         </If>
         <InterfaceFrame open rect={{ x: 0, y: 0, ...size() }}>
           <If when={player.page() === null}>

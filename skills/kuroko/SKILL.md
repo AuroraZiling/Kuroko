@@ -1,0 +1,49 @@
+---
+name: kuroko
+description: Write, stage, check, playtest and export visual novels made with Kuroko. Use for projects with a `kuroko.json`, for `.scene.md` scripts, character cards in `characters/*.yaml`, `theme.json`, `ui/extensions.json` and custom TSX screens, and whenever the `kuroko` command is mentioned.
+---
+
+# Kuroko
+
+A Kuroko game is a folder of text files. You write scripts in Markdown, the engine plays them the same way in the
+player, in Studio and in `kuroko playtest`, and art that does not exist yet shows as a storyboard. So write the story
+first, prove it with the commands, and add pictures and sound at any time.
+
+```text
+kuroko.json              title, id, entry scene, stage, variables
+theme.json               colors, type, the HUD
+characters/<id>.yaml     a card per character: names, color, expressions
+scenes/<id>.scene.md     the script
+ui/extensions.json       what `@call` may call; ui/*.tsx are the screens
+world/*.md               the lorebook: facts to keep consistent (never shipped)
+assets/                  bg/ cg/ chars/ audio/{bgm,bgs,se,voice}/ video/
+```
+
+## Work in this loop
+
+1. Read `kuroko.json`, the character cards and `world/`, then the scene you change. Reuse names, variables and keys
+   that exist.
+2. Edit the script.
+3. `kuroko check --json` until `errors` is 0. Every diagnostic has a file, a line and a column.
+4. `kuroko playtest --sweep --json` until `ok` is true: every ending is reached and nothing loops.
+5. `kuroko playtest --route 0,1` to read one way through as the player gets it.
+
+Exit codes: 0 all is well, 1 the game has a problem, 2 the command could not run. Report warnings you leave behind;
+`KRK-W001` (missing art) is normal while a game is being written.
+
+## Read what you need
+
+| Work | Page |
+|---|---|
+| Writing or changing a script | [scene-script.md](references/scene-script.md) |
+| Characters, pictures, sound, camera, placeholders | [staging.md](references/staging.md) |
+| Commands, their JSON, diagnostics, exporting | [commands.md](references/commands.md) |
+| A screen or function of the game's own (`@call`, HUD) | [custom-ui.md](references/custom-ui.md) |
+
+## Rules
+
+- Scripts have no code. Logic is `@set`, `@if` and small expressions; what needs more is a `logic:` function.
+- Declare every variable in `kuroko.json` with its type before a script uses it.
+- Give a missing picture a description in quotes. It is the storyboard the player sees and the brief for the artist.
+- Never edit or reuse an `<!-- @id … -->` line: saves and translations hold on to it. Move it with its beat.
+- Every way through the story ends in `@ending`, a jump, or `@return`.

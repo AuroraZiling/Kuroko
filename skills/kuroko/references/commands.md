@@ -1,0 +1,65 @@
+# Commands
+
+Every command takes the game's folder (default: the current one) and `--json`, which prints one JSON document on
+stdout. The same input prints the same output. Exit codes: 0 well, 1 the game has a problem, 2 the command could not run
+(with `--json`: `{ "ok": false, "error": "…" }`).
+
+| Command | Does |
+|---|---|
+| `kuroko init <dir> [--title …] [--id …]` | Starts a game from the starter template |
+| `kuroko check [dir]` | Finds problems in scripts, cards, theme, assets and `ui/` |
+| `kuroko graph [dir]` | Labels, the ways between them, their conditions, endings |
+| `kuroko playtest [dir] --sweep` | Tries every option; which endings are reached, and by which route |
+| `kuroko playtest [dir] --route 0,2,1` | Plays one way; the numbers are options of the menus in order, from 0 as written |
+| `kuroko freeze-ids [dir]` | Writes an id over every beat that has none |
+| `kuroko export [dir] --target web --out <dir>` | A folder to give to players. Also `windows`, `macos`, `linux` |
+
+## `check --json`
+
+```json
+{
+  "ok": false, "errors": 1, "warnings": 4,
+  "diagnostics": [
+    { "code": "KRK-E003", "severity": "error", "message": "…", "file": "scenes/ch01.scene.md", "line": 42, "col": 24,
+      "span": { "start": 1310, "end": 1318 }, "help": "did you mean `#stay`?" }
+  ],
+  "unresolved_assets": [],
+  "ui": { "status": "checked" }
+}
+```
+
+| Code | Means |
+|---|---|
+| `KRK-E001` | Cannot be read: syntax, an unknown directive or option |
+| `KRK-E002` | A variable that is not declared, or of another type |
+| `KRK-E003` | A jump to a label or scene that does not exist |
+| `KRK-E004` | A character or `@call` target that does not exist |
+| `KRK-E005` | The story loops without asking the player (from `playtest`) |
+| `KRK-W001` | Art, sound or a screen that does not exist yet |
+| `KRK-W002` | A label nothing leads to |
+| `KRK-W003` | A way that ends without an ending |
+| `KRK-W004` | A very long line |
+| `TS…`, `nsh-…` | A problem in `ui/*.tsx` |
+
+`ui.status` is `none` without screens, and `skipped` with a `reason` where the `nsh` command is not installed: say so
+rather than calling the screens checked.
+
+## `playtest --json`
+
+A sweep has `endings` (each with `reached`, a `route` to replay it, and `playthrough`: more than 1 when it needs what an
+earlier playthrough left in `persistent.`), `unreached` labels, `silent_ends`, and `complete`: false when the story was
+too large to try everything. It stops once every ending is reached: `beats_reached` below `beats` can be a line that only
+a later playthrough shows. A route has its `steps`, line by line with the options that were open, and the `vars` at the
+end: read it to judge pacing and continuity. Calls return their `mock_return`.
+
+## Freezing
+
+Run `kuroko freeze-ids` once text goes to voice actors or translators, or players have saves to keep. It never changes an
+id that exists, and running it again only covers new beats.
+
+## Exporting
+
+A web export is a folder of static files for any web host. Browsers do not load it from disk; to try it, serve it
+(`npx serve dist`, `python -m http.server -d dist`). A desktop export is a folder with a program. Neither needs a
+compiler; only a game with TSX of its own needs the `nsh` command. An export replaces an earlier export in the same
+folder and refuses any other folder with files in it. A macOS app must be signed again on a Mac before it is given away.

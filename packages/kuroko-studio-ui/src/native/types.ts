@@ -117,6 +117,50 @@ export interface SceneInfo {
   labels: LabelInfo[];
 }
 
+// `flow.rs`
+
+/** The storyboard. */
+export interface Flow {
+  parts: Part[];
+  ways: Way[];
+  /** What was moved by hand, by `Part.id`: the left and top edge. */
+  moved: { [part: string]: [number, number] };
+  /** How wide and high a card is. */
+  card: [number, number];
+}
+
+/** A label, as a card of the storyboard. */
+export interface Part {
+  id: string;
+  title: string;
+  /** The title of its scene. */
+  scene: string;
+  file: string;
+  line: number;
+  beats: number;
+  endings: string[];
+  entry: boolean;
+  reachable: boolean;
+  dead_end: boolean;
+  x: number;
+  y: number;
+}
+
+/** A way from one part to another. */
+export interface Way {
+  /** An index of `Flow.parts`. */
+  from: number;
+  /** `null` when the script has no such label. */
+  to: number | null;
+  target: string;
+  kind: "jump" | "choice" | "fallthrough";
+  option: string | null;
+  conditions: string[];
+  line: number;
+  /** The middle of each column it passes. */
+  over: [number, number][];
+}
+
 export interface LorePage {
   file: string;
   title: string;

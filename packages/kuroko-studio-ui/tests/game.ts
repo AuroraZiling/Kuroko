@@ -57,6 +57,20 @@ export async function picture(app: App, name: string): Promise<boolean> {
   }
 }
 
+/** Waits for what has to be read from the disk. */
+export async function until(app: App, done: () => Promise<boolean>): Promise<void> {
+  for (let tries = 0; !(await done()); tries += 1) {
+    if (tries === 100) throw new Error("it never happened");
+    await app.wait(50);
+  }
+}
+
+/** A double click. */
+export async function twice(app: App, selector: string): Promise<void> {
+  await app.press(selector);
+  await app.press(selector);
+}
+
 /** Whether a test can go on that needs what only a window has. */
 export async function windowed(app: App, what: string): Promise<boolean> {
   const there = await picture(app, "window");

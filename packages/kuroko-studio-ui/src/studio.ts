@@ -2,7 +2,7 @@ import { type Accessor, batch, computed, type Signal, signal } from "nsh";
 import { StudioProject } from "kuroko/studio";
 
 import { Buffer, type Origin } from "./buffer";
-import type { AssetKind, Changes, CharacterCard, Found, Json, Position, Saved, SceneInfo, Snapshot } from "./native/types";
+import type { AssetKind, Changes, CharacterCard, Flow, Found, Json, Position, Saved, SceneInfo, Snapshot } from "./native/types";
 import { complain, say } from "./ui";
 
 export type WorkspaceName = "world" | "board" | "script" | "look";
@@ -35,6 +35,8 @@ export class Studio {
   readonly #snapshot: Signal<Snapshot>;
   readonly #revision = signal(0);
   readonly #buffers = new Map<string, Buffer>();
+  /** Counts how often parts of the storyboard were moved. */
+  readonly #arranged = signal(0);
   readonly #visit = signal<Visit | null>(null);
   #rest: number | undefined;
   #closed = false;
@@ -284,6 +286,25 @@ export class Studio {
   importExpression(id: string, expression: string, from: string): void {
     this.#do("The picture was not imported", () => this.project.importExpression(id, expression, from));
     this.#reread([`characters/${id}.yaml`]);
+  }
+
+  // The storyboard
+
+  /** Every part of the story and how they connect, as the script is now. */
+  flow(): Flow {
+    this.#revision();
+    this.#arranged();
+    return this.project.flow() as unknown as Flow;
+  }
+
+  /** Keeps where parts of the storyboard were put: `moved` of `flow`, changed. */
+  arrange(moved: Flow["moved"]): void {
+    try {
+      this.project.arrange(moved as unknown as Json);
+    } catch (error) {
+      complain("The arrangement was not kept", error);
+    }
+    this.#arranged.update((times) => times + 1);
   }
 
   // Getting around

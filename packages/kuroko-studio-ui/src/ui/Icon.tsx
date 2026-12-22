@@ -1,5 +1,6 @@
 import { Image } from "nsh";
 
+import arrangeIcon from "./icons/arrange.svg";
 import boardIcon from "./icons/board.svg";
 import bookIcon from "./icons/book.svg";
 import branchIcon from "./icons/branch.svg";
@@ -16,6 +17,7 @@ import enterIcon from "./icons/enter.svg";
 import errorIcon from "./icons/error.svg";
 import exportIcon from "./icons/export.svg";
 import filmIcon from "./icons/film.svg";
+import fitIcon from "./icons/fit.svg";
 import flagIcon from "./icons/flag.svg";
 import folderIcon from "./icons/folder.svg";
 import frameIcon from "./icons/frame.svg";
@@ -29,6 +31,7 @@ import labelIcon from "./icons/label.svg";
 import layersIcon from "./icons/layers.svg";
 import leaveIcon from "./icons/leave.svg";
 import menuIcon from "./icons/menu.svg";
+import minusIcon from "./icons/minus.svg";
 import moonIcon from "./icons/moon.svg";
 import moreIcon from "./icons/more.svg";
 import moveIcon from "./icons/move.svg";
@@ -56,6 +59,7 @@ import variableIcon from "./icons/variable.svg";
 import warningIcon from "./icons/warning.svg";
 
 const ICONS = {
+  arrange: arrangeIcon,
   board: boardIcon,
   book: bookIcon,
   branch: branchIcon,
@@ -72,6 +76,7 @@ const ICONS = {
   error: errorIcon,
   export: exportIcon,
   film: filmIcon,
+  fit: fitIcon,
   flag: flagIcon,
   folder: folderIcon,
   frame: frameIcon,
@@ -85,6 +90,7 @@ const ICONS = {
   layers: layersIcon,
   leave: leaveIcon,
   menu: menuIcon,
+  minus: minusIcon,
   moon: moonIcon,
   more: moreIcon,
   move: moveIcon,

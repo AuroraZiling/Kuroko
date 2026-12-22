@@ -25,9 +25,25 @@ not smaller than 1024 × 640.
 | Workspace | Left | Middle | Right | Bottom |
 |---|---|---|---|---|
 | Bible and cast | Cast, lorebook | A card or page, variables | | |
-| Storyboard | | Every scene with its parts | | |
+| Storyboard | | The parts of the story and the ways between them | | |
 | Stage and script | Scenes, assets | The script | Stage, details | Problems, unresolved assets (closed) |
 | Theme and export | Theme, values on screen | Preview | Export | |
+
+## The storyboard
+
+A card is a part of the story (a label), 216 × 60. Its first line has its title and how many lines are in it, its second
+what is odd about it, else its ending, else its scene. A line is every way from one card to another, and the words on it
+are what the reader chooses. Cards stand in columns from the start to the endings; what nothing leads to stands below.
+
+| Sign | Says |
+|---|---|
+| Play, in the accent | The story starts here |
+| Flag, green | An ending |
+| Triangle in `warning` | Nothing leads here (then the edge is dashed too), or the story just stops |
+| Triangle in `destructive` | It leads to a label that is not there |
+| Braces before the words | Only if something is true; a line that needs it always is dashed |
+
+Where cards were put by hand is kept in `.cache/flow-layout.json`. The script knows nothing of it.
 
 ## Scale
 
@@ -90,6 +106,11 @@ file's last version stays in `.cache/recovered`.
 | Tooltip | Fades, fast, after a rest of the pointer | Same |
 | Workspace, editor mode, view changes | The mark slides to the new one | At once |
 | Switch turns | Thumb slides, base | At once |
+| The storyboard is dragged, a card on it | Follows the pointer, and the lines follow the card | Same |
+| The storyboard scrolls, zooms by a notch | Glides there around the pointer, fast; a touchpad moves it directly | At once |
+| The storyboard goes to a part, shows everything | Travels there, base | At once |
+| Cards find new places | Slide there with their lines, base | At once |
+| A card or a line is chosen | Its edge and its lines take the accent, fast | Same |
 | Notice comes, goes | Up 12 points and in, base; out, it fades | At once |
 | Panels are resized, tabs dragged | Follow the pointer; the place to drop is outlined | Same |
 | A block of the script is dragged | A copy of its words at the pointer, a line where it lands | Same |
@@ -111,6 +132,9 @@ file's last version stays in `.cache/recovered`.
 | `/`, `@`, `{` in the script | Staging and story, a character's line, a tag inside a line |
 | Ctrl+Enter in the script | The form of the card or line at the caret |
 | Alt+Up, Alt+Down in the script | Move the block |
+| Arrows on the storyboard | To the part in that direction; with Alt they move the card |
+| Enter on a card or on the words of a line | Opens where it is written |
+| Plus, minus, 0 on the storyboard | Nearer, farther, the whole story |
 | Space, Page Up on the stage | On, and back |
 | Arrows on somebody on the stage | Move them by a hundredth, with Shift by five |
 

@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "nsh/test";
 
-import { type Opened, openStudio, picture } from "./game";
+import { type Opened, openStudio, picture, twice } from "./game";
 
 let studio: Opened;
 afterEach(() => studio.end());
@@ -22,7 +22,7 @@ test("a part on the storyboard opens in the script", async () => {
   studio = await openStudio({ reducedMotion: true });
   const { app } = studio;
   await app.press("Storyboard");
-  await app.press("label:Until It Goes Out, ending lamp");
+  await twice(app, "label:/^Until It Goes Out/");
   await app.waitFor("label:Scene");
   await app.waitUntil(() => app.texts().includes("Until It Goes Out"));
 });

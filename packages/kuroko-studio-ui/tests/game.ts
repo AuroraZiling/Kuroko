@@ -46,6 +46,24 @@ export async function openStudio(options: OpenOptions = {}): Promise<Opened> {
   };
 }
 
+/** Keeps a picture of the window in `.nsh/shots`; whether there is a window. A run without `--target` has none. */
+export async function picture(app: App, name: string): Promise<boolean> {
+  try {
+    await app.screenshot(`.nsh/shots/${name}.png`);
+    return true;
+  } catch (error) {
+    if (!String(error).includes("needs a real platform")) throw error;
+    return false;
+  }
+}
+
+/** Whether a test can go on that needs what only a window has. */
+export async function windowed(app: App, what: string): Promise<boolean> {
+  const there = await picture(app, "window");
+  if (!there) console.log(`not tested without a window (--target windows): ${what}`);
+  return there;
+}
+
 /** Removes a folder that a closed app was working in: it lets go of the index a moment later. */
 export async function clear(folder: string): Promise<void> {
   for (let tries = 0; ; tries += 1) {

@@ -2,7 +2,7 @@
 // takes minutes.
 import { expect, test } from "nsh/test";
 
-import { openStudio } from "./game";
+import { openStudio, picture } from "./game";
 
 const READY = { timeout: 600000 };
 
@@ -22,7 +22,7 @@ test("a running game is told of changes, and starts anew for a changed screen", 
   await studio.write("ui/NameInput.tsx", `${screen}\n// Changed again.\n`);
   await app.wait(6000);
   expect(app.count("The game's own screens changed")).toBe(1);
-  await app.screenshot(".nsh/shots/playtest-outdated.png");
+  await picture(app, "playtest-outdated");
   // The program is made anew, which it cannot be while the old one runs.
   const made = () => studio.read(".kuroko/playtest/playtest.txt").catch(() => "");
   const before = await made();

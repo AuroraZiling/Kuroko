@@ -3,7 +3,7 @@ import { type AccessibilityNode, afterEach, beforeEach, expect, test } from "nsh
 import { writeFile } from "fs/promises";
 import { Buffer } from "buffer";
 
-import { type Opened, openStudio, STARTER } from "./game";
+import { type Opened, openStudio, picture, STARTER } from "./game";
 
 const FILE = "scenes/ch01_post_office.scene.md";
 const PICTURE = `file:///${STARTER}/assets/bg/hill.png`;
@@ -41,10 +41,10 @@ test("a picture dropped on a missing one takes its place", async () => {
   // On the stage as well, and again when somebody draws it anew.
   await app.waitUntil(() => !app.shows(described));
   await app.wait(400);
-  await app.screenshot(".nsh/shots/dropped.png");
+  await picture(app, "dropped");
   await writeFile(`${studio.folder}/assets/bg/post_office.png`, Buffer.from(RED, "base64"));
   await app.wait(1500);
-  await app.screenshot(".nsh/shots/redrawn.png");
+  await picture(app, "redrawn");
 });
 
 test("what is missing leads to its line", async () => {
@@ -52,11 +52,11 @@ test("what is missing leads to its line", async () => {
   await app.press("label:Problems and unresolved assets");
   await app.press("Unresolved assets");
   await app.waitFor("label:Unresolved assets");
-  await app.screenshot(".nsh/shots/unresolved.png");
+  await picture(app, "unresolved");
   await app.press("label:cg last_train, used 1 times");
   // The caret is there, and the stage with it: at the line the picture is shown for.
   await app.waitUntil(() => said().includes("The carriage shrinks to one lit window"));
-  await app.screenshot(".nsh/shots/unresolved-gone.png");
+  await picture(app, "unresolved-gone");
 });
 
 test("a name is completed in the source", async () => {
@@ -69,13 +69,13 @@ test("a name is completed in the source", async () => {
   await app.keyboard.press("Enter");
   await app.type("label:Script", "@show ");
   await app.wait(500);
-  await app.screenshot(".nsh/shots/completion0.png");
+  await picture(app, "completion0");
   await app.type("label:Script", "h");
   await app.wait(500);
-  await app.screenshot(".nsh/shots/completion1.png");
+  await picture(app, "completion1");
   await app.type("label:Script", "a");
   await app.wait(500);
-  await app.screenshot(".nsh/shots/completion.png");
+  await picture(app, "completion");
   await app.keyboard.press("Enter");
   await app.wait(200);
   expect(/\n@show haru\S*\n*$/.test(await saved())).toBe(true);
@@ -91,7 +91,7 @@ test("a choice is made on the stage", async () => {
     await app.wait(80);
   }
   await app.waitFor("id:stage >> label:Read it together");
-  await app.screenshot(".nsh/shots/choice.png");
+  await picture(app, "choice");
   // The window's keys are the Studio's.
   await app.keyboard.press("1");
   await app.wait(400);
@@ -104,10 +104,10 @@ test("panels stay where they are put", async () => {
   const { app } = studio;
   await app.dragAndHold("text:Details", { x: 0, y: -260 });
   await app.wait(200);
-  await app.screenshot(".nsh/shots/dock-drag.png");
+  await picture(app, "dock-drag");
   await app.drop();
   await app.wait(300);
-  await app.screenshot(".nsh/shots/docked.png");
+  await picture(app, "docked");
   const kept = JSON.parse(app.storage().studio as string) as { layouts: { script?: unknown } };
   expect(JSON.stringify(kept.layouts.script)).toContain("inspector");
 });
@@ -118,7 +118,7 @@ test("menus and tooltips open above the stage", async () => {
   await app.hover("label:On to the next line");
   await app.waitFor("text:On to the next line");
   await app.wait(200);
-  await app.screenshot(".nsh/shots/above-tooltip.png");
+  await picture(app, "above-tooltip");
   const tip = app.layout("text:On to the next line")!;
   expect(tip.y < stage.y + stage.height).toBe(true);
   // Beside the stage, the menu of a picture has no room but over it.
@@ -128,7 +128,7 @@ test("menus and tooltips open above the stage", async () => {
   await app.wait(400);
   await app.rightClick("text:platform");
   await app.wait(300);
-  await app.screenshot(".nsh/shots/above-menu.png");
+  await picture(app, "above-menu");
   const menu = app.layout("text:Show where it is used")!;
   const beside = app.layout("id:stage")!;
   expect(menu.x + menu.width > beside.x && menu.y < beside.y + beside.height).toBe(true);

@@ -1,6 +1,6 @@
 import { type AccessibilityNode, afterEach, beforeEach, expect, test } from "nsh/test";
 
-import { type Opened, openStudio } from "./game";
+import { type Opened, openStudio, picture, windowed } from "./game";
 
 const FILE = "scenes/ch01_post_office.scene.md";
 let studio: Opened;
@@ -47,7 +47,7 @@ test("a sprite is dragged to its place in the script", async () => {
   expect(line).toContain("enter=slide_right(0.4s)");
   const after = app.layout("label:Rin, normal");
   expect(Math.abs(after!.x - before!.x + 60) < 8).toBe(true);
-  await app.screenshot(".nsh/shots/stage-dragged.png");
+  await picture(app, "stage-dragged");
 });
 
 test("the stage shows each place that is written, also where nothing leads", async () => {
@@ -69,6 +69,7 @@ test("the stage shows each place that is written, also where nothing leads", asy
 
 test("the arrow keys place a sprite as well", async () => {
   const { app } = studio;
+  if (!(await windowed(app, "keys on a sprite"))) return;
   await until("I had you down");
   // Back over the buttons before the one that was pressed last.
   for (let tab = 0; tab < 4; tab++) await app.keyboard.press("shift+tab");

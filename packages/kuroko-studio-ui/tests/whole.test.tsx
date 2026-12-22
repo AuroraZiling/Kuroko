@@ -4,14 +4,14 @@
 import { mkdir, readdir, readFile, writeFile } from "fs/promises";
 import { expect, open, test } from "nsh/test";
 
-import { clear, GAMES, STARTER } from "./game";
+import { clear, GAMES, picture, STARTER } from "./game";
 
 test("a game from nothing to its exports", async () => {
   const place = `${GAMES}/e2e-${Date.now()}`;
   await mkdir(place, { recursive: true });
   const folder = `${place}/night-train`;
   const read = async (file: string) => (await readFile(`${folder}/${file}`, "utf8")).replaceAll("\r\n", "\n");
-  const shot = (name: string) => app.screenshot(`.nsh/shots/e2e-${name}.png`);
+  const shot = (name: string) => picture(app, `e2e-${name}`);
   const app = await open("../App.tsx", {
     platform: "windows",
     width: 1480,

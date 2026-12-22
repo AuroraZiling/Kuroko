@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "nsh/test";
 
-import { type Opened, openStudio } from "./game";
+import { type Opened, openStudio, picture } from "./game";
 
 let studio: Opened;
 afterEach(() => studio.end());
@@ -34,13 +34,12 @@ test("anything is found by its words", async () => {
   await app.type("role:dialog >> label:Find anything", "best handwriting");
   await app.waitUntil(() => app.texts().some((line) => line.includes("Forty years")));
   await app.wait(300);
-  await app.screenshot(".nsh/shots/finder.png");
+  await picture(app, "finder");
   await app.keyboard.press("Enter");
   // The caret is in the line: its details show.
   await app.waitFor("label:Shown as");
   // A closed game lets its folder go: the index of its words was open.
   await app.press("The Last Lamp on Lantern Hill");
-  await app.wait(300);
   await app.press("Close the game");
   await app.waitFor("New game");
 });
@@ -51,24 +50,23 @@ test("the menu of the game sets the look and closes the game", async () => {
   await app.press("The Last Lamp on Lantern Hill");
   await app.press("Dark");
   await app.wait(200);
-  await app.screenshot(".nsh/shots/script-dark.png");
+  await picture(app, "script-dark");
   await app.press("Bible and cast");
   await app.wait(300);
-  await app.screenshot(".nsh/shots/world-dark.png");
+  await picture(app, "world-dark");
   await app.press("Storyboard");
   await app.wait(200);
-  await app.screenshot(".nsh/shots/board-dark.png");
+  await picture(app, "board-dark");
   await app.press("Theme and export");
   await app.wait(400);
-  await app.screenshot(".nsh/shots/look-dark.png");
+  await picture(app, "look-dark");
   await app.press("label:Ways to play");
   await app.wait(200);
-  await app.screenshot(".nsh/shots/play-menu-dark.png");
+  await picture(app, "play-menu-dark");
   await app.keyboard.press("Escape");
   await app.press("The Last Lamp on Lantern Hill");
-  await app.wait(300);
   await app.press("Close the game");
   await app.waitFor("New game");
-  await app.screenshot(".nsh/shots/welcome-dark.png");
+  await picture(app, "welcome-dark");
   expect(JSON.parse(app.storage()["studio"]!).scheme).toBe("dark");
 });

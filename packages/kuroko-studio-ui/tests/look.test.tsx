@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "nsh/test";
 
-import { type Opened, openStudio } from "./game";
+import { type Opened, openStudio, picture } from "./game";
 
 let studio: Opened;
 beforeEach(async () => {
@@ -22,7 +22,7 @@ test("a preset dresses the game", async () => {
   await app.press("Drop my own values");
   await app.wait(200);
   expect((await theme()).tokens?.accent).toBe(undefined);
-  await app.screenshot(".nsh/shots/theme-paper.png");
+  await picture(app, "theme-paper");
 });
 
 test("a color is picked and taken back", async () => {
@@ -33,7 +33,7 @@ test("a color is picked and taken back", async () => {
   await app.type("label:Accent as text", "#3366cc");
   await app.submit("label:Accent as text");
   await app.wait(500);
-  await app.screenshot(".nsh/shots/color.png");
+  await picture(app, "color");
   expect((await theme()).tokens.accent).toBe("#3366cc");
   await app.keyboard.press("Escape");
   await app.press("label:Back to the preset's >> nth=0");
@@ -47,10 +47,14 @@ test("the font and the size of the text", async () => {
   await app.press("Serif");
   await app.wait(300);
   expect((await theme()).typography.font_family).toBe("serif");
-  await app.press("label:Text size");
-  await app.keyboard.press("ArrowRight");
-  await app.wait(300);
-  expect((await theme()).typography.dialogue_font_size !== 22).toBe(true);
+  // The size comes after the font.
+  const size = async () => (await theme()).typography.dialogue_font_size;
+  for (let tab = 0; tab < 3 && (await size()) === 22; tab++) {
+    await app.keyboard.press("tab");
+    await app.keyboard.press("ArrowRight");
+    await app.wait(300);
+  }
+  expect(await size()).toBe(23);
 });
 
 test("values on screen are named, added and moved", async () => {
@@ -61,7 +65,7 @@ test("values on screen are named, added and moved", async () => {
   await app.press("Bottom left");
   await app.press("Add a value");
   await app.wait(300);
-  await app.screenshot(".nsh/shots/hud.png");
+  await picture(app, "hud");
   const { hud } = await theme();
   expect(hud.position).toBe("bottom-left");
   expect(hud.items.length).toBe(2);

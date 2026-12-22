@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "nsh/test";
 
-import { type Opened, openStudio } from "./game";
+import { type Opened, openStudio, picture } from "./game";
 
 const FILE = "scenes/ch01_post_office.scene.md";
 const FIRST = "The post office on Lantern Hill closes today. Not for the night. For good.";
@@ -27,7 +27,7 @@ test("the handle of a block moves, copies and removes it", async () => {
   await app.waitFor("label:Block");
   await app.press("label:Block");
   await app.waitFor("Copy below");
-  await app.screenshot(".nsh/shots/block-menu.png");
+  await picture(app, "block-menu");
   await app.press("Copy below");
   expect((await blocks()).filter((line) => line === FIRST).length).toBe(2);
   await app.hover(`text:${FIRST} >> nth=0`);
@@ -53,7 +53,7 @@ test("a block is dragged to another place", async () => {
   await app.waitFor("label:Block");
   await app.dragAndHold("label:Block", { x: 60, y: -78 });
   await app.wait(150);
-  await app.screenshot(".nsh/shots/block-drag.png");
+  await picture(app, "block-drag");
   await app.drop();
   await app.wait(200);
   const after = await blocks();
@@ -68,7 +68,7 @@ test("words are made to shake from the bar over them", async () => {
   await app.keyboard.press("shift+ctrl+left");
   await app.keyboard.press("shift+ctrl+left");
   await app.waitFor("label:Shake");
-  await app.screenshot(".nsh/shots/mark-bar.png");
+  await picture(app, "mark-bar");
   await app.press("label:Shake");
   await app.wait(300);
   expect((await blocks()).some((line) => line.startsWith("The post office") && /\{shake\}.+\{\/shake\}/.test(line))).toBe(true);

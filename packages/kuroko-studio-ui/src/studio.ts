@@ -166,6 +166,14 @@ export class Studio {
   /** Calls `heard` with the files other programs changed, once they are taken in. */
   onDisk: (files: readonly string[]) => void = () => {};
 
+  /** Takes in what other programs wrote, without waiting to be told of it. */
+  readDisk(): { changed: readonly string[]; conflicts: readonly string[] } {
+    this.settle();
+    const changes = this.project.sync() as unknown as Changes;
+    if (changes.files.length > 0 || changes.conflicts.length > 0 || changes.listing) this.#take(changes);
+    return { changed: changes.files, conflicts: this.#snapshot().conflicts };
+  }
+
   #take(changes: Changes): void {
     if (this.#closed) return;
     this.#reread(changes.files.filter((file) => !changes.conflicts.includes(file)));
@@ -348,6 +356,15 @@ export class Studio {
         this.workspace.set("world");
       }
       this.#turnTo(file, at, true);
+    });
+  }
+
+  /** Opens a line of a scene for somebody else than the writer. The keyboard stays where it is. */
+  lead(file: string, at: Position): void {
+    batch(() => {
+      this.workspace.set("script");
+      this.follow(file, at);
+      this.look(file, at);
     });
   }
 

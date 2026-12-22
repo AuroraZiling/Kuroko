@@ -1,4 +1,4 @@
-import { effect, type JSX, signal, View } from "nsh";
+import { cleanup, effect, type JSX, signal, View } from "nsh";
 import { type Player, stageRect, Story } from "kuroko-player-ui";
 
 import { remember, settings } from "../settings";
@@ -94,6 +94,7 @@ function Scene(props: { rehearsal: Rehearsal; player: Player; still?: boolean })
     return props.still ? rect : { ...rect, y: 0 };
   };
   const stage = () => rehearsal.draft() ?? player.stage();
+  if (!props.still) cleanup(() => (rehearsal.view = null));
   return (
     <View
       class="flex-1 overflow-hidden bg-background"
@@ -101,6 +102,9 @@ function Scene(props: { rehearsal: Rehearsal; player: Player; still?: boolean })
     >
       <If when={room().width > 0}>
         <View
+          ref={(view) => {
+            if (!props.still) rehearsal.view = view;
+          }}
           focusable
           role="group"
           testID="stage"

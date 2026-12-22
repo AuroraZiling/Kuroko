@@ -1,7 +1,7 @@
-import { type Accessor, type Signal, signal } from "nsh";
+import { type Accessor, type Signal, signal, type ViewRef } from "nsh";
 import { nativeSound, Player, type Session, type StageState } from "kuroko-player-ui";
 
-import type { Range } from "../native/types";
+import type { Position, Range } from "../native/types";
 import { settings } from "../settings";
 import type { Studio } from "../studio";
 import { complain } from "../ui";
@@ -58,6 +58,8 @@ export class Rehearsal {
   #closed = false;
   /** Whether something else is to be heard now. */
   hushed: () => boolean = () => false;
+  /** The stage beside the script, while it is there. */
+  view: ViewRef | null = null;
   readonly #draft = signal<StageState | null>(null);
   readonly #ended = signal(false);
 
@@ -111,6 +113,22 @@ export class Rehearsal {
       // The panel of problems says why; the last picture stays.
       if (this.#studio.snapshot().broken === null) complain("The rehearsal stopped", error);
     }
+  }
+
+  /** Shows a place that somebody asked for, whatever goes on now. Whether the stage is there then. */
+  show(file: string, at: Position): boolean {
+    this.#led = false;
+    this.#sent.clear();
+    this.attend();
+    const wanted = this.#studio.project.beatAt(file, at.line, at.column) as Anchor | null;
+    const now = this.#anchor();
+    return wanted !== null && now !== null && keyOf(wanted) === keyOf(now);
+  }
+
+  /** Where the story on the stage is, for somebody who only sees the picture. */
+  place(): { scene: string; label: string } | null {
+    const now = this.#anchor();
+    return now && { scene: now.scene, label: now.label };
   }
 
   #open(): Player {

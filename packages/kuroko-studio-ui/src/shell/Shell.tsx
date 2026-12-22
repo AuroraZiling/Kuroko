@@ -1,8 +1,9 @@
 import { cleanup, computed, effect, keymap, type JSX, signal, Text, View } from "nsh";
 import { Button as Base, TitleBar } from "nsh/base";
-import { revealPath } from "nsh/desktop";
+import { currentWindow, revealPath } from "nsh/desktop";
 import { follow } from "kuroko-player-ui";
 
+import { Agents } from "../agents";
 import { remember, settings } from "../settings";
 import type { Studio, WorkspaceName } from "../studio";
 import { type Commands, complain, Icon, Menu, RING, Tabs, type TabItem } from "../ui";
@@ -39,6 +40,7 @@ export function Shell(props: ShellProps): JSX.Element {
   const finding = signal(false);
   const rehearsal = new Rehearsal(studio);
   const playtest = new Playtest(studio);
+  void new Agents(studio, rehearsal, currentWindow()).attend();
   cleanup(() => {
     rehearsal.close();
     void playtest.stop();

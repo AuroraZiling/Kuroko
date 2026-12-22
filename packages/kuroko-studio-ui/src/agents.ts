@@ -1,0 +1,130 @@
+import type { ViewRef } from "nsh";
+import type { WindowRef } from "nsh/desktop";
+
+import type { Position } from "./native/types";
+import type { Rehearsal } from "./stage/rehearsal";
+import type { Studio, WorkspaceName } from "./studio";
+import { say } from "./ui";
+
+/** A place as agents name it: `Place` of `kuroko_tools::live`. */
+interface Place {
+  scene: string;
+  label?: string;
+  line?: number;
+  beat?: string;
+}
+
+/** What an agent's tool asks: `Ask` of `kuroko_tools::live`, with what its answer is given with. */
+type Question = { id: number } & ({ ask: "focus" } | ({ ask: "jump" } & Place) | { ask: "capture" } | { ask: "reload" });
+
+const NAMES: { [workspace in WorkspaceName]: string } = {
+  world: "bible_and_cast",
+  board: "storyboard",
+  script: "stage_and_script",
+  look: "theme_and_export",
+};
+
+/**
+ * Answers what agents ask about this window through `kuroko-mcp`. They edit the game's files by themselves; here they
+ * see what the author sees, and can lead them to a place.
+ */
+export class Agents {
+  readonly #studio: Studio;
+  readonly #rehearsal: Rehearsal;
+  readonly #window: WindowRef;
+  /** The author was told that somebody else turns the pages. */
+  #introduced = false;
+
+  constructor(studio: Studio, rehearsal: Rehearsal, window: WindowRef) {
+    this.#studio = studio;
+    this.#rehearsal = rehearsal;
+    this.#window = window;
+  }
+
+  /** Listens until the game is closed. */
+  async attend(): Promise<void> {
+    const { project } = this.#studio;
+    try {
+      await project.attend((question) => void this.#answer(question as unknown as Question));
+    } catch (error) {
+      // Studio works without it.
+      console.warn("agents cannot reach this window:", error);
+    }
+  }
+
+  async #answer(question: Question): Promise<void> {
+    const { project } = this.#studio;
+    try {
+      project.answer(question.id, (await this.#find(question)) as never, null);
+    } catch (error) {
+      project.answer(question.id, null, error instanceof Error ? error.message : String(error));
+    }
+  }
+
+  async #find(question: Question): Promise<unknown> {
+    switch (question.ask) {
+      case "focus":
+        return this.#focus();
+      case "jump":
+        return this.#jump(question);
+      case "capture":
+        return this.#capture();
+      case "reload":
+        return this.#studio.readDisk();
+    }
+  }
+
+  #focus(): unknown {
+    const studio = this.#studio;
+    studio.settle();
+    const { unsaved, conflicts, manifest } = studio.snapshot();
+    const [caret, scene, topic] = [studio.caret(), studio.scene(), studio.topic()];
+    const at: Position = caret !== null && caret.file === scene ? caret.at : { line: 0, column: 0 };
+    return {
+      game: manifest.title,
+      workspace: NAMES[studio.workspace()],
+      place: scene === null ? null : studio.project.describePlace(scene, at.line, at.column),
+      character: topic.kind === "character" ? topic.id : null,
+      page: topic.kind === "page" ? topic.id : null,
+      unsaved,
+      conflicts,
+      window: { focused: this.#window.state()?.focused ?? false, minimized: this.#window.state()?.minimized ?? false },
+    };
+  }
+
+  #jump(place: Place): unknown {
+    const studio = this.#studio;
+    // What the agent wrote a moment ago counts.
+    studio.readDisk();
+    const { scene, label, line, beat } = place;
+    const { file, at } = studio.project.findPlace({ scene, label, line, beat }) as { file: string; at: Position };
+    if (!this.#introduced) {
+      this.#introduced = true;
+      say({ title: "An agent opened a place in the script", detail: "It does so to look at the stage with you." });
+    }
+    studio.lead(file, at);
+    const shown = this.#rehearsal.show(file, at);
+    if (!shown) throw new Error("the stage does not show this place: the problems of `scene_validate` say why");
+    return studio.project.describePlace(file, at.line, at.column);
+  }
+
+  async #capture(): Promise<unknown> {
+    const studio = this.#studio;
+    const stage: ViewRef | null = this.#rehearsal.view;
+    if (studio.workspace() !== "script" || stage === null) {
+      throw new Error("the stage is not on the screen: go to a place with `studio_jump_to` first");
+    }
+    const [measured, state] = [await stage.measure(), this.#window.state()];
+    if (measured === null || state === null) throw new Error("the stage is not on the screen");
+    if (state.minimized) throw new Error("Studio's window is minimized");
+    const { bounds, pagePosition } = measured;
+    const picture = await studio.project.capture({
+      x: pagePosition.x,
+      y: pagePosition.y,
+      width: bounds.size.width,
+      height: bounds.size.height,
+      scale: state.scaleFactor,
+    });
+    return { ...(picture as object), place: this.#rehearsal.place() };
+  }
+}

@@ -1,0 +1,121 @@
+//! `kuroko`: checks, plays, and exports a game from the command line, for
+//! people, agents and CI.
+//!
+//! Every command prints lines for a person, or with `--json` one JSON
+//! document on stdout. The exit code is 0 when all is well, 1 when the game
+//! has a problem, and 2 when the command could not do its work.
+
+mod check;
+mod export;
+mod files;
+mod freeze;
+mod graph;
+mod init;
+mod output;
+mod player;
+mod playtest;
+mod project;
+mod ui;
+
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use clap::{Parser, Subcommand};
+
+use crate::output::{Outcome, Output};
+
+#[derive(Parser)]
+#[command(
+    name = "kuroko",
+    version,
+    about = "Makes visual novels: check, graph, playtest, export"
+)]
+struct Cli {
+    /// Print one JSON document on stdout
+    #[arg(long, global = true)]
+    json: bool,
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// Start a game from the starter template
+    Init {
+        /// The new folder
+        dir: PathBuf,
+        /// The game's title
+        #[arg(long)]
+        title: Option<String>,
+        /// The game's reverse-DNS id, which also names its saves
+        #[arg(long)]
+        id: Option<String>,
+    },
+    /// Find problems in scripts, characters, assets and screens
+    Check {
+        /// The game's folder
+        #[arg(default_value = ".")]
+        dir: PathBuf,
+    },
+    /// Print the story's labels and the ways between them
+    Graph {
+        /// The game's folder
+        #[arg(default_value = ".")]
+        dir: PathBuf,
+    },
+    /// Play the story without a window
+    Playtest {
+        /// The game's folder
+        #[arg(default_value = ".")]
+        dir: PathBuf,
+        /// The options to choose, from 0, such as `0,1,0`
+        #[arg(long, value_delimiter = ',', num_args = 0..=1, conflicts_with = "sweep")]
+        route: Option<Vec<usize>>,
+        /// Try every option and see which endings can be reached (the default)
+        #[arg(long)]
+        sweep: bool,
+    },
+    /// Give every beat an id that saves and translations hold on to
+    FreezeIds {
+        /// The game's folder
+        #[arg(default_value = ".")]
+        dir: PathBuf,
+    },
+    /// Make a folder that players can open
+    Export {
+        /// The game's folder
+        #[arg(default_value = ".")]
+        dir: PathBuf,
+        /// Where the game will run
+        #[arg(long, value_enum)]
+        target: player::Target,
+        /// The folder to write
+        #[arg(long)]
+        out: PathBuf,
+    },
+}
+
+fn main() -> ExitCode {
+    let cli = Cli::parse();
+    let output = Output::new(cli.json);
+    let outcome = match cli.command {
+        Command::Init { dir, title, id } => init::run(&output, &dir, title, id),
+        Command::Check { dir } => check::run(&output, &dir),
+        Command::Graph { dir } => graph::run(&output, &dir),
+        Command::Playtest {
+            dir,
+            route,
+            sweep: _,
+        } => playtest::run(&output, &dir, route),
+        Command::FreezeIds { dir } => freeze::run(&output, &dir),
+        Command::Export { dir, target, out } => export::run(&output, &dir, target, &out),
+    };
+    match outcome {
+        Ok(Outcome::Clean) => ExitCode::SUCCESS,
+        Ok(Outcome::Problems) => ExitCode::from(1),
+        Err(error) => {
+            output.error(&error);
+            ExitCode::from(2)
+        }
+    }
+}

@@ -1,0 +1,27 @@
+[package]
+name = "kuroko-cli"
+description = "The kuroko command: check, graph, playtest and export visual novels"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "kuroko"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+clap.workspace = true
+kuroko-project.workspace = true
+kuroko-script.workspace = true
+kuroko-vm.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

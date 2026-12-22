@@ -19,6 +19,19 @@ pub struct KurokoSession {
     player: Player,
 }
 
+/// For Rust: a session over a player the caller made.
+impl KurokoSession {
+    /// A session with this player.
+    pub fn of(player: Player) -> Self {
+        Self { player }
+    }
+
+    /// The player.
+    pub fn player(&mut self) -> &mut Player {
+        &mut self.player
+    }
+}
+
 #[class]
 impl KurokoSession {
     /// Opens a game from the text of its `game.json`. The host plays its

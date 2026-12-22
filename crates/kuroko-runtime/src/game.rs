@@ -156,6 +156,15 @@ impl Game {
         })
     }
 
+    /// The game with its files in `folder`, for one that was read elsewhere.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn in_folder(self, folder: &Path) -> Self {
+        Self {
+            root: Some(folder.to_owned()),
+            ..self
+        }
+    }
+
     /// Where the game of this player is: the folder named by
     /// [`GAME_VARIABLE`], else `game` next to the program. A debug build
     /// without either, as `nsh run` and `nsh test` make, plays the starter

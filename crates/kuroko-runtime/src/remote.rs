@@ -1,8 +1,9 @@
 //! What Kuroko Studio says to a player it runs, and what it hears back.
 //!
-//! The messages cross NSH's `HostChannel`: Studio sends [`RemoteCommand`]s as
-//! the event [`COMMAND_EVENT`], and the player posts [`RemoteEvent`]s as
-//! [`REPORT_EVENT`].
+//! A player in a view of another app hears them over NSH's `HostChannel`:
+//! [`RemoteCommand`]s are the event [`COMMAND_EVENT`], and [`RemoteEvent`]s are
+//! posted as [`REPORT_EVENT`]. A player that is a program of its own has a
+//! [`KurokoLink`](crate::KurokoLink).
 
 use kuroko_project::{BeatAnchor, ProjectBundle};
 use serde::{Deserialize, Serialize};
@@ -51,7 +52,8 @@ pub enum RemoteEvent {
         /// Which; `None` before the story and after its end.
         anchor: Option<BeatAnchor>,
         /// Whether the player got there the way the story goes. After a jump
-        /// it may have been forced, with variables at their defaults.
+        /// it may have been forced, with variables at their defaults, and
+        /// after an edit the story may no longer lead there.
         exact: bool,
     },
 }

@@ -149,6 +149,11 @@ impl Player {
         }
     }
 
+    /// Leaves the sound to the host again.
+    pub fn mute(&mut self) {
+        self.sound = Sound::Host;
+    }
+
     // Commands
 
     /// Shows the title screen: ends the story and plays the title's music.
@@ -244,17 +249,23 @@ impl Player {
                 step
             }
             RemoteCommand::Reload { bundle } => {
-                let story = Game::from_source(&bundle)?.story;
-                let outcome = self.vm.reload(Arc::clone(&story))?;
-                self.game.story = story;
-                let Some(outcome) = outcome else {
-                    return Ok(None);
-                };
-                let mut step = self.step(outcome.transition);
-                step.level = Some(outcome.level);
-                step
+                return Ok(self.reload(Game::from_source(&bundle)?)?);
             }
         };
+        Ok(Some(step))
+    }
+
+    /// Takes an edited version of the game and stays at the current beat.
+    /// `None` on the title screen, where nothing changes.
+    pub fn reload(&mut self, game: Game) -> Result<Option<Step>, VmError> {
+        let outcome = self.vm.reload(Arc::clone(&game.story))?;
+        self.game.story = game.story;
+        let Some(outcome) = outcome else {
+            return Ok(None);
+        };
+        self.exact = outcome.exact;
+        let mut step = self.step(outcome.transition);
+        step.level = Some(outcome.level);
         Ok(Some(step))
     }
 

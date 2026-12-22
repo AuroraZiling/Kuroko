@@ -6,6 +6,7 @@ mod assets;
 mod checks;
 mod files;
 mod graph;
+mod translations;
 
 use kuroko_project::{CheckReport, LoadedProject, MemorySource, Project, check};
 use kuroko_script::Diagnostic;

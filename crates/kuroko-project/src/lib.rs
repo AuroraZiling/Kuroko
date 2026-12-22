@@ -2,7 +2,7 @@
 //!
 //! A project is a plain directory: `kuroko.json`, `theme.json`,
 //! `characters/*.yaml`, `scenes/*.scene.md`, `world/*.md`,
-//! `ui/extensions.json` and `assets/`. This crate loads one from any
+//! `ui/extensions.json`, `locales/*.json` and `assets/`. This crate loads one from any
 //! [`ProjectSource`] (a directory, memory, or an exported [`ProjectBundle`]),
 //! validates it into stable `KRK-*` diagnostics, and answers the questions
 //! every tool shares: which character a name means, which file an asset key
@@ -25,6 +25,7 @@ mod manifest;
 mod project;
 mod source;
 mod theme;
+mod translation;
 
 pub use crate::{
     assets::{AssetKind, AssetUse, Sprite, UnresolvedAsset},
@@ -43,6 +44,10 @@ pub use crate::{
     project::{LoadError, LoadedProject, MANIFEST_FILE, Project, Scene},
     source::{MemorySource, ProjectSource, SourceError},
     theme::{Hud, HudItem, HudPosition, PRESETS, ResolvedTheme, Theme, ThemeTokens, Typography},
+    translation::{
+        BeatText, OptionText, Progress, TRANSLATION_VERSION, Translation, Unused, Words,
+        is_language, language_name, translation_file,
+    },
 };
 
 #[cfg(not(target_arch = "wasm32"))]

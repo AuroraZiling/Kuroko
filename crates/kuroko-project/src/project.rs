@@ -18,6 +18,7 @@ use crate::{
     manifest::Manifest,
     source::{ProjectSource, SourceError},
     theme::Theme,
+    translation::{TRANSLATIONS, Translation},
 };
 
 /// The manifest's file name; a directory holding one is a project.
@@ -142,6 +143,8 @@ pub struct Project {
     /// `world/*.md`.
     pub lore: Vec<LoreEntry>,
     pub(crate) scenes: BTreeMap<String, Scene>,
+    /// `locales/*.json`, by language.
+    pub(crate) translations: BTreeMap<String, Translation>,
     pub(crate) files: BTreeSet<String>,
     pub(crate) data: DataFiles,
 }
@@ -154,6 +157,8 @@ pub(crate) struct DataFiles {
     pub(crate) extensions: Option<DataFile>,
     /// By character id.
     pub(crate) characters: BTreeMap<String, DataFile>,
+    /// By language.
+    pub(crate) translations: BTreeMap<String, DataFile>,
 }
 
 /// A project with what was wrong in the single files.
@@ -229,6 +234,22 @@ impl Project {
             lore.push(parse_lore(path, source.read_text(path)?, &mut diagnostics));
         }
 
+        let mut translations = BTreeMap::new();
+        let mut translation_files = BTreeMap::new();
+        for path in matching(&files, TRANSLATIONS, ".json") {
+            let file = read(path)?;
+            let Some(translation) = or_report(file.json::<Translation>(), &mut diagnostics) else {
+                continue;
+            };
+            if let Err(wrong) = translation.belongs_in(&file) {
+                diagnostics.push(*wrong);
+                continue;
+            }
+            let language = translation.language.clone();
+            translation_files.insert(language.clone(), file);
+            translations.insert(language, translation);
+        }
+
         let mut scenes: BTreeMap<String, Scene> = BTreeMap::new();
         for path in matching(&files, "scenes/", SCENE_SUFFIX) {
             let (scene, problems) = Scene::new(path, source.read_text(path)?);
@@ -248,6 +269,7 @@ impl Project {
             theme: theme_file,
             extensions: extensions_file,
             characters,
+            translations: translation_files,
         };
         let project = Self {
             manifest,
@@ -256,6 +278,7 @@ impl Project {
             extensions,
             lore,
             scenes,
+            translations,
             files,
             data,
         };

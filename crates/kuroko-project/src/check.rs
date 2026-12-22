@@ -17,6 +17,7 @@ use crate::{
     graph::StoryGraph,
     manifest::PERSISTENT_PREFIX,
     project::{LoadedProject, Project, Scene},
+    translation::check_translations,
 };
 
 /// Everything known about the state of a project.
@@ -58,6 +59,7 @@ pub fn check(loaded: &LoadedProject) -> CheckReport {
         }
     }
     checker.flow(&graph);
+    checker.translations();
     let Checker {
         mut diagnostics,
         unresolved,
@@ -95,6 +97,7 @@ fn missing(project: &Project, asset: &UnresolvedAsset) -> Diagnostic {
                 .into_iter()
                 .flatten()
                 .chain(project.data.characters.values())
+                .chain(project.data.translations.values())
                 .find(|data| data.path == *file)
                 .unwrap_or(&project.data.manifest);
             data.diagnostic(Code::UnresolvedAsset, data.span_at(*line, *col), &message)
@@ -209,6 +212,17 @@ impl Checker<'_> {
                     col,
                 };
                 self.missing_asset(AssetKind::Module, target, None, vec![path], at);
+            }
+        }
+    }
+
+    fn translations(&mut self) {
+        let (found, voices) = check_translations(self.project);
+        self.diagnostics.extend(found);
+        for (key, at) in voices {
+            if self.project.asset(AssetKind::Voice, &key).is_none() {
+                let expected = vec![Project::expected_path(AssetKind::Voice, &key)];
+                self.missing_asset(AssetKind::Voice, &key, None, expected, at);
             }
         }
     }

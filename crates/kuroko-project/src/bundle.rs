@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     project::{EXTENSIONS_FILE, MANIFEST_FILE, SCENE_SUFFIX, THEME_FILE},
     source::{ProjectSource, SourceError},
+    translation::TRANSLATIONS,
 };
 
 /// The version of the bundle's format.
@@ -34,6 +35,7 @@ impl ProjectBundle {
         };
         for path in source.files() {
             let text = matches!(path.as_str(), MANIFEST_FILE | THEME_FILE | EXTENSIONS_FILE)
+                || (path.starts_with(TRANSLATIONS) && path.ends_with(".json"))
                 || (path.starts_with("characters/") && path.ends_with(".yaml"))
                 || (path.starts_with("scenes/") && path.ends_with(SCENE_SUFFIX));
             if text {

@@ -172,10 +172,10 @@ impl KurokoSession {
         json(&self.player.gallery())
     }
 
-    /// The files the next beats use, nearest first, for loading them ahead of
-    /// time.
-    pub fn upcoming(&self) -> Vec<String> {
-        self.player.vm().upcoming_assets()
+    /// The files the next five beats use, nearest first, for loading them
+    /// ahead of time. Sounds this device plays itself are being loaded.
+    pub fn upcoming(&mut self) -> Vec<String> {
+        self.player.upcoming()
     }
 
     /// The story's variables by name, `persistent.` ones included.

@@ -3,6 +3,10 @@
 use kuroko_audio::AudioBusConfig;
 use kuroko_vm::AudioCommand;
 
+/// Where a game's sounds are.
+#[cfg(not(target_arch = "wasm32"))]
+const SOUNDS: &str = "assets/audio/";
+
 /// The sound of one playthrough: played here, or handed to the host, which
 /// plays it with the Web Audio API.
 pub(crate) enum Sound {
@@ -36,6 +40,18 @@ impl Sound {
             Self::Native(audio) => {
                 audio.run(&commands);
                 Vec::new()
+            }
+        }
+    }
+
+    /// Makes the files of the next beats ready where they are played here.
+    pub(crate) fn preload(&mut self, paths: &[String]) {
+        match self {
+            Self::Host => _ = paths,
+            #[cfg(not(target_arch = "wasm32"))]
+            Self::Native(audio) => {
+                let sounds = paths.iter().filter(|path| path.starts_with(SOUNDS));
+                audio.preload(&sounds.cloned().collect::<Vec<_>>());
             }
         }
     }

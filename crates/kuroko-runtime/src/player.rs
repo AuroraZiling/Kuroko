@@ -405,6 +405,14 @@ impl Player {
         self.sound.configure(self.audio_config());
     }
 
+    /// The files the next beats use, nearest first. The sounds among them that
+    /// this device plays itself are being loaded.
+    pub fn upcoming(&mut self) -> Vec<String> {
+        let files = self.vm.upcoming_assets();
+        self.sound.preload(&files);
+        files
+    }
+
     /// The lines the player can go back to, oldest first.
     pub fn backlog(&self) -> Vec<BacklogEntry> {
         self.vm.backlog()

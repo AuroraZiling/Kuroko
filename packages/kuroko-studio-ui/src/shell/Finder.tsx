@@ -1,5 +1,6 @@
 import { type JSX, signal, Text, View } from "nsh";
 import { Command, Dialog } from "nsh/base";
+import { follow } from "kuroko-player-ui";
 
 import type { Found } from "../native/types";
 import type { Studio } from "../studio";
@@ -29,16 +30,17 @@ export function Finder(props: { studio: Studio; open: boolean; onClose: () => vo
       complain("The search did not work", error);
     }
   };
-  const close = () => {
-    props.onClose();
-    look("");
-  };
+  // It starts empty; what it found stays while it fades away.
+  follow(
+    () => props.open,
+    (open) => open && look(""),
+  );
   return (
     <Dialog
       open={props.open}
       animation="fade"
       accessibilityLabel="Find anything"
-      onOpenChange={({ open }) => !open && close()}
+      onOpenChange={({ open }) => !open && props.onClose()}
       backdropClass="bg-veil"
       class="flex-1 items-center pt-24"
       style={{ pointerEvents: "box-none" }}
@@ -52,10 +54,10 @@ export function Finder(props: { studio: Studio; open: boolean; onClose: () => vo
           query={query()}
           items={found().map(({ hit }, index) => ({ id: `${index}`, label: hit.excerpt || hit.title, group: KINDS[hit.kind].group }))}
           onQueryChange={(event) => look(event.query)}
-          onCancel={close}
+          onCancel={props.onClose}
           onSelect={({ id }) => {
             const place = found()[Number(id)];
-            close();
+            props.onClose();
             if (place) studio.go(place.hit.file, place.at);
           }}
           searchBarClass="h-12 flex-row items-center gap-2.5 border-b border-border px-4"
@@ -69,18 +71,20 @@ export function Finder(props: { studio: Studio; open: boolean; onClose: () => vo
               {query().trim() === "" ? "Lines, labels, characters and lore show up here." : "Nothing has these words."}
             </Text>
           }
-          renderItem={(item) => {
-            const { hit } = found()[Number(item.id)]!;
-            return (
-              <View class="flex-1 flex-row items-center gap-3">
-                <Icon name={KINDS[hit.kind].icon} size="sm" class="tint-faint" />
-                <View class="flex-1">
-                  <Text class="truncate text-sm text-popover-foreground">{hit.excerpt || hit.title}</Text>
-                  <Text class="truncate text-xs text-faint">{hit.title ? `${hit.title} · ${hit.file}` : hit.file}</Text>
+          renderItem={(item) => (
+            // A row may be drawn once more after its place in the list is gone.
+            <If when={found()[Number(item.id)]?.hit}>
+              {(hit) => (
+                <View class="flex-1 flex-row items-center gap-3">
+                  <Icon name={KINDS[hit().kind].icon} size="sm" class="tint-faint" />
+                  <View class="flex-1">
+                    <Text class="truncate text-sm text-popover-foreground">{hit().excerpt || hit().title}</Text>
+                    <Text class="truncate text-xs text-faint">{hit().title ? `${hit().title} · ${hit().file}` : hit().file}</Text>
+                  </View>
                 </View>
-              </View>
-            );
-          }}
+              )}
+            </If>
+          )}
         />
       </View>
     </Dialog>

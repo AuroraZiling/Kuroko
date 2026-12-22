@@ -131,3 +131,18 @@ fn malformed_tags_are_reported() {
     assert!(problem("{color=red}a{/color}").contains("such as `#ec4899`"));
     assert!(problem("a {w").contains("`{` is never closed"));
 }
+
+#[test]
+fn a_text_outside_of_a_script_has_the_same_tags() {
+    let said = kuroko_script::parse_text("Wait{w}\n{shake}now{/shake}").expect("a text");
+    assert_eq!(
+        said.iter()
+            .map(|inline| inline.span.start)
+            .collect::<Vec<_>>(),
+        [0, 4, 8, 8],
+        "places count from the start of the text"
+    );
+    assert!(matches!(said[3].kind, InlineKind::Shake(_)), "{said:?}");
+    let problems = kuroko_script::parse_text("One\n{shake}two").expect_err("not closed");
+    assert_eq!((problems.len(), problems[0].span.start), (1, 4));
+}

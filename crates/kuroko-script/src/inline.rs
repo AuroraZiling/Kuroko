@@ -41,6 +41,18 @@ pub(crate) fn parse_inline(text: &str, base: usize) -> Result<Vec<Inline>, Vec<P
     parser.finish()
 }
 
+/// Parses what is said outside of a script, such as a translation of a line:
+/// the text of a paragraph with its tags, or everything wrong with it.
+pub fn parse_text(text: &str) -> Result<Vec<Inline>, Vec<Problem>> {
+    let mut parser = InlineParser::default();
+    let mut base = 0;
+    for line in text.split('\n') {
+        parser.line(line, base);
+        base += line.len() + 1;
+    }
+    parser.finish()
+}
+
 impl InlineParser {
     /// Whether nothing was read yet.
     pub(crate) fn is_empty(&self) -> bool {

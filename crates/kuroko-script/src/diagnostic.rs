@@ -46,6 +46,9 @@ pub enum Code {
     /// Overly long single dialogue beat.
     #[serde(rename = "KRK-W004")]
     LongBeat,
+    /// Missing or outdated translation.
+    #[serde(rename = "KRK-W005")]
+    Translation,
 }
 
 impl Code {
@@ -61,6 +64,7 @@ impl Code {
             Code::UnreachableLabel => "KRK-W002",
             Code::DeadEnd => "KRK-W003",
             Code::LongBeat => "KRK-W004",
+            Code::Translation => "KRK-W005",
         }
     }
 
@@ -72,9 +76,11 @@ impl Code {
             | Code::JumpTarget
             | Code::UnknownReference
             | Code::InfiniteLoop => Severity::Error,
-            Code::UnresolvedAsset | Code::UnreachableLabel | Code::DeadEnd | Code::LongBeat => {
-                Severity::Warning
-            }
+            Code::UnresolvedAsset
+            | Code::UnreachableLabel
+            | Code::DeadEnd
+            | Code::LongBeat
+            | Code::Translation => Severity::Warning,
         }
     }
 }
@@ -162,10 +168,13 @@ impl fmt::Display for Diagnostic {
 
 /// A problem found while scanning a fragment, before it is tied to a file.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Problem {
-    pub(crate) span: Span,
-    pub(crate) message: String,
-    pub(crate) help: Option<String>,
+pub struct Problem {
+    /// Where it is, in the fragment or in the file the fragment is from.
+    pub span: Span,
+    /// What is wrong, in one sentence.
+    pub message: String,
+    /// How to fix it, when there is something specific to say.
+    pub help: Option<String>,
 }
 
 impl Problem {

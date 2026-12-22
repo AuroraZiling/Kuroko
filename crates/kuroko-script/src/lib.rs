@@ -4,6 +4,7 @@
 //!
 //! - [`parse_scene`]: an error-recovering parser producing a [`SceneAst`] with source spans;
 //! - [`format_scene`]: the canonical formatter, which preserves comments and frozen beat ids;
+//! - [`parse_text`]: the text of a single line with its tags, for translations;
 //! - [`expr`]: the safe expression subset (AST, static types and a deterministic evaluator);
 //! - [`lint_scene`]: single-file lints on a parsed scene;
 //! - [`Diagnostic`]: the stable `KRK-*` diagnostics shared by every Kuroko tool.
@@ -28,12 +29,13 @@ pub mod value;
 
 pub use crate::{
     ast::SceneAst,
-    diagnostic::{Code, Diagnostic, Severity},
+    diagnostic::{Code, Diagnostic, Problem, Severity},
     expr::{Expr, parse_expr},
     format::{
         format_directive, format_expr, format_inlines, format_line, format_option_text,
         format_scene,
     },
+    inline::parse_text,
     lint::{LintConfig, display_width, lint_scene},
     parser::{IMPLICIT_LABEL, ParsedScene, parse_scene},
     span::{LineIndex, Span, Trivia},

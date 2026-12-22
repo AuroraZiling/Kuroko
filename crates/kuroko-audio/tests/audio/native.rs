@@ -1,4 +1,9 @@
-use std::{collections::HashMap, convert::Infallible, sync::Arc, time::Duration};
+use std::{
+    collections::HashMap,
+    convert::Infallible,
+    sync::{Arc, Mutex},
+    time::Duration,
+};
 
 use kira::backend::{Backend, Renderer};
 use kuroko_audio::{
@@ -284,6 +289,49 @@ fn faulty_files_are_errors_of_the_sound_alone() {
     };
     assert!(matches!(start("missing"), Err(OutputError::Read { .. })));
     assert!(matches!(start("text"), Err(OutputError::Decode { .. })));
+}
+
+/// Sounds read ahead play from memory; the others are let go.
+#[test]
+fn the_next_sounds_are_read_ahead() {
+    let disk = Arc::new(Mutex::new(HashMap::from([
+        ("a".to_owned(), level(0.5, 100)),
+        ("b".to_owned(), level(0.5, 100)),
+        ("last".to_owned(), level(0.5, 100)),
+    ])));
+    // Each file can be read once.
+    let source: SoundSource = {
+        let disk = Arc::clone(&disk);
+        Box::new(move |path| match disk.lock().unwrap().remove(path) {
+            Some(bytes) => Ok(SoundFile::Bytes(bytes)),
+            None => Err(std::io::ErrorKind::NotFound.into()),
+        })
+    };
+    let mut output = NativeOutput::<Memory>::with_backend(source, ()).unwrap();
+    let paths = |paths: &[&str]| {
+        paths
+            .iter()
+            .map(|path| (*path).to_owned())
+            .collect::<Vec<_>>()
+    };
+    output.preload(&paths(&["a", "b", "missing", "last"]));
+    // They are read in order.
+    for _ in 0..500 {
+        if disk.lock().unwrap().is_empty() {
+            break;
+        }
+        std::thread::sleep(Duration::from_millis(2));
+    }
+    assert!(disk.lock().unwrap().is_empty());
+    let start = |output: &mut Native, path: &str| {
+        let ops = kuroko_audio::Mixer::new(AudioBusConfig::default()).run(&bgm(path, 0));
+        output.run(&ops[0])
+    };
+    assert!(start(&mut output, "a").is_ok());
+    assert!(start(&mut output, "missing").is_err());
+    output.preload(&paths(&["a"]));
+    assert!(start(&mut output, "a").is_ok());
+    assert!(start(&mut output, "b").is_err());
 }
 
 /// The way games use it. Whether this machine has a sound device or not, the

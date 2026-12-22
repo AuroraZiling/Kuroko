@@ -25,6 +25,7 @@ use kira::{
 };
 
 use crate::{
+    ahead::Ahead,
     engine::{Output, OutputError},
     mixer::{Bus, Op, Repeat, SoundId},
 };
@@ -41,8 +42,8 @@ pub enum SoundFile {
     Bytes(Arc<[u8]>),
 }
 
-/// Finds the sound at a project-relative path.
-pub type SoundSource = Box<dyn Fn(&str) -> std::io::Result<SoundFile>>;
+/// Finds the sound at a project-relative path, from any thread.
+pub type SoundSource = Box<dyn Fn(&str) -> std::io::Result<SoundFile> + Send + Sync>;
 
 /// The sounds of the project in the folder `root`.
 pub fn folder(root: impl Into<PathBuf>) -> SoundSource {
@@ -60,7 +61,7 @@ pub struct NativeOutput<B: Backend = CpalBackend> {
     buses: HashMap<Bus, Line>,
     sounds: HashMap<SoundId, Sound>,
     effects: HashMap<String, StaticSoundData>,
-    source: SoundSource,
+    files: Ahead,
 }
 
 impl<B: Backend> std::fmt::Debug for NativeOutput<B> {
@@ -125,7 +126,7 @@ impl<B: Backend> NativeOutput<B> {
             buses,
             sounds: HashMap::new(),
             effects: HashMap::new(),
-            source,
+            files: Ahead::new(source),
         })
     }
 
@@ -167,7 +168,7 @@ impl<B: Backend> NativeOutput<B> {
     }
 
     fn open(&self, path: &str) -> Result<SoundFile, OutputError> {
-        (self.source)(path).map_err(|source| OutputError::Read {
+        self.files.open(path).map_err(|source| OutputError::Read {
             path: path.to_owned(),
             source,
         })
@@ -218,6 +219,10 @@ impl<B: Backend> NativeOutput<B> {
 }
 
 impl<B: Backend> Output for NativeOutput<B> {
+    fn preload(&mut self, paths: &[String]) {
+        self.files.read(paths);
+    }
+
     fn run(&mut self, op: &Op) -> Result<(), OutputError> {
         match op {
             Op::Start {

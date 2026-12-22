@@ -16,6 +16,9 @@ pub trait Output {
 
     /// The sounds that came to their end since the last call.
     fn finished(&mut self) -> Vec<SoundId>;
+
+    /// Makes the files that may play soon ready, and lets go of the others.
+    fn preload(&mut self, _paths: &[String]) {}
 }
 
 /// Why a sound does not play.
@@ -101,6 +104,12 @@ impl Audio {
     pub fn configure(&mut self, config: AudioBusConfig) {
         let ops = self.mixer.configure(config);
         self.apply(ops);
+    }
+
+    /// Makes the files of the next beats ready: exactly these, so hosts name
+    /// all of them each time.
+    pub fn preload(&mut self, paths: &[String]) {
+        self.output.preload(paths);
     }
 
     /// Notices the sounds that ended, and says what happened since the last

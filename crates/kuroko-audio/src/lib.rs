@@ -14,6 +14,8 @@
 //! voice line that cannot be heard ends at once, so auto-play never waits for
 //! it.
 
+#[cfg(not(target_arch = "wasm32"))]
+mod ahead;
 mod config;
 mod engine;
 mod mixer;

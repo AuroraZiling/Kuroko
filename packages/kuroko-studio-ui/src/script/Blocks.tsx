@@ -1,4 +1,5 @@
-// How the nodes of the visual editor look, and the form that each opens.
+// How the nodes of the visual editor look, and the form that each opens. The functions that make their views are no
+// components: a capital letter would make `nsh run` treat them as such.
 
 import { cleanup, type JSX, type Signal, signal, Text, untracked, View } from "nsh";
 import type { RichNodeViewProps } from "nsh/base";
@@ -60,7 +61,7 @@ function NodeForm(props: NodeFormProps): JSX.Element {
 
 // Lines
 
-function Speaker(visual: Visual) {
+function speakerView(visual: Visual) {
   return (props: RichNodeViewProps): JSX.Element => {
     const { studio } = visual;
     const attrs = () => props.node.attrs as { [name: string]: Json };
@@ -228,7 +229,7 @@ export function CardSummary(props: { studio: Studio; source: string }): JSX.Elem
   );
 }
 
-function Directive(visual: Visual) {
+function directiveView(visual: Visual) {
   return (props: RichNodeViewProps): JSX.Element => {
     const source = () => text((props.node.attrs as { [name: string]: Json })["source"]);
     const name = () => directiveName(source());
@@ -270,7 +271,7 @@ function withHeaderValue(raw: string, key: string, value: string): string {
   return known.test(raw) ? raw.replace(known, () => line) : `${raw}\n${line}`.trim();
 }
 
-function Header(visual: Visual) {
+function headerView(visual: Visual) {
   return (props: RichNodeViewProps): JSX.Element => {
     const raw = () => text((props.node.attrs as { [name: string]: Json })["raw"]);
     const title = () => headerValue(raw(), "title") || visual.studio.sceneInfo()?.title || "Untitled";
@@ -299,7 +300,7 @@ function Header(visual: Visual) {
   };
 }
 
-function Label(visual: Visual) {
+function labelView(visual: Visual) {
   return (props: RichNodeViewProps): JSX.Element => {
     const attrs = () => props.node.attrs as { [name: string]: Json };
     const id = () => text(attrs()["label"]);
@@ -350,7 +351,7 @@ function Label(visual: Visual) {
 
 // Menus
 
-function Effect(visual: Visual) {
+function effectView(visual: Visual) {
   return (props: RichNodeViewProps): JSX.Element => {
     const attrs = () => props.node.attrs as { [name: string]: Json };
     const actions = () => (text(attrs()["actions"]) ? StudioScript.actions(text(attrs()["actions"])) : []);
@@ -449,7 +450,7 @@ function tagText(source: string): string {
   return inside;
 }
 
-function Tag(visual: Visual) {
+function tagView(visual: Visual) {
   return (props: RichNodeViewProps): JSX.Element => {
     const source = () => text((props.node.attrs as { [name: string]: Json })["source"]);
     const icon = () => TAG_ICONS.find(([form]) => form.test(source()))?.[1] ?? "effect";
@@ -497,11 +498,11 @@ function Tag(visual: Visual) {
 }
 
 export const VIEWS: Views = {
-  scene_header: Header,
-  label_heading: Label,
-  directive_card: Directive,
-  call_block: Directive,
-  speaker: Speaker,
-  option_effect: Effect,
-  tag: Tag,
+  scene_header: headerView,
+  label_heading: labelView,
+  directive_card: directiveView,
+  call_block: directiveView,
+  speaker: speakerView,
+  option_effect: effectView,
+  tag: tagView,
 };

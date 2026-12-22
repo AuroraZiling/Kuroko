@@ -1,6 +1,6 @@
 [package]
 name = "kuroko-tools"
-description = "What the kuroko command and Kuroko Studio share: starting, changing, checking and exporting a game"
+description = "What the kuroko command, its MCP server and Kuroko Studio share: starting, changing, checking and exporting a game"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

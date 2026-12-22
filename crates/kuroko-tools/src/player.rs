@@ -21,6 +21,7 @@ const PLAYERS_VARIABLE: &str = "KUROKO_PLAYERS";
 /// Crates and packages whose changes leave the player as it is.
 const NOT_IN_THE_PLAYER: &[&str] = &[
     "kuroko-cli",
+    "kuroko-mcp",
     "kuroko-studio",
     "kuroko-studio-ui",
     "kuroko-tools",

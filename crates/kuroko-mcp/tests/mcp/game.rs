@@ -1,0 +1,182 @@
+//! The tools that need no Studio, on the starter game.
+
+use serde_json::{Value, json};
+
+use crate::{Client, starter};
+
+fn names<'a>(list: &'a Value, key: &str) -> Vec<&'a str> {
+    let items = list.as_array().expect("a list").iter();
+    items
+        .map(|item| item[key].as_str().expect("a text"))
+        .collect()
+}
+
+#[test]
+fn the_game_at_a_glance() {
+    let game = starter();
+    let mut client = Client::new(game.path());
+    let overview = client.call("project_overview", json!({}));
+    assert_eq!(
+        names(&overview["scenes"], "id"),
+        ["ch01_post_office", "ch02_dusk"]
+    );
+    assert_eq!(names(&overview["characters"], "id"), ["haru", "rin"]);
+    assert_eq!(overview["entry"]["scene"], "ch01_post_office");
+    assert_eq!(overview["health"]["errors"], 0);
+    let beats = &overview["scenes"][0]["labels"][0]["beats"];
+    assert!(beats.as_u64().is_some_and(|beats| beats > 5), "{overview}");
+
+    let graph = client.call("story_graph", json!({}));
+    assert_eq!(graph["entry"]["label"], "start");
+    let missing = client.call("assets_unresolved", json!({ "kind": "bg" }));
+    let assets = missing["assets"].as_array().expect("a list");
+    assert!(!assets.is_empty() && assets.iter().all(|asset| asset["kind"] == "bg"));
+}
+
+#[test]
+fn the_lorebook_answers() {
+    let game = starter();
+    kuroko_tools::files::write(
+        &game.path().join("world/lamp.md"),
+        "---\ntags: [lantern]\n---\n\n# The lamp\n\nIt was lit in 1931.\n",
+    )
+    .expect("written");
+    let mut client = Client::new(game.path());
+    let found = client.call("lore_search", json!({ "query": "LANTERN 1931" }));
+    assert_eq!(found["hits"][0]["file"], "world/lamp.md");
+    assert!(
+        found["hits"][0]["text"]
+            .as_str()
+            .is_some_and(|text| text.contains("1931"))
+    );
+    let cards = client.call("lore_search", json!({ "query": "rin" }));
+    assert_eq!(cards["hits"][0]["kind"], "character");
+    let nothing = client.call("lore_search", json!({ "query": "submarine" }));
+    assert_eq!(nothing["matches"], 0);
+    let all = client.call("lore_search", json!({}));
+    assert_eq!(
+        all["hits"].as_array().map(Vec::len),
+        all["matches"].as_u64().map(|n| n as usize)
+    );
+}
+
+#[test]
+fn a_scene_is_read_and_checked() {
+    let game = starter();
+    let mut client = Client::new(game.path());
+    let scene = client.call("scene_read", json!({ "scene": "ch02_dusk" }));
+    let source = scene["source"].as_str().expect("the script");
+    let label = &scene["labels"][0];
+    let line = |n: &Value| {
+        let n = n.as_u64().expect("a line") as usize;
+        source.lines().nth(n - 1).unwrap_or_default()
+    };
+    assert!(line(&label["line"]).starts_with("## "));
+    let spoken = label["beats"].as_array().expect("beats");
+    let spoken = spoken.iter().find(|beat| beat["kind"] == "dialogue");
+    let spoken = spoken.expect("somebody speaks");
+    let speaker = spoken["speaker"].as_str().expect("a name");
+    assert!(line(&spoken["line"]).starts_with(&format!("**{speaker}**")));
+
+    let first = client.call(
+        "scene_read",
+        json!({ "scene": "scenes/ch01_post_office.scene.md" }),
+    );
+    let part = names(&first["labels"], "id")[1].to_owned();
+    let part = client.call(
+        "scene_read",
+        json!({ "scene": "ch01_post_office", "label": part }),
+    );
+    assert_eq!(part["labels"].as_array().map(Vec::len), Some(1));
+    assert_eq!(part["first_line"], part["labels"][0]["line"]);
+    assert!(
+        client
+            .refused("scene_read", json!({ "scene": "ch09" }))
+            .contains("ch02_dusk")
+    );
+
+    assert_eq!(
+        client.call("scene_validate", json!({ "scene": "ch02_dusk" }))["ok"],
+        true
+    );
+    let broken = format!("{source}\n## more\n\n@jump #nowhere\n");
+    let checked = json!({ "scene": "ch02_dusk", "source": broken });
+    let checked = client.call("scene_validate", checked);
+    assert_eq!(checked["ok"], false);
+    let found = checked["diagnostics"].as_array().expect("a list").iter();
+    let mut errors = found.filter(|found| found["severity"] == "error");
+    let error = errors.next().expect("an error");
+    assert!(
+        error["message"]
+            .as_str()
+            .is_some_and(|text| text.contains("nowhere"))
+    );
+    let new = json!({ "scene": "ch03", "source": "## start\n\nHello.\n\n@ending x \"X\"\n" });
+    let new = client.call("scene_validate", new);
+    assert_eq!(new["file"], "scenes/ch03.scene.md");
+    assert_eq!(new["ok"], true, "{new}");
+    assert!(!game.path().join("scenes/ch03.scene.md").exists());
+    client.refused("scene_validate", json!({ "scene": "../x", "source": "" }));
+    // Without a scene it is `kuroko check`.
+    assert_eq!(
+        client.call("scene_validate", json!({}))["ui"]["status"],
+        "skipped"
+    );
+}
+
+#[test]
+fn an_edit_that_breaks_another_scene_is_seen() {
+    let game = starter();
+    let mut client = Client::new(game.path());
+    let source = "---\nid: ch02_renamed\n---\n\n## start\n\nHello.\n\n@ending x \"X\"\n";
+    let checked = json!({ "scene": "ch02_dusk", "source": source });
+    let checked = client.call("scene_validate", checked);
+    assert_eq!(checked["ok"], false);
+    let elsewhere = &checked["new_elsewhere"][0];
+    assert_eq!(
+        elsewhere["file"], "scenes/ch01_post_office.scene.md",
+        "{checked}"
+    );
+}
+
+#[test]
+fn the_story_is_played() {
+    let game = starter();
+    let mut client = Client::new(game.path());
+    let sweep = client.call("playtest_run", json!({}));
+    assert_eq!(
+        (&sweep["ok"], &sweep["endings_reached"]),
+        (&json!(true), &json!(2))
+    );
+    let route = client.call("playtest_run", json!({ "route": [0, 0] }));
+    assert_eq!(route["route"], json!([0, 0]));
+    assert!(
+        route["steps"]
+            .as_array()
+            .is_some_and(|steps| steps.len() > 10)
+    );
+}
+
+#[test]
+fn a_picture_takes_the_place_of_its_placeholder() {
+    let game = starter();
+    let mut client = Client::new(game.path());
+    let count = |client: &mut Client| client.call("assets_unresolved", json!({}))["count"].as_u64();
+    let before = count(&mut client);
+    let hill = "assets/bg/hill.png";
+    let background = json!({ "kind": "bg", "key": "post_office", "file": hill });
+    let added = client.call("asset_register", background);
+    assert_eq!(added["changed"], json!(["assets/bg/post_office.png"]));
+    assert_eq!(added["resolved"], true);
+    let from = game.path().join(hill);
+    let sprite = json!({ "kind": "sprite", "key": "rin/smile", "file": from });
+    let added = client.call("asset_register", sprite);
+    assert_eq!(added["changed"][1], "characters/rin.yaml");
+    assert_eq!(added["resolved"], true, "{added}");
+    assert!(count(&mut client) < before);
+    assert_eq!(client.call("scene_validate", json!({}))["errors"], 0);
+    let sound = json!({ "kind": "bgm", "key": "x", "file": hill });
+    assert!(client.refused("asset_register", sound).contains("ogg"));
+    let outside = json!({ "kind": "bg", "key": "../../x", "file": hill });
+    client.refused("asset_register", outside);
+}

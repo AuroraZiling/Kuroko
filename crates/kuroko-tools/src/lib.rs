@@ -1,4 +1,4 @@
-//! What the `kuroko` command and Kuroko Studio share:
+//! What the `kuroko` command, its MCP server and Kuroko Studio share:
 //! starting a game, reading it from its folder, changing single values of
 //! its files, compiling its own screens, saying what is wrong with it, and
 //! exporting it.

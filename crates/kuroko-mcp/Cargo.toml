@@ -1,0 +1,25 @@
+[package]
+name = "kuroko-mcp"
+description = "The MCP server that lets agents read, check and playtest a Kuroko game, and look into Kuroko Studio"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+base64.workspace = true
+clap.workspace = true
+kuroko-project.workspace = true
+kuroko-script.workspace = true
+kuroko-tools.workspace = true
+schemars.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

@@ -1,6 +1,6 @@
 ---
 name: kuroko
-description: Write, stage, check, playtest and export visual novels made with Kuroko. Use for projects with a `kuroko.json`, for `.scene.md` scripts, character cards in `characters/*.yaml`, `theme.json`, `ui/extensions.json` and custom TSX screens, for translating a game (`locales/*.json`), and whenever the `kuroko` command is mentioned.
+description: Write, stage, check, playtest and export visual novels made with Kuroko. Use for projects with a `kuroko.json`, for `.scene.md` scripts, character cards in `characters/*.yaml`, `theme.json`, `ui/extensions.json` and custom TSX screens, for translating a game (`locales/*.json`), and whenever the `kuroko` command or its MCP server is mentioned.
 ---
 
 # Kuroko
@@ -41,6 +41,9 @@ stage and in a game that is being played, so write a file whole, not in steps. I
 file, Studio asks them which version to keep; the other one stays in `.cache/recovered/`, named by its time and file.
 Studio keeps nothing about the story anywhere else.
 
+With the MCP server `kuroko-mcp` you can ask what they are looking at, go to a beat and get a picture of the stage. Look at
+what you staged before you call it done: [agent-tools.md](references/agent-tools.md) has the steps.
+
 ## Read what you need
 
 | Work | Page |
@@ -49,6 +52,7 @@ Studio keeps nothing about the story anywhere else.
 | Characters, pictures, sound, camera, placeholders | [staging.md](references/staging.md) |
 | Commands, their JSON, diagnostics, exporting | [commands.md](references/commands.md) |
 | A screen or function of the game's own (`@call`, HUD) | [custom-ui.md](references/custom-ui.md) |
+| The MCP tools, and seeing the stage through Studio | [agent-tools.md](references/agent-tools.md) |
 | Other languages: extracting, translating, checking | [translations.md](references/translations.md) |
 
 ## Rules

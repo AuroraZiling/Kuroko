@@ -1,0 +1,48 @@
+# Local planning & design docs (ignored by design)
+/docs/
+
+# Rust / Cargo
+/target/
+**/*.rs.bk
+*.pdb
+
+# Native Shell (NSH) generated outputs & caches
+.nsh/
+*.nshc
+*.nshpkg
+
+# JS / TS / Web build artifacts
+node_modules/
+dist/
+out/
+.tsbuildinfo
+*.tsbuildinfo
+
+# Local SQLite indexes, caches & runtime state
+*.sqlite
+*.sqlite-wal
+*.sqlite-shm
+*.db
+.cache/
+
+# Environment & local secrets
+.env
+.env.*
+!.env.example
+
+# Logs & temporary files
+*.log
+tmp/
+temp/
+
+# OS & Editor files
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+*.swp
+*.swo
+*~

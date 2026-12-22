@@ -5,6 +5,7 @@ import { platform, setTheme } from "nsh";
 import { KurokoSession } from "kuroko/runtime";
 
 import { Player } from "./player";
+import { studio } from "./remote";
 import { collector, type CustomUi, type CustomUiApi, NO_CUSTOM_UI } from "./runtime/custom";
 import type { Session } from "./runtime/protocol";
 import { nativeSound, webSound } from "./runtime/sound";
@@ -24,13 +25,16 @@ export async function openGame(): Promise<Player> {
   const custom = session.game.custom_ui ? await loadUi(web) : NO_CUSTOM_UI;
   // Last: a compiled module brings the theme it was built with, and sets it.
   setTheme(gameTheme(session.game.theme));
+  const remote = studio(session);
   const player = new Player({
     session,
     url,
     custom,
     sound: web ? webSound(session, url) : nativeSound(session),
+    onBeat: remote.report,
   });
   await player.open();
+  remote.follow(player);
   return player;
 }
 

@@ -1,0 +1,579 @@
+//! What can be written at the caret of a scene.
+
+use std::collections::BTreeSet;
+
+use kuroko_project::{AssetKind, CheckReport, Project, Scene};
+use kuroko_script::ast::Slot;
+use serde::Serialize;
+
+use crate::{
+    card::{self, FieldKind},
+    text::Position,
+};
+
+/// One thing to write, as NSH's `Editor` lists it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Item {
+    /// What the list shows.
+    pub label: String,
+    /// More about it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
+    /// What is written, when it is not the label.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub insert_text: Option<String>,
+}
+
+impl Item {
+    fn new(label: impl Into<String>) -> Self {
+        Self {
+            label: label.into(),
+            detail: None,
+            insert_text: None,
+        }
+    }
+
+    fn detail(mut self, detail: impl Into<String>) -> Self {
+        let detail = detail.into();
+        self.detail = (!detail.is_empty()).then_some(detail);
+        self
+    }
+
+    fn insert(mut self, text: impl Into<String>) -> Self {
+        self.insert_text = Some(text.into());
+        self
+    }
+}
+
+/// The characters after which the editor asks at once.
+pub const TRIGGERS: &str = "@/#=*({.: ";
+
+/// Every directive with an example its form is read from, and what it does.
+pub const DIRECTIVES: &[(&str, &str, &str)] = &[
+    ("bg", "@bg x", "Change the background"),
+    ("cg", "@cg x", "Show an event picture"),
+    (
+        "show",
+        "@show x",
+        "Show a character or change their expression",
+    ),
+    ("move", "@move x", "Move a character"),
+    ("hide", "@hide x", "Hide a character"),
+    ("camera", "@camera reset", "Zoom, pan or shake the view"),
+    ("fx", "@fx rain", "Add or clear an effect"),
+    ("video", "@video x", "Play a video"),
+    ("bgm", "@bgm x", "Play music"),
+    ("bgs", "@bgs x y", "Play an ambient loop"),
+    ("se", "@se x", "Play a sound"),
+    ("voice", "@voice x", "Play a voice line"),
+    ("stop", "@stop all", "Stop music, ambience or a voice"),
+    (
+        "mode",
+        "@mode adv",
+        "Switch between the text box and full pages",
+    ),
+    ("hud", "@hud show", "Show or hide the HUD"),
+    ("wait", "@wait 1s", "Pause for a moment"),
+    ("set", "@set x = 1", "Change a variable"),
+    ("choice", "", "Let the player choose"),
+    ("if", "@if x", "Continue only when something holds"),
+    ("elif", "@elif x", "Otherwise, when something else holds"),
+    ("else", "@else", "Otherwise"),
+    ("endif", "@endif", "End the condition"),
+    ("jump", "@jump #x", "Continue at a label"),
+    ("call", "@call ui:X()", "Open one of the game's own screens"),
+    ("ending", "@ending x", "End the story"),
+    ("return", "@return", "Go back to the title screen"),
+];
+
+/// What fits at `at` in `text`, the text of `file`. The editor narrows the
+/// list down by the word before the caret.
+pub fn complete(
+    project: &Project,
+    report: &CheckReport,
+    file: &str,
+    text: &str,
+    at: Position,
+) -> Vec<Item> {
+    let offset = at.offset(text);
+    let start = text[..offset].rfind('\n').map_or(0, |newline| newline + 1);
+    let end = text[offset..]
+        .find('\n')
+        .map_or(text.len(), |end| offset + end);
+    let finder = Finder {
+        project,
+        report,
+        scene: project.scene_in(file),
+        after: &text[offset..end],
+    };
+    finder.line(text[start..offset].trim_start())
+}
+
+struct Finder<'a> {
+    project: &'a Project,
+    report: &'a CheckReport,
+    scene: Option<&'a Scene>,
+    /// The rest of the line.
+    after: &'a str,
+}
+
+/// Whether a string is open at the end of `text`.
+fn in_string(text: &str) -> bool {
+    let mut escaped = false;
+    text.chars().fold(false, |open, c| {
+        let flips = c == '"' && !escaped;
+        escaped = c == '\\' && !escaped;
+        open != flips
+    })
+}
+
+impl Finder<'_> {
+    fn line(&self, before: &str) -> Vec<Item> {
+        if before.starts_with('@') {
+            return self.directive(before, false);
+        }
+        if let Some(option) = before.strip_prefix("- ") {
+            return self.option(option);
+        }
+        if let Some(name) = before.strip_prefix("**") {
+            return match name.split_once("**") {
+                None => self.speakers(),
+                Some((speaker, rest)) => self.speech(speaker, rest),
+            };
+        }
+        self.inline(before)
+    }
+
+    fn option(&self, before: &str) -> Vec<Item> {
+        if let Some((_, actions)) = before.split_once("->") {
+            let action = actions
+                .rmatch_indices(';')
+                .find(|(at, _)| !in_string(&actions[..*at]))
+                .map_or(actions, |(at, _)| &actions[at + 1..]);
+            let action = action.trim_start();
+            return match action.is_empty() {
+                true => self.directives("@", true),
+                false => self.directive(action, true),
+            };
+        }
+        if let Some((_, guard)) = before.rsplit_once('[')
+            && !guard.contains(']')
+        {
+            let part = guard.rsplit(',').next().unwrap_or(guard);
+            return match part.split_once(':') {
+                Some((name, _)) if name.trim() == "hint" => Vec::new(),
+                Some((_, condition)) if !in_string(condition) => self.expression(),
+                Some(_) => Vec::new(),
+                None => vec![
+                    Item::new("if").detail("offered only when").insert("if: "),
+                    Item::new("disabled_if")
+                        .detail("shown but closed when")
+                        .insert("disabled_if: "),
+                    Item::new("hint")
+                        .detail("why it is closed")
+                        .insert("hint: \""),
+                ],
+            };
+        }
+        self.inline(before)
+    }
+
+    fn speakers(&self) -> Vec<Item> {
+        let close = if self.after.starts_with("**") {
+            ""
+        } else {
+            "**"
+        };
+        let names = self.project.cast.iter().map(|character| {
+            Item::new(&character.name)
+                .detail(&character.id)
+                .insert(format!("{}{close}", character.name))
+        });
+        names.collect()
+    }
+
+    /// After `**Name**`.
+    fn speech(&self, speaker: &str, rest: &str) -> Vec<Item> {
+        let Some((_, inside)) = rest.split_once('(') else {
+            return match rest.split_once(':') {
+                Some((_, text)) => self.inline(text),
+                None => Vec::new(),
+            };
+        };
+        if let Some((_, text)) = inside.split_once("):") {
+            return self.inline(text);
+        }
+        if inside
+            .rsplit([',', ' '])
+            .next()
+            .is_some_and(|word| word.starts_with("voice="))
+        {
+            return self.assets(AssetKind::Voice);
+        }
+        let mut items = self.expressions(speaker);
+        items.push(Item::new("voice").insert("voice="));
+        items
+    }
+
+    /// In the text of a line.
+    fn inline(&self, before: &str) -> Vec<Item> {
+        let Some((_, tag)) = before
+            .rsplit_once('{')
+            .filter(|(_, tag)| !tag.contains('}'))
+        else {
+            return Vec::new();
+        };
+        if before.ends_with(&format!("{{{{{tag}")) {
+            return self.variables();
+        }
+        if let Some((_, action)) = tag.split_once("do:") {
+            return self.directive(action.trim_start(), true);
+        }
+        let close = if self.after.starts_with('}') { "" } else { "}" };
+        let tags = [
+            ("w", "w", "wait for a click"),
+            ("w=", "w=0.5", "pause for a moment"),
+            ("speed", "speed=0.5", "until {/speed}"),
+            ("size", "size=1.2", "until {/size}"),
+            ("color", "color=#f59e0b", "until {/color}"),
+            ("shake", "shake", "until {/shake}"),
+            ("wave", "wave", "until {/wave}"),
+            ("ruby", "ruby:text|reading", "a reading above the text"),
+            ("do", "do: @", "run a directive when the text gets here"),
+        ];
+        let tags = tags.map(|(label, text, detail)| {
+            // A directive still has to be written.
+            let close = if label == "do" { "" } else { close };
+            Item::new(label)
+                .detail(detail)
+                .insert(format!("{text}{close}"))
+        });
+        let closing = ["speed", "size", "color", "shake", "wave"]
+            .into_iter()
+            .filter(|name| before.contains(&format!("{{{name}")))
+            .map(|name| Item::new(format!("/{name}")).insert(format!("/{name}{close}")));
+        tags.into_iter().chain(closing).collect()
+    }
+
+    fn directives(&self, prefix: &str, in_line: bool) -> Vec<Item> {
+        DIRECTIVES
+            .iter()
+            .filter(|(_, example, _)| {
+                let in_block = example.is_empty() || card::is_branch(example);
+                !(in_line && in_block)
+            })
+            .map(|(name, example, about)| {
+                let more = if example.contains(' ') { " " } else { "" };
+                Item::new(format!("{prefix}{name}"))
+                    .detail(*about)
+                    .insert(format!("{prefix}{name}{more}"))
+            })
+            .collect()
+    }
+
+    fn directive(&self, before: &str, in_line: bool) -> Vec<Item> {
+        let Some((name, arguments)) = before.split_once(' ') else {
+            return match before.starts_with('@') {
+                true => self.directives("", in_line),
+                false => Vec::new(),
+            };
+        };
+        let name = name.trim_start_matches('@');
+        if in_string(arguments) {
+            return Vec::new();
+        }
+        let known = DIRECTIVES.iter().find(|(known, _, _)| *known == name);
+        let Some(fields) = known
+            .and_then(|(_, example, _)| card::read(example).ok())
+            .map(|card| card.fields)
+        else {
+            return Vec::new();
+        };
+        let word = arguments.rsplit(' ').next().unwrap_or_default();
+        let position = arguments.split_whitespace().count() - usize::from(!word.is_empty());
+        match name {
+            "set" if position == 1 => {
+                return ["=", "+=", "-=", "*="].map(Item::new).into();
+            }
+            "set" if position > 1 => return self.expression(),
+            "if" | "elif" => return self.expression(),
+            "jump" => return self.labels(word),
+            "call" => return self.call(arguments),
+            _ => {}
+        }
+        if let Some((key, _)) = word.split_once('=') {
+            let field = fields.iter().find(|field| field.key == key);
+            return field.map_or_else(Vec::new, |field| self.values(&field.kind, arguments));
+        }
+        let places: Vec<_> = fields
+            .iter()
+            .filter(|field| card::is_word(name, field.key))
+            .collect();
+        if let Some(field) = places.get(position) {
+            if let (FieldKind::Character, Some((character, _))) =
+                (&field.kind, word.split_once('/'))
+            {
+                return self.expressions(character);
+            }
+            return self.values(&field.kind, arguments);
+        }
+        let options = fields.iter().filter(|field| {
+            let written = [format!(" {}=", field.key), format!(" {} ", field.key)];
+            !written
+                .iter()
+                .any(|text| format!(" {arguments}").contains(text))
+        });
+        options
+            .filter_map(|field| {
+                let item = Item::new(field.key);
+                match field.kind {
+                    FieldKind::Flag => Some(item.insert(field.key)),
+                    FieldKind::Text => None,
+                    _ if card::is_word(name, field.key) || field.key == "expression" => None,
+                    _ => Some(item.insert(format!("{}=", field.key))),
+                }
+            })
+            .collect()
+    }
+
+    fn values(&self, kind: &FieldKind, arguments: &str) -> Vec<Item> {
+        let names = |names: &[&str]| {
+            let names = names.iter().map(|name| Item::new(*name));
+            names.collect()
+        };
+        match kind {
+            FieldKind::Asset { asset } => match AssetKind::named(asset) {
+                Some(kind) => self.assets(kind),
+                None => Vec::new(),
+            },
+            FieldKind::Character => {
+                let mut items: Vec<_> = self
+                    .project
+                    .cast
+                    .iter()
+                    .map(|character| Item::new(&character.id).detail(&character.name))
+                    .collect();
+                items.push(Item::new("all"));
+                items
+            }
+            FieldKind::Expression => {
+                let character = arguments.split(['/', ' ']).next().unwrap_or_default();
+                self.expressions(character)
+            }
+            FieldKind::Choice { options } | FieldKind::Animation { options } => names(options),
+            FieldKind::Bool => names(&["true", "false"]),
+            FieldKind::Placement => names(&Slot::ALL.map(Slot::name)),
+            FieldKind::Variable => self.variables(),
+            FieldKind::Name if arguments.split(' ').count() < 2 => {
+                let ids = self.bgs_channels();
+                ids.into_iter().map(Item::new).collect()
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// The names ambient loops were given so far.
+    fn bgs_channels(&self) -> BTreeSet<String> {
+        let lines = self.project.scenes().flat_map(|scene| scene.source.lines());
+        let names = lines.filter_map(|line| line.trim_start().strip_prefix("@bgs "));
+        names
+            .filter_map(|rest| rest.split_whitespace().next())
+            .map(str::to_owned)
+            .collect()
+    }
+
+    fn assets(&self, kind: AssetKind) -> Vec<Item> {
+        let mut keys: BTreeSet<_> = self.project.asset_keys(kind).collect();
+        let missing = self
+            .report
+            .unresolved
+            .iter()
+            .filter(|asset| asset.kind == kind);
+        let mut items = Vec::new();
+        for asset in missing {
+            keys.remove(&asset.key);
+            let detail = asset.description.as_deref().unwrap_or("not made yet");
+            items.push(Item::new(&asset.key).detail(detail));
+        }
+        let files = keys.into_iter().map(|key| {
+            let file = self
+                .project
+                .asset(kind, &key)
+                .unwrap_or_default()
+                .to_owned();
+            Item::new(key).detail(file)
+        });
+        files.chain(items).collect()
+    }
+
+    fn expressions(&self, character: &str) -> Vec<Item> {
+        let Some(character) = self.project.cast.resolve(character) else {
+            return Vec::new();
+        };
+        let keys = character.expressions.keys().map(|key| {
+            let sprite = self.project.sprite(&character.id, key).unwrap_or_default();
+            let detail = sprite.layers.first().cloned().or(sprite.description);
+            Item::new(key).detail(detail.unwrap_or_default())
+        });
+        keys.collect()
+    }
+
+    fn variables(&self) -> Vec<Item> {
+        let manifest = &self.project.manifest;
+        let paths = manifest.variable_paths().map(|path| {
+            let detail = manifest.variable_type(&path).map(|kind| kind.to_string());
+            Item::new(path).detail(detail.unwrap_or_default())
+        });
+        paths.collect()
+    }
+
+    fn expression(&self) -> Vec<Item> {
+        let mut items = self.variables();
+        items.extend(["true", "false"].map(Item::new));
+        items
+    }
+
+    /// The labels of this scene as `#label`, and the scenes.
+    fn labels(&self, word: &str) -> Vec<Item> {
+        let of = |scene: &Scene, prefix: &str| -> Vec<Item> {
+            let labels = scene.ast.labels.iter().map(|label| {
+                Item::new(format!("{prefix}{}", label.id))
+                    .detail(label.title.clone().unwrap_or_default())
+            });
+            labels.collect()
+        };
+        if let Some((scene, _)) = word.split_once('#') {
+            let scene = match scene.is_empty() {
+                true => self.scene,
+                false => self.project.scene(scene),
+            };
+            return scene.map_or_else(Vec::new, |scene| of(scene, ""));
+        }
+        let mut items = self.scene.map_or_else(Vec::new, |scene| of(scene, "#"));
+        items.extend(self.project.scenes().map(|scene| {
+            Item::new(&scene.id)
+                .detail(scene.title())
+                .insert(format!("{}#", scene.id))
+        }));
+        items
+    }
+
+    fn call(&self, before: &str) -> Vec<Item> {
+        let calls = &self.project.extensions.calls;
+        if before.contains("->") {
+            return self.variables();
+        }
+        if let Some((target, arguments)) = before.split_once('(') {
+            let Some(spec) = calls.get(target.trim()) else {
+                return Vec::new();
+            };
+            let last = arguments.rsplit(',').next().unwrap_or_default();
+            if last.contains('=') {
+                return self.expression();
+            }
+            let arguments = spec.args_schema.iter().map(|(name, argument)| {
+                Item::new(name)
+                    .detail(argument.value_type.to_string())
+                    .insert(format!("{name}="))
+            });
+            return arguments.collect();
+        }
+        // The editor's words end at a colon.
+        let prefix = before.trim_start().split_once(':').map(|(kind, _)| kind);
+        let targets = calls.iter().filter_map(|(target, spec)| {
+            let label = match prefix {
+                Some(prefix) => target.strip_prefix(prefix)?.strip_prefix(':')?,
+                None => target,
+            };
+            Some(
+                Item::new(label)
+                    .detail(spec.module.clone())
+                    .insert(format!("{label}(")),
+            )
+        });
+        targets.collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use kuroko_project::{MemorySource, check};
+
+    const SCENE: &str =
+        "## start\n\n@bg school \"A room\"\n@bgs air wind\n\n**Rin**: Hi.\n\n## later | Later on\n";
+
+    fn at(line: &str) -> Vec<String> {
+        let source = MemorySource::new()
+            .with(
+                "kuroko.json",
+                r#"{ "schema_version": 1, "id": "a.b", "title": "T", "version": "1", "entry_scene": "a",
+                    "variables": { "rin.love": { "type": "int", "default": 0 } } }"#,
+            )
+            .with("characters/rin.yaml", "id: rin\nname: Rin\nexpressions: { smile: { placeholder: x } }\n")
+            .with(
+                "ui/extensions.json",
+                r#"{ "calls": { "ui:Name": { "kind": "ui", "module": "./Name.tsx", "args_schema": { "size": { "type": "int" } } } } }"#,
+            )
+            .with("scenes/a.scene.md", SCENE)
+            .with("scenes/b.scene.md", "## end\n")
+            .with_asset("assets/bg/hill.png")
+            .with_asset("assets/audio/voice/v1.ogg");
+        let loaded = Project::load(&source).expect("a game");
+        let report = check(&loaded);
+        let text = format!("{SCENE}\n{line}");
+        let place = Position::of(&text, text.len());
+        let items = complete(&loaded.project, &report, "scenes/a.scene.md", &text, place);
+        items
+            .into_iter()
+            .map(|item| item.insert_text.unwrap_or(item.label))
+            .collect()
+    }
+
+    #[test]
+    fn directives_and_their_values() {
+        assert!(at("@s").contains(&"show ".to_owned()));
+        assert_eq!(at("@bg "), ["hill", "school"]);
+        assert_eq!(at("@bg hill transition=di")[1], "dissolve");
+        assert_eq!(at("@bg hill w"), ["transition=", "wait"]);
+        assert_eq!(at("@bg hill wait "), ["transition="]);
+        assert_eq!(at("@show "), ["rin", "all"]);
+        assert_eq!(at("@show rin/"), ["smile"]);
+        assert_eq!(at("@show rin at=").len(), 7);
+        assert!(at("@bg hill \"a ").is_empty());
+        assert_eq!(at("@bgs "), ["air"]);
+        assert_eq!(at("@stop "), ["bgm", "bgs", "voice", "all"]);
+    }
+
+    #[test]
+    fn variables_labels_and_calls() {
+        assert_eq!(at("@set "), ["rin.love"]);
+        assert_eq!(at("@set rin.love "), ["=", "+=", "-=", "*="]);
+        assert_eq!(at("@set rin.love += "), ["rin.love", "true", "false"]);
+        assert_eq!(at("@if rin.love > 1 && "), ["rin.love", "true", "false"]);
+        assert_eq!(at("@jump "), ["#start", "#later", "a#", "b#"]);
+        assert_eq!(at("@jump #"), ["start", "later"]);
+        assert_eq!(at("@jump b#"), ["end"]);
+        assert_eq!(at("@call "), ["ui:Name("]);
+        assert_eq!(at("@call ui:"), ["Name("]);
+        assert_eq!(at("@call ui:Name("), ["size="]);
+        assert_eq!(at("@call ui:Name() -> "), ["rin.love"]);
+    }
+
+    #[test]
+    fn lines_and_options() {
+        assert_eq!(at("**R"), ["Rin**"]);
+        assert_eq!(at("**Rin** ("), ["smile", "voice="]);
+        assert_eq!(at("**Rin** (smile, voice="), ["v1"]);
+        assert_eq!(at("**Rin**: Hi {{"), ["rin.love"]);
+        assert!(at("**Rin**: Hi {").contains(&"w=0.5}".to_owned()));
+        assert!(at("**Rin**: Hi {wave}x{").contains(&"/wave}".to_owned()));
+        assert!(at("**Rin**: Hi there").is_empty());
+        assert_eq!(at("- Go ["), ["if: ", "disabled_if: ", "hint: \""]);
+        assert_eq!(at("- Go [if: "), ["rin.love", "true", "false"]);
+        assert_eq!(at("- Go -> @set rin.love = 1; @jump #"), ["start", "later"]);
+        assert!(at("- Go -> @").contains(&"jump ".to_owned()));
+        assert!(!at("- Go -> @").contains(&"if ".to_owned()));
+    }
+}

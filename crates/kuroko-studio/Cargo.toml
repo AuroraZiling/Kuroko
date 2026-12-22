@@ -1,0 +1,27 @@
+[package]
+name = "kuroko-studio"
+description = "Kuroko Studio's native module: open projects, their files, search, preview and playtests, for its NSH app."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+anyhow.workspace = true
+kuroko-project.workspace = true
+kuroko-runtime.workspace = true
+kuroko-script.workspace = true
+kuroko-tools.workspace = true
+log.workspace = true
+nsh-base.workspace = true
+nsh-core.workspace = true
+notify.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true

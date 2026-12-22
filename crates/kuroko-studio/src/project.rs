@@ -1,0 +1,599 @@
+//! The classes and functions TSX works with a game through.
+
+use std::path::{Path, PathBuf};
+
+use kuroko_project::{AssetKind, BeatAnchor, PRESETS, ProjectBundle, Theme};
+use kuroko_runtime::{Game, KurokoSession, Player, RemoteCommand};
+use kuroko_tools::player::Target;
+use nsh_core::{JsonValue, prelude::*};
+use serde::{Serialize, de::DeserializeOwned};
+use serde_json::json;
+use tokio::sync::mpsc;
+
+use crate::{
+    card, change, complete,
+    document::{Doc, Placed},
+    editor, import,
+    playtest::{Playtest, Said},
+    search::{INDEX, Index},
+    snapshot, stage,
+    text::{Lines, Position},
+    watch::Watch,
+    workspace::{Keep, Workspace, WorkspaceError},
+};
+
+/// An open game: its files, the edits that are not saved yet, and what they
+/// say.
+#[class]
+pub struct StudioProject {
+    workspace: Workspace,
+    index: Option<Index>,
+    /// Whether the index is behind the files.
+    stale: bool,
+    watch: Option<Watch>,
+}
+
+#[class]
+impl StudioProject {
+    /// Opens the game in `folder`.
+    pub fn open(folder: String) -> Result<StudioProject, String> {
+        let workspace = Workspace::open(Path::new(&folder)).map_err(message)?;
+        Ok(StudioProject {
+            workspace,
+            index: None,
+            stale: true,
+            watch: None,
+        })
+    }
+
+    /// Puts the starter game into the new or empty `folder`.
+    pub fn create(folder: String, title: String) -> Result<(), String> {
+        kuroko_tools::init::run(Path::new(&folder), Some(title), None)
+            .map(|_| ())
+            .map_err(chain)
+    }
+
+    /// Every built-in theme with its values.
+    pub fn presets() -> JsonValue {
+        let themes = PRESETS.map(|preset| {
+            let theme = Theme {
+                preset: Some(preset.to_owned()),
+                ..Theme::default()
+            };
+            theme.resolve()
+        });
+        json(&themes)
+    }
+
+    /// What games are exported for on this computer: the web and its own
+    /// system.
+    pub fn targets() -> Vec<String> {
+        let targets = Target::ALL
+            .into_iter()
+            .filter(|target| target.builds_here());
+        targets.map(|target| target.name().to_owned()).collect()
+    }
+
+    /// Everything the panels show.
+    pub fn snapshot(&self) -> JsonValue {
+        json(&snapshot::of(&self.workspace))
+    }
+
+    // Files
+
+    /// The text of a file as it is being edited, with `\n` line endings.
+    pub fn text(&self, file: String) -> Option<String> {
+        self.workspace.text(&file).map(str::to_owned)
+    }
+
+    /// Which version of another program the text of a file comes from, for
+    /// `edit`.
+    pub fn version(&self, file: String) -> Option<u32> {
+        self.workspace.version(&file)
+    }
+
+    /// Changes a file without saving it; whether anything changed. The text was
+    /// written on top of `version`: when another program's came in since, the
+    /// file becomes a conflict.
+    pub fn edit(&mut self, file: String, version: u32, text: String) -> Result<bool, String> {
+        let changed = self.workspace.edit_from(&file, version, &text);
+        let changed = changed.map_err(message)?;
+        self.stale |= changed;
+        Ok(changed)
+    }
+
+    /// Saves the unsaved edits of `file`, or of every file: which were saved,
+    /// which another program changed meanwhile, and what went wrong.
+    pub fn save(&mut self, file: Option<String>) -> JsonValue {
+        let files = match file {
+            Some(file) => vec![file],
+            None => self.workspace.unsaved().map(str::to_owned).collect(),
+        };
+        let (mut saved, mut conflicts, mut errors) = (Vec::new(), Vec::new(), Vec::new());
+        for file in files {
+            match self.workspace.save(&file) {
+                Ok(()) => saved.push(file),
+                Err(WorkspaceError::Conflict(_)) => conflicts.push(file),
+                Err(error) => errors.push(error.to_string()),
+            }
+        }
+        json!({ "saved": saved, "conflicts": conflicts, "errors": errors })
+    }
+
+    /// Settles a conflict: keeps the edits (`mine`) or the version on disk.
+    pub fn resolve(&mut self, file: String, mine: bool) -> Result<(), String> {
+        let keep = if mine { Keep::Mine } else { Keep::Disk };
+        self.stale = true;
+        self.workspace.resolve(&file, keep).map_err(message)
+    }
+
+    /// Takes a file out of the game. It stays in `.cache/recovered`.
+    pub fn remove(&mut self, file: String) -> Result<(), String> {
+        self.stale = true;
+        self.workspace.remove(&file).map_err(message)
+    }
+
+    /// Reads the disk again now; what changed.
+    pub fn sync(&mut self) -> Result<JsonValue, String> {
+        let changes = self.workspace.sync().map_err(message)?;
+        self.stale |= !changes.is_empty();
+        Ok(json(&changes))
+    }
+
+    /// Calls `changed` with what other programs did to the files, until
+    /// `close`.
+    pub async fn follow(this: Instance<Self>, changed: Callback<JsonValue>) -> Result<(), String> {
+        let (heard, mut news) = mpsc::unbounded_channel();
+        let root = this.with(|project| project.workspace.root().to_owned());
+        let watch = Watch::new(&root, move || {
+            let _ = heard.send(());
+        });
+        let watch = watch.map_err(message)?;
+        this.with_mut(|project| project.watch = Some(watch));
+        while news.recv().await.is_some() {
+            let changes = this.with_mut(|project| {
+                let changes = project.workspace.sync().ok()?;
+                project.stale |= !changes.is_empty();
+                (!changes.is_empty()).then_some(changes)
+            });
+            if let Some(changes) = changes {
+                changed.post(json(&changes));
+            }
+        }
+        Ok(())
+    }
+
+    /// Ends `follow`.
+    pub fn close(&mut self) {
+        self.watch = None;
+        // An open index keeps the folder of the game from being moved.
+        self.index = None;
+        self.stale = true;
+    }
+
+    // New files and single values, saved as they are made
+
+    /// Adds a scene and returns its file.
+    pub fn add_scene(&mut self, title: String) -> Result<String, String> {
+        let id = self.free_name(&title, "scene", |id| format!("scenes/{id}.scene.md"));
+        self.add(
+            format!("scenes/{id}.scene.md"),
+            &change::new_scene(&id, title.trim()),
+        )
+    }
+
+    /// Adds a character and returns their id.
+    pub fn add_character(&mut self, name: String, color: String) -> Result<String, String> {
+        let id = self.free_name(&name, "character", |id| format!("characters/{id}.yaml"));
+        let card = change::new_character(&id, name.trim(), &color);
+        self.add(format!("characters/{id}.yaml"), &card)?;
+        Ok(id)
+    }
+
+    /// Adds a page to the lorebook and returns its file.
+    pub fn add_page(&mut self, title: String) -> Result<String, String> {
+        let id = self.free_name(&title, "page", |id| format!("world/{id}.md"));
+        self.add(format!("world/{id}.md"), &change::new_page(title.trim()))
+    }
+
+    /// Sets a value of a character's card, or takes it out with `null`.
+    pub fn set_character(
+        &mut self,
+        id: String,
+        path: Vec<String>,
+        value: JsonValue,
+    ) -> Result<(), String> {
+        self.set(
+            format!("characters/{id}.yaml"),
+            &path,
+            &value,
+            change::character,
+        )
+    }
+
+    /// Sets a value of `kuroko.json`, or takes it out with `null`.
+    pub fn set_manifest(&mut self, path: Vec<String>, value: JsonValue) -> Result<(), String> {
+        self.set("kuroko.json".to_owned(), &path, &value, change::manifest)
+    }
+
+    /// Sets a value of `theme.json`, or takes it out with `null`.
+    pub fn set_theme(&mut self, path: Vec<String>, value: JsonValue) -> Result<(), String> {
+        let file = "theme.json";
+        if self.workspace.text(file).is_none() {
+            self.workspace.create(file, "{}\n").map_err(message)?;
+        }
+        self.set(file.to_owned(), &path, &value, change::theme)
+    }
+
+    /// Copies a file into the game's assets. Without a `key` it is named
+    /// after the file. Returns its place in the game.
+    pub fn import_asset(
+        &mut self,
+        kind: String,
+        key: Option<String>,
+        from: String,
+    ) -> Result<String, String> {
+        let kind = AssetKind::named(&kind).ok_or_else(|| format!("no asset is a `{kind}`"))?;
+        let from = Path::new(&from);
+        let key = key.unwrap_or_else(|| import::key_of(from));
+        let file = import::import(&self.workspace, kind, &key, from)?;
+        self.sync()?;
+        Ok(file)
+    }
+
+    /// Copies a picture in as an expression of a character.
+    pub fn import_expression(
+        &mut self,
+        id: String,
+        expression: String,
+        from: String,
+    ) -> Result<(), String> {
+        let key = format!("{id}/{expression}");
+        let file = import::import(&self.workspace, AssetKind::Sprite, &key, Path::new(&from))?;
+        self.set_character(id, vec!["expressions".to_owned(), expression], json!(file))?;
+        self.sync().map(|_| ())
+    }
+
+    // Finding and writing
+
+    /// The passages with every word of `query`.
+    pub fn search(&mut self, query: String) -> Result<JsonValue, String> {
+        let index = match &mut self.index {
+            Some(index) => index,
+            empty => {
+                let file = self.workspace.cache().map(|folder| folder.join(INDEX));
+                let index = file.map_err(message)?;
+                empty.insert(Index::open(&index).map_err(message)?)
+            }
+        };
+        if self.stale {
+            index.update(self.workspace.project()).map_err(message)?;
+            self.stale = false;
+        }
+        let hits = index.search(&query).map_err(message)?;
+        let hits = hits.into_iter().map(|hit| {
+            let text = self.workspace.text(&hit.file).unwrap_or_default();
+            let at = Position::of(text, hit.start);
+            json!({ "hit": hit, "at": at })
+        });
+        Ok(hits.collect())
+    }
+
+    /// What can be written at a place of `text`, the text of `file`.
+    pub fn complete(&self, file: String, text: String, line: u32, column: u32) -> JsonValue {
+        let at = Position {
+            line: line as usize,
+            column: column as usize,
+        };
+        let (project, report) = (self.workspace.project(), self.workspace.report());
+        json(&complete::complete(project, report, &file, &text, at))
+    }
+
+    // Rehearsing
+
+    /// A session that plays the game as it is being edited.
+    pub fn rehearse(&self) -> Result<KurokoSession, String> {
+        self.game().map(|game| KurokoSession::of(Player::new(game)))
+    }
+
+    /// Gives `session` the latest edits; the step it is at, or `null`.
+    pub fn refresh(&self, session: &mut KurokoSession) -> Result<JsonValue, String> {
+        let step = session.player().reload(self.game()?);
+        step.map(|step| json(&step)).map_err(message)
+    }
+
+    /// The beat a caret at a place of `file` is at, or `null`.
+    pub fn beat_at(&self, file: String, line: u32, column: u32) -> JsonValue {
+        let at = Position {
+            line: line as usize,
+            column: column as usize,
+        };
+        let scene = self.workspace.project().scene_in(&file);
+        json(&scene.and_then(|scene| scene.anchor_at(at.offset(&scene.source))))
+    }
+
+    /// Where a beat is written: `{ file, range }`, or `null`.
+    pub fn place_of(&self, anchor: JsonValue) -> Result<JsonValue, String> {
+        let anchor: BeatAnchor = parse(anchor)?;
+        let project = self.workspace.project();
+        let place = project.find_beat(&anchor).and_then(|found| {
+            let scene = project.scene(&found.scene)?;
+            let beats = scene.label_beats(&found.label)?;
+            let beat = beats.beats.get(found.ordinal?)?;
+            let range = Lines::new(&scene.source).range(beat.span.start, beat.span.end);
+            Some(json!({ "file": scene.file, "range": range }))
+        });
+        Ok(place.unwrap_or(JsonValue::Null))
+    }
+
+    /// Lets `session` be heard, or not.
+    pub fn sound(&self, session: &mut KurokoSession, on: bool) {
+        match on {
+            true => session.player().play_sound(),
+            false => session.player().mute(),
+        }
+    }
+
+    /// The scene with `character` standing at `(x, y)` when the beat
+    /// `anchor` is reached: `{ file, text }`.
+    pub fn place(
+        &self,
+        anchor: JsonValue,
+        character: String,
+        x: f64,
+        y: f64,
+    ) -> Result<JsonValue, String> {
+        let anchor = parse(anchor)?;
+        let (file, text) = stage::place(self.workspace.project(), &anchor, &character, (x, y))?;
+        Ok(json!({ "file": file, "text": text }))
+    }
+
+    // The whole game
+
+    /// Starts the saved game in a program of its own; what keeps it from
+    /// starting otherwise. `said` hears where the story is, and its end.
+    pub async fn playtest(
+        this: Instance<Self>,
+        #[args(what)] progress: Callback<String>,
+        #[args(event)] said: Callback<JsonValue>,
+    ) -> Result<StudioPlaytest, String> {
+        let root = this.with(|project| project.workspace.root().to_owned());
+        let folder = root.clone();
+        let prepared = with_progress(progress, move |progress| {
+            kuroko_tools::playtest::prepare(progress, &folder)
+        });
+        let program = match prepared.await? {
+            kuroko_tools::playtest::Prepared::Ready(program) => program,
+            kuroko_tools::playtest::Prepared::Errors(errors) => {
+                return Ok(StudioPlaytest {
+                    running: None,
+                    errors: json(&errors),
+                });
+            }
+        };
+        let (say, mut heard) = mpsc::unbounded_channel::<Said>();
+        let playtest = Playtest::start(&program, &root, move |what| {
+            let _ = say.send(what);
+        });
+        spawn(async move {
+            while let Some(what) = heard.recv().await {
+                said.post(json(&what));
+            }
+        });
+        Ok(StudioPlaytest {
+            running: Some(playtest.map_err(message)?),
+            errors: JsonValue::Null,
+        })
+    }
+
+    /// Gives a playtest the latest edits, saved or not. Whether it listens.
+    pub fn send_edits(&self, playtest: &mut StudioPlaytest) -> Result<bool, String> {
+        let bundle = ProjectBundle::new(&self.workspace.source()).map_err(message)?;
+        Ok(playtest.ask(&RemoteCommand::Reload { bundle }))
+    }
+
+    /// Exports the saved game to `folder` for `target`, which another export
+    /// may be in; the exporter's report.
+    pub async fn export(
+        this: Instance<Self>,
+        target: String,
+        folder: String,
+        #[args(what)] progress: Callback<String>,
+    ) -> Result<JsonValue, String> {
+        let root = this.with(|project| project.workspace.root().to_owned());
+        let target = Target::ALL
+            .into_iter()
+            .find(|known| known.name() == target)
+            .ok_or_else(|| format!("there is no target `{target}`"))?;
+        let out = PathBuf::from(folder);
+        let report = with_progress(progress, move |progress| {
+            kuroko_tools::export::run(progress, &root, target, &out)
+        });
+        Ok(json(&report.await?))
+    }
+}
+
+/// For Rust.
+impl StudioProject {
+    fn game(&self) -> Result<Game, String> {
+        let game = Game::from_source(&self.workspace.source()).map_err(message)?;
+        Ok(game.in_folder(self.workspace.root()))
+    }
+
+    /// A name after `title` that no file has yet.
+    fn free_name(&self, title: &str, fallback: &str, file: impl Fn(&str) -> String) -> String {
+        let slug = import::slug(title);
+        let name = if slug.is_empty() { fallback } else { &slug };
+        let numbered = (2..).map(|n| format!("{name}_{n}"));
+        std::iter::once(name.to_owned())
+            .chain(numbered)
+            .find(|name| !self.workspace.has(&file(name)))
+            .unwrap_or_default()
+    }
+
+    fn add(&mut self, file: String, text: &str) -> Result<String, String> {
+        self.stale = true;
+        self.workspace.create(&file, text).map_err(message)?;
+        Ok(file)
+    }
+
+    fn set(
+        &mut self,
+        file: String,
+        path: &[String],
+        value: &JsonValue,
+        change: Change,
+    ) -> Result<(), String> {
+        let text = self.workspace.text(&file);
+        let text = text.ok_or_else(|| format!("the game has no file `{file}`"))?;
+        let path: Vec<_> = path.iter().map(String::as_str).collect();
+        let text = change(text, &path, (!value.is_null()).then_some(value))?;
+        self.stale = true;
+        self.workspace.put(&file, &text).map_err(message)
+    }
+}
+
+/// Changes the value at a path of a file's text.
+type Change = fn(&str, &[&str], Option<&JsonValue>) -> Result<String, String>;
+
+/// A game that runs in a program of its own.
+#[class]
+pub struct StudioPlaytest {
+    running: Option<Playtest>,
+    errors: JsonValue,
+}
+
+#[class]
+impl StudioPlaytest {
+    /// What kept the game from starting, or `null`.
+    #[getter]
+    pub fn errors(&self) -> JsonValue {
+        self.errors.clone()
+    }
+
+    /// Asks the game for something. Whether it listens.
+    pub fn send(&mut self, command: JsonValue) -> Result<bool, String> {
+        let command = parse(command)?;
+        Ok(self.ask(&command))
+    }
+
+    /// Asks the game to close; it is made to when it does not.
+    pub fn stop(&mut self) {
+        if let Some(running) = &mut self.running {
+            running.stop();
+        }
+    }
+}
+
+/// For Rust.
+impl StudioPlaytest {
+    fn ask(&mut self, command: &RemoteCommand) -> bool {
+        let running = self.running.as_mut();
+        running.is_some_and(|running| running.send(command))
+    }
+}
+
+/// Scenes as documents of the visual editor.
+#[module]
+pub struct StudioScript;
+
+#[module]
+impl StudioScript {
+    /// The document of a scene, where each of its blocks is written, and how
+    /// deep each is inside conditions.
+    pub fn read(source: String) -> JsonValue {
+        let Placed { doc, spans } = Doc::read(&source);
+        placed(&doc, &source, &spans)
+    }
+
+    /// `source` with the edited document in it. What was not edited stays as
+    /// it is written.
+    pub fn merge(source: String, doc: JsonValue) -> Result<JsonValue, String> {
+        let doc = Doc::from_json(&doc).map_err(message)?;
+        let merged = doc.merge(&source);
+        let mut placed = placed(&doc, &merged.text, &merged.spans);
+        placed["text"] = json!(merged.text);
+        Ok(placed)
+    }
+
+    /// The form of a directive.
+    pub fn card(source: String) -> Result<JsonValue, String> {
+        card::read(&source).map(|card| json(&card))
+    }
+
+    /// `source` with one field of its form changed, or left out.
+    pub fn set_field(source: String, key: String, value: Option<String>) -> Result<String, String> {
+        card::with(&source, &key, value.as_deref())
+    }
+
+    /// The directives that a choice's option runs, one by one.
+    pub fn actions(source: String) -> Vec<String> {
+        card::split_actions(&source)
+    }
+
+    /// What is wrong with an expression, or `null`.
+    pub fn expression_problem(source: String) -> Option<String> {
+        card::check_expr(&source)
+    }
+
+    /// The visual editor's nodes and marks:
+    /// `{ nodes: [[name, spec]], marks: [[name, spec]] }`.
+    pub fn schema() -> JsonValue {
+        editor::schema()
+    }
+
+    /// Every directive: `{ name, example, about }`.
+    pub fn directives() -> JsonValue {
+        let known = complete::DIRECTIVES.iter();
+        known
+            .map(|(name, example, about)| {
+                json!({ "name": name, "example": example, "about": about })
+            })
+            .collect()
+    }
+}
+
+fn placed(doc: &Doc, source: &str, spans: &[Option<(usize, usize)>]) -> JsonValue {
+    let lines = Lines::new(source);
+    let ranges: Vec<_> = spans
+        .iter()
+        .map(|span| span.map(|(start, end)| lines.range(start, end)))
+        .collect();
+    json!({ "doc": doc.to_json(), "ranges": ranges, "depths": doc.depths() })
+}
+
+/// Runs `work` on another thread and hands on what it says it is doing.
+async fn with_progress<T: Send + 'static>(
+    progress: Callback<String>,
+    work: impl FnOnce(&dyn Fn(&str)) -> anyhow::Result<T> + Send + 'static,
+) -> Result<T, String> {
+    let (say, mut said) = mpsc::unbounded_channel::<String>();
+    let done = blocking(move || {
+        let progress = move |what: &str| {
+            let _ = say.send(what.to_owned());
+        };
+        work(&progress)
+    });
+    while let Some(what) = said.recv().await {
+        progress.post(what);
+    }
+    done.await.map_err(message)?.map_err(chain)
+}
+
+fn json(value: &impl Serialize) -> JsonValue {
+    // These types have string keys and no failing serializers.
+    serde_json::to_value(value).expect("it is JSON")
+}
+
+fn parse<T: DeserializeOwned>(value: JsonValue) -> Result<T, String> {
+    serde_json::from_value(value).map_err(message)
+}
+
+fn message(error: impl std::fmt::Display) -> String {
+    error.to_string()
+}
+
+/// An error with what caused it.
+fn chain(error: anyhow::Error) -> String {
+    format!("{error:#}")
+}

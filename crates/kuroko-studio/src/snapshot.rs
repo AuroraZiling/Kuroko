@@ -1,0 +1,278 @@
+//! Everything the Studio's panels show about a game, as one JSON value. The
+//! TypeScript types are in `packages/kuroko-studio-ui/src/native/types.ts`.
+
+use std::collections::BTreeMap;
+
+use kuroko_project::{
+    AssetKind, Character, LoreEntry, Manifest, Node, ResolvedTheme, Theme, UnresolvedAsset,
+};
+use kuroko_script::Diagnostic;
+use serde::Serialize;
+
+use crate::{
+    text::{Lines, Range},
+    workspace::Workspace,
+};
+
+/// A game at one moment.
+#[derive(Serialize)]
+pub struct Snapshot<'a> {
+    folder: String,
+    /// Why the files as they are now are no game; the rest is then from before.
+    broken: Option<&'a str>,
+    manifest: &'a Manifest,
+    theme: &'a Theme,
+    look: ResolvedTheme,
+    characters: Vec<Card<'a>>,
+    scenes: Vec<SceneInfo<'a>>,
+    lore: Vec<Page<'a>>,
+    calls: Vec<&'a str>,
+    assets: Vec<AssetFile<'a>>,
+    /// Where the pictures that were replaced are read from.
+    copies: &'a BTreeMap<String, String>,
+    unresolved: Vec<Missing<'a>>,
+    problems: Vec<Problem<'a>>,
+    unsaved: Vec<&'a str>,
+    conflicts: Vec<&'a str>,
+    /// How often the scenes mention each variable.
+    uses: BTreeMap<String, usize>,
+    custom_ui: bool,
+}
+
+#[derive(Serialize)]
+struct Card<'a> {
+    #[serde(flatten)]
+    character: &'a Character,
+    file: String,
+    sprites: BTreeMap<&'a str, SpriteFiles>,
+}
+
+/// What an expression is drawn with.
+#[derive(Serialize)]
+struct SpriteFiles {
+    layers: Vec<String>,
+    missing: Vec<String>,
+    description: Option<String>,
+}
+
+#[derive(Serialize)]
+struct SceneInfo<'a> {
+    id: &'a str,
+    title: &'a str,
+    file: &'a str,
+    entry: bool,
+    beats: usize,
+    labels: Vec<LabelInfo<'a>>,
+}
+
+#[derive(Serialize)]
+struct LabelInfo<'a> {
+    id: &'a str,
+    title: Option<&'a str>,
+    /// From 0.
+    line: usize,
+    beats: usize,
+    endings: Vec<&'a str>,
+    reachable: bool,
+    dead_end: bool,
+}
+
+#[derive(Serialize)]
+struct Page<'a> {
+    file: &'a str,
+    title: &'a str,
+    tags: &'a [String],
+}
+
+#[derive(Serialize)]
+struct AssetFile<'a> {
+    file: &'a str,
+    /// `None` for what is in no folder scripts look in.
+    kind: Option<AssetKind>,
+    key: String,
+}
+
+/// An asset that is still to be made.
+#[derive(Serialize)]
+struct Missing<'a> {
+    kind: AssetKind,
+    key: &'a str,
+    description: Option<&'a str>,
+    expected: &'a [String],
+    /// How often it is used.
+    uses: usize,
+    /// Where it is used first, the line from 0.
+    file: Option<&'a str>,
+    line: usize,
+}
+
+/// A finding with its place as the editors count.
+#[derive(Serialize)]
+struct Problem<'a> {
+    code: &'static str,
+    severity: kuroko_script::Severity,
+    message: &'a str,
+    help: Option<&'a str>,
+    file: &'a str,
+    range: Range,
+}
+
+/// The state of `workspace`.
+pub fn of(workspace: &Workspace) -> Snapshot<'_> {
+    let project = workspace.project();
+    let report = workspace.report();
+    let characters = project.cast.iter().map(|character| {
+        let sprites = character.expressions.keys().map(|key| {
+            let sprite = project.sprite(&character.id, key).unwrap_or_default();
+            let files = SpriteFiles {
+                layers: sprite.layers,
+                missing: sprite.missing,
+                description: sprite.description,
+            };
+            (key.as_str(), files)
+        });
+        Card {
+            character,
+            file: format!("characters/{}.yaml", character.id),
+            sprites: sprites.collect(),
+        }
+    });
+    let scenes = project.scenes().map(|scene| {
+        let nodes = report.graph.nodes.iter();
+        let labels: Vec<_> = nodes
+            .filter(|node| node.id.scene == scene.id)
+            .map(label)
+            .collect();
+        SceneInfo {
+            id: &scene.id,
+            title: scene.title(),
+            file: &scene.file,
+            entry: scene.id == project.manifest.entry_scene,
+            beats: labels.iter().map(|label| label.beats).sum(),
+            labels,
+        }
+    });
+    let lore = project.lore.iter().map(|page: &LoreEntry| Page {
+        file: &page.file,
+        title: &page.title,
+        tags: &page.tags,
+    });
+    let broken = workspace.broken();
+    let broken_at = broken.and_then(|broken| broken.diagnostic.as_ref());
+    Snapshot {
+        folder: kuroko_tools::files::slashes(workspace.root()),
+        broken: broken.map(|broken| broken.message.as_str()),
+        manifest: &project.manifest,
+        theme: &project.theme,
+        look: project.theme.resolve(),
+        characters: characters.collect(),
+        scenes: scenes.collect(),
+        lore: lore.collect(),
+        calls: project
+            .extensions
+            .calls
+            .keys()
+            .map(String::as_str)
+            .collect(),
+        assets: project.asset_files().map(asset).collect(),
+        copies: workspace.copies(),
+        unresolved: report.unresolved.iter().map(missing).collect(),
+        problems: problems(workspace, report.diagnostics.iter().chain(broken_at)),
+        unsaved: workspace.unsaved().collect(),
+        conflicts: workspace.conflicts().collect(),
+        uses: uses(workspace),
+        custom_ui: project.has_custom_ui(),
+    }
+}
+
+fn label(node: &Node) -> LabelInfo<'_> {
+    LabelInfo {
+        id: &node.id.label,
+        title: node.title.as_deref(),
+        line: (node.line as usize).saturating_sub(1),
+        beats: node.beats,
+        endings: node
+            .endings
+            .iter()
+            .map(|ending| ending.id.as_str())
+            .collect(),
+        reachable: node.reachable,
+        dead_end: node.dead_end,
+    }
+}
+
+fn missing(asset: &UnresolvedAsset) -> Missing<'_> {
+    let first = asset.refs.first();
+    Missing {
+        kind: asset.kind,
+        key: &asset.key,
+        description: asset.description.as_deref(),
+        expected: &asset.expected,
+        uses: asset.refs.len(),
+        file: first.map(|place| place.file.as_str()),
+        line: first.map_or(0, |place| place.line.saturating_sub(1) as usize),
+    }
+}
+
+fn asset(file: &str) -> AssetFile<'_> {
+    use AssetKind::{Bg, Bgm, Bgs, Cg, Se, Sprite, Video, Voice};
+    let found = [Bg, Cg, Sprite, Bgm, Bgs, Se, Voice, Video]
+        .into_iter()
+        .find_map(|kind| {
+            let key = file.strip_prefix(kind.directories()[0])?;
+            let (key, extension) = key.rsplit_once('.')?;
+            let fits = kind.extensions().contains(&extension);
+            fits.then(|| (kind, key.to_owned()))
+        });
+    match found {
+        Some((kind, key)) => AssetFile {
+            file,
+            kind: Some(kind),
+            key,
+        },
+        None => AssetFile {
+            file,
+            kind: None,
+            key: file.trim_start_matches("assets/").to_owned(),
+        },
+    }
+}
+
+fn problems<'a>(
+    workspace: &'a Workspace,
+    diagnostics: impl Iterator<Item = &'a Diagnostic>,
+) -> Vec<Problem<'a>> {
+    let mut texts: BTreeMap<&str, Lines<'_>> = BTreeMap::new();
+    let problems = diagnostics.map(|diagnostic| {
+        let file = diagnostic.file.as_str();
+        let lines = texts
+            .entry(file)
+            .or_insert_with(|| Lines::new(workspace.text(file).unwrap_or_default()));
+        Problem {
+            code: diagnostic.code.as_str(),
+            severity: diagnostic.severity,
+            message: &diagnostic.message,
+            help: diagnostic.help.as_deref(),
+            file,
+            range: lines.range(diagnostic.span.start, diagnostic.span.end),
+        }
+    });
+    problems.collect()
+}
+
+fn uses(workspace: &Workspace) -> BTreeMap<String, usize> {
+    let is_name = |c: char| c.is_alphanumeric() || matches!(c, '_' | '.');
+    let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
+    for scene in workspace.project().scenes() {
+        for word in scene.source.split(|c| !is_name(c)) {
+            *counts.entry(word.trim_matches('.')).or_default() += 1;
+        }
+    }
+    let paths = workspace.project().manifest.variable_paths();
+    paths
+        .map(|path| {
+            let count = counts.get(path.as_str()).copied().unwrap_or_default();
+            (path, count)
+        })
+        .collect()
+}

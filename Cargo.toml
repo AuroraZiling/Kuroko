@@ -13,12 +13,19 @@ publish = false
 # Kuroko crates
 kuroko-audio = { path = "crates/kuroko-audio" }
 kuroko-project = { path = "crates/kuroko-project" }
+kuroko-runtime = { path = "crates/kuroko-runtime" }
 kuroko-script = { path = "crates/kuroko-script" }
 kuroko-tools = { path = "crates/kuroko-tools" }
 kuroko-vm = { path = "crates/kuroko-vm" }
 
 # Native Shell
+nsh-base = "0.10.1"
 nsh-core = "0.10.1"
+
+# Studio: watching, searching and playing a game
+notify = "9.0.1"
+rusqlite = { version = "0.44.0", features = ["bundled"] }
+tokio = { version = "1", default-features = false, features = ["sync"] }
 
 # Data formats
 serde = { version = "1", features = ["derive"] }

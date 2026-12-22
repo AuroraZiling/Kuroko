@@ -1,0 +1,183 @@
+//! From asset keys to files, and the ledger of what is still missing.
+
+use serde::{Deserialize, Serialize};
+
+use crate::{character::ExpressionSource, project::Project};
+
+/// What an asset is used for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AssetKind {
+    /// A background.
+    Bg,
+    /// An event CG.
+    Cg,
+    /// A character's expression, keyed `<character>/<expression>`.
+    Sprite,
+    /// Music.
+    Bgm,
+    /// Ambience.
+    Bgs,
+    /// A sound effect.
+    Se,
+    /// A voice clip.
+    Voice,
+    /// A video.
+    Video,
+    /// The TSX or TypeScript module of an `@call` target.
+    Module,
+}
+
+const IMAGES: &[&str] = &["png", "webp", "jpg", "jpeg"];
+const SOUNDS: &[&str] = &["ogg", "mp3", "wav", "flac"];
+const VIDEOS: &[&str] = &["mp4", "webm", "mov"];
+
+impl AssetKind {
+    /// The name used in reports.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            AssetKind::Bg => "bg",
+            AssetKind::Cg => "cg",
+            AssetKind::Sprite => "sprite",
+            AssetKind::Bgm => "bgm",
+            AssetKind::Bgs => "bgs",
+            AssetKind::Se => "se",
+            AssetKind::Voice => "voice",
+            AssetKind::Video => "video",
+            AssetKind::Module => "module",
+        }
+    }
+
+    /// Where a key is looked for, in order.
+    fn directories(self) -> &'static [&'static str] {
+        match self {
+            AssetKind::Bg => &["assets/bg/"],
+            AssetKind::Cg => &["assets/cg/", "assets/bg/"],
+            AssetKind::Sprite => &["assets/chars/"],
+            AssetKind::Bgm => &["assets/audio/bgm/"],
+            AssetKind::Bgs => &["assets/audio/bgs/"],
+            AssetKind::Se => &["assets/audio/se/"],
+            AssetKind::Voice => &["assets/audio/voice/"],
+            AssetKind::Video => &["assets/video/"],
+            AssetKind::Module => &["ui/"],
+        }
+    }
+
+    fn extensions(self) -> &'static [&'static str] {
+        match self {
+            AssetKind::Bg | AssetKind::Cg | AssetKind::Sprite => IMAGES,
+            AssetKind::Bgm | AssetKind::Bgs | AssetKind::Se | AssetKind::Voice => SOUNDS,
+            AssetKind::Video => VIDEOS,
+            AssetKind::Module => &["tsx", "ts"],
+        }
+    }
+}
+
+/// What a character's expression is drawn with.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Sprite {
+    /// The images that exist, from bottom to top. Empty means the sprite is
+    /// drawn as a placeholder.
+    pub layers: Vec<String>,
+    /// The declared images that do not exist.
+    pub missing: Vec<String>,
+    /// What the placeholder should show.
+    pub description: Option<String>,
+}
+
+/// One place that refers to an asset.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AssetUse {
+    /// Project-relative path.
+    pub file: String,
+    /// 1-based line.
+    pub line: u32,
+    /// 1-based column.
+    pub col: u32,
+}
+
+/// An asset the project refers to and does not have.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UnresolvedAsset {
+    /// What it is for.
+    pub kind: AssetKind,
+    /// The key scripts use.
+    pub key: String,
+    /// What it should show, from the script or the character's card.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub description: Option<String>,
+    /// The files that would resolve it.
+    pub expected: Vec<String>,
+    /// Every reference.
+    pub refs: Vec<AssetUse>,
+}
+
+impl Project {
+    /// The file an asset key names: a file of the kind's directory with any
+    /// of its formats, or a project-relative path. Names are case-sensitive
+    /// on every system, as they are on the web.
+    pub fn asset(&self, kind: AssetKind, key: &str) -> Option<&str> {
+        let find = |path: &str| self.files.get(path).map(String::as_str);
+        find(key)
+            .filter(|_| key.starts_with("assets/"))
+            .or_else(|| {
+                kind.directories().iter().find_map(|directory| {
+                    let path = format!("{directory}{key}");
+                    let has_extension = path
+                        .rsplit_once('.')
+                        .is_some_and(|(_, extension)| kind.extensions().contains(&extension));
+                    if has_extension && let Some(found) = find(&path) {
+                        return Some(found);
+                    }
+                    kind.extensions()
+                        .iter()
+                        .find_map(|extension| find(&format!("{path}.{extension}")))
+                })
+            })
+    }
+
+    /// Where a missing asset would be looked for first.
+    pub(crate) fn expected_path(kind: AssetKind, key: &str) -> String {
+        if key.starts_with("assets/") {
+            return key.to_owned();
+        }
+        format!("{}{key}.{}", kind.directories()[0], kind.extensions()[0])
+    }
+
+    /// What `expression` of the character `id` is drawn with, or `None` when
+    /// the character's card does not have it.
+    pub fn sprite(&self, id: &str, expression: &str) -> Option<Sprite> {
+        let source = self.cast.get(id)?.expressions.get(expression)?;
+        let declared = match source {
+            ExpressionSource::Image(path) => std::slice::from_ref(path),
+            ExpressionSource::Layers { layers } => layers,
+            ExpressionSource::Placeholder { placeholder } => {
+                return Some(Sprite {
+                    description: Some(placeholder.clone()),
+                    ..Sprite::default()
+                });
+            }
+        };
+        let (mut layers, missing): (Vec<_>, Vec<_>) = declared
+            .iter()
+            .cloned()
+            .partition(|path| self.files.contains(path));
+        // Without its base, a stack is a floating face: the placeholder reads better.
+        if declared.first().is_some_and(|base| missing.contains(base)) {
+            layers.clear();
+        }
+        Some(Sprite {
+            layers,
+            missing,
+            description: None,
+        })
+    }
+
+    /// The project's asset files.
+    pub fn asset_files(&self) -> impl Iterator<Item = &str> {
+        self.files
+            .iter()
+            .map(String::as_str)
+            .filter(|file| file.starts_with("assets/"))
+    }
+}

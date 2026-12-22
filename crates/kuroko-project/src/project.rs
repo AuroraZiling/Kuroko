@@ -1,0 +1,311 @@
+//! Loading a project.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use kuroko_script::{
+    Code, Diagnostic, LineIndex, LintConfig, SceneAst, Span,
+    ast::{DialogueMode, Label},
+    lint_scene, parse_scene,
+};
+use thiserror::Error;
+
+use crate::{
+    beats::{LabelBeats, label_beats},
+    character::{Cast, Character},
+    data::DataFile,
+    extensions::Extensions,
+    lore::{LoreEntry, parse_lore},
+    manifest::Manifest,
+    source::{ProjectSource, SourceError},
+    theme::Theme,
+};
+
+/// The manifest's file name; a directory holding one is a project.
+pub const MANIFEST_FILE: &str = "kuroko.json";
+pub(crate) const THEME_FILE: &str = "theme.json";
+pub(crate) const EXTENSIONS_FILE: &str = "ui/extensions.json";
+pub(crate) const SCENE_SUFFIX: &str = ".scene.md";
+const HUD_OVERRIDE: &str = "ui/HudOverlay.tsx";
+
+/// Why there is no project to work with at all.
+#[derive(Debug, Error)]
+pub enum LoadError {
+    /// There is no `kuroko.json`.
+    #[error("not a Kuroko project: there is no `kuroko.json`")]
+    NotAProject,
+    /// A file could not be read.
+    #[error(transparent)]
+    Source(#[from] SourceError),
+    /// `kuroko.json` could not be understood.
+    #[error("{0}")]
+    Manifest(Box<Diagnostic>),
+}
+
+/// One scene file.
+#[derive(Debug, Clone)]
+pub struct Scene {
+    /// The scene's id: its frontmatter's, or the file name.
+    pub id: String,
+    /// Project-relative path.
+    pub file: String,
+    /// The file's text.
+    pub source: String,
+    /// The parsed script.
+    pub ast: SceneAst,
+    index: LineIndex,
+    beats: Vec<LabelBeats>,
+}
+
+impl Scene {
+    fn new(file: &str, source: String) -> (Self, Vec<Diagnostic>) {
+        let parsed = parse_scene(file, &source);
+        let ast = parsed.ast;
+        let mut diagnostics = parsed.diagnostics;
+        diagnostics.extend(lint_scene(file, &source, &ast, &LintConfig::default()));
+        let name = file
+            .rsplit('/')
+            .next()
+            .unwrap_or(file)
+            .trim_end_matches(SCENE_SUFFIX);
+        let id = ast
+            .frontmatter
+            .as_ref()
+            .and_then(|header| header.id.clone());
+        let scene = Self {
+            id: id.unwrap_or_else(|| name.to_owned()),
+            file: file.to_owned(),
+            index: LineIndex::new(&source),
+            beats: ast.labels.iter().map(label_beats).collect(),
+            source,
+            ast,
+        };
+        (scene, diagnostics)
+    }
+
+    /// The title shown in save slots: the frontmatter's, or the id.
+    pub fn title(&self) -> &str {
+        let header = self.ast.frontmatter.as_ref();
+        header
+            .and_then(|header| header.title.as_deref())
+            .unwrap_or(&self.id)
+    }
+
+    /// The mode dialogue starts in.
+    pub fn default_mode(&self) -> DialogueMode {
+        let header = self.ast.frontmatter.as_ref();
+        header
+            .and_then(|header| header.default_mode)
+            .unwrap_or_default()
+    }
+
+    /// The label with this id.
+    pub fn label(&self, id: &str) -> Option<&Label> {
+        self.ast.labels.iter().find(|label| label.id == id)
+    }
+
+    /// The beats of every label, in order.
+    pub fn beats(&self) -> &[LabelBeats] {
+        &self.beats
+    }
+
+    /// The 1-based line and column of a byte offset.
+    pub fn line_col(&self, offset: usize) -> (u32, u32) {
+        self.index.line_col(&self.source, offset)
+    }
+
+    /// The byte offset of a 1-based line and column.
+    pub fn offset(&self, line: u32, column: u32) -> usize {
+        self.index.offset(&self.source, line, column)
+    }
+
+    pub(crate) fn diagnostic(
+        &self,
+        code: Code,
+        span: Span,
+        message: impl Into<String>,
+    ) -> Diagnostic {
+        Diagnostic::new(code, &self.file, &self.source, &self.index, span, message)
+    }
+}
+
+/// A loaded project.
+#[derive(Debug, Clone)]
+pub struct Project {
+    /// `kuroko.json`.
+    pub manifest: Manifest,
+    /// `theme.json`.
+    pub theme: Theme,
+    /// `characters/*.yaml`.
+    pub cast: Cast,
+    /// `ui/extensions.json`.
+    pub extensions: Extensions,
+    /// `world/*.md`.
+    pub lore: Vec<LoreEntry>,
+    pub(crate) scenes: BTreeMap<String, Scene>,
+    pub(crate) files: BTreeSet<String>,
+    pub(crate) data: DataFiles,
+}
+
+/// The structured files a project was read from, for locating problems.
+#[derive(Debug, Clone)]
+pub(crate) struct DataFiles {
+    pub(crate) manifest: DataFile,
+    pub(crate) theme: Option<DataFile>,
+    pub(crate) extensions: Option<DataFile>,
+    /// By character id.
+    pub(crate) characters: BTreeMap<String, DataFile>,
+}
+
+/// A project with what was wrong in the single files.
+///
+/// Files that could not be read are left out of the project, so that a tool
+/// can still show the rest; [`check`](crate::check()) adds what is wrong
+/// between files.
+#[derive(Debug, Clone)]
+pub struct LoadedProject {
+    /// The project.
+    pub project: Project,
+    /// Problems of single files.
+    pub diagnostics: Vec<Diagnostic>,
+}
+
+impl Project {
+    /// Loads the project in `source`.
+    pub fn load(source: &dyn ProjectSource) -> Result<LoadedProject, LoadError> {
+        let files: BTreeSet<String> = source.files().into_iter().collect();
+        if !files.contains(MANIFEST_FILE) {
+            return Err(LoadError::NotAProject);
+        }
+        let mut diagnostics = Vec::new();
+        let read = |path: &str| source.read_text(path).map(|text| DataFile::new(path, text));
+        let optional = |path: &str| files.contains(path).then(|| read(path)).transpose();
+
+        let manifest_file = read(MANIFEST_FILE)?;
+        let mut manifest: Manifest = manifest_file
+            .json()
+            .map_err(|diagnostic| LoadError::Manifest(Box::new(diagnostic)))?;
+        manifest.validate(&manifest_file, &mut diagnostics);
+
+        let theme_file = optional(THEME_FILE)?;
+        let theme = theme_file.as_ref().map_or_else(Theme::default, |file| {
+            let theme: Theme = or_report(file.json(), &mut diagnostics).unwrap_or_default();
+            theme.validate(file, &mut diagnostics);
+            theme
+        });
+
+        let extensions_file = optional(EXTENSIONS_FILE)?;
+        let extensions = extensions_file
+            .as_ref()
+            .map_or_else(Extensions::default, |file| {
+                let mut extensions: Extensions =
+                    or_report(file.json(), &mut diagnostics).unwrap_or_default();
+                extensions.validate(file, &mut diagnostics);
+                extensions
+            });
+
+        let mut cast = Cast::default();
+        let mut characters = BTreeMap::new();
+        for path in matching(&files, "characters/", ".yaml") {
+            let file = read(path)?;
+            let Some(character) = or_report(file.yaml::<Character>(), &mut diagnostics) else {
+                continue;
+            };
+            character.validate(&file, &mut diagnostics);
+            let id = character.id.clone();
+            if characters.contains_key(&id) {
+                let message = format!("another file already defines the character `{id}`");
+                diagnostics.push(file.at_key(Code::Syntax, "id", message));
+                continue;
+            }
+            for (name, owner) in cast.insert(character) {
+                let message = format!("`{name}` already means the character `{owner}`");
+                diagnostics.push(file.at_key(Code::Syntax, &name, message));
+            }
+            characters.insert(id, file);
+        }
+
+        let mut lore = Vec::new();
+        for path in matching(&files, "world/", ".md") {
+            lore.push(parse_lore(path, source.read_text(path)?, &mut diagnostics));
+        }
+
+        let mut scenes: BTreeMap<String, Scene> = BTreeMap::new();
+        for path in matching(&files, "scenes/", SCENE_SUFFIX) {
+            let (scene, problems) = Scene::new(path, source.read_text(path)?);
+            diagnostics.extend(problems);
+            if let Some(other) = scenes.get(&scene.id) {
+                let message = format!("`{}` already defines the scene `{}`", other.file, scene.id);
+                let header = scene.ast.frontmatter.as_ref();
+                let span = header.map(|header| *header.span).unwrap_or_default();
+                diagnostics.push(scene.diagnostic(Code::Syntax, span, message));
+                continue;
+            }
+            scenes.insert(scene.id.clone(), scene);
+        }
+
+        let data = DataFiles {
+            manifest: manifest_file,
+            theme: theme_file,
+            extensions: extensions_file,
+            characters,
+        };
+        let project = Self {
+            manifest,
+            theme,
+            cast,
+            extensions,
+            lore,
+            scenes,
+            files,
+            data,
+        };
+        Ok(LoadedProject {
+            project,
+            diagnostics,
+        })
+    }
+
+    /// The scene with this id.
+    pub fn scene(&self, id: &str) -> Option<&Scene> {
+        self.scenes.get(id)
+    }
+
+    /// The scene in this project-relative file.
+    pub fn scene_in(&self, file: &str) -> Option<&Scene> {
+        self.scenes.values().find(|scene| scene.file == file)
+    }
+
+    /// Every scene, by id.
+    pub fn scenes(&self) -> impl Iterator<Item = &Scene> {
+        self.scenes.values()
+    }
+
+    /// Whether the project replaces the built-in HUD with `ui/HudOverlay.tsx`.
+    pub fn has_custom_hud(&self) -> bool {
+        self.files.contains(HUD_OVERRIDE)
+    }
+
+    /// Whether the project has its own TSX.
+    pub fn has_custom_ui(&self) -> bool {
+        self.files.iter().any(|file| {
+            file.starts_with("ui/") && (file.ends_with(".tsx") || file.ends_with(".ts"))
+        })
+    }
+}
+
+fn matching<'a>(
+    files: &'a BTreeSet<String>,
+    directory: &'a str,
+    suffix: &'a str,
+) -> impl Iterator<Item = &'a str> {
+    files
+        .iter()
+        .map(String::as_str)
+        .filter(move |file| file.starts_with(directory) && file.ends_with(suffix))
+}
+
+fn or_report<T>(result: Result<T, Diagnostic>, diagnostics: &mut Vec<Diagnostic>) -> Option<T> {
+    result
+        .map_err(|diagnostic| diagnostics.push(diagnostic))
+        .ok()
+}

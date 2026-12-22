@@ -1,0 +1,237 @@
+//! `kuroko.json`.
+
+use std::collections::BTreeMap;
+
+use kuroko_script::{Code, Diagnostic, Value, ValueType, expr::ExprKind};
+use serde::{Deserialize, Serialize};
+
+use crate::data::DataFile;
+
+/// The manifest schema this version reads.
+pub const SCHEMA_VERSION: u32 = 1;
+/// What scripts write before a persistent variable's name.
+pub const PERSISTENT_PREFIX: &str = "persistent.";
+
+/// The project manifest.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Manifest {
+    /// The JSON Schema editors validate against.
+    #[serde(rename = "$schema", default, skip_serializing_if = "Option::is_none")]
+    pub schema: Option<String>,
+    /// [`SCHEMA_VERSION`].
+    pub schema_version: u32,
+    /// Reverse-DNS id of the game, which also names its save storage.
+    pub id: String,
+    /// The game's title.
+    pub title: String,
+    /// The game's version.
+    pub version: String,
+    /// The scene the story starts in.
+    pub entry_scene: String,
+    /// The label the story starts at.
+    #[serde(default = "default_entry_label")]
+    pub entry_label: String,
+    /// The logical stage.
+    #[serde(default)]
+    pub stage: StageSettings,
+    /// Audio defaults.
+    #[serde(default)]
+    pub audio: AudioSettings,
+    /// Story variables, which rollback and saves restore.
+    #[serde(default)]
+    pub variables: BTreeMap<String, VariableDecl>,
+    /// Variables kept across playthroughs, read and set as `persistent.<name>`.
+    #[serde(default)]
+    pub persistent_variables: BTreeMap<String, VariableDecl>,
+    /// Languages.
+    #[serde(default)]
+    pub locales: Locales,
+}
+
+fn default_entry_label() -> String {
+    kuroko_script::IMPLICIT_LABEL.to_owned()
+}
+
+/// The logical stage.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct StageSettings {
+    /// Logical width.
+    pub width: u32,
+    /// Logical height.
+    pub height: u32,
+    /// How the stage fits a window of another aspect ratio.
+    pub fit_mode: FitMode,
+    /// Whether characters shown without `at` are spread evenly.
+    pub auto_formation: bool,
+    /// Whether the speaker is emphasized and the others dimmed.
+    pub auto_speaker_focus: bool,
+    /// Brightness of characters who are not speaking, from 0 to 1.
+    pub dim_non_speaker_brightness: f64,
+}
+
+impl Default for StageSettings {
+    fn default() -> Self {
+        Self {
+            width: 1920,
+            height: 1080,
+            fit_mode: FitMode::Letterbox,
+            auto_formation: true,
+            auto_speaker_focus: true,
+            dim_non_speaker_brightness: 0.72,
+        }
+    }
+}
+
+/// How the stage fits a window of another aspect ratio.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FitMode {
+    /// The whole stage, with bars around it.
+    Letterbox,
+    /// The background bleeds to the edges; characters stay in the safe area.
+    CoverSafe,
+}
+
+/// Audio defaults.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct AudioSettings {
+    /// How much music and ambience drop while a voice plays, in decibels.
+    pub voice_ducking_db: f64,
+    /// Whether advancing cuts the voice line off.
+    pub voice_interrupt_on_advance: bool,
+}
+
+impl Default for AudioSettings {
+    fn default() -> Self {
+        Self {
+            voice_ducking_db: -6.0,
+            voice_interrupt_on_advance: true,
+        }
+    }
+}
+
+/// A variable's type and initial value.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct VariableDecl {
+    /// The type assignments are checked against.
+    #[serde(rename = "type")]
+    pub value_type: ValueType,
+    /// The value a new game starts with.
+    pub default: Value,
+}
+
+/// The game's languages.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Locales {
+    /// The language scripts are written in.
+    pub default: String,
+    /// Every language the game offers.
+    #[serde(default)]
+    pub supported: Vec<String>,
+}
+
+impl Default for Locales {
+    fn default() -> Self {
+        Self {
+            default: "en".to_owned(),
+            supported: vec!["en".to_owned()],
+        }
+    }
+}
+
+impl Manifest {
+    /// The declared type of `path` as scripts write it, `persistent.` included.
+    pub fn variable_type(&self, path: &str) -> Option<ValueType> {
+        let declared = match path.strip_prefix(PERSISTENT_PREFIX) {
+            Some(name) => self.persistent_variables.get(name),
+            None => self.variables.get(path),
+        };
+        declared.map(|declared| declared.value_type)
+    }
+
+    /// Every variable path as scripts write it.
+    pub fn variable_paths(&self) -> impl Iterator<Item = String> + '_ {
+        let persistent = self
+            .persistent_variables
+            .keys()
+            .map(|name| format!("{PERSISTENT_PREFIX}{name}"));
+        self.variables.keys().cloned().chain(persistent)
+    }
+
+    /// Checks what the types cannot say, and gives defaults their declared type.
+    pub(crate) fn validate(&mut self, file: &DataFile, diagnostics: &mut Vec<Diagnostic>) {
+        let mut report = |code: Code, key: &str, message: String| {
+            diagnostics.push(file.at_key(code, key, message));
+        };
+        if self.schema_version != SCHEMA_VERSION {
+            let found = self.schema_version;
+            let message = format!(
+                "schema version {found} is not supported; this is version {SCHEMA_VERSION}"
+            );
+            report(Code::Syntax, "schema_version", message);
+        }
+        let id_ok = self.id.contains('.')
+            && self.id.split('.').all(|part| {
+                !part.is_empty()
+                    && part
+                        .chars()
+                        .all(|c| c.is_ascii_alphanumeric() || matches!(c, '-' | '_'))
+            });
+        if !id_ok {
+            let message = format!(
+                "`{}` is not a reverse-DNS id like `com.example.game`",
+                self.id
+            );
+            report(Code::Syntax, "id", message);
+        }
+        let stage = &self.stage;
+        if !(64..=16384).contains(&stage.width) || !(64..=16384).contains(&stage.height) {
+            let message = "the stage is between 64 and 16384 on each side".to_owned();
+            report(Code::Syntax, "stage", message);
+        }
+        if !(0.0..=1.0).contains(&stage.dim_non_speaker_brightness) {
+            let message = "`dim_non_speaker_brightness` is between 0 and 1".to_owned();
+            report(Code::Syntax, "dim_non_speaker_brightness", message);
+        }
+        if !(-60.0..=0.0).contains(&self.audio.voice_ducking_db) {
+            let message = "`voice_ducking_db` is between -60 and 0".to_owned();
+            report(Code::Syntax, "voice_ducking_db", message);
+        }
+        for (name, declared) in self
+            .variables
+            .iter_mut()
+            .chain(&mut self.persistent_variables)
+        {
+            let valid = matches!(
+                kuroko_script::parse_expr(name, 0).map(|expr| expr.kind),
+                Ok(ExprKind::Var(path)) if path == *name
+            );
+            if name.starts_with(PERSISTENT_PREFIX) {
+                let message = format!(
+                    "declare `{name}` under `persistent_variables`, without `{PERSISTENT_PREFIX}`"
+                );
+                report(Code::Syntax, name, message);
+            } else if !valid {
+                report(
+                    Code::Syntax,
+                    name,
+                    format!("`{name}` is not a valid variable name"),
+                );
+            }
+            let (declared_type, found) = (declared.value_type, declared.default.value_type());
+            match declared.default.clone().coerce(declared_type) {
+                Some(value) => declared.default = value,
+                None => {
+                    let message =
+                        format!("`{name}` is declared {declared_type}, but its default is {found}");
+                    report(Code::Variable, name, message);
+                }
+            }
+        }
+    }
+}

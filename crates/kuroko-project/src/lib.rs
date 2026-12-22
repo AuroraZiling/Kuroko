@@ -1,0 +1,49 @@
+//! The Kuroko project model.
+//!
+//! A project is a plain directory: `kuroko.json`, `theme.json`,
+//! `characters/*.yaml`, `scenes/*.scene.md`, `world/*.md`,
+//! `ui/extensions.json` and `assets/`. This crate loads one from any
+//! [`ProjectSource`] (a directory, memory, or an exported [`ProjectBundle`]),
+//! validates it into stable `KRK-*` diagnostics, and answers the questions
+//! every tool shares: which character a name means, which file an asset key
+//! names, how labels connect, and where a saved position is in an edited
+//! script.
+//!
+//! It has no UI dependency and compiles for `wasm32-unknown-unknown`.
+
+mod assets;
+mod beats;
+mod bundle;
+mod character;
+mod check;
+mod data;
+mod extensions;
+mod freeze;
+mod graph;
+mod lore;
+mod manifest;
+mod project;
+mod source;
+mod theme;
+
+pub use crate::{
+    assets::{AssetKind, AssetUse, Sprite, UnresolvedAsset},
+    beats::{AnchorMatch, BeatAnchor, BeatInfo, BeatKind, LabelBeats, MatchLevel},
+    bundle::{BUNDLE_FORMAT, ProjectBundle},
+    character::{Cast, Character, ExpressionSource, Facing},
+    check::{CheckReport, check},
+    extensions::{ArgSpec, CallKind, CallSpec, Extensions, ReturnSpec},
+    freeze::{FrozenScene, freeze_ids},
+    graph::{Edge, EdgeKind, EndingRef, Node, NodeId, StoryGraph},
+    lore::LoreEntry,
+    manifest::{
+        AudioSettings, FitMode, Locales, Manifest, PERSISTENT_PREFIX, SCHEMA_VERSION,
+        StageSettings, VariableDecl,
+    },
+    project::{LoadError, LoadedProject, MANIFEST_FILE, Project, Scene},
+    source::{MemorySource, ProjectSource, SourceError},
+    theme::{Hud, HudItem, HudPosition, PRESETS, ResolvedTheme, Theme, ThemeTokens, Typography},
+};
+
+#[cfg(not(target_arch = "wasm32"))]
+pub use crate::source::DirSource;

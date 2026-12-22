@@ -4,13 +4,15 @@ use std::path::{Path, PathBuf};
 
 use kuroko_project::{AssetKind, BeatAnchor, PRESETS, ProjectBundle, Theme};
 use kuroko_runtime::{Game, KurokoSession, Player, RemoteCommand};
-use kuroko_tools::{change, import, player::Target};
+use kuroko_tools::{cache, change, import, live::Place, player::Target};
 use nsh_core::{JsonValue, prelude::*};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::json;
 use tokio::sync::mpsc;
 
 use crate::{
+    agent::{self, Line},
+    capture::{self, Part},
     card, complete,
     document::{Doc, Placed},
     editor,
@@ -32,6 +34,8 @@ pub struct StudioProject {
     /// Whether the index is behind the files.
     stale: bool,
     watch: Option<Watch>,
+    /// Where agents ask about the window.
+    line: Option<Line>,
 }
 
 #[class]
@@ -44,6 +48,7 @@ impl StudioProject {
             index: None,
             stale: true,
             watch: None,
+            line: None,
         })
     }
 
@@ -167,6 +172,7 @@ impl StudioProject {
     /// Ends `follow`.
     pub fn close(&mut self) {
         self.watch = None;
+        self.line = None;
         // An open index keeps the folder of the game from being moved.
         self.index = None;
         self.stale = true;
@@ -192,6 +198,60 @@ impl StudioProject {
         let moved: Moved = parse(moved)?;
         let folder = self.workspace.cache().map_err(message)?;
         flow::keep(&folder, moved).map_err(message)
+    }
+
+    // Agents
+
+    /// Calls `asked` with what agents ask about this window, until `close`.
+    /// Each question has an `id` and gets its `answer`.
+    pub async fn attend(this: Instance<Self>, asked: Callback<JsonValue>) -> Result<(), String> {
+        let (say, mut questions) = mpsc::unbounded_channel();
+        let root = this.with(|project| project.workspace.root().to_owned());
+        let line = Line::open(&root, move |question| {
+            let _ = say.send(question);
+        });
+        let line = line.map_err(message)?;
+        this.with_mut(|project| project.line = Some(line));
+        while let Some(question) = questions.recv().await {
+            asked.post(json(&question));
+        }
+        Ok(())
+    }
+
+    /// Answers the question `id` with `value`, or with why there is none.
+    pub fn answer(&self, id: u32, value: JsonValue, problem: Option<String>) {
+        if let Some(line) = &self.line {
+            line.answer(id, problem.map_or(Ok(value), Err));
+        }
+    }
+
+    /// Where an agent means: `{ file, at }`.
+    pub fn find_place(&self, place: JsonValue) -> Result<JsonValue, String> {
+        let place: Place = parse(place)?;
+        let (file, at) = agent::find(self.workspace.project(), &place)?;
+        Ok(json!({ "file": file, "at": at }))
+    }
+
+    /// What is at a place of a scene, for agents; `null` in other files.
+    pub fn describe_place(&self, file: String, line: u32, column: u32) -> JsonValue {
+        let at = Position {
+            line: line as usize,
+            column: column as usize,
+        };
+        agent::describe(self.workspace.project(), &file, at)
+    }
+
+    /// Writes a picture of a part of the window into the game's cache:
+    /// `{ file, width, height }`.
+    pub async fn capture(this: Instance<Self>, part: JsonValue) -> Result<JsonValue, String> {
+        const FILE: &str = "stage.png";
+        let part: Part = parse(part)?;
+        let folder = this.with(|project| project.workspace.cache());
+        let to = folder.map_err(message)?.join(FILE);
+        let taken = blocking(move || capture::write(part, &to)).await;
+        let (width, height) = taken.map_err(message)??;
+        let file = format!("{}/{FILE}", cache::CACHE);
+        Ok(json!({ "file": file, "width": width, "height": height }))
     }
 
     // New files and single values, saved as they are made

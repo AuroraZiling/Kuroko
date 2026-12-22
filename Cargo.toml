@@ -30,7 +30,11 @@ tokio = { version = "1", default-features = false, features = ["sync"] }
 # Agents: the MCP server's schemas, and its line into Studio
 getrandom = "0.4"
 interprocess = "2.4"
+png = "0.18"
 schemars = "1"
+
+# Pictures of the stage
+windows = "0.62"
 
 # Data formats
 indexmap = { version = "2", features = ["serde"] }

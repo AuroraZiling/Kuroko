@@ -5,6 +5,8 @@
 //! [`StudioScript`] turns scenes into the visual editor's documents and back.
 //! The interface is `packages/kuroko-studio-ui`.
 
+pub mod agent;
+pub mod capture;
 pub mod card;
 pub mod complete;
 mod dialog;

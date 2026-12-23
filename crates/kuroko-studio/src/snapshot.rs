@@ -10,7 +10,7 @@ use kuroko_script::Diagnostic;
 use serde::Serialize;
 
 use crate::{
-    text::{Lines, Range},
+    text::{Lines, Position, Range},
     workspace::Workspace,
 };
 
@@ -245,16 +245,26 @@ fn problems<'a>(
     let mut texts: BTreeMap<&str, Lines<'_>> = BTreeMap::new();
     let problems = diagnostics.map(|diagnostic| {
         let file = diagnostic.file.as_str();
-        let lines = texts
-            .entry(file)
-            .or_insert_with(|| Lines::new(workspace.text(file).unwrap_or_default()));
+        let range = match workspace.text(file) {
+            Some(text) => (texts.entry(file).or_insert_with(|| Lines::new(text)))
+                .range(diagnostic.span.start, diagnostic.span.end),
+            // It could not be read.
+            None => {
+                let line = diagnostic.line.saturating_sub(1) as usize;
+                let place = Position { line, column: 0 };
+                Range {
+                    start: place,
+                    end: place,
+                }
+            }
+        };
         Problem {
             code: diagnostic.code.as_str(),
             severity: diagnostic.severity,
             message: &diagnostic.message,
             help: diagnostic.help.as_deref(),
             file,
-            range: lines.range(diagnostic.span.start, diagnostic.span.end),
+            range,
         }
     });
     problems.collect()

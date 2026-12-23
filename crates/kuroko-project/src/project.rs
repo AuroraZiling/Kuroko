@@ -34,7 +34,7 @@ pub enum LoadError {
     /// There is no `kuroko.json`.
     #[error("not a Kuroko project: there is no `kuroko.json`")]
     NotAProject,
-    /// A file could not be read.
+    /// `kuroko.json` could not be read.
     #[error(transparent)]
     Source(#[from] SourceError),
     /// `kuroko.json` could not be understood.
@@ -182,23 +182,30 @@ impl Project {
             return Err(LoadError::NotAProject);
         }
         let mut diagnostics = Vec::new();
-        let read = |path: &str| source.read_text(path).map(|text| DataFile::new(path, text));
-        let optional = |path: &str| files.contains(path).then(|| read(path)).transpose();
+        let text = |path: &str, diagnostics: &mut Vec<Diagnostic>| {
+            let text = source.read_text(path);
+            or_report(text.map_err(|error| unreadable(path, &error)), diagnostics)
+        };
+        let read = |path: &str, diagnostics: &mut Vec<Diagnostic>| {
+            text(path, diagnostics).map(|text| DataFile::new(path, text))
+        };
 
-        let manifest_file = read(MANIFEST_FILE)?;
+        let manifest_file = DataFile::new(MANIFEST_FILE, source.read_text(MANIFEST_FILE)?);
         let mut manifest: Manifest = manifest_file
             .json()
             .map_err(|diagnostic| LoadError::Manifest(Box::new(diagnostic)))?;
         manifest.validate(&manifest_file, &mut diagnostics);
 
-        let theme_file = optional(THEME_FILE)?;
+        let theme_file = files.get(THEME_FILE);
+        let theme_file = theme_file.and_then(|path| read(path, &mut diagnostics));
         let theme = theme_file.as_ref().map_or_else(Theme::default, |file| {
             let theme: Theme = or_report(file.json(), &mut diagnostics).unwrap_or_default();
             theme.validate(file, &mut diagnostics);
             theme
         });
 
-        let extensions_file = optional(EXTENSIONS_FILE)?;
+        let extensions_file = files.get(EXTENSIONS_FILE);
+        let extensions_file = extensions_file.and_then(|path| read(path, &mut diagnostics));
         let extensions = extensions_file
             .as_ref()
             .map_or_else(Extensions::default, |file| {
@@ -211,7 +218,9 @@ impl Project {
         let mut cast = Cast::default();
         let mut characters = BTreeMap::new();
         for path in matching(&files, "characters/", ".yaml") {
-            let file = read(path)?;
+            let Some(file) = read(path, &mut diagnostics) else {
+                continue;
+            };
             let Some(character) = or_report(file.yaml::<Character>(), &mut diagnostics) else {
                 continue;
             };
@@ -231,13 +240,17 @@ impl Project {
 
         let mut lore = Vec::new();
         for path in matching(&files, "world/", ".md") {
-            lore.push(parse_lore(path, source.read_text(path)?, &mut diagnostics));
+            if let Some(text) = text(path, &mut diagnostics) {
+                lore.push(parse_lore(path, text, &mut diagnostics));
+            }
         }
 
         let mut translations = BTreeMap::new();
         let mut translation_files = BTreeMap::new();
         for path in matching(&files, TRANSLATIONS, ".json") {
-            let file = read(path)?;
+            let Some(file) = read(path, &mut diagnostics) else {
+                continue;
+            };
             let Some(translation) = or_report(file.json::<Translation>(), &mut diagnostics) else {
                 continue;
             };
@@ -252,7 +265,10 @@ impl Project {
 
         let mut scenes: BTreeMap<String, Scene> = BTreeMap::new();
         for path in matching(&files, "scenes/", SCENE_SUFFIX) {
-            let (scene, problems) = Scene::new(path, source.read_text(path)?);
+            let Some(text) = text(path, &mut diagnostics) else {
+                continue;
+            };
+            let (scene, problems) = Scene::new(path, text);
             diagnostics.extend(problems);
             if let Some(other) = scenes.get(&scene.id) {
                 let message = format!("`{}` already defines the scene `{}`", other.file, scene.id);
@@ -331,4 +347,26 @@ fn or_report<T>(result: Result<T, Diagnostic>, diagnostics: &mut Vec<Diagnostic>
     result
         .map_err(|diagnostic| diagnostics.push(diagnostic))
         .ok()
+}
+
+/// What keeps a file from being read.
+fn unreadable(path: &str, error: &SourceError) -> Diagnostic {
+    let (line, message, help) = match error {
+        SourceError::NotText { line, .. } => (
+            *line,
+            "the file is not UTF-8 text".to_owned(),
+            Some("save it as UTF-8 in the program it was written with".to_owned()),
+        ),
+        _ => (1, error.to_string(), None),
+    };
+    Diagnostic {
+        code: Code::Syntax,
+        severity: Code::Syntax.severity(),
+        message,
+        file: path.to_owned(),
+        line,
+        col: 1,
+        span: Span::default(),
+        help,
+    }
 }

@@ -26,7 +26,8 @@ pub struct ProjectBundle {
 }
 
 impl ProjectBundle {
-    /// Bundles `source`. The lorebook stays out: it is for writers.
+    /// Bundles `source`. The lorebook stays out: it is for writers. So does what is
+    /// not UTF-8 text, which [`Project::load`](crate::Project::load) reports.
     pub fn new(source: &dyn ProjectSource) -> Result<Self, SourceError> {
         let mut bundle = Self {
             format: BUNDLE_FORMAT,
@@ -39,8 +40,11 @@ impl ProjectBundle {
                 || (path.starts_with("characters/") && path.ends_with(".yaml"))
                 || (path.starts_with("scenes/") && path.ends_with(SCENE_SUFFIX));
             if text {
-                let content = source.read_text(&path)?;
-                bundle.files.insert(path, content);
+                match source.read_text(&path) {
+                    Ok(content) => _ = bundle.files.insert(path, content),
+                    Err(SourceError::NotText { .. }) if path != MANIFEST_FILE => {}
+                    Err(error) => return Err(error),
+                }
             } else if path.starts_with("assets/") || path.starts_with("ui/") {
                 bundle.assets.push(path);
             }

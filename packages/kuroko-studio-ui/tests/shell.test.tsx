@@ -1,4 +1,4 @@
-import { mkdir } from "fs/promises";
+import { mkdir, writeFile } from "fs/promises";
 import { afterEach, expect, test } from "nsh/test";
 
 import { type Opened, openStudio, picture, twice, until } from "./game";
@@ -93,4 +93,20 @@ test("edits are back when Studio ended before they were saved", async () => {
   await app.keyboard.press("mod+s");
   await until(app, async () => (await read(file)) === mine);
   await app.waitUntil(() => !app.shows("label:unsaved changes"));
+});
+
+test("a file that is no text is a problem of its own", async () => {
+  studio = await openStudio({ reducedMotion: true });
+  const { app, folder, write } = studio;
+  await app.keyboard.press("mod+3");
+  // Two characters as GBK has them, which many editors in China save.
+  await writeFile(`${folder}/scenes/ch03.scene.md`, new Uint8Array([0x23, 0x23, 0x20, 0x61, 0x0a, 0xcf, 0xc8, 0xdd, 0x85, 0x0a]));
+  const problem = "label:/^error: the file is not UTF-8 text, scenes.ch03.scene.md line 2/";
+  await app.press("label:Problems and unresolved assets");
+  await app.waitFor(problem);
+  await app.press(problem);
+  await app.waitFor("scenes/ch03.scene.md cannot be shown");
+  await picture(app, "no-text");
+  await write("scenes/ch03.scene.md", "## a\n@ending done\n");
+  await app.waitUntil(() => !app.shows(problem));
 });

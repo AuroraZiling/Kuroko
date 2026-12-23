@@ -32,7 +32,7 @@ stdout. The same input prints the same output. Exit codes: 0 well, 1 the game ha
 
 | Code | Means |
 |---|---|
-| `KRK-E001` | Cannot be read: syntax, an unknown directive or option |
+| `KRK-E001` | Cannot be read: syntax, an unknown directive or option, a file that is not UTF-8 |
 | `KRK-E002` | A variable that is not declared, or of another type |
 | `KRK-E003` | A jump to a label or scene that does not exist |
 | `KRK-E004` | A character or `@call` target that does not exist |

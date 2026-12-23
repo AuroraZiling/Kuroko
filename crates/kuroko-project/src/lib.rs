@@ -51,4 +51,4 @@ pub use crate::{
 };
 
 #[cfg(not(target_arch = "wasm32"))]
-pub use crate::source::DirSource;
+pub use crate::source::{DirSource, read_text};

@@ -341,7 +341,12 @@ export class Studio {
       say({ title: "Translations are edited outside Studio", detail: `${file}, line ${at.line + 1}` });
       return;
     }
-    const { characters, lore } = this.#snapshot();
+    const { characters, lore, problems } = this.#snapshot();
+    const unread = problems.find((problem) => problem.file === file);
+    if (/^(scenes|characters|world)\//.test(file) && unread && this.project.text(file) === null) {
+      say({ title: `${file} cannot be shown`, detail: `${unread.message}: ${unread.help ?? "read the file again later"}.` });
+      return;
+    }
     const character = characters.find((character) => character.file === file);
     const page = lore.find((page) => page.file === file);
     batch(() => {

@@ -250,6 +250,50 @@ fn a_bundle_loads_like_its_directory() {
     assert_eq!(loaded.project.asset_files().count(), 2);
 }
 
+/// "先輩" as GBK has it, which is what many editors in China save.
+const GBK: &[u8] = b"---\nid: x\n---\n\xcf\xc8\xdd\x85\n";
+
+#[test]
+fn a_file_that_is_no_text_is_left_out_and_reported() {
+    let root = std::env::temp_dir().join(format!("kuroko-gbk-{}", std::process::id()));
+    let files = [
+        "characters/x.yaml",
+        "locales/ja.json",
+        "scenes/x.scene.md",
+        "theme.json",
+        "ui/extensions.json",
+        "world/x.md",
+    ];
+    let texts = [("kuroko.json", MANIFEST), ("scenes/main.scene.md", SCENE)];
+    let texts = texts.map(|(path, text)| (path, text.as_bytes()));
+    for (path, bytes) in texts.into_iter().chain(files.map(|path| (path, GBK))) {
+        let path = root.join(path);
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        std::fs::write(path, bytes).unwrap();
+    }
+    let source = kuroko_project::DirSource::new(&root).unwrap();
+    let loaded = Project::load(&source);
+    let bundle = ProjectBundle::new(&source);
+    std::fs::write(root.join("kuroko.json"), GBK).unwrap();
+    let broken = Project::load(&source);
+    let unbundled = ProjectBundle::new(&source);
+    std::fs::remove_dir_all(&root).unwrap();
+
+    let loaded = loaded.unwrap();
+    let mut found: Vec<_> = (loaded.diagnostics.iter())
+        .filter(|found| found.message == "the file is not UTF-8 text")
+        .map(|found| (found.file.as_str(), found.line))
+        .collect();
+    found.sort_unstable();
+    assert_eq!(found, files.map(|file| (file, 4)));
+    assert_eq!(loaded.project.scenes().count(), 1);
+    // The player gets what can be read, and nothing without the manifest.
+    let bundled = Project::load(&bundle.unwrap()).unwrap();
+    assert_eq!(bundled.project.scenes().count(), 1);
+    assert!(matches!(broken, Err(LoadError::Source(_))), "{broken:?}");
+    unbundled.unwrap_err();
+}
+
 #[test]
 fn directories_leave_generated_files_out() {
     let root = std::env::temp_dir().join(format!("kuroko-project-{}", std::process::id()));

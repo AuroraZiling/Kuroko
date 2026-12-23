@@ -5,14 +5,19 @@ use std::collections::BTreeMap;
 use thiserror::Error;
 
 /// Why a project file could not be read.
-#[derive(Debug, Error)]
+#[derive(Debug, Clone, PartialEq, Eq, Error)]
 pub enum SourceError {
     /// There is no such file.
     #[error("`{0}` does not exist")]
     NotFound(String),
     /// The file is not UTF-8 text.
-    #[error("`{0}` is not UTF-8 text")]
-    NotText(String),
+    #[error("`{path}` is not UTF-8 text")]
+    NotText {
+        /// Project-relative path.
+        path: String,
+        /// 1-based line with the first thing that is not.
+        line: u32,
+    },
     /// The system refused.
     #[error("cannot read `{path}`: {message}")]
     Io {
@@ -140,13 +145,26 @@ impl ProjectSource for DirSource {
     }
 
     fn read_text(&self, path: &str) -> Result<String, SourceError> {
-        let bytes = std::fs::read(self.root.join(path)).map_err(|error| match error.kind() {
-            std::io::ErrorKind::NotFound => SourceError::NotFound(path.to_owned()),
-            _ => SourceError::Io {
-                path: path.to_owned(),
-                message: error.to_string(),
-            },
-        })?;
-        String::from_utf8(bytes).map_err(|_| SourceError::NotText(path.to_owned()))
+        read_text(&self.root.join(path), path)
     }
+}
+
+/// Reads the text at `path`, which its project calls `name`.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn read_text(path: &std::path::Path, name: &str) -> Result<String, SourceError> {
+    let name = name.to_owned();
+    let bytes = std::fs::read(path).map_err(|error| match error.kind() {
+        std::io::ErrorKind::NotFound => SourceError::NotFound(name.clone()),
+        _ => SourceError::Io {
+            path: name.clone(),
+            message: error.to_string(),
+        },
+    })?;
+    String::from_utf8(bytes).map_err(|error| {
+        let text = &error.as_bytes()[..error.utf8_error().valid_up_to()];
+        SourceError::NotText {
+            path: name,
+            line: text.iter().filter(|byte| **byte == b'\n').count() as u32 + 1,
+        }
+    })
 }

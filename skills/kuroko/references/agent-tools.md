@@ -27,7 +27,7 @@ While Kuroko Studio has the game open there are four more, and the client is tol
 
 | Tool | Does |
 |---|---|
-| `studio_get_focus` | What the person at Studio has in front of them: scene, line, beat, selection, unsaved files, whether they are `playing` |
+| `studio_get_focus` | What the person at Studio has in front of them: the part of the game (`view`), scene, line, beat, selection, unsaved files, whether they are `playing` |
 | `studio_jump_to` | Opens a scene at a `line`, a `beat` or a `label`, and plays the stage there |
 | `studio_capture_stage` | A picture of the stage as it is now (Windows only for now) |
 | `studio_reload` | Makes Studio read the files at once, and says which had changed |

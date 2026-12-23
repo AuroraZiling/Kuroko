@@ -57,6 +57,20 @@ What is read stands on the page in the size of a book; what is staged stands bes
   beside the chip. A condition is made of a variable, how it is compared and with what. What cannot be said that way is
   written as text, and stays as it was written.
 
+## The stage
+
+While it stands still, what is on the stage is there to be changed. While it plays, a press is one in the game.
+
+- **What can be pressed says so**: a dashed edge and its name come up under the pointer and with the keyboard's focus.
+  The edge stays while it is being changed. Nothing is drawn on the picture otherwise.
+- **A character** opens their faces, as pictures, and the script's named places. Dragged, they go where they are let go.
+- **The picture behind everyone** opens the backgrounds and the event pictures. A name that nothing has yet can be
+  chosen too: a storyboard stands in for it.
+- **The words** are typed over where they stand, in the game's own font and size, with their tags. What keeps them out
+  of the script is said there.
+- **From this line on.** A change goes into the staging right before the line, or a new chip there. Its popup stays open,
+  so that several can be tried, and each is on the stage at once.
+
 A page fits its room. The script is never wider than 960 points, so that its lines stay readable without the stage;
 below 460 its speakers stand over their lines. Below 560 the two sides of a page of notes stand one above the other.
 
@@ -173,6 +187,8 @@ file's last version stays in `.cache/recovered`.
 | A chip is chosen | Its edge takes the accent, fast; its form is there at once | Same |
 | Files are dragged over a card | The card takes the accent, fast | Same |
 | Somebody is dragged on the stage | They follow the pointer, and hold on to the script's named places | Same |
+| The pointer comes to something on the stage | Its edge and its name fade in, fast | Same |
+| Something on the stage is changed | None: it is there at once | |
 | The rehearsal moves the caret | The script scrolls to it | Same |
 | Exporting | A bar that breathes, and what is being done | A still bar |
 | The game opens in Studio, and is left | None: it is there at once | |
@@ -205,8 +221,11 @@ file's last version stays in `.cache/recovered`.
 | Arrows on the story map | To the part in that direction; with Alt they move the card |
 | Enter on a card or on the words of a line | Opens where it is written |
 | Plus, minus, 0 on the story map | Nearer, farther, the whole story |
-| Space, Page Up on the stage | On, and back |
+| Space on the stage | On |
+| Page Down, Page Up on the stage and on what is on it | On, and back |
+| Enter on somebody, on the picture or on the words | Changes them |
 | Arrows on somebody on the stage | Move them by a hundredth, with Shift by five |
+| Enter, Escape in the words on the stage | Keeps them, leaves them as they were. Shift+Enter breaks the line |
 
 Ctrl is Command on a Mac. Everything else is also a stop of Tab, and says its name and state to a screen reader.
 

@@ -34,3 +34,9 @@ export function split(path: string): { folder: string; name: string } {
   const at = Math.max(path.lastIndexOf("/"), path.lastIndexOf("\\"));
   return { folder: path.slice(0, Math.max(at, 0)), name: path.slice(at + 1) };
 }
+
+/** What the script calls a picture, after a word or a file's name. */
+export function keyFor(text: string): string {
+  const key = text.trim().toLowerCase().replace(/[^\p{L}\p{N}.-]+/gu, "_");
+  return key.replace(/^_+|_+$/g, "");
+}

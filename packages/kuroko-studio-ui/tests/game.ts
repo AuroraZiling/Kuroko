@@ -19,12 +19,12 @@ export const slashes = (path: string) => path.replaceAll("\\", "/");
 export const GAMES = `${slashes(homedir())}/${platform() === "windows" ? "AppData/Local/Temp" : ".cache"}/kuroko-studio`;
 export const STARTER = slashes(import.meta.url).replace(/\/packages\/.*$/, "/templates/starter-game");
 
-/** Opens the Studio with the starter game in a folder of its own. */
-export async function openStudio(options: OpenOptions = {}): Promise<Opened> {
+/** Opens the Studio with the starter game in a folder of its own. `kept` is what it remembers of the last time. */
+export async function openStudio(options: OpenOptions = {}, kept: object = {}): Promise<Opened> {
   const place = `${GAMES}/${crypto.randomUUID()}`;
   const folder = `${place}/lantern`;
   await copy(STARTER, folder);
-  const studio = { recents: [{ folder, title: "Lantern Hill" }], scheme: options.colorScheme ?? "light" };
+  const studio = { recents: [{ folder, title: "Lantern Hill" }], scheme: options.colorScheme ?? "light", ...kept };
   const app = await open("../App.tsx", {
     platform: "windows",
     width: 1480,
@@ -62,6 +62,16 @@ export function said(app: App): string {
   const words = (node: AccessibilityNode): string => `${node.name} ${node.children.map(words).join(" ")}`;
   const stage = app.accessibility("id:stage");
   return stage === null ? "" : words(stage);
+}
+
+/** Goes on, line by line, until the stage says `text`. */
+export async function leadTo(app: App, text: string): Promise<void> {
+  for (let step = 0; step < 12; step++) {
+    if (said(app).includes(text)) return;
+    await app.press("label:On to the next line");
+    await app.wait(60);
+  }
+  throw new Error(`the stage never said ${text}, but ${said(app)}`);
 }
 
 /** Opens the game in a window of its own. The first time packages the player, which takes minutes. */

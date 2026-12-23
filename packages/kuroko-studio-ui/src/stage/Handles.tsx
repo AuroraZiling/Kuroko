@@ -1,15 +1,16 @@
-import { computed, type GestureResponderEvent, Image, type JSX, type KeyEvent, resource, signal, Text, View } from "nsh";
+import { computed, type GestureResponderEvent, Image, type JSX, type KeyEvent, resource, signal, View } from "nsh";
 import { type CharacterSnapshot, type StageSnapshot, stageRect } from "kuroko-player-ui";
 
-import { RING } from "../ui";
+import { Popover, RING } from "../ui";
+import { Person, PLACES } from "./Person";
 import type { Rehearsal } from "./rehearsal";
+import { edge, Tag } from "./Tag";
 
 /** How tall a sprite of scale 1 is against the stage, and how wide one without a picture: as the player draws them. */
 const HEIGHT = 0.9;
 const FIGURE_ASPECT = 0.52;
 
-/** Where the script's named places are: `far_left` to `far_right`. */
-const SLOTS = [0.15, 0.25, 0.35, 0.5, 0.65, 0.75, 0.85];
+const SLOTS = PLACES.map(({ x }) => x);
 /** How near a place has to be to hold on to it. */
 const REACH = 0.012;
 /** The pointer has moved, and not only pressed. */
@@ -30,7 +31,7 @@ export interface HandlesProps {
   height: number;
 }
 
-/** Everyone on the stage, to take by the hand. */
+/** Everyone on the stage, to change how they look and to take by the hand. */
 export function Handles(props: HandlesProps): JSX.Element {
   const held = signal<string | null>(null);
   const rect = () => stageRect(props.width, props.height, props.snapshot.width / props.snapshot.height);
@@ -88,6 +89,7 @@ interface HandleProps {
 
 function Handle(props: HandleProps): JSX.Element {
   const { rehearsal } = props;
+  const open = signal(false);
   const picture = computed(() => props.character.layers[0]);
   const aspect = resource(async () => {
     const path = picture();
@@ -102,24 +104,26 @@ function Handle(props: HandleProps): JSX.Element {
     return { left: props.foot.x - anchor_x * width, top: props.foot.y - anchor_y * height, width, height };
   };
 
+  // A press opens what there is to change; one that moves takes them along.
   let from = { pageX: 0, pageY: 0, x: 0, y: 0 };
-  let moved = false;
-  const grant = ({ pageX, pageY }: GestureResponderEvent) => {
-    from = { pageX, pageY, x: props.character.x, y: props.character.y };
-    moved = false;
+  let way = { dx: 0, dy: 0 };
+  const moves = (_: unknown, { dx, dy }: { dx: number; dy: number }) => {
+    way = { dx, dy };
+    return Math.hypot(dx, dy) > SLACK;
+  };
+  const lift = ({ pageX, pageY }: GestureResponderEvent) => {
+    from = { pageX: pageX - way.dx, pageY: pageY - way.dy, x: props.character.x, y: props.character.y };
+    open.set(false);
+    props.onHold(true);
     return true;
   };
   const drag = ({ pageX, pageY }: GestureResponderEvent) => {
-    const [dx, dy] = [pageX - from.pageX, pageY - from.pageY];
-    if (!moved && Math.hypot(dx, dy) < SLACK) return;
-    if (!moved) props.onHold(true);
-    moved = true;
     const { width, height } = props.unit;
-    rehearsal.carry(props.character.id, hold(from.x + dx / width, SLOTS), hold(from.y + dy / height, [from.y, 1]));
+    const [x, y] = [from.x + (pageX - from.pageX) / width, from.y + (pageY - from.pageY) / height];
+    rehearsal.carry(props.character.id, hold(x, SLOTS), hold(y, [from.y, 1]));
   };
   const drop = () => {
     props.onHold(false);
-    if (!moved) return rehearsal.step();
     if (props.character.x === from.x && props.character.y === from.y) rehearsal.letGo();
     else rehearsal.put(props.character.id, props.character.x, props.character.y);
   };
@@ -145,31 +149,35 @@ function Handle(props: HandleProps): JSX.Element {
     }, NUDGED_MS);
   };
   return (
-    <View
-      focusable
-      role="button"
-      accessibilityLabel={`${props.character.name}, ${props.character.expression}`}
-      accessibilityHint="Drag it, or press the arrow keys, to place it on the stage"
-      class={`group absolute cursor-grab rounded-sm border border-dashed ${props.held ? "cursor-grabbing border-accent" : "border-transparent hover:border-accent/70"} ${RING}`}
-      style={{ ...box(), zIndex: props.character.z }}
-      onStartShouldSetResponder={() => true}
-      onResponderTerminationRequest={() => false}
-      onResponderGrant={grant}
-      onResponderMove={drag}
-      onResponderRelease={drop}
-      onResponderTerminate={() => {
-        props.onHold(false);
-        rehearsal.letGo();
-      }}
-      onKeyDown={nudge}
+    <Popover
+      label={props.character.name}
+      open={open()}
+      placement="left"
+      align="center"
+      onOpenChange={open.set}
+      trigger={
+        <View
+          role="button"
+          accessibilityLabel={`${props.character.name}, ${props.character.expression}`}
+          accessibilityHint="Changes the expression. Drag it, or press the arrow keys, to move it"
+          class={`group absolute items-start rounded-sm p-1 ${props.held ? "cursor-grabbing" : "cursor-grab"} ${edge(props.held || open())} ${RING}`}
+          style={{ ...box(), zIndex: props.character.z }}
+          onMoveShouldSetResponder={moves}
+          onResponderTerminationRequest={() => false}
+          onResponderGrant={lift}
+          onResponderMove={drag}
+          onResponderRelease={drop}
+          onResponderTerminate={() => {
+            props.onHold(false);
+            rehearsal.letGo();
+          }}
+          onKeyDown={nudge}
+        >
+          <Tag held={props.held || open()} label={props.held ? `${props.character.x}, ${props.character.y}` : props.character.name} />
+        </View>
+      }
     >
-      <View
-        class={`pointer-events-none absolute top-1 left-1 rounded-(--radius-control) bg-tip px-1.5 py-0.5 ${props.held ? "" : "opacity-0 transition-opacity duration-120 group-hover:opacity-100 group-focus-visible:opacity-100"}`}
-      >
-        <Text class="text-note text-tip-foreground tabular-nums">
-          {props.held ? `${props.character.x}, ${props.character.y}` : props.character.name}
-        </Text>
-      </View>
-    </View>
+      <Person rehearsal={rehearsal} character={props.character} />
+    </Popover>
   );
 }

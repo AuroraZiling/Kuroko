@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "nsh/test";
 
-import { type Opened, openStudio, picture, said, windowed } from "./game";
+import { leadTo, type Opened, openStudio, picture, said, windowed } from "./game";
 
 const FILE = "scenes/ch01_post_office.scene.md";
 let studio: Opened;
@@ -9,16 +9,6 @@ beforeEach(async () => {
   await studio.app.waitFor("id:stage");
 });
 afterEach(() => studio.end());
-
-/** Goes on until the story is at `text`. */
-async function until(text: string) {
-  for (let step = 0; step < 12; step++) {
-    if (said(studio.app).includes(text)) return;
-    await studio.app.press("label:On to the next line");
-    await studio.app.wait(60);
-  }
-  throw new Error(`the stage never said ${text}, but ${said(studio.app)}`);
-}
 
 /** Saves, and reads the line of the script that starts with `start`. */
 async function written(start: string) {
@@ -29,7 +19,7 @@ async function written(start: string) {
 
 test("a sprite is dragged to its place in the script", async () => {
   const { app } = studio;
-  await until("I had you down");
+  await leadTo(app, "I had you down");
   const before = app.layout("label:Rin, normal");
   await app.drag("label:Rin, normal", { x: -60, y: 0 });
   const line = await written("@show rin/normal");
@@ -62,20 +52,30 @@ test("the stage shows each place that is written, also where nothing leads", asy
 test("the arrow keys place a sprite as well", async () => {
   const { app } = studio;
   if (!(await windowed(app, "keys on a sprite"))) return;
-  await until("I had you down");
-  // Back over the buttons before the one that was pressed last.
-  for (let tab = 0; tab < 4; tab++) await app.keyboard.press("shift+tab");
+  await leadTo(app, "I had you down");
+  // Back over the buttons before the one that was pressed last, and the words.
+  for (let tab = 0; tab < 5; tab++) await app.keyboard.press("shift+tab");
   await app.keyboard.press("right");
   await app.keyboard.press("right");
   await app.keyboard.press("shift+up");
   await app.wait(700);
   expect(await written("@show rin/normal")).toContain("at=(0.52, 0.95)");
+  // Enter opens what there is to change, and Space chooses there: neither goes on in the story.
+  await app.keyboard.press("enter");
+  await app.waitFor("id:person");
+  await app.wait(200);
+  await app.keyboard.press("right");
+  await app.keyboard.press("space");
+  await app.waitUntil(() => app.count("label:Rin, normal") === 0);
+  expect(said(app)).toContain("I had you down");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => app.count("id:person") === 0);
 });
 
 test("the transport leads the story and the caret", async () => {
   const { app } = studio;
   expect(app.enabled("label:Back one line")).toBe(false);
-  await until("The register needs a name");
+  await leadTo(app, "The register needs a name");
   await app.press("label:Back one line");
   await app.waitUntil(() => said(studio.app).includes("I had you down"));
   await app.press("label:From the beginning");

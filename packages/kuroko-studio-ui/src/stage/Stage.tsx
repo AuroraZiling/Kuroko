@@ -6,6 +6,8 @@ import { storyFont } from "../theme";
 import { Empty, IconButton, RING } from "../ui";
 import { Handles } from "./Handles";
 import type { Rehearsal } from "./rehearsal";
+import { Scenery } from "./Scenery";
+import { Writing } from "./Words";
 
 /** What of a high pane is left below the stage, for its buttons and what is set there. */
 const BELOW = 220;
@@ -19,7 +21,7 @@ export function Stage(props: { rehearsal: Rehearsal }): JSX.Element {
     const [on, heard] = [rehearsal.inView(), settings().sound && !rehearsal.hushed()];
     queueMicrotask(() => (on ? rehearsal.listen(heard) : rehearsal.rest()));
   });
-  const playing = () => rehearsal.player()?.auto() ?? false;
+
   const started = () => (rehearsal.player()?.view() ?? null) !== null;
   /** The stage's shape in its room: a wide pane is not high enough for all of its width. */
   const height = () => {
@@ -59,8 +61,8 @@ export function Stage(props: { rehearsal: Rehearsal }): JSX.Element {
             onPress={() => rehearsal.back()}
           />
           <IconButton
-            icon={playing() ? "stop" : "play"}
-            label={playing() ? "Stop" : "Play from here"}
+            icon={rehearsal.playing() ? "stop" : "play"}
+            label={rehearsal.playing() ? "Stop" : "Play from here"}
             placement="top"
             onPress={() => rehearsal.play()}
           />
@@ -101,6 +103,12 @@ function Scene(props: { rehearsal: Rehearsal; player: Player }): JSX.Element {
     return fit_mode === "cover_safe" ? { x: 0, y: 0, ...room() } : stageRect(room().width, room().height, width / height);
   };
   const stage = () => rehearsal.draft() ?? player.stage();
+  /** What is there can be changed: while the story plays, a press is one in the game. */
+  const still = () => !rehearsal.playing() && !rehearsal.ended();
+  const font = () => storyFont(player.game().theme);
+  const writing = new Writing(rehearsal, player, font);
+  // What is on it hears its own keys.
+  let focused = false;
   cleanup(() => (rehearsal.view = null));
   return (
     <View
@@ -116,8 +124,8 @@ function Scene(props: { rehearsal: Rehearsal; player: Player }): JSX.Element {
           role="group"
           testID="stage"
           accessibilityLabel="Stage"
-          accessibilityHint="Press it, or Space, to go on"
-          class={`absolute overflow-hidden rounded-(--radius-card) bg-stage ${storyFont(player.game().theme)} ${RING}`}
+          accessibilityHint="Space goes on, Page Up goes back. What is on it can be changed"
+          class={`absolute overflow-hidden rounded-(--radius-card) bg-stage ${font()} ${RING}`}
           style={{
             left: picture().x,
             top: picture().y,
@@ -125,24 +133,33 @@ function Scene(props: { rehearsal: Rehearsal; player: Player }): JSX.Element {
             height: picture().height,
           }}
           onPress={() => rehearsal.step()}
+          onFocus={() => {
+            focused = true;
+          }}
+          onBlur={() => {
+            focused = false;
+          }}
           onKeyDown={({ key }) => {
-            if (key === " " || key === "Enter") rehearsal.step();
+            if (key === "PageDown" || (focused && (key === " " || key === "Enter"))) rehearsal.step();
             if (key === "PageUp") rehearsal.back();
           }}
         >
           <StageView player={player} state={rehearsal.draft()} width={picture().width} height={picture().height} />
-          <If when={stage()}>
+          <If when={still() ? stage() : null}>
             {(now) => (
-              <Handles
-                rehearsal={rehearsal}
-                snapshot={now().snapshot}
-                url={player.url}
-                width={picture().width}
-                height={picture().height}
-              />
+              <>
+                <Scenery rehearsal={rehearsal} snapshot={now().snapshot} />
+                <Handles
+                  rehearsal={rehearsal}
+                  snapshot={now().snapshot}
+                  url={player.url}
+                  width={picture().width}
+                  height={picture().height}
+                />
+              </>
             )}
           </If>
-          <Story rehearsal player={player} width={picture().width} height={picture().height} />
+          <Story rehearsal retouch={writing} player={player} width={picture().width} height={picture().height} />
           <If when={settings().safeArea}>
             <SafeArea player={player} width={picture().width} height={picture().height} />
           </If>

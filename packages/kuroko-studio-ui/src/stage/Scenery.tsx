@@ -1,0 +1,130 @@
+import { type JSX, Scroll, signal, Text, View } from "nsh";
+import { RadioGroup } from "nsh/base";
+import type { Backdrop, StageSnapshot } from "kuroko-player-ui";
+
+import { keyFor, pickAsset } from "../files";
+import { IconButton, Popover, RING, TextInput } from "../ui";
+import { PictureOption } from "./PictureOption";
+import type { Rehearsal } from "./rehearsal";
+import { edge, Tag } from "./Tag";
+
+type Kind = Backdrop["kind"];
+
+/** The picture behind everyone: a press on it opens what it can be. */
+export function Scenery(props: { rehearsal: Rehearsal; snapshot: StageSnapshot }): JSX.Element {
+  const open = signal(false);
+  const now = () => props.snapshot.backdrop;
+  // A page of text blurs what is behind it.
+  const paged = () => props.rehearsal.player()?.view()?.mode === "nvl";
+  const name = () => `${now()?.kind === "cg" ? "Event picture" : "Background"}: ${now()?.key ?? "none"}`;
+  return (
+    <Popover
+      label="Background"
+      open={open()}
+      align="center"
+      onOpenChange={open.set}
+      trigger={
+        <View
+          role="button"
+          accessibilityLabel={name()}
+          accessibilityHint="Changes the picture"
+          class={`group absolute inset-0 items-start rounded-(--radius-card) p-1 ${edge(open())} ${RING}`}
+        >
+          <If when={!paged()}>
+            <Tag label={name()} held={open()} />
+          </If>
+        </View>
+      }
+    >
+      <Pictures rehearsal={props.rehearsal} now={now()} />
+    </Popover>
+  );
+}
+
+interface Picture {
+  key: string;
+  layers: string[];
+  description?: string | null;
+}
+
+const KINDS: { kind: Kind; title: string }[] = [
+  { kind: "bg", title: "Backgrounds" },
+  { kind: "cg", title: "Event pictures" },
+];
+
+/** Every picture that can be there, drawn or still to be. */
+function Pictures(props: { rehearsal: Rehearsal; now: Backdrop | null }): JSX.Element {
+  const { rehearsal } = props;
+  const { studio } = rehearsal;
+  const query = signal("");
+  const wanted = () => keyFor(query());
+  const all = (kind: Kind): Picture[] => {
+    const { assets, unresolved } = studio.snapshot();
+    const drawn = assets.filter((asset) => asset.kind === kind).map(({ key, file }) => ({ key, layers: [studio.url(file)] }));
+    const missing = unresolved
+      .filter((asset) => asset.kind === kind)
+      .map(({ key, description }) => ({ key, layers: [], description }));
+    return [...drawn, ...missing];
+  };
+  const fitting = (kind: Kind): Picture[] => all(kind).filter(({ key }) => key.toLowerCase().includes(wanted()));
+  /** A name that nothing has yet: the stage shows it as a storyboard until there is a picture. */
+  const fresh = () => wanted() !== "" && !KINDS.some(({ kind }) => all(kind).some(({ key }) => key === wanted()));
+  const shown = (kind: Kind, key: string) => props.now?.kind === kind && props.now.key === key;
+  const choose = (kind: Kind, key: string) => rehearsal.backdrop(kind, key);
+  const bring = async () => {
+    const file = await pickAsset("bg");
+    const placed = file && studio.importAsset("bg", null, file);
+    const key = placed && studio.snapshot().assets.find((asset) => asset.file === placed)?.key;
+    if (key) choose("bg", key);
+  };
+  return (
+    <View class="w-95 gap-3" testID="scenery">
+      <View class="flex-row items-center gap-1.5">
+        <TextInput
+          class="flex-1"
+          label="Find a picture, or name a new one"
+          icon="search"
+          placeholder="Find, or name a new one"
+          value={query()}
+          onInput={query.set}
+        />
+        <IconButton icon="export" label="Import a background" onPress={() => void bring()} />
+      </View>
+      <Scroll class="-mx-1 max-h-72">
+        <View class="gap-2 px-1 py-0.5">
+          <Each of={KINDS} key={({ kind }) => kind}>
+            {(group) => (
+              <If when={fitting(group().kind).length > 0}>
+                <View class="gap-1">
+                  <Text class="text-note font-medium text-muted-foreground">{group().title}</Text>
+                  <RadioGroup accessibilityLabel={group().title} class="flex-row flex-wrap gap-1">
+                    <Each of={fitting(group().kind)} key={({ key }) => key}>
+                      {(picture) => (
+                        <PictureOption
+                          shape="scene"
+                          name={picture().key}
+                          layers={picture().layers}
+                          description={picture().description}
+                          checked={shown(group().kind, picture().key)}
+                          first={query() === "" && shown(group().kind, picture().key)}
+                          onChoose={() => choose(group().kind, picture().key)}
+                        />
+                      )}
+                    </Each>
+                  </RadioGroup>
+                </View>
+              </If>
+            )}
+          </Each>
+          <If when={fresh()}>
+            <RadioGroup accessibilityLabel="New" class="gap-1">
+              <Text class="text-note font-medium text-muted-foreground">New, still to be drawn</Text>
+              <PictureOption shape="scene" name={wanted()} layers={[]} checked={false} onChoose={() => choose("bg", wanted())} />
+            </RadioGroup>
+          </If>
+        </View>
+      </Scroll>
+      <Text class="text-note text-faint">From this line on.</Text>
+    </View>
+  );
+}

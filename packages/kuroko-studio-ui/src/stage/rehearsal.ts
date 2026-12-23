@@ -1,11 +1,26 @@
 import { type Accessor, type Signal, signal, type ViewRef } from "nsh";
-import { nativeSound, Player, type Session, STAND_INS, type StageState } from "kuroko-player-ui";
+import { type Backdrop, nativeSound, Player, type Session, STAND_INS, type StageState } from "kuroko-player-ui";
 
 import type { Position, Range } from "../native/types";
 import { settings } from "../settings";
 import type { Studio } from "../studio";
 import { complain } from "../ui";
 import { type Anchor, type Native, sessionOf } from "./session";
+
+/** Where a beat is written. */
+interface Place {
+  file: string;
+  range: Range;
+}
+
+/** What is said at a beat, with its tags. */
+export interface Words {
+  text: string;
+  /** Whether the beat is still on the stage. */
+  here: () => boolean;
+  /** Writes others into the script. Throws what is wrong with them. */
+  write: (words: string) => void;
+}
 
 const keyOf = (anchor: Anchor) => `${anchor.scene}#${anchor.label}:${anchor.ordinal}`;
 
@@ -27,7 +42,7 @@ const NOTHING_KEPT = {
  * itself, the caret follows it.
  */
 export class Rehearsal {
-  readonly #studio: Studio;
+  readonly studio: Studio;
   readonly #player: Signal<Player | null> = signal(null);
   #native: Native | null = null;
   /** The studio's revision the session has. */
@@ -41,7 +56,7 @@ export class Rehearsal {
   hushed: () => boolean = () => false;
   /** Whether the stage is on the screen. */
   inView(): boolean {
-    return this.#studio.view() === "write" && settings().stage;
+    return this.studio.view() === "write" && settings().stage;
   }
   /** The stage beside the page, while it is there. */
   view: ViewRef | null = null;
@@ -49,7 +64,7 @@ export class Rehearsal {
   readonly #ended = signal(false);
 
   constructor(studio: Studio) {
-    this.#studio = studio;
+    this.studio = studio;
   }
 
   /** The player on the stage; `null` while the files are no game yet. */
@@ -67,12 +82,12 @@ export class Rehearsal {
 
   /** Shows the beat at the caret, with the latest changes. */
   attend(): void {
-    const { project, writing } = this.#studio;
+    const { project, writing } = this.studio;
     // The project is told soon, and this is called again.
     if (this.#closed || writing) return;
     try {
       const player = this.#player() ?? this.#open();
-      const revision = this.#studio.revision();
+      const revision = this.studio.revision();
       let lost = false;
       if (revision !== this.#revision) {
         this.#revision = revision;
@@ -81,7 +96,7 @@ export class Rehearsal {
         // What was played no longer leads here: the stage is as it was before the change.
         lost = this.#report()?.exact === false;
       }
-      const caret = this.#studio.caret();
+      const caret = this.studio.caret();
       const anchor = caret && (project.beatAt(caret.file, caret.at.line, caret.at.column) as Anchor | null);
       if (anchor === null) return;
       const now = this.#anchor();
@@ -96,7 +111,7 @@ export class Rehearsal {
       player.remote({ op: "jump", anchor });
     } catch (error) {
       // The panel of problems says why; the last picture stays.
-      if (this.#studio.snapshot().broken === null) complain("The rehearsal stopped", error);
+      if (this.studio.snapshot().broken === null) complain("The rehearsal stopped", error);
     }
   }
 
@@ -105,7 +120,7 @@ export class Rehearsal {
     this.#led = false;
     this.#sent.clear();
     this.attend();
-    const wanted = this.#studio.project.beatAt(file, at.line, at.column) as Anchor | null;
+    const wanted = this.studio.project.beatAt(file, at.line, at.column) as Anchor | null;
     const now = this.#anchor();
     return wanted !== null && now !== null && keyOf(wanted) === keyOf(now);
   }
@@ -117,17 +132,17 @@ export class Rehearsal {
   }
 
   #open(): Player {
-    const { project } = this.#studio;
+    const { project } = this.studio;
     const native = project.rehearse();
     const player = new Player({
       session: sessionOf(project, native, NOTHING_KEPT),
       sound: nativeSound(native as unknown as Session),
-      url: (path) => this.#studio.url(path),
+      url: (path) => this.studio.url(path),
       custom: STAND_INS,
       onBeat: () => this.#heard(),
     });
     this.#native = native;
-    this.#revision = this.#studio.revision();
+    this.#revision = this.studio.revision();
     this.#player.set(player);
     this.listen(settings().sound && !this.hushed());
     return player;
@@ -150,23 +165,28 @@ export class Rehearsal {
     this.#ended.set(player?.view()?.beat.type === "ended");
     const anchor = this.#anchor();
     if (!this.#led || anchor === null) return;
-    const place = this.#studio.project.placeOf(anchor) as { file: string; range: Range } | null;
+    const place = this.studio.project.placeOf(anchor) as Place | null;
     if (place === null) return;
     this.#sent.set(keyOf(anchor), performance.now());
-    this.#studio.follow(place.file, place.range.start);
+    this.studio.follow(place.file, place.range.start);
   }
 
   // Being led on
 
   #lead(go: (player: Player) => void): void {
-    this.#studio.settle();
+    this.studio.settle();
     const player = this.#player();
     if (player === null) return;
     this.#led = true;
     go(player);
   }
 
-  /** What a press does in the game: finishes the line, or goes on. */
+  /** Whether it goes on by itself. */
+  playing(): boolean {
+    return this.#player()?.auto() ?? false;
+  }
+
+  /** What a press does in the game: finishes the line, goes on, or stops what goes on by itself. */
   step(): void {
     if (!this.#ended()) this.#lead((player) => (player.screen() === "title" ? player.start() : player.press()));
   }
@@ -197,7 +217,7 @@ export class Rehearsal {
   /** Lets it be heard, or not. The music starts where the story is. */
   listen(on: boolean): void {
     if (this.#native === null) return;
-    this.#studio.project.sound(this.#native, on);
+    this.studio.project.sound(this.#native, on);
     const anchor = this.#anchor();
     if (on && anchor !== null) this.#player()?.remote({ op: "jump", anchor });
   }
@@ -208,7 +228,7 @@ export class Rehearsal {
     this.listen(false);
   }
 
-  // Moving someone
+  // Changing the beat on the stage: what is changed holds from there on
 
   /** Shows `character` standing at a point, before it is written. */
   carry(character: string, x: number, y: number): void {
@@ -226,18 +246,75 @@ export class Rehearsal {
 
   /** Writes where `character` stands into the script. */
   put(character: string, x: number, y: number): void {
-    const studio = this.#studio;
-    studio.settle();
+    if (!this.#change("The place was not written", (anchor) => this.studio.project.place(anchor, character, x, y))) this.letGo();
+  }
+
+  /** `character` shows another expression. */
+  express(character: string, expression: string): void {
+    this.#change("The expression was not written", (anchor) => this.studio.project.express(anchor, character, expression));
+  }
+
+  /** Another picture is behind everyone. */
+  backdrop(kind: Backdrop["kind"], key: string): void {
+    this.#change("The picture was not written", (anchor) => this.studio.project.backdrop(anchor, kind, key));
+  }
+
+  /** Writes what is changed at the beat on the stage into the script. Whether it could. */
+  #change(failure: string, change: (anchor: Anchor) => unknown): boolean {
+    this.#stop();
+    this.studio.settle();
     const anchor = this.#anchor();
-    if (anchor === null) return this.letGo();
+    if (anchor === null) return false;
     try {
-      const { file, text } = studio.project.place(anchor, character, x, y) as { file: string; text: string };
-      studio.write(file, text, "tool");
-      studio.settle();
+      this.#write(change(anchor), anchor);
+      return true;
     } catch (error) {
-      this.letGo();
-      complain("The place was not written", error);
+      complain(failure, error);
+      return false;
     }
+  }
+
+  #write(changed: unknown, anchor: Anchor): void {
+    const { studio } = this;
+    const { project } = studio;
+    const { file, text } = changed as { file: string; text: string };
+    studio.write(file, text, "tool");
+    studio.settle();
+    // An editor that is not in view leaves the caret where the beat was.
+    const caret = studio.caret();
+    const now = caret && (project.beatAt(caret.file, caret.at.line, caret.at.column) as Anchor | null);
+    if (now !== null && keyOf(now) !== keyOf(anchor)) {
+      const place = project.placeOf(anchor) as Place | null;
+      if (place !== null) studio.look(place.file, place.range.start);
+    }
+    this.attend();
+  }
+
+  /** The words of the beat on the stage, to be changed there; `null` where the script has none for it. */
+  words(): Words | null {
+    this.#stop();
+    this.studio.settle();
+    const { project } = this.studio;
+    let anchor = this.#anchor();
+    const text = anchor && project.words(anchor);
+    if (anchor === null || text === null) return null;
+    const key = keyOf(anchor);
+    const own = this.#player()?.view()?.beat.type === "line";
+    return {
+      text,
+      here: () => {
+        const now = this.#anchor();
+        return now !== null && keyOf(now) === key;
+      },
+      write: (words) => {
+        this.studio.settle();
+        const place = project.placeOf(anchor!) as Place | null;
+        this.#write(project.say(anchor!, words), anchor!);
+        // A beat is known by its words.
+        const { line, column } = place?.range.start ?? { line: 0, column: 0 };
+        if (own && place !== null) anchor = (project.beatAt(place.file, line, column) as Anchor | null) ?? anchor;
+      },
+    };
   }
 
   close(): void {

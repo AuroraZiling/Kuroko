@@ -1,16 +1,10 @@
 import { type Accessor, Image, type JSX, signal, Text, View } from "nsh";
 import { Button as Base } from "nsh/base";
 
-import { droppedFiles, pickAsset, split } from "../files";
+import { droppedFiles, keyFor, pickAsset, split } from "../files";
 import type { CharacterCard } from "../native/types";
 import type { Studio } from "../studio";
 import { type Commands, ContextMenu, Dialog, Field, Icon, Menu, RING, TextInput } from "../ui";
-
-/** An expression's key after a word or a file's name. */
-export function expressionKey(text: string): string {
-  const key = text.trim().toLowerCase().replace(/[^\p{L}\p{N}.-]+/gu, "_");
-  return key.replace(/^_+|_+$/g, "");
-}
 
 const FILES = "border-accent bg-chosen";
 
@@ -31,7 +25,7 @@ export function Expressions(props: { studio: Studio; character: Accessor<Charact
     over.set(null);
     for (const file of files) {
       const name = split(file).name;
-      const key = expressionKey(name.slice(0, name.lastIndexOf(".")));
+      const key = keyFor(name.slice(0, name.lastIndexOf(".")));
       if (key !== "") studio.importExpression(character().id, key, file);
     }
   };
@@ -53,7 +47,7 @@ export function Expressions(props: { studio: Studio; character: Accessor<Charact
     const question = asked();
     asked.set(null);
     if (question?.kind === "add") {
-      const key = expressionKey(words());
+      const key = keyFor(words());
       if (key !== "") studio.setCharacter(character().id, path(key), { placeholder: `${character().name}, ${words().trim()}` });
     } else if (question?.kind === "describe") {
       studio.setCharacter(character().id, path(question.key), { placeholder: words().trim() });

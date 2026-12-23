@@ -37,9 +37,9 @@ test("a game from nothing to its exports", async () => {
   await app.press("label:Add an expression");
   await app.type("role:dialog >> label:Name", "smile");
   await app.press("Add");
-  await app.waitFor("label:smile, to draw");
-  await app.dropFiles("label:smile, to draw", [`file:///${STARTER}/assets/bg/hill.png`]);
-  await app.waitFor("label:smile, drawn");
+  await app.waitFor("label:smile, still to be drawn");
+  await app.dropFiles("label:smile, still to be drawn", [`file:///${STARTER}/assets/bg/hill.png`]);
+  await app.waitFor("id:figure >> label:Mio, smile");
   await shot("2-cast");
 
   // Written as it looks, then as it is written.
@@ -75,9 +75,9 @@ test("a game from nothing to its exports", async () => {
 
   // On the stage, moved by hand.
   await app.press("text:The last one is always late.");
-  await app.waitFor("label:Mio, smile");
+  await app.waitFor("id:stage >> label:Mio, smile");
   await app.wait(1200);
-  await app.drag("label:Mio, smile", { x: 70, y: 0 });
+  await app.drag("id:stage >> label:Mio, smile", { x: 70, y: 0 });
   await app.wait(400);
   await app.keyboard.press("mod+s");
   await app.wait(400);

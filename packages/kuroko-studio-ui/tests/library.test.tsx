@@ -107,6 +107,29 @@ test("a face goes to a line, and to whoever is on the stage", async () => {
   await app.waitFor("id:stage >> label:Rin, shy");
 });
 
+/** What the character looks like, large. */
+const FIGURE = "id:figure >> text:Drop its picture here";
+
+test("a page steps aside for what is dragged out of it", async () => {
+  const { app } = studio;
+  await app.press("Cast");
+  await app.press("label:/^Rin, /");
+  await app.waitFor("id:figure");
+  const before = await studio.read(FILE);
+  await app.dragAndHold(FIGURE, way(FIGURE, "id:stage", { x: 0.25, y: 0.4 }));
+  await app.waitFor("label:Scene");
+  // Put back, the page is there again.
+  await app.keyboard.press("Escape");
+  await app.waitUntil(() => !app.shows("label:Scene"));
+  await app.drop();
+  expect(app.shows("id:figure")).toBe(true);
+  expect(await studio.read(FILE)).toBe(before);
+  // On the stage it does something, and the page stays.
+  await app.drag(FIGURE, way(FIGURE, "id:stage", { x: 0.25, y: 0.4 }));
+  await app.waitFor("id:stage >> label:Rin, normal");
+  expect(await saved()).toContain("\n@show rin/normal at=left\n");
+});
+
 test("a sound is listened to, and comes with a line", async () => {
   const { app } = studio;
   await app.press("Sound");

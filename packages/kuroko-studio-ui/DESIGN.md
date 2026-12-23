@@ -57,6 +57,8 @@ or onto the stage the same way: it is dragged there, or pressed, which puts it i
 - **On the stage** somebody comes in where they are let go, a picture is behind everyone, and a sound comes with the
   line. A variable has nothing to do there, and says so.
 - **Escape puts it back.** While something is held, nothing under the pointer answers to it.
+- **Somebody's page** shows one of their faces at full height, and all of them beside it. The page steps aside for the
+  script while a face is dragged out of it. The script stays when it was dropped there.
 - **Files** from the computer are dropped on the group they belong to; texts on the notes, as pages.
 
 ## The script
@@ -209,6 +211,7 @@ file's last version stays in `.cache/recovered`.
 | Files are dragged over a card | The card takes the accent, fast | Same |
 | Something of a list is dragged | Its picture and what it will do at the pointer; the bar, the frame or the stage shows it at once | Same |
 | It is held at the edge of the script | The script scrolls, faster nearer to the edge | Same |
+| Somebody's page steps aside | None: the script is there at once | |
 | A sound is listened to | Its sign and its time change at once | Same |
 | Somebody is dragged on the stage | They follow the pointer, and hold on to the script's named places | Same |
 | The pointer comes to something on the stage | Its edge and its name fade in, fast | Same |

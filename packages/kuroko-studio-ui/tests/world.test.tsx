@@ -22,27 +22,32 @@ test("a character is made with an expression, described and drawn", async () => 
   await app.press("label:Add an expression");
   await app.type("role:dialog >> label:Name", "smile");
   await app.press("Add");
-  await app.waitFor("label:smile, to draw");
-  await app.press("label:smile, to draw");
+  await app.waitFor("label:smile, still to be drawn");
+  // It is the one that is shown large.
+  await app.press("label:What to do with smile");
+  await app.press("Describe for the artist…");
   await app.clear("label:Description");
   await app.type("label:Description", "A crooked grin");
   await app.press("Describe");
   await app.waitUntil(() => app.texts().includes("A crooked grin"));
   expect(await studio.read("characters/mio.yaml")).toContain("A crooked grin");
 
-  await app.dropFiles("label:smile, to draw", [`file:///${STARTER}/assets/bg/hill.png`]);
-  await app.waitFor("label:smile, drawn");
+  await app.dropFiles("label:smile, still to be drawn", [`file:///${STARTER}/assets/bg/hill.png`]);
+  await app.waitFor("label:smile");
+  await app.waitFor("id:figure >> label:Mio, smile");
   await picture(app, "expressions");
 });
 
 test("the menu of an expression takes it away", async () => {
   const { app } = studio;
   await app.press("Rin");
-  await app.waitFor("label:shy, to draw");
+  await app.press("label:shy, still to be drawn");
   await app.press("label:What to do with shy");
   await picture(app, "expression-menu");
   await app.press("Remove");
-  await app.waitUntil(() => !app.shows("label:shy, to draw"));
+  await app.waitUntil(() => !app.shows("label:shy, still to be drawn"));
+  // Another one is shown large in its place.
+  await app.waitFor("label:What to do with normal");
   expect((await studio.read("characters/rin.yaml")).includes("shy")).toBe(false);
 });
 

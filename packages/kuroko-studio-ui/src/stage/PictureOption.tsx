@@ -6,7 +6,7 @@ import { Icon, RING } from "../ui";
 export interface PictureOptionProps {
   /** What the script calls it. */
   name: string;
-  shape: "face" | "scene";
+  shape: "face" | "scene" | "portrait";
   /** Where to load it from, from the lowest layer to the highest. None: it is still to be drawn. */
   layers: readonly string[];
   /** What it is to show. */
@@ -17,7 +17,11 @@ export interface PictureOptionProps {
   onChoose: () => void;
 }
 
-const SIZES = { face: { option: "w-19", picture: "h-20", words: "line-clamp-4" }, scene: { option: "w-31", picture: "h-16.5", words: "line-clamp-3" } } as const;
+const SIZES = {
+  face: { option: "w-19", picture: "h-20", words: "line-clamp-4" },
+  portrait: { option: "w-25", picture: "h-28", words: "line-clamp-5" },
+  scene: { option: "w-31", picture: "h-16.5", words: "line-clamp-3" },
+} as const;
 
 /** One picture of a `RadioGroup`. */
 export function PictureOption(props: PictureOptionProps): JSX.Element {
@@ -43,7 +47,7 @@ export function PictureOption(props: PictureOptionProps): JSX.Element {
           else={
             <If
               when={props.description}
-              else={<Icon name={props.shape === "face" ? "person" : "image"} class="tint-faint" />}
+              else={<Icon name={props.shape === "scene" ? "image" : "person"} class="tint-faint" />}
             >
               {(description) => <Text class={`text-center text-note text-muted-foreground ${SIZES[props.shape].words}`}>{description()}</Text>}
             </If>
@@ -52,7 +56,7 @@ export function PictureOption(props: PictureOptionProps): JSX.Element {
           <Each of={props.layers as string[]} key={(layer) => layer}>
             {(layer) => (
               // A face is at the top of a standing figure.
-              <Image src={layer()} class={`absolute inset-0 object-cover ${props.shape === "face" ? "object-top" : ""}`} />
+              <Image src={layer()} class={`absolute inset-0 object-cover ${props.shape === "scene" ? "" : "object-top"}`} />
             )}
           </Each>
         </If>

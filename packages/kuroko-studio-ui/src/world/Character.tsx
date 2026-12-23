@@ -29,7 +29,7 @@ export function Character(props: { studio: Studio; character: Accessor<Character
         />
       </View>
 
-      <Section title="Expressions" hint="Drop pictures on a card, or beside the cards to add new ones.">
+      <Section title="Expressions" hint="Drag one into the script or onto the stage. Drop pictures on a face, or beside them to add new ones.">
         <Expressions studio={studio} character={character} />
       </Section>
 

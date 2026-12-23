@@ -23,10 +23,13 @@ export interface NumberInputProps {
 export function NumberInput(props: NumberInputProps) {
   const draft = signal(untracked(() => props.value));
   let editing = false;
+  // What changes elsewhere shows, but never over what was typed.
+  let known = untracked(() => props.value);
   follow(
     () => props.value,
     (value) => {
-      if (!editing) draft.set(value);
+      if (!editing || draft() === known) draft.set(value);
+      known = value;
     },
   );
   const commit = () => {

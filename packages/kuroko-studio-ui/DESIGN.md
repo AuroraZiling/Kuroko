@@ -190,6 +190,8 @@ counterpart in `nsh/base`. Icons are one family, drawn on 24 points with a strok
 An icon alone always has a tooltip, with its keys where it has some. What takes something away is red and last, and the
 file's last version stays in `.cache/recovered`.
 
+A field shows what changes elsewhere at once, also while the caret is in it. Only what was typed there is not overwritten.
+
 ## Motion
 
 | Token | Value | Use |

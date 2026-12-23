@@ -35,11 +35,13 @@ export function TextInput(props: TextInputProps) {
   let input: InputRef | undefined;
   let editing = false;
   let dropped = false;
-  // What changes elsewhere shows, but never under the caret.
+  // What changes elsewhere shows, but never over what was typed.
+  let known = untracked(() => props.value);
   follow(
     () => props.value,
     (value) => {
-      if (!editing) draft.set(value);
+      if (!editing || draft() === known) draft.set(value);
+      known = value;
     },
   );
   const commit = () => {

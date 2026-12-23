@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "nsh/test";
 
-import { type Opened, openStudio, picture } from "./game";
+import { type Opened, openStudio, picture, until } from "./game";
 
 let studio: Opened;
 beforeEach(async () => {
@@ -86,4 +86,22 @@ test("the title of the game", async () => {
   await app.submit("label:Title of the game");
   await app.wait(200);
   expect(JSON.parse(await studio.read("kuroko.json")).title).toBe("The First Lamp");
+});
+
+test("a field that is not typed in shows what changes elsewhere", async () => {
+  const { app, read, write } = studio;
+  await app.press("Share");
+  const title = "label:Title of the game";
+  await app.type(title, "");
+  const other = (await read("kuroko.json")).replace("The Last Lamp on Lantern Hill", "The Second Lamp");
+  await write("kuroko.json", other);
+  await app.waitUntil(() => app.value(title) === "The Second Lamp");
+  // What was typed stays.
+  await app.clear(title);
+  await app.type(title, "The Third Lamp");
+  await write("kuroko.json", other.replace("The Second Lamp", "The Fourth Lamp"));
+  await app.wait(1500);
+  expect(app.value(title)).toBe("The Third Lamp");
+  await app.submit(title);
+  await until(app, async () => JSON.parse(await read("kuroko.json")).title === "The Third Lamp");
 });

@@ -12,6 +12,7 @@ workspace = true
 
 [dependencies]
 anyhow.workspace = true
+kuroko-audio.workspace = true
 kuroko-project.workspace = true
 kuroko-runtime.workspace = true
 kuroko-script.workspace = true

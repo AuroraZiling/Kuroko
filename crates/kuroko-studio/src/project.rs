@@ -288,6 +288,14 @@ impl StudioProject {
         self.add(format!("world/{id}.md"), &change::new_page(title.trim()))
     }
 
+    /// Takes a text of the writer's into the lorebook and returns its file.
+    pub fn import_page(&mut self, from: String) -> Result<String, String> {
+        let from = Path::new(&from);
+        let text = import::text(from).map_err(chain)?;
+        let id = self.free_name(&import::key_of(from), "page", |id| format!("world/{id}.md"));
+        self.add(format!("world/{id}.md"), &text)
+    }
+
     /// Sets a value of a character's card, or takes it out with `null`.
     pub fn set_character(
         &mut self,

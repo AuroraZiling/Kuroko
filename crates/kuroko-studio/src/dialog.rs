@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 
 use kuroko_project::AssetKind;
+use kuroko_tools::import;
 use nsh_core::{
     file_dialog::{FileFilter, OpenDialog},
     prelude::*,
@@ -38,6 +39,16 @@ impl StudioDialogs {
             .title("Import a file")
             .button_label("Import")
             .filter(FileFilter::new(known_as(kind), known));
+        first(pick_paths(dialog).await?)
+    }
+
+    /// Asks for a text that can be a page of the notes; `null` when the user
+    /// cancels.
+    pub async fn text() -> Result<Option<String>, String> {
+        let dialog = OpenDialog::files()
+            .title("Take in a text")
+            .button_label("Take in")
+            .filter(FileFilter::new("Texts", import::TEXTS));
         first(pick_paths(dialog).await?)
     }
 }

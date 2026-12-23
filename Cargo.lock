@@ -1618,6 +1618,7 @@ name = "kuroko-studio"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "kuroko-audio",
  "kuroko-project",
  "kuroko-runtime",
  "kuroko-script",

@@ -15,6 +15,7 @@ pub mod document;
 pub mod editor;
 pub mod flow;
 pub mod language;
+mod listen;
 mod pictures;
 pub mod playtest;
 mod project;
@@ -29,6 +30,7 @@ use nsh_base::rich_editor::extensions::extension::RichExtensionRegistry;
 use nsh_core::prelude::*;
 
 pub use crate::dialog::StudioDialogs;
+pub use crate::listen::StudioListener;
 pub use crate::project::{StudioPlaytest, StudioProject, StudioScript};
 
 /// What TSX imports from `kuroko/studio`.
@@ -38,6 +40,7 @@ fn native(registry: &mut Registry) {
     registry.rich_extension(editor::EXTENSION, editor::extension);
     registry.class::<StudioProject>();
     registry.class::<StudioPlaytest>();
+    registry.class::<StudioListener>();
     registry.module::<StudioScript>();
     registry.module::<StudioDialogs>();
 }

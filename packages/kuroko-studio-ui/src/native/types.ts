@@ -256,6 +256,22 @@ export interface DirectiveInfo {
   about: string;
 }
 
+// `condition.rs`
+
+/** A condition that is a list of comparisons. */
+export interface Condition {
+  /** One that holds is enough; otherwise all have to. */
+  any: boolean;
+  tests: Test[];
+}
+
+export interface Test {
+  variable: string;
+  op: "==" | "!=" | "<" | "<=" | ">" | ">=";
+  /** A literal or another variable, as the script writes it. */
+  value: string;
+}
+
 // `document.rs`
 
 /** A node of the visual editor's document, as ProseMirror writes it. */

@@ -14,6 +14,7 @@ use crate::{
     agent::{self, Line},
     capture::{self, Part},
     card, complete,
+    condition::{self, Condition},
     document::{Doc, Placed},
     editor,
     flow::{self, Flow, Moved},
@@ -627,6 +628,17 @@ impl StudioScript {
     /// What is wrong with an expression, or `null`.
     pub fn expression_problem(source: String) -> Option<String> {
         card::check_expr(&source)
+    }
+
+    /// A condition as its comparisons, `{ any, tests: [{ variable, op,
+    /// value }] }`; `null` for one that is more than that.
+    pub fn condition(source: String) -> JsonValue {
+        json(&condition::read(&source))
+    }
+
+    /// The comparisons of `condition`, as the script writes them.
+    pub fn write_condition(condition: JsonValue) -> Result<String, String> {
+        parse::<Condition>(condition)?.write()
     }
 
     /// The visual editor's nodes and marks:

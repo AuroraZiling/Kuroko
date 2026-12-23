@@ -9,6 +9,7 @@ pub mod agent;
 pub mod capture;
 pub mod card;
 pub mod complete;
+pub mod condition;
 mod dialog;
 pub mod document;
 pub mod editor;

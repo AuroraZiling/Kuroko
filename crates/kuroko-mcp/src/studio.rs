@@ -28,8 +28,8 @@ pub(crate) fn tools() -> Vec<Tool> {
             "studio_get_focus",
             "What the author looks at",
             "What is in front of the person at Kuroko Studio: the workspace, the scene, the line \
-             the caret is in with its beat, the character they selected, and the files they \
-             have not saved.",
+             the caret is in with its beat, the character they selected, the files they have \
+             not saved, and whether they are playing the game there.",
             |dir, _: Nothing| ask(dir, Ask::Focus),
         ),
         Tool::new(

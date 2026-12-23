@@ -76,6 +76,7 @@ fn an_agent_edits_and_looks() {
     }));
     assert_eq!(focus["game"], "The Last Lamp on Lantern Hill");
     assert_eq!(focus["unsaved"], json!([]));
+    assert_eq!(focus["playing"], false);
 
     // The agent writes with its own tools, on the disk.
     let path = game.path().join(SCENE);

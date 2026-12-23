@@ -27,7 +27,7 @@ While Kuroko Studio has the game open there are four more, and the client is tol
 
 | Tool | Does |
 |---|---|
-| `studio_get_focus` | What the person at Studio has in front of them: scene, line, beat, selection, unsaved files |
+| `studio_get_focus` | What the person at Studio has in front of them: scene, line, beat, selection, unsaved files, whether they are `playing` |
 | `studio_jump_to` | Opens a scene at a `line`, a `beat` or a `label`, and plays the stage there |
 | `studio_capture_stage` | A picture of the stage as it is now (Windows only for now) |
 | `studio_reload` | Makes Studio read the files at once, and says which had changed |
@@ -43,6 +43,7 @@ Text says what a line does; only a picture says whether it works. After changing
    placeholder, not a mistake.
 6. Fix and go back to 2. Then `studio_jump_to` where they were in step 1.
 
-They see their window move with every jump: look at the beats you changed, not at all of them. Without Studio,
+They see their window move with every jump: look at the beats you changed, not at all of them. While they are `playing`
+the game there is no jump and no picture; your edits reach the game they play all the same. Without Studio,
 `kuroko render <dir> --scene <id> --beat <line> --out frame.png` draws the same stage without a dialogue box, and moves
 nobody's window: [commands.md](commands.md).

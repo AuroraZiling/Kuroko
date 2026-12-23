@@ -37,7 +37,8 @@ const ICONS = Object.fromEntries(
 
 export interface IconProps {
   name: IconName;
-  size?: "sm" | "md" | "lg";
+  /** One of the interface's sizes, or points for a drawing that is part of the stage. */
+  size?: "sm" | "md" | "lg" | number;
   /** Its color, as a `tint-*` class. */
   class?: string;
 }
@@ -46,11 +47,13 @@ const SIZES = { sm: "size-4", md: "size-5", lg: "size-6" } as const;
 
 /** A drawing of the one icon family. It never speaks: the control around it has the name. */
 export function Icon(props: IconProps) {
+  const known = () => (typeof props.size === "number" ? "" : SIZES[props.size ?? "md"]);
   return (
     <Image
       src={ICONS[props.name]}
       accessibilityElementsHidden
-      class={`${SIZES[props.size ?? "md"]} object-contain ${props.class ?? "tint-foreground"}`}
+      class={`${known()} object-contain ${props.class ?? "tint-foreground"}`}
+      style={typeof props.size === "number" ? { width: props.size, height: props.size } : {}}
     />
   );
 }

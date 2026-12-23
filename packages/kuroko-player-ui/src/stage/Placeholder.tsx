@@ -42,7 +42,7 @@ export function BackdropPlaceholder(props: BackdropPlaceholderProps) {
       {/* In the corner, as on a storyboard: characters stand in the middle. */}
       <View style={{ gap: unit() * 0.8, marginTop: unit() * 7.5, marginLeft: unit() * 9, maxWidth: "30%" }}>
         <View class="flex-row items-center" style={{ gap: unit() }}>
-          <Icon name="gallery" size="sm" class="tint-stage-foreground opacity-60" />
+          <Icon name="gallery" size={unit() * 2.6} class="tint-stage-foreground opacity-60" />
           <Text class="text-stage-foreground/70" style={{ fontSize: unit() * 2.2 }}>
             {props.backdrop.kind === "cg" ? "CG" : t("stage.background")} · {props.backdrop.key}
           </Text>

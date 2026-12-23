@@ -47,6 +47,24 @@ fn keys_find_files_by_kind() {
 }
 
 #[test]
+fn a_mask_is_found_however_it_is_written() {
+    let source = source(SCENE)
+        .with_asset("assets/masks/clock.png")
+        .with_asset("assets/masks/soft/blinds.webp");
+    let project = load(&source).project;
+    for (key, expected) in [
+        ("clock", Some("assets/masks/clock.png")),
+        ("clock.png", Some("assets/masks/clock.png")),
+        ("masks/clock.png", Some("assets/masks/clock.png")),
+        ("assets/masks/clock.png", Some("assets/masks/clock.png")),
+        ("soft/blinds", Some("assets/masks/soft/blinds.webp")),
+        ("masks/gone.png", None),
+    ] {
+        assert_eq!(project.asset(AssetKind::Mask, key), expected, "{key}");
+    }
+}
+
+#[test]
 fn sprites_resolve_to_what_can_be_drawn() {
     let card = format!(
         "{RIN}  crying:\n    placeholder: \"Tears\"\n  shy:\n    layers: [\"assets/chars/body.png\", \"assets/chars/blush.png\"]\n  lost:\n    layers: [\"assets/chars/gone.png\", \"assets/chars/body.png\"]\n"

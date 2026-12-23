@@ -192,6 +192,23 @@ fn w001_missing_assets_are_reported_once_and_listed_with_every_use() {
 }
 
 #[test]
+fn w001_a_mask_is_one_asset_however_it_is_written() {
+    let scene = "## start\n@bg roof transition=rule(\"masks/clock.png\", 1s)\n\nHi.\n\n\
+        @bg roof transition=rule(\"clock\")\n@ending done\n";
+    let report = report(&source(scene));
+    let found: Vec<_> = report.diagnostics.iter().map(crate::line).collect();
+    assert_eq!(
+        found,
+        ["KRK-W001 scenes/main.scene.md:2:1 no file for the mask `clock`; a dissolve stands in"]
+    );
+    let [clock] = &report.unresolved[..] else {
+        panic!("{:#?}", report.unresolved)
+    };
+    assert_eq!(clock.expected, ["assets/masks/clock.png"]);
+    assert_eq!(clock.refs.len(), 2);
+}
+
+#[test]
 fn w001_expressions() {
     assert_only(
         &scene_findings("@show rin/angry"),

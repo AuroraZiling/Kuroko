@@ -85,7 +85,11 @@ pub fn check(loaded: &LoadedProject) -> CheckReport {
 /// The warning for an unresolved asset, at its first reference.
 fn missing(project: &Project, asset: &UnresolvedAsset) -> Diagnostic {
     let (kind, key) = (asset.kind.as_str(), &asset.key);
-    let mut message = format!("no file for the {kind} `{key}`; a placeholder stands in");
+    let instead = match asset.kind {
+        AssetKind::Mask => "a dissolve",
+        _ => "a placeholder",
+    };
+    let mut message = format!("no file for the {kind} `{key}`; {instead} stands in");
     if let Some(description) = &asset.description {
         message.push_str(&format!(" ({description})"));
     }
@@ -346,6 +350,11 @@ impl Checker<'_> {
         let mut asset = |kind, key: &str, description: &Option<String>| {
             self.asset(scene, kind, key, description.clone(), span);
         };
+        if let Directive::Bg { transition, .. } | Directive::Cg { transition, .. } = directive
+            && let Some(mask) = transition.as_ref().and_then(|t| t.mask.as_ref())
+        {
+            asset(AssetKind::Mask, AssetKind::Mask.key(mask), &None);
+        }
         match directive {
             Directive::Bg {
                 key, description, ..

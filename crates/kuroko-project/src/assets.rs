@@ -24,6 +24,8 @@ pub enum AssetKind {
     Voice,
     /// A video.
     Video,
+    /// A grayscale picture a transition follows.
+    Mask,
     /// The TSX or TypeScript module of an `@call` target.
     Module,
 }
@@ -44,6 +46,7 @@ impl AssetKind {
             AssetKind::Se => "se",
             AssetKind::Voice => "voice",
             AssetKind::Video => "video",
+            AssetKind::Mask => "mask",
             AssetKind::Module => "module",
         }
     }
@@ -51,7 +54,7 @@ impl AssetKind {
     /// The kind that reports call `name`.
     pub fn named(name: &str) -> Option<Self> {
         use AssetKind::*;
-        let kinds = [Bg, Cg, Sprite, Bgm, Bgs, Se, Voice, Video, Module];
+        let kinds = [Bg, Cg, Sprite, Bgm, Bgs, Se, Voice, Video, Mask, Module];
         kinds.into_iter().find(|kind| kind.as_str() == name)
     }
 
@@ -66,14 +69,27 @@ impl AssetKind {
             AssetKind::Se => &["assets/audio/se/"],
             AssetKind::Voice => &["assets/audio/voice/"],
             AssetKind::Video => &["assets/video/"],
+            AssetKind::Mask => &["assets/masks/"],
             AssetKind::Module => &["ui/"],
         }
+    }
+
+    /// The key that `written` means. A mask may be written with its folder
+    /// and its format, as in `rule("masks/clock.png", 0.8s)`.
+    pub fn key(self, written: &str) -> &str {
+        if self != AssetKind::Mask || written.starts_with("assets/") {
+            return written;
+        }
+        let key = written.strip_prefix("masks/").unwrap_or(written);
+        let format = |extension: &&&str| key.ends_with(&format!(".{extension}"));
+        let format = self.extensions().iter().find(format);
+        format.map_or(key, |extension| &key[..key.len() - extension.len() - 1])
     }
 
     /// The formats a file may have, the preferred one first.
     pub fn extensions(self) -> &'static [&'static str] {
         match self {
-            AssetKind::Bg | AssetKind::Cg | AssetKind::Sprite => IMAGES,
+            AssetKind::Bg | AssetKind::Cg | AssetKind::Sprite | AssetKind::Mask => IMAGES,
             AssetKind::Bgm | AssetKind::Bgs | AssetKind::Se | AssetKind::Voice => SOUNDS,
             AssetKind::Video => VIDEOS,
             AssetKind::Module => &["tsx", "ts"],
@@ -126,6 +142,7 @@ impl Project {
     /// on every system, as they are on the web.
     pub fn asset(&self, kind: AssetKind, key: &str) -> Option<&str> {
         let find = |path: &str| self.files.get(path).map(String::as_str);
+        let key = kind.key(key);
         find(key)
             .filter(|_| key.starts_with("assets/"))
             .or_else(|| {
@@ -144,8 +161,9 @@ impl Project {
             })
     }
 
-    /// Where a missing asset would be looked for first.
-    pub(crate) fn expected_path(kind: AssetKind, key: &str) -> String {
+    /// Where a missing asset is looked for first.
+    pub fn expected_path(kind: AssetKind, key: &str) -> String {
+        let key = kind.key(key);
         if key.starts_with("assets/") {
             return key.to_owned();
         }

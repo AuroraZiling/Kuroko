@@ -77,6 +77,23 @@ fn a_new_game_is_sound() {
 }
 
 #[test]
+fn an_empty_game_is_sound_too() {
+    let dir = tempfile::tempdir().expect("a temporary folder");
+    let made = kuroko(
+        dir.path(),
+        &["init", "game", "--empty", "--title", "Sea", "--json"],
+    )
+    .json();
+    assert_eq!(made["title"], "Sea");
+    assert_eq!(made["id"], "com.example.game");
+    let report = kuroko(dir.path(), &["check", "game", "--json"]).json();
+    assert_eq!(report["diagnostics"], serde_json::json!([]));
+    assert_eq!(report["unresolved_assets"], serde_json::json!([]));
+    let sweep = kuroko(dir.path(), &["playtest", "game", "--sweep", "--json"]).json();
+    assert_eq!(sweep["endings_total"], 1);
+}
+
+#[test]
 fn a_new_game_has_an_id_of_its_own() {
     let dir = tempfile::tempdir().expect("a temporary folder");
     kuroko(dir.path(), &["init", "My Game 2"]);

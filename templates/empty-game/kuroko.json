@@ -1,0 +1,11 @@
+{
+  "schema_version": 1,
+  "id": "app.kuroko.empty",
+  "title": "A New Story",
+  "version": "0.1.0",
+  "entry_scene": "ch01",
+  "entry_label": "start",
+  "stage": { "width": 1920, "height": 1080 },
+  "variables": {},
+  "persistent_variables": {}
+}

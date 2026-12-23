@@ -14,6 +14,7 @@ use std::{
     time::Duration,
 };
 
+use kuroko_tools::init::Template;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
@@ -131,6 +132,6 @@ impl Drop for Client {
 /// A folder with the starter game.
 pub(crate) fn starter() -> TempDir {
     let dir = tempfile::tempdir().expect("a folder");
-    kuroko_tools::init::run(dir.path(), None, None).expect("a new game");
+    kuroko_tools::init::run(dir.path(), Template::Starter, None, None).expect("a new game");
     dir
 }

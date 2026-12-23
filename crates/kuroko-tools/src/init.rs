@@ -1,4 +1,4 @@
-//! Starting a game from the template.
+//! Starting a game from a template.
 
 use std::fs;
 use std::path::Path;
@@ -10,8 +10,29 @@ use serde_json::Value;
 
 use crate::files;
 
-/// The starter game, file by file.
-const STARTER: &[(&str, &[u8])] = include!(concat!(env!("OUT_DIR"), "/starter.rs"));
+/// What a new game begins with.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Template {
+    /// A short, finished story that shows what a game can do.
+    #[default]
+    Starter,
+    /// One scene with a line and an ending, and nothing else.
+    Empty,
+}
+
+/// A template, file by file.
+type Files = &'static [(&'static str, &'static [u8])];
+
+impl Template {
+    fn files(self) -> Files {
+        const STARTER: Files = include!(concat!(env!("OUT_DIR"), "/starter.rs"));
+        const EMPTY: Files = include!(concat!(env!("OUT_DIR"), "/empty.rs"));
+        match self {
+            Self::Starter => STARTER,
+            Self::Empty => EMPTY,
+        }
+    }
+}
 
 /// A game that was started.
 #[derive(Debug, Clone, Serialize)]
@@ -28,8 +49,13 @@ pub struct Created {
     pub files: Vec<&'static str>,
 }
 
-/// Puts the starter game into `dir`, a new or empty folder.
-pub fn run(dir: &Path, title: Option<String>, id: Option<String>) -> anyhow::Result<Created> {
+/// Starts a game from `template` in `dir`, a new or empty folder.
+pub fn run(
+    dir: &Path,
+    template: Template,
+    title: Option<String>,
+    id: Option<String>,
+) -> anyhow::Result<Created> {
     let taken = fs::read_dir(dir).is_ok_and(|mut entries| entries.next().is_some());
     if taken {
         anyhow::bail!("`{}` is not empty", dir.display());
@@ -43,9 +69,9 @@ pub fn run(dir: &Path, title: Option<String>, id: Option<String>) -> anyhow::Res
         dir: files::slashes(dir),
         id,
         title: String::new(),
-        files: STARTER.iter().map(|(name, _)| *name).collect(),
+        files: template.files().iter().map(|(name, _)| *name).collect(),
     };
-    for (name, content) in STARTER {
+    for (name, content) in template.files() {
         if *name == MANIFEST_FILE {
             let manifest = manifest(content, title.as_deref(), &mut created)?;
             files::write(&dir.join(name), manifest)?;
@@ -56,10 +82,10 @@ pub fn run(dir: &Path, title: Option<String>, id: Option<String>) -> anyhow::Res
     Ok(created)
 }
 
-/// The starter's manifest with the new game's id and title, its layout kept.
-fn manifest(starter: &[u8], title: Option<&str>, created: &mut Created) -> anyhow::Result<String> {
-    let text = std::str::from_utf8(starter).context("the starter's manifest is not text")?;
-    let value: Value = serde_json::from_str(text).context("the starter's manifest is not JSON")?;
+/// The template's manifest with the new game's id and title, its layout kept.
+fn manifest(template: &[u8], title: Option<&str>, created: &mut Created) -> anyhow::Result<String> {
+    let text = std::str::from_utf8(template).context("the template's manifest is not text")?;
+    let value: Value = serde_json::from_str(text).context("the template's manifest is not JSON")?;
     let field = |key: &str| value[key].as_str().unwrap_or_default().to_owned();
     let set = |text: String, key: &str, from: &str, to: &str| {
         let line = |value: &str| format!("\"{key}\": {}", Value::from(value));

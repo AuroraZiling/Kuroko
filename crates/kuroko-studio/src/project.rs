@@ -4,7 +4,12 @@ use std::path::{Path, PathBuf};
 
 use kuroko_project::{AssetKind, BeatAnchor, PRESETS, ProjectBundle, Theme};
 use kuroko_runtime::{Game, KurokoSession, Player, RemoteCommand};
-use kuroko_tools::{cache, change, import, live::Place, player::Target};
+use kuroko_tools::{
+    cache, change, import,
+    init::{self, Template},
+    live::Place,
+    player::Target,
+};
 use nsh_core::{JsonValue, prelude::*};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::json;
@@ -55,7 +60,7 @@ impl StudioProject {
 
     /// Puts the starter game into the new or empty `folder`.
     pub fn create(folder: String, title: String) -> Result<(), String> {
-        kuroko_tools::init::run(Path::new(&folder), Some(title), None)
+        init::run(Path::new(&folder), Template::Starter, Some(title), None)
             .map(|_| ())
             .map_err(chain)
     }

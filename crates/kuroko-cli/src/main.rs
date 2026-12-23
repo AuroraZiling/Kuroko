@@ -38,10 +38,13 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
-    /// Start a game from the starter template
+    /// Start a game: from a short story that is finished, or an empty one
     Init {
         /// The new folder
         dir: PathBuf,
+        /// Begin with one empty scene instead of the finished story
+        #[arg(long)]
+        empty: bool,
         /// The game's title
         #[arg(long)]
         title: Option<String>,
@@ -145,7 +148,12 @@ fn main() -> ExitCode {
     let cli = Cli::parse();
     let output = Output::new(cli.json);
     let outcome = match cli.command {
-        Command::Init { dir, title, id } => init::run(&output, &dir, title, id),
+        Command::Init {
+            dir,
+            empty,
+            title,
+            id,
+        } => init::run(&output, &dir, empty, title, id),
         Command::Check { dir } => check::run(&output, &dir),
         Command::Graph { dir } => graph::run(&output, &dir),
         Command::Playtest {

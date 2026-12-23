@@ -6,7 +6,7 @@ stdout. The same input prints the same output. Exit codes: 0 well, 1 the game ha
 
 | Command | Does |
 |---|---|
-| `kuroko init <dir> [--title …] [--id …]` | Starts a game from the starter template |
+| `kuroko init <dir> [--title …] [--id …]` | Starts a game from a short, finished story. `--empty` begins with one scene instead |
 | `kuroko check [dir]` | Finds problems in scripts, cards, theme, assets and `ui/` |
 | `kuroko graph [dir]` | Labels, the ways between them, their conditions, endings |
 | `kuroko playtest [dir] --sweep` | Tries every option; which endings are reached, and by which route |

@@ -1,5 +1,6 @@
 //! The two ways clients talk, and what the server says of itself.
 
+use kuroko_tools::init::Template;
 use serde_json::{Value, json};
 
 use crate::{Client, starter};
@@ -119,6 +120,6 @@ fn a_folder_without_a_game_is_no_reason_to_stop() {
     let mut client = Client::new(empty.path());
     let refused = client.refused("project_overview", json!({}));
     assert!(refused.contains("is not a game"), "{refused}");
-    kuroko_tools::init::run(empty.path(), None, None).expect("a new game");
+    kuroko_tools::init::run(empty.path(), Template::Starter, None, None).expect("a new game");
     assert!(client.call("project_overview", json!({}))["title"].is_string());
 }

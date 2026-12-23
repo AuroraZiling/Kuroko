@@ -1,4 +1,4 @@
-//! Puts the starter game into the program, for `kuroko init`.
+//! Puts the templates of new games into the program, for `kuroko init`.
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
@@ -6,18 +6,26 @@ use std::{env, fs};
 
 fn main() {
     let manifest = PathBuf::from(env::var("CARGO_MANIFEST_DIR").expect("cargo sets it"));
-    let template = manifest.join("../../templates/starter-game");
-    println!("cargo::rerun-if-changed={}", template.display());
+    let templates = manifest.join("../../templates");
+    let out = PathBuf::from(env::var("OUT_DIR").expect("cargo sets it"));
+    for (folder, module) in [("starter-game", "starter.rs"), ("empty-game", "empty.rs")] {
+        let template = templates.join(folder);
+        println!("cargo::rerun-if-changed={}", template.display());
+        fs::write(out.join(module), listed(&template)).expect("the build directory can be written");
+    }
+}
+
+/// The files of a template with their content, as a Rust expression.
+fn listed(template: &Path) -> String {
     let mut files = Vec::new();
-    collect(&template, String::new(), &mut files);
+    collect(template, String::new(), &mut files);
     files.sort();
     let mut code = String::from("&[\n");
     for (name, path) in files {
         writeln!(code, "    ({name:?}, include_bytes!({path:?})),").expect("a string takes it");
     }
     code.push_str("]\n");
-    let out = PathBuf::from(env::var("OUT_DIR").expect("cargo sets it"));
-    fs::write(out.join("starter.rs"), code).expect("the build directory can be written");
+    code
 }
 
 /// Every file of the template but what `kuroko` builds in it.

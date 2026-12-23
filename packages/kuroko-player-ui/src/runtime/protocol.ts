@@ -97,7 +97,7 @@ export interface CharacterSnapshot {
 
 /** How one change of the stage is animated. */
 export type StageCue =
-  | { cue: "backdrop"; transition: string; duration_ms: number }
+  | { cue: "backdrop"; transition: string; /** The picture a `rule` follows. */ mask?: string; duration_ms: number }
   | { cue: "enter"; character: string; animation: string; duration_ms: number }
   | { cue: "exit"; character: CharacterSnapshot; animation: string; duration_ms: number }
   | { cue: "move"; character: string; duration_ms: number; ease: string }

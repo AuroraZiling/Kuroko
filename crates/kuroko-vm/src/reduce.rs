@@ -7,7 +7,7 @@ use kuroko_script::{
     Expr, Value,
     ast::{
         Action, Animation, AssignOp, CallDirective, Dialogue, DialogueMode, Directive, Inline,
-        ModeChange, StopTarget,
+        ModeChange, RULE, StopTarget,
     },
     expr::{assign, evaluate},
 };
@@ -545,8 +545,16 @@ impl<'a> Reducer<'a> {
 
     fn backdrop(&mut self, transition: Option<&Animation>, wait: bool) {
         let (name, duration_ms) = animation(transition, "dissolve", default::TRANSITION);
+        let mask = transition.and_then(|transition| transition.mask.as_deref());
+        let mask = mask.and_then(|key| self.story.project.asset(AssetKind::Mask, key));
+        let mask = mask.map(str::to_owned);
+        let name = match name.as_ref() {
+            RULE if mask.is_none() => "dissolve".to_owned(),
+            _ => name.into_owned(),
+        };
         self.cue(|| StageCue::Backdrop {
-            transition: name.into_owned(),
+            transition: name,
+            mask,
             duration_ms,
         });
         self.wait(wait, duration_ms);

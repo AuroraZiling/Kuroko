@@ -2,7 +2,7 @@
 
 use kuroko_project::{AssetKind, Facing, FitMode, Project};
 use kuroko_script::ast::Placement;
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::{
     audio::AudioCommand,
@@ -14,7 +14,7 @@ const SPEAKER_SCALE: f64 = 1.02;
 
 /// The settled stage. Two backends given the same snapshot show the same
 /// picture: formation, speaker focus and placeholders are decided here.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct StageSnapshot {
     /// The stage's logical width.
     pub width: u32,
@@ -35,7 +35,7 @@ pub struct StageSnapshot {
 }
 
 /// The image behind the characters.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Backdrop {
     /// [`AssetKind::Bg`] or [`AssetKind::Cg`].
     pub kind: AssetKind,
@@ -48,7 +48,7 @@ pub struct Backdrop {
 }
 
 /// A looping video.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct VideoSnapshot {
     /// The key scripts use.
     pub key: String,
@@ -57,7 +57,7 @@ pub struct VideoSnapshot {
 }
 
 /// A character, ready to be drawn.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CharacterSnapshot {
     /// The character's id.
     pub id: String,
@@ -94,7 +94,7 @@ pub struct CharacterSnapshot {
 }
 
 /// A lasting screen effect.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct EffectSnapshot {
     /// Its name.
     pub name: String,
@@ -103,7 +103,7 @@ pub struct EffectSnapshot {
 }
 
 /// One step of staging.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct StageFrame {
     /// The stage once the step is done.
     pub snapshot: StageSnapshot,
@@ -117,13 +117,16 @@ pub struct StageFrame {
 }
 
 /// How one change of the stage is animated.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "cue", rename_all = "snake_case")]
 #[allow(missing_docs)]
 pub enum StageCue {
     /// The backdrop changes.
     Backdrop {
         transition: String,
+        /// The picture a `rule` follows; without its file it is a dissolve.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        mask: Option<String>,
         duration_ms: u32,
     },
     /// A character comes on.

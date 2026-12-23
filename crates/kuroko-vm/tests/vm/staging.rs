@@ -70,6 +70,7 @@ fn wait_splits_staging_into_steps() {
     assert_eq!(
         first.cues,
         [StageCue::Backdrop {
+            mask: None,
             transition: "fade_black".to_owned(),
             duration_ms: 800
         }]
@@ -103,6 +104,27 @@ fn wait_splits_staging_into_steps() {
         (0.25, 0.9)
     );
     assert_eq!(last.snapshot, second.snapshot);
+}
+
+#[test]
+fn a_transition_follows_a_mask_and_dissolves_without_one() {
+    let scene = |mask: &str| format!("@bg roof transition=rule(\"{mask}\", 1.2s)\nHi.\n");
+    let cue = |transition: &str, mask: Option<&str>| StageCue::Backdrop {
+        transition: transition.to_owned(),
+        mask: mask.map(str::to_owned),
+        duration_ms: 1200,
+    };
+    let clock = "assets/masks/clock.png";
+    let (_, transition) = started(&scene("masks/clock.png"));
+    assert_eq!(transition.frames[0].cues, [cue("rule", Some(clock))]);
+    let (_, transition) = started(&scene("gone"));
+    assert_eq!(transition.frames[0].cues, [cue("dissolve", None)]);
+    // What says nothing of a mask is as it was before there were any.
+    let json = serde_json::to_string(&transition.frames[0].cues).unwrap();
+    assert!(!json.contains("mask"), "{json}");
+
+    let vm = Vm::new(crate::story(&scene("clock")), PersistentStore::default());
+    assert_eq!(vm.upcoming_assets(), ["assets/bg/roof.png", clock]);
 }
 
 #[test]

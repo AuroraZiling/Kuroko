@@ -3,7 +3,7 @@
 use std::collections::{HashMap, VecDeque};
 
 use kuroko_project::AssetKind;
-use kuroko_script::ast::Directive;
+use kuroko_script::ast::{Animation, Directive};
 
 use crate::{
     compile::{Op, StopOp},
@@ -19,9 +19,9 @@ const BEATS_AHEAD: usize = 5;
 
 impl Vm {
     /// The files the next five beats use, whichever way the story goes, nearest
-    /// first: backgrounds, sprites, music, sounds, and voice clips in the
-    /// player's language. Hosts load them ahead of time, so that a transition
-    /// finds them; the list is a hint and may leave files out.
+    /// first: backgrounds and their masks, sprites, music, sounds, and voice
+    /// clips in the player's language. Hosts load them ahead of time, so that a
+    /// transition finds them; the list is a hint and may leave files out.
     pub fn upcoming_assets(&self) -> Vec<String> {
         let story = &self.story;
         let start = match self.at {
@@ -85,8 +85,18 @@ impl Files<'_> {
     fn add(&mut self, at: usize, op: &Op) {
         match op {
             Op::Stage(directive) => match directive {
-                Directive::Bg { key, .. } => self.asset(AssetKind::Bg, key),
-                Directive::Cg { key, .. } => self.asset(AssetKind::Cg, key),
+                Directive::Bg {
+                    key, transition, ..
+                } => {
+                    self.asset(AssetKind::Bg, key);
+                    self.mask(transition.as_ref());
+                }
+                Directive::Cg {
+                    key, transition, ..
+                } => {
+                    self.asset(AssetKind::Cg, key);
+                    self.mask(transition.as_ref());
+                }
                 Directive::Show {
                     character,
                     expression,
@@ -120,6 +130,12 @@ impl Files<'_> {
     fn asset(&mut self, kind: AssetKind, key: &str) {
         if let Some(path) = self.story.project.asset(kind, key) {
             self.push(path.to_owned());
+        }
+    }
+
+    fn mask(&mut self, transition: Option<&Animation>) {
+        if let Some(mask) = transition.and_then(|transition| transition.mask.as_deref()) {
+            self.asset(AssetKind::Mask, mask);
         }
     }
 

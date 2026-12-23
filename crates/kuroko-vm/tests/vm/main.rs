@@ -61,6 +61,7 @@ pub(crate) fn source(scene: &str) -> MemorySource {
         .with_asset("assets/chars/rin_normal.png")
         .with_asset("assets/chars/sora_calm.png")
         .with_asset("assets/bg/roof.png")
+        .with_asset("assets/masks/clock.png")
         .with_asset("assets/audio/bgm/theme.ogg")
         .with_asset("assets/audio/bgm/sad.ogg")
 }

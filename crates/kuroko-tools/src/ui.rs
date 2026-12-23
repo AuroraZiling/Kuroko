@@ -167,11 +167,25 @@ impl UiProject {
         }
     }
 
-    /// Compiles the screens into one JavaScript module for the web.
-    pub fn bundle(&self, out: &Path) -> anyhow::Result<()> {
+    /// Compiles the screens for the web into `out`: one JavaScript module,
+    /// `ui.js`, and the files they import, such as pictures and fonts.
+    /// Returns the paths of those in `out`, which the module knows them by.
+    pub fn bundle(&self, out: &Path) -> anyhow::Result<Vec<String>> {
         let folder = self.folder.join("out");
+        // `nsh build` leaves what an earlier one made, and a screen may not
+        // import it any more.
+        if folder.is_dir() {
+            fs::remove_dir_all(&folder)?;
+        }
         self.run(&["build", "--release", "-o", &folder.to_string_lossy()])?;
-        files::copy(&folder.join("bundle.js"), out)
+        files::copy(&folder.join("bundle.js"), &out.join("ui.js"))?;
+        let imported = folder.join("assets");
+        if !imported.is_dir() {
+            return Ok(Vec::new());
+        }
+        files::copy_all(&imported, out)?;
+        let paths = files::list(&imported)?;
+        Ok(paths.iter().map(|path| files::slashes(path)).collect())
     }
 
     /// Compiles the screens into a package that only the app `host` takes,

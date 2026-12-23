@@ -247,9 +247,12 @@ impl App<'_> {
 
     fn web(&self, ui: Option<&UiProject>) -> anyhow::Result<Assembled> {
         files::copy_all(self.player, self.out)?;
+        let data = self.out.join(GAME);
+        let imported = ui.map_or_else(|| Ok(Vec::new()), |ui| ui.bundle(&data))?;
         let index = self.out.join("index.html");
         let page = fs::read_to_string(&index).context("the web player has no index.html")?;
-        files::write(&index, titled(&page, &self.manifest.title))?;
+        let page = with_files(&titled(&page, &self.manifest.title), &imported)?;
+        files::write(&index, page)?;
         let install = self.out.join(WEB_MANIFEST);
         if install.is_file() {
             let Manifest { id, title, .. } = self.manifest;
@@ -268,10 +271,6 @@ impl App<'_> {
                         .with_context(|| format!("cannot remove `{}`", copy.display()))?;
                 }
             }
-        }
-        let data = self.out.join(GAME);
-        if let Some(ui) = ui {
-            ui.bundle(&data.join("ui.js"))?;
         }
         Ok((PathBuf::from("index.html"), data))
     }
@@ -394,6 +393,62 @@ fn titled(page: &str, title: &str) -> String {
     format!("{}<title>{}{}", &page[..start], escape(title), &page[end..])
 }
 
+/// `page` with what the game's own screens import, by its path in [`GAME`].
+///
+/// A page of NSH lists the files of its app by the paths its code knows them
+/// by, and the fonts among them, which it loads before the app starts: code
+/// that asks for a font has to find it there.
+fn with_files(page: &str, imported: &[String]) -> anyhow::Result<String> {
+    const LIST: &str = r#"id="nsh-app">"#;
+
+    if imported.is_empty() {
+        return Ok(page.to_owned());
+    }
+    let edit = || {
+        let start = page.find(LIST)? + LIST.len();
+        let end = start + page[start..].find("</script>")?;
+        let mut app: Value = serde_json::from_str(&page[start..end]).ok()?;
+        for path in imported {
+            let url = format!("{GAME}/{}", url_path(path));
+            app.get_mut("assets")?
+                .as_object_mut()?
+                .insert(path.clone(), url.into());
+            if is_font(path) {
+                app.get_mut("fonts")?
+                    .as_array_mut()?
+                    .push(path.as_str().into());
+            }
+        }
+        // Nothing in there may end the script it is in.
+        let app = app.to_string().replace('<', r"\u003c");
+        Some(format!("{}{app}{}", &page[..start], &page[end..]))
+    };
+    edit().context("the web player's index.html has no list of its files")
+}
+
+/// Whether NSH takes the file at `path` for a font.
+fn is_font(path: &str) -> bool {
+    let extension = path.rsplit_once('.').map(|(_, extension)| extension);
+    extension.is_some_and(|extension| {
+        ["ttf", "otf", "ttc", "woff", "woff2"]
+            .iter()
+            .any(|font| extension.eq_ignore_ascii_case(font))
+    })
+}
+
+/// `path` as a part of an address.
+fn url_path(path: &str) -> String {
+    let mut url = String::with_capacity(path.len());
+    for byte in path.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-._~/@".contains(&byte) {
+            url.push(byte.into());
+        } else {
+            url.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    url
+}
+
 /// `plist` with another value for `key`, where it has the key.
 fn with_plist_string(plist: &str, key: &str, value: &str) -> String {
     let edit = || {
@@ -455,6 +510,34 @@ mod tests {
             titled(page, "A < B"),
             "<head><title>A &lt; B</title></head>"
         );
+    }
+
+    #[test]
+    fn a_page_lists_what_the_screens_import() {
+        let page = r#"<script type="application/json" id="nsh-app">{"id":"player","assets":{"own.png":"own.1.png"},"fonts":[]}</script><p>"#;
+        let imported = ["ui/丘 1.png", "ui/Brand.TTF"].map(str::to_owned);
+        let listed = with_files(page, &imported).expect("a page");
+        let (_, rest) = listed.split_once("nsh-app\">").expect("the list");
+        let (list, rest) = rest.split_once("</script>").expect("its end");
+        assert_eq!(rest, "<p>");
+        let list: Value = serde_json::from_str(list).expect("it is JSON");
+        let expected = json!({
+            "id": "player",
+            "assets": {
+                "own.png": "own.1.png",
+                "ui/丘 1.png": "game/ui/%E4%B8%98%201.png",
+                "ui/Brand.TTF": "game/ui/Brand.TTF",
+            },
+            "fonts": ["ui/Brand.TTF"],
+        });
+        assert_eq!(list, expected);
+    }
+
+    #[test]
+    fn a_page_without_a_list_is_no_player_for_screens_with_files() {
+        let page = "<title>Player</title>";
+        assert_eq!(with_files(page, &[]).expect("a page"), page);
+        assert!(with_files(page, &["ui/map.png".to_owned()]).is_err());
     }
 
     #[test]

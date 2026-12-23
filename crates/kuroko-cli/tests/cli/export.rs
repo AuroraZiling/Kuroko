@@ -16,7 +16,7 @@ fn put(path: &Path, content: &str) {
 fn players(folder: &Path) {
     put(
         &folder.join("web/index.html"),
-        "<title>Kuroko Player</title><script src=nsh.js></script>",
+        r#"<title>Kuroko Player</title><script type="application/json" id="nsh-app">{"assets":{},"fonts":[]}</script>"#,
     );
     put(&folder.join("web/index.html.br"), "the page, compressed");
     put(&folder.join("web/nsh.js"), "//");
@@ -128,6 +128,46 @@ fn a_programs_screens_are_signed_for_the_game() {
         std::thread::sleep(std::time::Duration::from_millis(1100));
     }
     assert_ne!(keys[0], keys[1]);
+}
+
+/// The web player finds the pictures that the game's own screens import, and
+/// not those that they imported once.
+#[test]
+#[ignore = "needs the `nsh` command"]
+fn a_web_export_has_what_the_screens_import() {
+    let dir = starter();
+    let players_folder = dir.path().join("players");
+    players(&players_folder);
+    let ui = dir.path().join("game/ui");
+    for picture in ["before", "map"] {
+        fs::copy(
+            dir.path().join("game/assets/bg/hill.png"),
+            ui.join(format!("{picture}.png")),
+        )
+        .expect("a picture");
+        let screen = format!(
+            r#"import {{ Image }} from "nsh";
+import picture from "./{picture}.png";
+export default function NameInput() {{
+  return <Image src={{picture}} />;
+}}
+"#
+        );
+        put(&ui.join("NameInput.tsx"), &screen);
+        let done = run(command(dir.path())
+            .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+            .env("KUROKO_PLAYERS", &players_folder)
+            .args(["export", "game", "--target", "web", "--out", "dist"]));
+        assert_eq!(done.code, 0, "{}{}", done.stdout, done.stderr);
+    }
+    let out = dir.path().join("dist");
+    let code = fs::read_to_string(out.join("game/ui.js")).expect("the screens");
+    assert!(code.contains("asset:/ui/map.png"), "{code}");
+    assert!(out.join("game/ui/map.png").is_file());
+    assert!(!out.join("game/ui/before.png").exists());
+    let page = fs::read_to_string(out.join("index.html")).expect("a page");
+    let listed = r#""assets":{"ui/map.png":"game/ui/map.png"}"#;
+    assert!(page.contains(listed), "{page}");
 }
 
 #[test]

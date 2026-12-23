@@ -60,6 +60,8 @@
   "ask.return": "戻る",
   "notice.saved": "セーブしました",
   "notice.notSaved": "セーブできませんでした：%{reason}",
+  "notice.full": "空き容量がないためセーブできませんでした。セーブデータを削除してからもう一度お試しください",
+  "notice.notKept": "空き容量がないため進行状況と設定が保存されていません。セーブデータを削除してください",
   "notice.notLoaded": "ロードできませんでした：%{reason}",
   "notice.changed": "その後、物語が変わりました。ここは章の始めです",
   "notice.unread": "未読のためスキップを止めました",

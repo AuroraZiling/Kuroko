@@ -60,6 +60,8 @@
   "ask.return": "返回",
   "notice.saved": "已保存",
   "notice.notSaved": "保存失败：%{reason}",
+  "notice.full": "保存失败：没有剩余空间。请删除一个存档后重试",
+  "notice.notKept": "没有剩余空间，进度和设置未能保存。请删除一个存档",
   "notice.notLoaded": "读取失败：%{reason}",
   "notice.changed": "故事在那之后有改动：这里是本章开头",
   "notice.unread": "遇到未读内容，已停止快进",

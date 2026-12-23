@@ -5,10 +5,7 @@ use std::time::Duration;
 use nsh_core::{JsonValue, prelude::*, storage::Storage, time::unix_ms};
 use serde::{Serialize, de::DeserializeOwned};
 
-use crate::{
-    game::Game,
-    player::{Player, read_save},
-};
+use crate::{game::Game, player::Player, save::StoredSave};
 
 /// How often the end of a voice line is looked for.
 const VOICE_POLL: Duration = Duration::from_millis(50);
@@ -229,21 +226,28 @@ impl KurokoSession {
             let profile = session.player.take_profile();
             (session.player.keys().profile(), profile)
         });
-        match profile {
-            Some(profile) => Storage::set_item(key, profile).map_err(message),
-            None => Ok(()),
-        }
+        let Some(profile) = profile else {
+            return Ok(());
+        };
+        Storage::set_item(key, profile).map_err(|error| {
+            this.with_mut(|session| session.player.keep_profile());
+            message(error)
+        })
     }
 
-    /// Saves the current beat in `slot`; what the slot then shows.
+    /// Saves the current beat in `slot`; what the slot then shows, or `null`
+    /// when the device has no room for it. The slot then keeps what it had.
     pub async fn save(this: Instance<Self>, slot: String) -> Result<JsonValue, String> {
         let (key, stored) = this.with(|session| {
             let stored = session.player.save(unix_ms() as u64);
             (session.player.keys().save(&slot), stored)
         });
         let stored = stored.map_err(message)?;
-        let text = serde_json::to_string(&stored).map_err(message)?;
-        Storage::set_item(key, text).map_err(message)?;
+        let text = stored.write().map_err(message)?;
+        if let Err(error) = Storage::set_item(key, text) {
+            log::warn!("slot {slot}: {error}");
+            return Ok(JsonValue::Null);
+        }
         Ok(json(
             &this.with(|session| session.player.save_info(&slot, stored)),
         ))
@@ -253,7 +257,7 @@ impl KurokoSession {
     pub async fn load(this: Instance<Self>, slot: String) -> Result<JsonValue, String> {
         let key = this.with(|session| session.player.keys().save(&slot));
         let text = Storage::get_item(&key).ok_or("the slot is empty")?;
-        let stored = read_save(&text)?;
+        let stored = StoredSave::read(&text)?;
         result(this.with_mut(|session| session.player.load(&stored)))
     }
 
@@ -262,7 +266,7 @@ impl KurokoSession {
         let keys = this.with(|session| session.player.keys().clone());
         let info = |key: &String| {
             let slot = keys.slot(key)?;
-            match read_save(&Storage::get_item(key)?) {
+            match StoredSave::read(&Storage::get_item(key)?) {
                 Ok(stored) => Some(this.with(|session| session.player.save_info(slot, stored))),
                 Err(error) => {
                     log::warn!("slot {slot}: {error}");

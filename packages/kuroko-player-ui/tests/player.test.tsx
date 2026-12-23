@@ -201,6 +201,19 @@ test("a slot with a save asks before it is overwritten or deleted", async () => 
   await app.waitFor("label:Slot 1, empty");
 });
 
+test("a full device says so, and keeps the progress once a save is gone", async () => {
+  const full = { "com.example.test:save:3": "x".repeat(5 * 1024 * 1024 - 40) };
+  const app = await play(LINES, { storage: full });
+  await app.waitFor("Your progress and settings are not being kept: there is no room left. Delete a save.");
+  await app.press("New game");
+  await app.waitFor("label:The first line.");
+  await app.press("label:Save");
+  await app.press("id:slot-1");
+  await app.waitFor("Not saved: there is no room left. Delete a save, then try again.");
+  expect(app.shows("label:Slot 1, empty")).toBe(true);
+  expect(Object.keys(app.storage())).toEqual(["com.example.test:save:3"]);
+});
+
 test("quick save and quick load", async () => {
   const app = await begin(LINES);
   await app.waitFor("label:The first line.");

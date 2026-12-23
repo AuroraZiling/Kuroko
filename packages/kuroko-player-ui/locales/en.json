@@ -60,6 +60,8 @@
   "ask.return": "Return",
   "notice.saved": "Saved",
   "notice.notSaved": "Not saved: %{reason}",
+  "notice.full": "Not saved: there is no room left. Delete a save, then try again.",
+  "notice.notKept": "Your progress and settings are not being kept: there is no room left. Delete a save.",
   "notice.notLoaded": "Not loaded: %{reason}",
   "notice.changed": "The story has changed since: this is the start of the chapter",
   "notice.unread": "New text: skipping stopped",

@@ -1569,11 +1569,13 @@ dependencies = [
 name = "kuroko-runtime"
 version = "0.1.0"
 dependencies = [
+ "base64",
  "kuroko-audio",
  "kuroko-project",
  "kuroko-stage-gpu",
  "kuroko-vm",
  "log",
+ "miniz_oxide 0.9.1",
  "nsh-core",
  "nsh-gpu",
  "serde",

@@ -5,7 +5,7 @@ use std::sync::Arc;
 use kuroko_audio::AudioBusConfig;
 use kuroko_project::{AssetKind, MatchLevel};
 use kuroko_vm::{
-    AudioCommand, BacklogEntry, Beat, Interrupt, PersistentStore, Preferences, SaveSlot, StageCue,
+    AudioCommand, BacklogEntry, Beat, Interrupt, PersistentStore, Preferences, StageCue,
     StageFrame, StageSnapshot, Transition, View, Vm, VmError, VoiceView,
 };
 use serde::Serialize;
@@ -507,6 +507,12 @@ impl Player {
         serde_json::to_string(self.vm.persistent()).ok()
     }
 
+    /// Says that what [`take_profile`](Self::take_profile) gave could not be
+    /// stored, so that it is given again.
+    pub fn keep_profile(&mut self) {
+        self.dirty = true;
+    }
+
     /// Saves the current beat.
     pub fn save(&self, timestamp_ms: u64) -> Result<StoredSave, VmError> {
         let save = self.vm.save(kuroko_vm::SaveInfo {
@@ -558,21 +564,4 @@ pub enum RemoteError {
     /// The project cannot be loaded.
     #[error(transparent)]
     Game(#[from] GameError),
-}
-
-/// Compares the format before the rest, so that a newer save is refused for
-/// its version and not for a field.
-pub(crate) fn read_save(text: &str) -> Result<StoredSave, String> {
-    let stored: serde_json::Value =
-        serde_json::from_str(text).map_err(|error| format!("the save is damaged: {error}"))?;
-    let format = stored["save"]["format"].as_u64().unwrap_or_default();
-    if format > u64::from(kuroko_vm::SAVE_FORMAT) {
-        return Err("the save was made by a newer version of the engine".to_owned());
-    }
-    let save: SaveSlot = serde_json::from_value(stored["save"].clone())
-        .map_err(|error| format!("the save is damaged: {error}"))?;
-    Ok(StoredSave {
-        save,
-        stage: stored["stage"].clone(),
-    })
 }

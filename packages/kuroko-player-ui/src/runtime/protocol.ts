@@ -335,7 +335,8 @@ export interface Session {
   /** Whether the player's profile was whole; of a damaged one they keep what could be read. */
   restore(): Promise<boolean>;
   flush(): Promise<void>;
-  save(slot: string): Promise<SaveInfo>;
+  /** What the slot then shows, or `null` when the device has no room for it. */
+  save(slot: string): Promise<SaveInfo | null>;
   load(slot: string): Promise<Step>;
   saves(): Promise<SaveInfo[]>;
   deleteSave(slot: string): Promise<void>;

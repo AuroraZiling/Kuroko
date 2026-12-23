@@ -109,6 +109,8 @@ export class Player {
   #step: Step | null = null;
   /** Whether the step's beat has started, its staging over. */
   #entered = false;
+  /** Whether the player knows that their profile is not kept. */
+  #told = false;
   #loaded = new Set<string>();
   #closed: (() => void)[] = [];
   #flushTimer: number | undefined;
@@ -425,8 +427,12 @@ export class Player {
   async save(slot: string): Promise<void> {
     try {
       const info = await this.#session.save(slot);
-      this.#saves.update((saves) => new Map(saves).set(slot, info));
-      this.#say(t("notice.saved"));
+      if (info === null) {
+        this.#say(t("notice.full"));
+      } else {
+        this.#saves.update((saves) => new Map(saves).set(slot, info));
+        this.#say(t("notice.saved"));
+      }
     } catch (error) {
       this.#say(t("notice.notSaved", { reason: message(error) }));
     }
@@ -471,6 +477,8 @@ export class Player {
   async deleteSave(slot: string): Promise<void> {
     await this.#session.deleteSave(slot);
     this.#saves.update((saves) => new Map([...saves].filter(([key]) => key !== slot)));
+    // There may be room for the profile now.
+    await this.flush();
   }
 
   /** Keeps the profile on the device. */
@@ -479,8 +487,13 @@ export class Player {
     this.#flushTimer = undefined;
     try {
       await this.#session.flush();
+      this.#told = false;
     } catch (error) {
       console.warn("the player's profile was not kept:", message(error));
+      // It is tried again later, but one word of it is enough.
+      if (this.#told) return;
+      this.#told = true;
+      this.#say(t("notice.notKept"));
     }
   }
 

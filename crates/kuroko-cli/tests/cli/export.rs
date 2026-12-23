@@ -164,3 +164,72 @@ fn a_target_without_a_player_says_where_it_looked() {
     assert_eq!(missing.code, 2);
     assert!(!dir.path().join("dist/game").exists());
 }
+
+/// Everything in a folder, by name.
+fn content(folder: &Path) -> Vec<(String, Vec<u8>)> {
+    let mut found = Vec::new();
+    for entry in fs::read_dir(folder).expect("a folder") {
+        let path = entry.expect("an entry").path();
+        if path.is_dir() {
+            found.extend(content(&path));
+        } else {
+            let name = path.display().to_string();
+            found.push((name, fs::read(&path).expect("a file")));
+        }
+    }
+    found.sort();
+    found
+}
+
+#[test]
+fn an_export_that_fails_leaves_the_earlier_one() {
+    let dir = starter();
+    let out = dir.path().join("dist");
+    assert_eq!(export(dir.path(), "web", "dist").code, 0);
+    put(&out.join("game/notes.txt"), "from the last time");
+    let before = content(&out);
+
+    // There is no player for it.
+    fs::remove_dir_all(dir.path().join("players")).expect("removed");
+    let players = dir.path().join("players");
+    let again = |target: &str, out: &str| {
+        run(command(dir.path())
+            .env("KUROKO_PLAYERS", &players)
+            .args(["export", "game", "--target", target, "--out", out]))
+    };
+    let elsewhere = ["macos", "linux", "windows"].map(|target| (target, "dist"));
+    for (target, out) in elsewhere {
+        if target != std::env::consts::OS {
+            assert_eq!(again(target, out).code, 2, "{target}");
+        }
+    }
+    assert_eq!(content(&out), before);
+
+    // There is one, but it is not whole: this shows only half way through.
+    put(&players.join("web/nsh.js"), "//");
+    let broken = again("web", "dist");
+    assert_eq!(broken.code, 2);
+    assert!(broken.stderr.contains("index.html"), "{}", broken.stderr);
+    assert_eq!(content(&out), before);
+    assert_eq!(again("web", "new").code, 2);
+    assert!(!dir.path().join("new").exists(), "nothing was made");
+}
+
+#[test]
+fn an_export_that_was_cut_off_can_be_made_again() {
+    let dir = starter();
+    let out = dir.path().join("dist");
+    put(&out.join(".kuroko-export/new/index.html"), "half");
+    assert_eq!(export(dir.path(), "web", "dist").code, 0);
+    assert!(!out.join(".kuroko-export").exists());
+    assert!(out.join("index.html").is_file());
+    // An empty folder is taken as it is, and stays when nothing comes of it.
+    fs::create_dir(dir.path().join("empty")).expect("a folder");
+    fs::remove_file(dir.path().join("players/web/index.html")).expect("removed");
+    let players = dir.path().join("players");
+    let failed = run(command(dir.path())
+        .env("KUROKO_PLAYERS", players)
+        .args(["export", "game", "--target", "web", "--out", "empty"]));
+    assert_eq!(failed.code, 2);
+    assert!(content(&dir.path().join("empty")).is_empty());
+}

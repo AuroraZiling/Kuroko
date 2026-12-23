@@ -1,8 +1,12 @@
 //! `kuroko export`: a prebuilt player, the game's bundle and assets, and its
 //! compiled screens, put together into one folder.
 
+use std::ffi::OsString;
 use std::fs;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
+use std::thread;
+use std::time::Duration;
 
 use anyhow::Context as _;
 use kuroko_project::{Manifest, ProjectBundle};
@@ -16,6 +20,9 @@ use crate::{Finding, Game, Progress};
 
 /// Marks a folder that an export may replace.
 const MARKER: &str = "kuroko-export.json";
+/// Where an export is put together, inside its folder: then it takes its place by
+/// renaming alone, and no other folder has to be writable.
+const WORK: &str = ".kuroko-export";
 /// The folder of the game's data, next to the page or the program.
 const GAME: &str = "game";
 const BUNDLE: &str = "game.json";
@@ -67,17 +74,17 @@ pub fn run(
         return Ok(report);
     }
 
-    clear(out)?;
+    let draft = Draft::new(out)?;
+    let made = draft.made();
     let player = player::find(progress, target)?;
     progress("Assembling the game");
     let manifest = &game.project().manifest;
-    // A half-written export can be replaced as well.
     let marker = json!({ "game": manifest.id, "version": manifest.version, "target": target });
-    files::write(&out.join(MARKER), format!("{marker:#}\n"))?;
+    files::write(&made.join(MARKER), format!("{marker:#}\n"))?;
     let app = App {
         manifest,
         player: &player,
-        out,
+        out: &made,
     };
     let (entry, data) = app.assemble(target, ui.as_ref())?;
     let bundle = ProjectBundle::new(&game.source)?;
@@ -86,6 +93,7 @@ pub fn run(
     if assets.is_dir() {
         files::copy_all(&assets, &data.join("assets"))?;
     }
+    draft.finish()?;
 
     report.entry = files::slashes(&entry);
     for file in files::list(out)? {
@@ -112,19 +120,120 @@ pub(crate) fn program(
     Ok(app.assemble(target, ui)?.0)
 }
 
-/// Makes room for the export. Only an earlier export is removed.
-fn clear(out: &Path) -> anyhow::Result<()> {
-    let taken = fs::read_dir(out).is_ok_and(|mut entries| entries.next().is_some());
-    if !taken {
-        return Ok(());
+/// An export in the making. The earlier one stays as it is until this one is
+/// done, and for good when it fails.
+struct Draft<'a> {
+    out: &'a Path,
+    /// Whether the folder is only there for this one.
+    fresh: bool,
+}
+
+impl<'a> Draft<'a> {
+    /// Begins one for the folder `out`, which must be empty or an earlier
+    /// export.
+    fn new(out: &'a Path) -> anyhow::Result<Self> {
+        let fresh = !out.exists();
+        if !fresh && !entries(out)?.is_empty() && !out.join(MARKER).is_file() {
+            anyhow::bail!(
+                "`{}` is not empty, and not an earlier export",
+                out.display()
+            );
+        }
+        let draft = Self { out, fresh };
+        // One that was cut off leaves its files.
+        draft.clean()?;
+        let made = draft.made();
+        fs::create_dir_all(&made)
+            .with_context(|| format!("cannot make the folder `{}`", made.display()))?;
+        Ok(draft)
     }
-    if !out.join(MARKER).is_file() {
-        anyhow::bail!(
-            "`{}` is not empty, and not an earlier export",
-            out.display()
-        );
+
+    /// Where to put it together.
+    fn made(&self) -> PathBuf {
+        self.out.join(WORK).join("new")
     }
-    fs::remove_dir_all(out).with_context(|| format!("cannot replace `{}`", out.display()))
+
+    /// Puts it in the place of the earlier one.
+    fn finish(self) -> anyhow::Result<()> {
+        let (made, old) = (self.made(), self.out.join(WORK).join("old"));
+        fs::create_dir_all(&old)
+            .with_context(|| format!("cannot make the folder `{}`", old.display()))?;
+        let mut leaving = entries(self.out)?;
+        let mut coming = entries(&made)?;
+        // The folder is without the marker for no longer than it takes to
+        // rename a file: an export that is cut off can be replaced.
+        leaving.sort_by_key(|name| name == MARKER);
+        coming.sort_by_key(|name| name != MARKER);
+        let leaving = leaving
+            .iter()
+            .map(|name| (self.out.join(name), old.join(name)));
+        let coming = coming
+            .iter()
+            .map(|name| (made.join(name), self.out.join(name)));
+        let moves: Vec<_> = leaving.chain(coming).collect();
+        for (done, (from, to)) in moves.iter().enumerate() {
+            let Err(error) = rename(from, to) else {
+                continue;
+            };
+            let failure = anyhow::Error::new(error).context(format!(
+                "cannot replace `{}`; is a file in it open?",
+                self.out.display()
+            ));
+            let back = |(from, to): &(PathBuf, PathBuf)| rename(to, from);
+            if moves[..done].iter().rev().try_for_each(back).is_err() {
+                let kept = old.display().to_string();
+                // Nothing may remove what could not be put back.
+                std::mem::forget(self);
+                return Err(failure.context(format!("the earlier export is in `{kept}` now")));
+            }
+            return Err(failure);
+        }
+        self.clean()
+            .context("the game was exported, but the earlier export is still there; is it open?")
+    }
+
+    fn clean(&self) -> anyhow::Result<()> {
+        let work = self.out.join(WORK);
+        if !work.exists() {
+            return Ok(());
+        }
+        fs::remove_dir_all(&work).with_context(|| format!("cannot remove `{}`", work.display()))
+    }
+}
+
+impl Drop for Draft<'_> {
+    fn drop(&mut self) {
+        let _ = self.clean();
+        if self.fresh {
+            // Only an empty folder goes.
+            let _ = fs::remove_dir(self.out);
+        }
+    }
+}
+
+/// What is in `folder`, but for the export in the making.
+fn entries(folder: &Path) -> anyhow::Result<Vec<OsString>> {
+    let names = || -> std::io::Result<Vec<_>> {
+        let names = fs::read_dir(folder)?.map(|entry| Ok(entry?.file_name()));
+        names
+            .filter(|name| !matches!(name, Ok(name) if name == WORK))
+            .collect()
+    };
+    names().with_context(|| format!("cannot read `{}`", folder.display()))
+}
+
+/// Renames a file or a folder. On Windows neither can be renamed while another
+/// program reads it, as virus scanners do for a moment with files that are new.
+fn rename(from: &Path, to: &Path) -> std::io::Result<()> {
+    for _ in 0..10 {
+        match fs::rename(from, to) {
+            Err(error) if error.kind() == ErrorKind::PermissionDenied => {
+                thread::sleep(Duration::from_millis(100));
+            }
+            result => return result,
+        }
+    }
+    fs::rename(from, to)
 }
 
 /// What browsers install a page by.

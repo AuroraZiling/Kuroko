@@ -88,6 +88,24 @@ pub fn register(
     Ok(vec![picture, card])
 }
 
+/// What the files of texts end with.
+pub const TEXTS: [&str; 3] = ["md", "markdown", "txt"];
+
+/// The text of a file that becomes a page of the lorebook, with the line
+/// endings Studio writes.
+pub fn text(from: &Path) -> anyhow::Result<String> {
+    let name = from.file_name().unwrap_or_default().to_string_lossy();
+    if !TEXTS.contains(&extension(from).as_str()) {
+        bail!(
+            "“{name}” has another format: {} work here",
+            TEXTS.join(", ")
+        );
+    }
+    let text = fs::read_to_string(from).with_context(|| format!("cannot read “{name}”"))?;
+    let text = text.trim_start_matches('\u{feff}').replace("\r\n", "\n");
+    Ok(format!("{}\n", text.trim_end()))
+}
+
 fn extension(path: &Path) -> String {
     let extension = path.extension().unwrap_or_default();
     extension.to_string_lossy().to_lowercase()
@@ -186,6 +204,22 @@ mod tests {
         );
         assert!(register("haru/smile").is_err());
         assert!(register("smile").is_err());
+    }
+
+    #[test]
+    fn a_text_becomes_a_page() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let folder = folder.path();
+        write(
+            folder,
+            "The Hill.TXT",
+            "\u{feff}# The hill\r\n\r\nIt is high.\r\n\r\n",
+        );
+        write(folder, "hill.png", "a picture");
+        let page = text(&folder.join("The Hill.TXT")).expect("a text");
+        assert_eq!(page, "# The hill\n\nIt is high.\n");
+        assert!(text(&folder.join("hill.png")).is_err());
+        assert!(text(&folder.join("gone.md")).is_err());
     }
 
     #[test]

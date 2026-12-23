@@ -33,7 +33,7 @@ pub use crate::{
     expr::{Expr, parse_expr},
     format::{
         format_directive, format_expr, format_inlines, format_line, format_option_text,
-        format_scene,
+        format_scene, format_speaker,
     },
     inline::parse_text,
     lint::{LintConfig, display_width, lint_scene},

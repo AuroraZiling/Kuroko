@@ -107,8 +107,8 @@ fn write_block(out: &mut String, block: &Block, indent: &str, depth: usize) {
             let _ = writeln!(out, "{indent}{line}{}", trailing(&block.trailing_comment));
         }
         BlockKind::Dialogue(dialogue) => {
-            let line = dialogue_text(dialogue);
-            write_lines(out, &line, indent);
+            let (speaker, words) = (format_speaker(dialogue), format_line(&dialogue.text));
+            write_lines(out, &format!("{speaker} {words}"), indent);
         }
         BlockKind::Narration(text) => {
             let text = inline_text(text, Context::Narration);
@@ -146,7 +146,8 @@ fn write_lines(out: &mut String, text: &str, indent: &str) {
     }
 }
 
-fn dialogue_text(dialogue: &Dialogue) -> String {
+/// Writes who says a line and how, up to the `:` before the words.
+pub fn format_speaker(dialogue: &Dialogue) -> String {
     let mut line = format!("**{}**", dialogue.speaker);
     if let Some(name) = &dialogue.display_as {
         let _ = write!(line, " as {}", quote(name));
@@ -156,7 +157,7 @@ fn dialogue_text(dialogue: &Dialogue) -> String {
     if !parts.is_empty() {
         let _ = write!(line, " ({})", parts.join(", "));
     }
-    let _ = write!(line, ": {}", inline_text(&dialogue.text, Context::Dialogue));
+    line.push(':');
     line
 }
 

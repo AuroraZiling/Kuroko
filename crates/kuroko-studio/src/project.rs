@@ -428,8 +428,10 @@ impl StudioProject {
         }
     }
 
-    /// The scene with `character` standing at `(x, y)` when the beat
-    /// `anchor` is reached: `{ file, text }`.
+    // What is changed on the stage: each is the scene with the change at the
+    // beat `anchor`, as `{ file, text }`
+
+    /// `character` stands at `(x, y)`.
     pub fn place(
         &self,
         anchor: JsonValue,
@@ -437,9 +439,41 @@ impl StudioProject {
         x: f64,
         y: f64,
     ) -> Result<JsonValue, String> {
-        let anchor = parse(anchor)?;
-        let (file, text) = stage::place(self.workspace.project(), &anchor, &character, (x, y))?;
-        Ok(json!({ "file": file, "text": text }))
+        let project = self.workspace.project();
+        stage::place(project, &parse(anchor)?, &character, (x, y)).map(changed)
+    }
+
+    /// `character` shows `expression`.
+    pub fn express(
+        &self,
+        anchor: JsonValue,
+        character: String,
+        expression: String,
+    ) -> Result<JsonValue, String> {
+        let project = self.workspace.project();
+        stage::express(project, &parse(anchor)?, &character, &expression).map(changed)
+    }
+
+    /// The picture `key` is behind everything: `kind` is `bg` or `cg`.
+    pub fn backdrop(
+        &self,
+        anchor: JsonValue,
+        kind: String,
+        key: String,
+    ) -> Result<JsonValue, String> {
+        let project = self.workspace.project();
+        stage::backdrop(project, &parse(anchor)?, &kind, &key).map(changed)
+    }
+
+    /// Other words are said.
+    pub fn say(&self, anchor: JsonValue, words: String) -> Result<JsonValue, String> {
+        let project = self.workspace.project();
+        stage::say(project, &parse(anchor)?, &words).map(changed)
+    }
+
+    /// The words of the beat `anchor`, with their tags; `null` without any.
+    pub fn words(&self, anchor: JsonValue) -> Result<Option<String>, String> {
+        Ok(stage::words(self.workspace.project(), &parse(anchor)?))
     }
 
     // The whole game
@@ -685,6 +719,10 @@ async fn with_progress<T: Send + 'static>(
         progress.post(what);
     }
     done.await.map_err(message)?.map_err(chain)
+}
+
+fn changed((file, text): stage::Changed) -> JsonValue {
+    json!({ "file": file, "text": text })
 }
 
 fn json(value: &impl Serialize) -> JsonValue {

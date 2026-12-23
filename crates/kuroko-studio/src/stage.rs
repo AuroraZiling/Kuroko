@@ -1,85 +1,379 @@
-//! Writing what is moved on the rehearsal stage back into the script.
+//! Writing what is changed on the rehearsal stage back into the script.
+//!
+//! What is changed at a beat holds from there on: it goes into what already
+//! sets the beat up, or into a new directive before it.
 
 use kuroko_project::{BeatAnchor, Project, Scene};
-use kuroko_script::ast::{Block, BlockKind, Directive};
+use kuroko_script::{
+    ast::{Block, BlockKind, Dialogue, Directive, Inline, InlineKind, Slot},
+    format_inlines, format_line, format_speaker, parse_text,
+};
 
 use crate::card;
 
-/// The scene's text with `character` standing at `(x, y)` when the beat
-/// `anchor` is reached: in the `@show` or `@move` that sets the beat up, or
-/// in a new `@move` before it.
+/// A scene's file and the text it gets.
+pub type Changed = (String, String);
+
+/// `character` stands at `(x, y)` when the beat `anchor` is reached: in the
+/// `@show` or `@move` that sets the beat up, or in a new `@move` before it.
 pub fn place(
     project: &Project,
     anchor: &BeatAnchor,
     character: &str,
     (x, y): (f64, f64),
-) -> Result<(String, String), String> {
-    let scene = project
-        .scene(&anchor.scene)
-        .ok_or_else(|| format!("there is no scene `{}`", anchor.scene))?;
-    let beat = scene
-        .label_beats(&anchor.label)
-        .and_then(|label| label.beats.get(anchor.ordinal))
-        .ok_or("the line is not in the script any more")?;
-    let label = scene.label(&anchor.label).ok_or("there is no such label")?;
-    let (blocks, at) = list_of(&label.body, beat.span.start).ok_or("the line cannot be found")?;
+) -> Result<Changed, String> {
+    let beat = Beat::find(project, anchor)?;
     let round = |value: f64| (value * 1000.0).round() / 1000.0;
-    let point = format!("({}, {})", round(x), round(y));
-    let is_character = |name: &str| {
-        let id = project.cast.resolve(name).map(|character| &character.id);
-        id.map_or(name, String::as_str) == character
-    };
-    let staging = blocks[..at].iter().rev().take_while(|block| {
-        !block.is_beat() && matches!(block.kind, BlockKind::Directive(_) | BlockKind::Comment(_))
-    });
-    for block in staging {
-        let BlockKind::Directive(directive) = &block.kind else {
-            continue;
-        };
-        match directive {
-            Directive::Show { character, .. } | Directive::Move { character, .. }
-                if is_character(character) =>
-            {
-                let (start, end) = directive_span(scene, block);
-                let line = card::with(&scene.source[start..end], "at", Some(&point))?;
-                return Ok(replaced(scene, start, end, &line));
+    let (x, y) = (round(x), round(y));
+    // The slots are on the ground.
+    let slot = Slot::ALL.into_iter().find(|slot| slot.x() == x && y == 1.0);
+    let place = slot.map_or(format!("({x}, {y})"), |slot| slot.name().to_owned());
+    for staged in beat.staged() {
+        match staged.directive {
+            Directive::Show {
+                character: who, at, ..
             }
-            Directive::Hide { character, .. } if character.as_deref().is_none_or(is_character) => {
-                break;
+            | Directive::Move {
+                character: who, at, ..
+            } if beat.means(who, character) && (at.is_some() || !staged.cue) => {
+                return beat.with(staged.span, &[("at", Some(&place))]);
             }
+            _ if beat.leaves(&staged, character) => break,
             _ => {}
         }
     }
-    let line = format!("@move {character} at={point}");
-    let start = blocks[at].id.as_ref().map_or(blocks[at].span.start, |id| {
-        id.span.start.min(blocks[at].span.start)
-    });
-    let line_start = scene.source[..start].rfind('\n').map_or(0, |at| at + 1);
-    let indent = &scene.source[line_start..start];
-    let before = at.checked_sub(1).map(|before| &blocks[before]);
-    // With the directives it belongs to, or in a paragraph of its own.
-    let (place, text) = match before {
-        Some(block) if matches!(block.kind, BlockKind::Directive(_)) && !block.is_beat() => {
-            let end = scene.source[block.span.end..]
-                .find('\n')
-                .map_or(scene.source.len(), |end| block.span.end + end);
-            (end, format!("\n{indent}{line}"))
-        }
-        _ => {
-            let gap = match scene.source[..line_start].ends_with("\n\n") {
-                true => "\n\n",
-                false => "\n",
-            };
-            (line_start, format!("{indent}{line}{gap}"))
-        }
-    };
-    Ok(replaced(scene, place, place, &text))
+    Ok(beat.before(&format!("@move {character} at={place}"), Side::Beat))
 }
 
-fn replaced(scene: &Scene, start: usize, end: usize, text: &str) -> (String, String) {
-    let source = &scene.source;
-    let text = format!("{}{text}{}", &source[..start], &source[end..]);
-    (scene.file.clone(), text)
+/// `character` shows `expression` at the beat `anchor`: where the script says
+/// so already, in the line they say, or in a new `@show` before it.
+pub fn express(
+    project: &Project,
+    anchor: &BeatAnchor,
+    character: &str,
+    expression: &str,
+) -> Result<Changed, String> {
+    let beat = Beat::find(project, anchor)?;
+    let said = match &beat.block().kind {
+        BlockKind::Dialogue(line) if beat.means(&line.speaker, character) => Some(line),
+        _ => None,
+    };
+    let (cues, setup): (Vec<_>, Vec<_>) = beat.staged().into_iter().partition(|staged| staged.cue);
+    // The last one is the one that is seen.
+    for staged in cues {
+        if let Directive::Show {
+            character: who,
+            expression: Some(_),
+            ..
+        } = staged.directive
+            && beat.means(who, character)
+        {
+            return beat.with(staged.span, &[("expression", Some(expression))]);
+        }
+    }
+    if let Some(line) = said.filter(|line| line.expression.is_some()) {
+        return Ok(beat.spoken(line, expression));
+    }
+    for staged in setup {
+        match staged.directive {
+            Directive::Show { character: who, .. } if beat.means(who, character) => {
+                return beat.with(staged.span, &[("expression", Some(expression))]);
+            }
+            _ if beat.leaves(&staged, character) => break,
+            _ => {}
+        }
+    }
+    Ok(match said {
+        Some(line) => beat.spoken(line, expression),
+        None => beat.before(&format!("@show {character}/{expression}"), Side::Beat),
+    })
+}
+
+/// The picture `key` is behind everything at the beat `anchor`: `kind` is `bg`
+/// or `cg`. It replaces the picture that comes with the beat, or comes with it.
+pub fn backdrop(
+    project: &Project,
+    anchor: &BeatAnchor,
+    kind: &str,
+    key: &str,
+) -> Result<Changed, String> {
+    if !matches!(kind, "bg" | "cg") {
+        return Err(format!("`@{kind}` shows no picture behind the characters"));
+    }
+    let beat = Beat::find(project, anchor)?;
+    let line = format!("@{kind} {key}");
+    let shown = beat.staged().into_iter().find(|staged| {
+        matches!(
+            staged.directive,
+            Directive::Bg { .. } | Directive::Cg { .. }
+        )
+    });
+    let Some(shown) = shown else {
+        return Ok(beat.before(&line, Side::Setup));
+    };
+    if shown.directive.name() == kind {
+        // The description is of the picture that was there.
+        return beat.with(shown.span, &[("key", Some(key)), ("description", None)]);
+    }
+    let old = card::read(beat.source(shown.span))?;
+    let kept = old.fields.iter().filter_map(|field| {
+        matches!(field.key, "transition" | "wait").then_some((field.key, field.value.as_deref()))
+    });
+    let line = kept.into_iter().try_fold(line, |line, (key, value)| {
+        value.map_or(Ok(line.clone()), |value| {
+            card::with(&line, key, Some(value))
+        })
+    })?;
+    Ok(beat.replaced(shown.span, &line))
+}
+
+/// The words of the beat `anchor` with their tags, as the script has them;
+/// those of the line before for a choice, which shows it. `None` for a beat
+/// without words.
+pub fn words(project: &Project, anchor: &BeatAnchor) -> Option<String> {
+    let beat = Beat::find(project, anchor).ok()?;
+    let (_, text) = beat.said()?;
+    Some(format_line(text))
+}
+
+/// The beat `anchor` with other words, or what is wrong with them.
+pub fn say(project: &Project, anchor: &BeatAnchor, words: &str) -> Result<Changed, String> {
+    let beat = Beat::find(project, anchor)?;
+    let (block, before) = beat.said().ok_or("nothing is said there")?;
+    // An empty line would end the paragraph.
+    let lines: Vec<&str> = words.lines().map(str::trim).collect();
+    let lines: Vec<&str> = lines.into_iter().filter(|line| !line.is_empty()).collect();
+    if lines.is_empty() {
+        return Err("a line needs words".to_owned());
+    }
+    let text = parse_text(&lines.join("\n")).map_err(|problems| {
+        let messages = problems.into_iter().map(|problem| problem.message);
+        messages.collect::<Vec<_>>().join("; ")
+    })?;
+    let text = match &block.kind {
+        BlockKind::Narration(_) => format_inlines(&text),
+        _ => format_line(&text),
+    };
+    let start = before
+        .first()
+        .map_or(block.span.end, |first| first.span.start);
+    let end = block.span.start
+        + beat
+            .source((block.span.start, block.span.end))
+            .trim_end()
+            .len();
+    let (_, indent) = beat.line(block.span.start);
+    Ok(beat.replaced((start, end), &text.replace('\n', &format!("\n{indent}"))))
+}
+
+/// A beat where it is written.
+struct Beat<'a> {
+    project: &'a Project,
+    scene: &'a Scene,
+    /// What it stands among, and its place there.
+    blocks: &'a [Block],
+    at: usize,
+}
+
+/// A directive that sets a beat up, or is given while its words appear.
+struct Staged<'a> {
+    directive: &'a Directive,
+    /// Where it is written, without a comment after it.
+    span: (usize, usize),
+    /// It is a `{do: ...}` in the words.
+    cue: bool,
+}
+
+/// Where a new directive goes.
+#[derive(Clone, Copy, PartialEq)]
+enum Side {
+    /// Right before the beat.
+    Beat,
+    /// Before everything that sets the beat up.
+    Setup,
+}
+
+impl<'a> Beat<'a> {
+    fn find(project: &'a Project, anchor: &BeatAnchor) -> Result<Self, String> {
+        const GONE: &str = "the line is not in the script any more";
+        let found = project.find_beat(anchor).ok_or(GONE)?;
+        let scene = project.scene(&found.scene).ok_or(GONE)?;
+        let beats = scene.label_beats(&found.label).ok_or(GONE)?;
+        let beat = found.ordinal.and_then(|ordinal| beats.beats.get(ordinal));
+        let label = scene.label(&found.label).ok_or(GONE)?;
+        let (blocks, at) = list_of(&label.body, beat.ok_or(GONE)?.span.start).ok_or(GONE)?;
+        Ok(Self {
+            project,
+            scene,
+            blocks,
+            at,
+        })
+    }
+
+    fn block(&self) -> &'a Block {
+        &self.blocks[self.at]
+    }
+
+    /// Whether the script means `character`, an id, by `name`.
+    fn means(&self, name: &str, character: &str) -> bool {
+        let known = self.project.cast.resolve(name);
+        known.map_or(name, |known| known.id.as_str()) == character
+    }
+
+    /// Whether `character` goes: what is before is not about them any more.
+    fn leaves(&self, staged: &Staged<'_>, character: &str) -> bool {
+        match staged.directive {
+            Directive::Hide { character: who, .. } => {
+                who.as_deref().is_none_or(|who| self.means(who, character))
+            }
+            _ => false,
+        }
+    }
+
+    /// What stages the beat, from the last to the first: what the words are
+    /// interrupted by, then what is before them.
+    fn staged(&self) -> Vec<Staged<'a>> {
+        let mut cues = Vec::new();
+        match &self.block().kind {
+            BlockKind::Dialogue(Dialogue { text, .. }) | BlockKind::Narration(text) => {
+                collect_cues(text, &mut cues);
+            }
+            _ => {}
+        }
+        cues.reverse();
+        cues.extend(self.setup().filter_map(|block| match &block.kind {
+            BlockKind::Directive(directive) => Some(Staged {
+                directive,
+                span: directive_span(self.scene, block),
+                cue: false,
+            }),
+            _ => None,
+        }));
+        cues
+    }
+
+    /// The directives before the beat that are for it, and the comments among
+    /// them, from the last to the first.
+    fn setup(&self) -> impl Iterator<Item = &'a Block> + use<'a> {
+        self.blocks[..self.at].iter().rev().take_while(|block| {
+            let stages = matches!(block.kind, BlockKind::Directive(_) | BlockKind::Comment(_));
+            stages && !block.is_beat()
+        })
+    }
+
+    /// What is said at the beat, and its words.
+    fn said(&self) -> Option<(&'a Block, &'a [Inline])> {
+        let block = match self.block().kind {
+            // A menu answers the line before it.
+            BlockKind::Choice(_) => {
+                let staged = self.setup().count();
+                self.blocks.get(self.at.checked_sub(staged + 1)?)?
+            }
+            _ => self.block(),
+        };
+        match &block.kind {
+            BlockKind::Dialogue(Dialogue { text, .. }) | BlockKind::Narration(text) => {
+                Some((block, text))
+            }
+            _ => None,
+        }
+    }
+
+    // Writing
+
+    fn source(&self, (start, end): (usize, usize)) -> &'a str {
+        &self.scene.source[start..end]
+    }
+
+    /// Where the line at `offset` starts, and how far it is indented.
+    fn line(&self, offset: usize) -> (usize, &'a str) {
+        let start = self.scene.source[..offset]
+            .rfind('\n')
+            .map_or(0, |end| end + 1);
+        (start, self.source((start, offset)))
+    }
+
+    fn replaced(&self, (start, end): (usize, usize), text: &str) -> Changed {
+        let source = &self.scene.source;
+        let text = format!("{}{text}{}", &source[..start], &source[end..]);
+        (self.scene.file.clone(), text)
+    }
+
+    /// With other values in the directive at `span`.
+    fn with(
+        &self,
+        span: (usize, usize),
+        values: &[(&str, Option<&str>)],
+    ) -> Result<Changed, String> {
+        let mut line = self.source(span).to_owned();
+        for (key, value) in values {
+            line = card::with(&line, key, *value)?;
+        }
+        Ok(self.replaced(span, &line))
+    }
+
+    /// With `line`, the beat's own, said with `expression`.
+    fn spoken(&self, line: &Dialogue, expression: &str) -> Changed {
+        let speaker = format_speaker(&Dialogue {
+            expression: Some(expression.to_owned()),
+            text: Vec::new(),
+            ..line.clone()
+        });
+        let block = self.block();
+        let words = line
+            .text
+            .first()
+            .map_or(block.span.end, |first| first.span.start);
+        self.replaced((block.span.start, words), &format!("{speaker} "))
+    }
+
+    /// With a directive before the beat.
+    fn before(&self, directive: &str, side: Side) -> Changed {
+        let is_directive = |block: &&Block| matches!(block.kind, BlockKind::Directive(_));
+        if side == Side::Setup
+            && let Some(first) = self.setup().filter(is_directive).last()
+        {
+            let (start, indent) = self.line(first.span.start);
+            return self.replaced((start, start), &format!("{indent}{directive}\n"));
+        }
+        let block = self.block();
+        let start = block
+            .id
+            .as_ref()
+            .map_or(block.span.start, |id| id.span.start.min(block.span.start));
+        let (line, indent) = self.line(start);
+        let source = &self.scene.source;
+        // With the directives it belongs to, or in a paragraph of its own.
+        if let Some(last) = self.setup().next().filter(is_directive) {
+            let end = source[last.span.end..].find('\n');
+            let end = end.map_or(source.len(), |end| last.span.end + end);
+            return self.replaced((end, end), &format!("\n{indent}{directive}"));
+        }
+        let gap = match source[..line].ends_with("\n\n") {
+            true => "\n\n",
+            false => "\n",
+        };
+        self.replaced((line, line), &format!("{indent}{directive}{gap}"))
+    }
+}
+
+/// The directives in `words`, in the order they are given.
+fn collect_cues<'a>(words: &'a [Inline], cues: &mut Vec<Staged<'a>>) {
+    for inline in words {
+        match &inline.kind {
+            InlineKind::Do(actions) => cues.extend(actions.iter().map(|action| Staged {
+                directive: &action.directive,
+                span: (action.span.start, action.span.end),
+                cue: true,
+            })),
+            InlineKind::Speed(_, children)
+            | InlineKind::Size(_, children)
+            | InlineKind::Color(_, children)
+            | InlineKind::Shake(children)
+            | InlineKind::Wave(children) => collect_cues(children, cues),
+            _ => {}
+        }
+    }
 }
 
 /// The directive's own part of its line, without a comment after it.
@@ -116,7 +410,12 @@ mod tests {
     use super::*;
     use kuroko_project::MemorySource;
 
-    fn placed(body: &str, ordinal: usize, character: &str) -> String {
+    /// The body of a label with `change` made at its beat `ordinal`.
+    fn changed(
+        body: &str,
+        ordinal: usize,
+        change: impl FnOnce(&Project, &BeatAnchor) -> Result<Changed, String>,
+    ) -> Result<String, String> {
         let scene = format!("## start\n\n{body}");
         let source = MemorySource::new()
             .with("kuroko.json", r#"{ "schema_version": 1, "id": "a.b", "title": "T", "version": "1", "entry_scene": "a" }"#)
@@ -126,17 +425,39 @@ mod tests {
         let anchor = project
             .scene("a")
             .and_then(|scene| scene.anchor("start", ordinal));
-        let (file, text) = place(
-            &project,
-            &anchor.expect("a beat"),
-            character,
-            (0.25049, 1.0),
-        )
-        .expect("placed");
+        let (file, text) = change(&project, &anchor.expect("a beat"))?;
         assert_eq!(file, "scenes/a.scene.md");
-        text.strip_prefix("## start\n\n")
-            .expect("the label")
-            .to_owned()
+        let body = text.strip_prefix("## start\n\n").expect("the label");
+        Ok(body.to_owned())
+    }
+
+    fn placed_at(body: &str, ordinal: usize, at: (f64, f64)) -> String {
+        changed(body, ordinal, |project, anchor| {
+            place(project, anchor, "rin", at)
+        })
+        .expect("placed")
+    }
+
+    fn placed(body: &str, ordinal: usize) -> String {
+        placed_at(body, ordinal, (0.30049, 1.0))
+    }
+
+    fn smiling(body: &str, ordinal: usize) -> String {
+        changed(body, ordinal, |project, anchor| {
+            express(project, anchor, "rin", "smile")
+        })
+        .expect("a smile")
+    }
+
+    fn before(body: &str, ordinal: usize, kind: &str) -> String {
+        changed(body, ordinal, |project, anchor| {
+            backdrop(project, anchor, kind, "sea")
+        })
+        .expect("a picture")
+    }
+
+    fn saying(body: &str, ordinal: usize, words: &str) -> Result<String, String> {
+        changed(body, ordinal, |project, anchor| say(project, anchor, words))
     }
 
     #[test]
@@ -144,34 +465,176 @@ mod tests {
         assert_eq!(
             placed(
                 "@show R/smile at=left wait <!-- in -->\n@se door\n\n**Rin**: Hi.\n",
-                0,
-                "rin"
+                0
             ),
-            "@show R/smile at=(0.25, 1) wait <!-- in -->\n@se door\n\n**Rin**: Hi.\n"
+            "@show R/smile at=(0.3, 1) wait <!-- in -->\n@se door\n\n**Rin**: Hi.\n"
         );
         assert_eq!(
-            placed(
-                "@show rin\n@move rin at=left duration=1s\n\nOne.\n",
-                0,
-                "rin"
-            ),
-            "@show rin\n@move rin at=(0.25, 1) duration=1s\n\nOne.\n"
+            placed("@show rin\n@move rin at=left duration=1s\n\nOne.\n", 0),
+            "@show rin\n@move rin at=(0.3, 1) duration=1s\n\nOne.\n"
         );
     }
 
     #[test]
     fn a_character_from_before_is_moved() {
         assert_eq!(
-            placed("@show rin\n\nOne.\n\nTwo.\n", 1, "rin"),
-            "@show rin\n\nOne.\n\n@move rin at=(0.25, 1)\n\nTwo.\n"
+            placed("@show rin\n\nOne.\n\nTwo.\n", 1),
+            "@show rin\n\nOne.\n\n@move rin at=(0.3, 1)\n\nTwo.\n"
         );
         assert_eq!(
-            placed("@show rin\n\nOne.\n\n@se door\n\nTwo.\n", 1, "rin"),
-            "@show rin\n\nOne.\n\n@se door\n@move rin at=(0.25, 1)\n\nTwo.\n"
+            placed("@show rin\n\nOne.\n\n@se door\n\nTwo.\n", 1),
+            "@show rin\n\nOne.\n\n@se door\n@move rin at=(0.3, 1)\n\nTwo.\n"
         );
         assert_eq!(
-            placed("@show rin\n\nOne.\n\n@if true\n  Two.\n@endif\n", 1, "rin"),
-            "@show rin\n\nOne.\n\n@if true\n  @move rin at=(0.25, 1)\n  Two.\n@endif\n"
+            placed("@show rin\n\nOne.\n\n@if true\n  Two.\n@endif\n", 1),
+            "@show rin\n\nOne.\n\n@if true\n  @move rin at=(0.3, 1)\n  Two.\n@endif\n"
         );
+    }
+
+    #[test]
+    fn a_place_with_a_name_is_called_by_it() {
+        let shown = "@show rin\n\nOne.\n";
+        assert_eq!(
+            placed_at(shown, 0, (0.25, 1.0)),
+            "@show rin at=left\n\nOne.\n"
+        );
+        assert_eq!(
+            placed_at(shown, 0, (0.25, 0.9)),
+            "@show rin at=(0.25, 0.9)\n\nOne.\n"
+        );
+    }
+
+    #[test]
+    fn what_happens_during_the_words_counts_last() {
+        let cued = "@show rin\n\nOne {shake}{do: @se door; @show rin/sad at=left}two{/shake}.\n";
+        assert_eq!(
+            placed_at(cued, 0, (0.75, 1.0)),
+            "@show rin\n\nOne {shake}{do: @se door; @show rin/sad at=right}two{/shake}.\n"
+        );
+        assert_eq!(
+            smiling(cued, 0),
+            "@show rin\n\nOne {shake}{do: @se door; @show rin/smile at=left}two{/shake}.\n"
+        );
+        assert_eq!(
+            before("One{do: @bg hill \"A hill\"} two.\n", 0, "bg"),
+            "One{do: @bg sea} two.\n"
+        );
+    }
+
+    #[test]
+    fn an_expression_is_written_where_it_is_said() {
+        assert_eq!(
+            smiling("@show rin/sad\n\n**R** as \"?\" (sad, voice=v1): Hi.\n", 0),
+            "@show rin/sad\n\n**R** as \"?\" (smile, voice=v1): Hi.\n"
+        );
+        assert_eq!(
+            smiling(
+                "@show rin/sad at=left\n@move rin at=right\n\n**Rin**: Hi.\n",
+                0
+            ),
+            "@show rin/smile at=left\n@move rin at=right\n\n**Rin**: Hi.\n"
+        );
+        assert_eq!(
+            smiling("@show rin\n\nOne.\n\n**Rin**: Hi,\nyou.\n", 1),
+            "@show rin\n\nOne.\n\n**Rin** (smile): Hi,\nyou.\n"
+        );
+    }
+
+    #[test]
+    fn who_does_not_speak_is_shown_with_it() {
+        assert_eq!(
+            smiling("@show rin\n\nOne.\n\nTwo.\n", 1),
+            "@show rin\n\nOne.\n\n@show rin/smile\n\nTwo.\n"
+        );
+        assert_eq!(
+            smiling("One.\n\n@show rin/sad\n@hide all\n@show rin\n\nTwo.\n", 1),
+            "One.\n\n@show rin/sad\n@hide all\n@show rin/smile\n\nTwo.\n"
+        );
+        assert_eq!(
+            smiling("@show rin\n\nOne.\n\n@choice\n- Yes ->\n", 1),
+            "@show rin\n\nOne.\n\n@show rin/smile\n\n@choice\n- Yes ->\n"
+        );
+    }
+
+    #[test]
+    fn the_picture_that_comes_with_the_beat_is_replaced() {
+        assert_eq!(
+            before(
+                "@bg hill \"A hill\" transition=dissolve(0.8s) wait <!-- day -->\n@show rin\n\nOne.\n",
+                0,
+                "bg"
+            ),
+            "@bg sea transition=dissolve(0.8s) wait <!-- day -->\n@show rin\n\nOne.\n"
+        );
+        assert_eq!(
+            before("@bg hill\n@cg hug transition=dissolve\n\nOne.\n", 0, "bg"),
+            "@bg hill\n@bg sea transition=dissolve\n\nOne.\n"
+        );
+        assert_eq!(before("@bg hill\n\nOne.\n", 0, "cg"), "@cg sea\n\nOne.\n");
+    }
+
+    #[test]
+    fn a_new_picture_comes_first_with_the_beat() {
+        assert_eq!(
+            before("@bg hill\n\nOne.\n\n@show rin\n@se door\n\nTwo.\n", 1, "bg"),
+            "@bg hill\n\nOne.\n\n@bg sea\n@show rin\n@se door\n\nTwo.\n"
+        );
+        assert_eq!(
+            before("One.\n\n@if true\n  Two.\n@endif\n", 1, "bg"),
+            "One.\n\n@if true\n  @bg sea\n  Two.\n@endif\n"
+        );
+        assert_eq!(
+            before("One.\n\n<!-- @id two -->\nTwo.\n", 1, "bg"),
+            "One.\n\n@bg sea\n\n<!-- @id two -->\nTwo.\n"
+        );
+    }
+
+    #[test]
+    fn words_are_replaced_with_their_tags() {
+        let body = "**Rin** (sad): Hi, {shake}you{/shake}\nthere. <!-- ? -->\n\n@if true\n  \\@home\n  again.\n@endif\n";
+        let source = |ordinal| {
+            let mut found = None;
+            let _ = changed(body, ordinal, |project, anchor| {
+                found = words(project, anchor);
+                say(project, anchor, "x")
+            });
+            found
+        };
+        assert_eq!(
+            source(0).as_deref(),
+            Some("Hi, {shake}you{/shake}\nthere. <!-- ? -->")
+        );
+        assert_eq!(source(1).as_deref(), Some("@home\nagain."));
+        assert_eq!(
+            saying(body, 0, "  No, {w}you.\n\n@Rin ").as_deref(),
+            Ok("**Rin** (sad): No, {w}you.\n\\@Rin\n\n@if true\n  \\@home\n  again.\n@endif\n")
+        );
+        assert_eq!(
+            saying(body, 1, "# One\n**two**").as_deref(),
+            Ok(
+                "**Rin** (sad): Hi, {shake}you{/shake}\nthere. <!-- ? -->\n\n@if true\n  \\# One\n  \\**two**\n@endif\n"
+            )
+        );
+    }
+
+    #[test]
+    fn a_menu_shows_the_words_before_it() {
+        let menu = "One.\n\n@se door\n\n@choice\n- Yes ->\n";
+        assert_eq!(
+            saying(menu, 1, "Two.").as_deref(),
+            Ok("Two.\n\n@se door\n\n@choice\n- Yes ->\n")
+        );
+        assert!(saying("@choice\n- Yes ->\n", 0, "Two.").is_err());
+    }
+
+    #[test]
+    fn words_that_are_none_change_nothing() {
+        assert_eq!(
+            saying("One.\n", 0, " \n "),
+            Err("a line needs words".into())
+        );
+        let unclosed = saying("One.\n", 0, "{shake}Two.").unwrap_err();
+        assert!(unclosed.contains("never closed"), "{unclosed}");
+        assert!(saying("@wait 1s\n", 0, "Two.").is_err());
     }
 }

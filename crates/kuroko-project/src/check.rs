@@ -18,7 +18,7 @@ use crate::{
     assets::{AssetKind, AssetUse, UnresolvedAsset},
     character::Character,
     graph::StoryGraph,
-    manifest::PERSISTENT_PREFIX,
+    manifest::{PERSISTENT_PREFIX, is_picture},
     project::{LoadedProject, Project, Scene},
     translation::check_translations,
 };
@@ -210,15 +210,20 @@ impl Checker<'_> {
         }
     }
 
-    /// The fonts and pictures the theme names.
+    /// The game's icon, and the fonts and pictures the theme names.
     fn look(&mut self) {
         let project = self.project;
-        let Some(file) = &project.data.theme else {
-            return;
-        };
-        for (kind, key) in project.theme.assets() {
+        // Another path is reported with the manifest.
+        let icon = project.manifest.icon.as_deref();
+        let icon = icon.filter(|icon| is_picture(icon));
+        let icon = icon.map(|icon| (&project.data.manifest, "icon", (AssetKind::Ui, icon)));
+        let theme = project.data.theme.iter().flat_map(|file| {
+            let assets = project.theme.assets();
+            assets.map(move |(kind, key)| (file, key, (kind, key)))
+        });
+        for (file, place, (kind, key)) in icon.into_iter().chain(theme) {
             if project.asset(kind, key).is_none() {
-                let (line, col) = file.line_col(file.find_key(key));
+                let (line, col) = file.line_col(file.find_key(place));
                 let at = AssetUse {
                     file: file.path.clone(),
                     line,

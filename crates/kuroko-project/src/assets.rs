@@ -34,7 +34,7 @@ pub enum AssetKind {
     Mask,
     /// A font the theme names.
     Font,
-    /// A picture the theme draws a box with.
+    /// A picture the theme draws a box with, or the game's icon.
     Ui,
     /// The program of a screen effect.
     Effect,

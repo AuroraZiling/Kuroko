@@ -388,6 +388,21 @@ fn names_with_variables_are_checked_against_what_there_is() {
 }
 
 #[test]
+fn a_game_has_an_icon() {
+    let source = |icon: &str| {
+        let game = format!("\"title\": \"Test\", \"icon\": \"{icon}\"");
+        let manifest = crate::MANIFEST.replace("\"title\": \"Test\"", &game);
+        source("## start\n@ending done\n").with("kuroko.json", manifest)
+    };
+    for wrong in ["icon.jpg", "assets/icon.svg"] {
+        assert_only(&findings(&source(wrong)), "KRK-E001 kuroko.json:");
+    }
+    let named = source("assets/icon.png");
+    assert_only(&findings(&named), "KRK-W001 kuroko.json:");
+    assert_eq!(findings(&named.with_asset("assets/icon.png")), [""; 0]);
+}
+
+#[test]
 fn w001_effects() {
     let source =
         source("## start\n@fx rain\n@fx ripple\n@fx vignete\n@fx rippel clear\n@ending done\n")

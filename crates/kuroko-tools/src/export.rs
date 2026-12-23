@@ -11,6 +11,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::files;
+use crate::icon::{self, Icon};
 use crate::player::{self, Target};
 use crate::ui::UiProject;
 use crate::{Finding, Game, Progress};
@@ -71,6 +72,8 @@ pub fn run(
         return Ok(report);
     }
 
+    let icon = icon::of(game.project(), dir);
+    let icon = icon.map(|path| Icon::read(&path)).transpose()?;
     let draft = Draft::new(out)?;
     let made = draft.made();
     let player = player::find(progress, target)?;
@@ -82,6 +85,7 @@ pub fn run(
         manifest,
         player: &player,
         out: &made,
+        icon,
     };
     let (entry, data) = app.assemble(target, ui.as_ref())?;
     let bundle = ProjectBundle::new(&game.source)?;
@@ -113,6 +117,7 @@ pub(crate) fn program(
         manifest,
         player,
         out,
+        icon: None,
     };
     Ok(app.assemble(target, ui)?.0)
 }
@@ -230,6 +235,7 @@ struct App<'a> {
     manifest: &'a Manifest,
     player: &'a Path,
     out: &'a Path,
+    icon: Option<Icon>,
 }
 
 /// What to open, and the folder for the game's data.
@@ -252,6 +258,12 @@ impl App<'_> {
         let index = self.out.join("index.html");
         let page = fs::read_to_string(&index).context("the web player has no index.html")?;
         let page = with_files(&titled(&page, &self.manifest.title), &imported)?;
+        let icon = self.icon.as_ref();
+        let icons = icon.map(|icon| icon.write_web(self.out)).transpose()?;
+        let page = match &icons {
+            Some([(_, tab), (_, home), ..]) => with_icons(&page, tab, home),
+            None => page,
+        };
         files::write(&index, page)?;
         let install = self.out.join(WEB_MANIFEST);
         if install.is_file() {
@@ -260,6 +272,13 @@ impl App<'_> {
                 app["id"] = json!(id);
                 app["name"] = json!(title);
                 app["short_name"] = json!(title);
+                if let Some([_, _, installed @ ..]) = &icons {
+                    let icon = |(side, path): &(u32, String)| {
+                        let sizes = format!("{side}x{side}");
+                        json!({ "src": path, "sizes": sizes, "type": "image/png" })
+                    };
+                    app["icons"] = installed.iter().map(icon).collect();
+                }
             })?;
         }
         // The player's compressed copies of these say what they said before.
@@ -280,9 +299,59 @@ impl App<'_> {
         files::copy_all(self.player, self.out)?;
         let name = format!("{}{extension}", file_name(&self.manifest.title));
         let program = self.program_in(self.out, extension)?;
+        let nsh = self.out.join("nsh");
+        if extension.is_empty() {
+            self.desktop_entry(&name)?;
+        } else if let Some(icon) = &self.icon {
+            icon.write_windows(&nsh.join("icon.ico"), &program)?;
+        }
         fs::rename(&program, self.out.join(&name))?;
-        self.resources(&self.out.join("nsh"), ui)?;
+        self.resources(&nsh, ui)?;
         Ok((PathBuf::from(name), self.out.join(GAME)))
+    }
+
+    /// How a Linux desktop lists the game: by its id, which its windows have too.
+    fn desktop_entry(&self, program: &str) -> anyhow::Result<()> {
+        let Manifest { id, title, .. } = self.manifest;
+        if let Some(icon) = &self.icon {
+            icon.write_png(&self.out.join(format!("{id}.png")), 512)?;
+        }
+        for file in files::list(self.out)? {
+            if file
+                .extension()
+                .is_none_or(|extension| extension != "desktop")
+            {
+                continue;
+            }
+            let entry = self.out.join(file);
+            let player = fs::read_to_string(&entry)
+                .with_context(|| format!("cannot read `{}`", entry.display()))?;
+            let kept = player.lines().filter(|line| {
+                let key = line.split(['=', '[']).next().unwrap_or_default();
+                !matches!(key, "Name" | "Exec" | "Icon" | "StartupWMClass")
+            });
+            let mut text: String = kept.flat_map(|line| [line, "\n"]).collect();
+            let quoted = |text: &str, special: &[char]| -> String {
+                let escape = |c| special.contains(&c).then_some('\\');
+                text.chars()
+                    .flat_map(|c| escape(c).into_iter().chain([c]))
+                    .collect()
+            };
+            // The value of a key is read once, and a quoted program again.
+            let program = quoted(program, &['"', '`', '$', '\\']);
+            text.push_str(&format!(
+                "Name={}\nExec=\"{}\"\nStartupWMClass={id}\n",
+                quoted(title, &['\\']),
+                quoted(&program, &['\\']),
+            ));
+            if self.icon.is_some() {
+                text.push_str(&format!("Icon={id}\n"));
+            }
+            fs::remove_file(&entry)
+                .with_context(|| format!("cannot remove `{}`", entry.display()))?;
+            files::write(&self.out.join(format!("{id}.desktop")), text)?;
+        }
+        Ok(())
     }
 
     /// An app of macOS. Its signature ends with its first change, so it has
@@ -307,6 +376,13 @@ impl App<'_> {
         .fold(plist, |plist, (key, value)| {
             with_plist_string(&plist, key, value)
         });
+        let plist = match &self.icon {
+            Some(icon) => {
+                icon.write_icns(&resources.join("AppIcon.icns"))?;
+                with_plist_icon(&plist, "AppIcon")
+            }
+            None => plist,
+        };
         files::write(&info, plist)?;
         self.resources(&resources.join("nsh"), ui)?;
         Ok((PathBuf::from(name), resources.join(GAME)))
@@ -393,6 +469,15 @@ fn titled(page: &str, title: &str) -> String {
     format!("{}<title>{}{}", &page[..start], escape(title), &page[end..])
 }
 
+/// `page` with the icon of its tab, and the one for a home screen.
+fn with_icons(page: &str, tab: &str, home: &str) -> String {
+    let links = format!(
+        "<link rel=\"icon\" type=\"image/png\" sizes=\"32x32\" href=\"{tab}\">\n\
+         <link rel=\"apple-touch-icon\" href=\"{home}\">"
+    );
+    page.replacen("</title>", &format!("</title>\n{links}"), 1)
+}
+
 /// `page` with what the game's own screens import, by its path in [`GAME`].
 ///
 /// A page of NSH lists the files of its app by the paths its code knows them
@@ -463,6 +548,20 @@ fn with_plist_string(plist: &str, key: &str, value: &str) -> String {
         ))
     };
     edit().unwrap_or_else(|| plist.to_owned())
+}
+
+/// `plist` with an icon file, which an app without one does not name.
+fn with_plist_icon(plist: &str, name: &str) -> String {
+    const KEY: &str = "CFBundleIconFile";
+
+    if plist.contains(&format!("<key>{KEY}</key>")) {
+        return with_plist_string(plist, KEY, name);
+    }
+    let Some(end) = plist.rfind("</dict>") else {
+        return plist.to_owned();
+    };
+    let (before, after) = plist.split_at(end);
+    format!("{before}<key>{KEY}</key>\n<string>{name}</string>\n{after}")
 }
 
 fn escape(text: &str) -> String {

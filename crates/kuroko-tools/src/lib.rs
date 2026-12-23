@@ -14,6 +14,7 @@ pub mod fault;
 pub mod files;
 mod finding;
 mod game;
+mod icon;
 pub mod import;
 pub mod init;
 pub mod json_edit;

@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use kuroko_script::{Code, Diagnostic, Value, ValueType, expr::ExprKind};
 use serde::{Deserialize, Serialize};
 
-use crate::data::DataFile;
+use crate::{assets::AssetKind, data::DataFile};
 
 /// The manifest schema this version reads.
 pub const SCHEMA_VERSION: u32 = 1;
@@ -27,6 +27,9 @@ pub struct Manifest {
     pub title: String,
     /// The game's version.
     pub version: String,
+    /// The picture of the game's program: a square one in `assets/`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
     /// The scene the story starts in.
     pub entry_scene: String,
     /// The label the story starts at.
@@ -47,6 +50,13 @@ pub struct Manifest {
     /// Languages.
     #[serde(default)]
     pub locales: Locales,
+}
+
+/// Whether `file` is where the game's pictures are, and one by its name.
+pub(crate) fn is_picture(file: &str) -> bool {
+    let extension = file.rsplit_once('.').map(|(_, extension)| extension);
+    file.starts_with("assets/")
+        && extension.is_some_and(|format| AssetKind::Ui.extensions().contains(&format))
 }
 
 fn default_entry_label() -> String {
@@ -188,6 +198,12 @@ impl Manifest {
                 self.id
             );
             report(Code::Syntax, "id", message);
+        }
+        if let Some(icon) = &self.icon
+            && !is_picture(icon)
+        {
+            let message = format!("`{icon}` is not a picture in `assets/`");
+            report(Code::Syntax, "icon", message);
         }
         let stage = &self.stage;
         if !(64..=16384).contains(&stage.width) || !(64..=16384).contains(&stage.height) {

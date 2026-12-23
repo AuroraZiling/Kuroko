@@ -32,6 +32,11 @@ fn players(folder: &Path) {
     put(&folder.join("windows/nsh/assets/nsh-updater.json"), updater);
     put(&folder.join("linux/kuroko-player"), "elf");
     put(&folder.join("linux/nsh/app.json"), app);
+    put(
+        &folder.join("linux/app.kuroko.player.desktop"),
+        "[Desktop Entry]\nType=Application\nName=Kuroko Player\nExec=kuroko-player\n\
+         StartupWMClass=app.kuroko.player\nTerminal=false\n",
+    );
 }
 
 fn export(dir: &Path, target: &str, out: &str) -> Run {
@@ -92,6 +97,68 @@ fn a_program_gets_the_games_name_and_id() {
         // Without screens of its own it runs no extensions.
         assert!(!out.join("nsh/assets/nsh-updater.json").exists());
     }
+}
+
+#[test]
+fn an_export_has_the_games_icon() {
+    let dir = starter();
+    let manifest = dir.path().join("game/kuroko.json");
+    let mut game = json(&manifest);
+    game["icon"] = "assets/icon.png".into();
+    put(&manifest, &game.to_string());
+    let icon = dir.path().join("game/assets/icon.png");
+    fs::copy(dir.path().join("game").join("assets/bg/title.png"), &icon).expect("a picture");
+
+    let done = export(dir.path(), "web", "web");
+    assert_eq!(done.code, 0, "{}{}", done.stdout, done.stderr);
+    let out = dir.path().join("web");
+    let page = fs::read_to_string(out.join("index.html")).expect("a page");
+    assert!(
+        page.contains(r#"sizes="32x32" href="icons/32.png""#),
+        "{page}"
+    );
+    assert!(page.contains(r#"<link rel="apple-touch-icon" href="icons/180.png">"#));
+    let install = json(&out.join("manifest.webmanifest"));
+    assert_eq!(install["icons"][1]["src"], "icons/512.png");
+    assert!(out.join("icons/512.png").is_file());
+
+    assert_eq!(export(dir.path(), "linux", "linux").code, 0);
+    let out = dir.path().join("linux");
+    assert!(out.join("com.example.game.png").is_file());
+    let entry = fs::read_to_string(out.join("com.example.game.desktop")).expect("an entry");
+    assert_eq!(
+        entry,
+        "[Desktop Entry]\nType=Application\nTerminal=false\n\
+         Name=The Last Lamp on Lantern Hill\nExec=\"The Last Lamp on Lantern Hill\"\n\
+         StartupWMClass=com.example.game\nIcon=com.example.game\n"
+    );
+    assert!(!out.join("app.kuroko.player.desktop").exists());
+
+    let mac = dir.path().join("players/macos/Contents");
+    put(
+        &mac.join("Info.plist"),
+        "<plist><dict>\n<key>CFBundleName</key><string>Kuroko Player</string>\n</dict></plist>",
+    );
+    put(
+        &mac.join("Resources/nsh/app.json"),
+        r#"{"name":"Kuroko Player"}"#,
+    );
+    assert_eq!(export(dir.path(), "macos", "macos").code, 0);
+    let app = dir
+        .path()
+        .join("macos/The Last Lamp on Lantern Hill.app/Contents");
+    let plist = fs::read_to_string(app.join("Info.plist")).expect("a plist");
+    assert!(
+        plist.contains("<key>CFBundleIconFile</key>\n<string>AppIcon</string>"),
+        "{plist}"
+    );
+    assert!(app.join("Resources/AppIcon.icns").is_file());
+
+    // One that nobody drew yet is a warning, and the player keeps its own.
+    fs::remove_file(icon).expect("it goes");
+    let done = export(dir.path(), "web", "web");
+    assert_eq!(done.code, 0, "{}{}", done.stdout, done.stderr);
+    assert!(!dir.path().join("web/icons").exists());
 }
 
 /// The game's own screens, signed for the game and trusted by it alone.

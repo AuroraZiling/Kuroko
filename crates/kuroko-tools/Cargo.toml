@@ -10,6 +10,7 @@ publish.workspace = true
 [dependencies]
 anyhow.workspace = true
 getrandom.workspace = true
+image.workspace = true
 interprocess.workspace = true
 kuroko-project.workspace = true
 kuroko-script.workspace = true
@@ -17,6 +18,9 @@ kuroko-vm.workspace = true
 nsh-core = { workspace = true, features = ["glsl", "shader"] }
 serde.workspace = true
 serde_json.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows = { workspace = true, features = ["Win32_Foundation", "Win32_System_LibraryLoader"] }
 
 [dev-dependencies]
 tempfile.workspace = true

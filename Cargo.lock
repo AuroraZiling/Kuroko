@@ -1642,6 +1642,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "getrandom",
+ "image",
  "interprocess",
  "kuroko-project",
  "kuroko-script",
@@ -1650,6 +1651,7 @@ dependencies = [
  "serde",
  "serde_json",
  "tempfile",
+ "windows",
 ]
 
 [[package]]

@@ -94,11 +94,16 @@ function attributes(before: DocNode, after: DocNode, start: number): RichStepJSO
   return steps;
 }
 
+const isEmptyLine = (block: DocNode | undefined) => block?.type === "narration_block" && (block.content ?? []).length === 0;
+
 /**
- * The steps that turn the blocks `before` into `after`. What stays the same is left alone, and a block of which only
+ * The steps that turn the blocks of the page into `after`. What stays the same is left alone, and a block of which only
  * attributes change keeps its place, so that the caret and an open form stay where they are.
  */
-export function difference(before: readonly DocNode[], after: readonly DocNode[]): RichStepJSON[] {
+export function difference(page: readonly DocNode[], after: readonly DocNode[]): RichStepJSON[] {
+  // The page keeps an empty line below a last card, which no text has.
+  const spare = isEmptyLine(page.at(-1)) && !isEmptyLine(after.at(-1));
+  const before = spare ? page.slice(0, -1) : page;
   let first = 0;
   while (first < before.length && first < after.length && same(before[first], after[first])) first += 1;
   let last = 0;

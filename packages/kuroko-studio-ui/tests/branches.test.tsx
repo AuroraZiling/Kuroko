@@ -27,6 +27,7 @@ test("a condition is changed part by part", async () => {
   await app.press("label:If persistent.evenings is more than 0");
   await app.waitFor("label:Compared");
   await app.press("label:Compared");
+  await app.waitFor("is at least");
   await app.press("is at least");
   expect(await saved()).toContain(`@if persistent.evenings >= 0\n${BEFORE}\n@endif`);
   await app.press("Add another");

@@ -1,6 +1,7 @@
+import { lstat } from "fs/promises";
 import { afterEach, beforeEach, expect, test } from "nsh/test";
 
-import { type Opened, openStudio, picture, STARTER } from "./game";
+import { type Opened, openStudio, picture, PICTURES, STARTER } from "./game";
 
 let studio: Opened;
 beforeEach(async () => {
@@ -36,6 +37,28 @@ test("a character is made with an expression, described and drawn", async () => 
   await app.waitFor("label:smile");
   await app.waitFor("id:figure >> label:Mio, smile");
   await picture(app, "expressions");
+});
+
+test("an expression has a picture for each outfit", async () => {
+  const { app } = studio;
+  await app.press("Rin");
+  const drawn = `file:///${PICTURES}/body.png`;
+  await app.dropFiles("label:smile, still to be drawn", [drawn]);
+  await app.waitFor("label:smile");
+  await app.clear("label:Outfits");
+  await app.type("label:Outfits", "casual, School uniform, casual");
+  await app.submit("label:Outfits");
+  await app.waitFor("label:school uniform");
+  const card = () => studio.read("characters/rin.yaml");
+  expect(await card()).toContain('outfits: ["casual", "school_uniform"]');
+  // It is the same picture in both, until one of them gets its own.
+  await app.press("label:school uniform");
+  await app.waitFor("label:smile");
+  await app.dropFiles("label:smile", [`file:///${PICTURES}/face.png`]);
+  await app.wait(300);
+  expect(await card()).toContain('smile: "assets/chars/rin/{outfit}/smile.png"');
+  for (const outfit of ["casual", "school_uniform"]) await lstat(`${studio.folder}/assets/chars/rin/${outfit}/smile.png`);
+  await picture(app, "outfits");
 });
 
 test("the menu of an expression takes it away", async () => {

@@ -31,7 +31,7 @@ Everything has one place, and stays there. The window is 1480 × 920 at first an
 |---|---|---|
 | Scenes | The scenes and their labels (closed at first) | The script |
 | Cast | The characters | One character |
-| Pictures | Backgrounds, event pictures, masks, videos | The script, to put them in |
+| Pictures | Backgrounds, event pictures, props, masks, videos | The script, to put them in |
 | Sound | Music, ambience, sounds, voices | The script, to put them in |
 | Notes | The pages | One page |
 | Variables | Those of one game, those across games | The script, to put them in |
@@ -56,10 +56,11 @@ or onto the stage the same way: it is dragged there, or pressed, which puts it i
   those about the file itself: where a music loops, what a picture still has to show. The ends of a chip are the places
   beside it. Somebody dropped on a line says it, a voice is its voice, a variable among words is its value. Held at the
   edge, the script moves on.
-- **On the stage** somebody comes in where they are let go, a picture is behind everyone, and a sound comes with the
-  line. A variable has nothing to do there, and says so.
+- **On the stage** somebody comes in where they are let go, and so does a prop, a picture is behind everyone, and a sound
+  comes with the line. A variable has nothing to do there, and says so.
 - **Escape puts it back.** While something is held, nothing under the pointer answers to it.
-- **Somebody's page** shows one of their faces at full height, and all of them beside it. The page steps aside for the
+- **Somebody's page** shows one of their faces at full height, and all of them beside it. With outfits or poses it shows
+  those of one at a time, chosen above them, and a file that is dropped is for the chosen one. The page steps aside for the
   script while a face is dragged out of it. The script stays when it was dropped there.
 - **Files** from the computer are dropped on the group they belong to; texts on the notes, as pages.
 
@@ -85,7 +86,9 @@ While it stands still, what is on the stage is there to be changed. While it pla
 
 - **What can be pressed says so**: a dashed edge and its name come up under the pointer and with the keyboard's focus.
   The edge stays while it is being changed. Nothing is drawn on the picture otherwise.
-- **A character** opens their faces, as pictures, and the script's named places. Dragged, they go where they are let go.
+- **A character** opens their faces, as pictures, what they can wear, and the script's named places. Dragged, they go
+  where they are let go.
+- **A prop** opens its size, and leaves from there. It is dragged as a character is.
 - **The picture behind everyone** opens the backgrounds and the event pictures. A name that nothing has yet can be
   chosen too: a storyboard stands in for it.
 - **The words** are typed over where they stand, in the game's own font and size, with their tags. What keeps them out
@@ -113,11 +116,18 @@ It has three pages, and each shows what it changes as players see it.
 - **Theme.** A preset is a tile with the game's own picture, its own line in the box, and a small menu, since the colors of
   the menus come with it. What a game has of its own stays whichever is taken. It is named under the tiles, and one button
   leaves it for the preset's; the notice of that has the way back. A value of its own has a way back beside it, too.
+- **The dialogue box** has its place, its width and its lines, and a picture in its stead, for the nameplate and the
+  choices too. A new picture starts with a likely edge, a quarter of it. The stage beside it shows each at once.
+- **Menus** have a small page beside their colors, since the stage never shows one. Until a color is set it shows what
+  follows from the others.
+- **Fonts** are the files of the game first, then the three every player has. A file is chosen where the font is.
 - **Colors** offer those the game has already: the cast's and the theme's. Text that cannot be read on its box, before a
   bright picture or a dark one, is told where it is chosen. It is a hint and stops nothing.
 - **Title screen.** The player's own title screen, drawn small. Its picture is `assets/bg/title`, its music
   `assets/audio/bgm/title`: that they have to be called so is for Studio to know and not for the writer. A file is dropped
-  on it or chosen, or it is a copy of a picture that is in the game.
+  on it or chosen, or it is a copy of a picture that is in the game. The game's icon is at the foot of the same page.
+- **A part of the game's own** (`ui/TitleScreen.tsx`, `ui/DialogueBox.tsx`) is named where its look would be set: what is
+  shown here is the player's.
 - **Values on screen** take their corner on a small stage, where they will stand.
 
 ## Sharing

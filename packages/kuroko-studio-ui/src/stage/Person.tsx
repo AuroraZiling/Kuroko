@@ -2,12 +2,12 @@ import { type JSX, Scroll, Text, View } from "nsh";
 import { Radio, RadioGroup } from "nsh/base";
 import type { CharacterSnapshot } from "kuroko-player-ui";
 
-import { layersOf } from "../library/faces";
+import { layersOf, spriteOf } from "../library/faces";
+import { spaced } from "../library/items";
 import { IconButton, RING, Tooltip } from "../ui";
 import { PictureOption } from "./PictureOption";
 import type { Rehearsal } from "./rehearsal";
 import { PLACES } from "./space";
-
 
 /** How somebody is on the stage from this line on: their expression and their place. */
 export function Person(props: { rehearsal: Rehearsal; character: CharacterSnapshot }): JSX.Element {
@@ -21,6 +21,8 @@ export function Person(props: { rehearsal: Rehearsal; character: CharacterSnapsh
     return known.includes(now) ? known : [...known, now];
   };
 
+  /** What they wear and how they stand now. */
+  const dress = () => ({ outfit: props.character.outfit, pose: props.character.pose });
   const place = () => (props.character.y === 1 ? PLACES.find(({ x }) => x === props.character.x) : undefined);
   const open = () => studio.openPerson(props.character.id);
   return (
@@ -38,8 +40,8 @@ export function Person(props: { rehearsal: Rehearsal; character: CharacterSnapsh
               <PictureOption
                 shape="face"
                 name={expression()}
-                layers={layersOf(studio, card(), expression())}
-                description={sprites()[expression()]?.description}
+                layers={layersOf(studio, card(), expression(), dress())}
+                description={spriteOf(studio, card(), expression(), dress())?.description}
                 checked={props.character.expression === expression()}
                 first={props.character.expression === expression()}
                 onChoose={() => rehearsal.express(props.character.id, expression())}
@@ -48,6 +50,18 @@ export function Person(props: { rehearsal: Rehearsal; character: CharacterSnapsh
           </Each>
         </RadioGroup>
       </Scroll>
+      <Names
+        label="Outfit"
+        names={card()?.outfits ?? []}
+        value={props.character.outfit}
+        onChange={(name) => rehearsal.dress(props.character.id, "outfit", name)}
+      />
+      <Names
+        label="Pose"
+        names={card()?.poses ?? []}
+        value={props.character.pose}
+        onChange={(name) => rehearsal.dress(props.character.id, "pose", name)}
+      />
       <View class="gap-1.5">
         <View class="flex-row items-baseline">
           <Text class="flex-1 text-note font-medium text-muted-foreground">Place</Text>
@@ -71,5 +85,39 @@ export function Person(props: { rehearsal: Rehearsal; character: CharacterSnapsh
       </View>
       <Text class="text-note text-faint">From this line on.</Text>
     </View>
+  );
+}
+
+export interface NamesProps {
+  label: string;
+  names: readonly string[];
+  value: string | undefined;
+  onChange: (name: string) => void;
+}
+
+/** One of a few names of the script, where there is more than one. */
+export function Names(props: NamesProps): JSX.Element {
+  return (
+    <If when={props.names.length > 1}>
+      <View class="gap-1.5">
+        <Text class="text-note font-medium text-muted-foreground">{props.label}</Text>
+        <RadioGroup accessibilityLabel={props.label} class="flex-row flex-wrap gap-1">
+          <Each of={props.names as string[]} key={(name) => name}>
+            {(name) => (
+              <Radio
+                checked={props.value === name()}
+                accessibilityLabel={spaced(name())}
+                onChange={() => props.onChange(name())}
+                class={`group h-7.5 max-w-full items-center justify-center rounded-(--radius-control) px-2.5 transition-colors duration-120 ${props.value === name() ? "bg-chosen" : "bg-track hover:bg-hover active:bg-press"} ${RING}`}
+              >
+                <Text class="truncate text-note text-muted-foreground group-checked:font-semibold group-checked:text-foreground">
+                  {spaced(name())}
+                </Text>
+              </Radio>
+            )}
+          </Each>
+        </RadioGroup>
+      </View>
+    </If>
   );
 }

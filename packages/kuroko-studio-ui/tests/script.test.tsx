@@ -1,3 +1,4 @@
+import { mkdir, writeFile } from "fs/promises";
 import { afterEach, beforeEach, expect, test } from "nsh/test";
 
 import { type Opened, openStudio, picture, windowed } from "./game";
@@ -93,6 +94,36 @@ test("a transition follows a mask that is chosen with it", async () => {
   await app.press("Dissolve");
   await app.waitUntil(() => !app.shows("label:The mask it follows"));
   expect(await saved()).toContain('half-packed crates" transition=dissolve(1.2s) wait');
+});
+
+test("clothes, props and the game's own effects are told and chosen", async () => {
+  const { app, folder, read, write } = studio;
+  await mkdir(`${folder}/assets/effects`, { recursive: true });
+  await writeFile(`${folder}/assets/effects/heat.wgsl`, "fn shade(uv: vec2f) -> vec4f { return sample_content(uv); }\n");
+  const card = "characters/rin.yaml";
+  await write(card, (await read(card)).replace("expressions:", "outfits: [casual, uniform]\nexpressions:"));
+  const cards = '@show rin/smile outfit={{player.mood}}\n@prop paper_lantern "A paper lantern, lit" size=0.4\n@fx rain\n@prop all clear\n\n';
+  await write(FILE, (await read(FILE)).replace(FIRST, `${cards}${FIRST}`));
+  await app.waitFor("Rin smile ([player.mood])");
+  await app.waitFor("every prop leaves");
+  await app.press("text:Rin smile ([player.mood])");
+  await app.waitFor("label:Outfit");
+  await app.press("label:Outfit");
+  await picture(app, "outfit-choice");
+  await app.press("uniform");
+  await app.waitFor("Rin smile (uniform)");
+  await app.press("text:paper lantern");
+  await app.waitFor("label:Size");
+  await picture(app, "prop-form");
+  await app.press("text:rain");
+  await app.waitFor("label:Effect");
+  await app.press("label:Effect");
+  await app.press("Heat");
+  await app.wait(300);
+  const script = await saved();
+  expect(script).toContain("@show rin/smile outfit=uniform\n");
+  expect(script).toContain('@prop paper_lantern "A paper lantern, lit" size=0.4\n');
+  expect(script).toContain("@fx heat\n");
 });
 
 test("a character is called with @", async () => {

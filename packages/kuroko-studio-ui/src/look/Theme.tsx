@@ -1,13 +1,30 @@
-import { Image, type JSX, Text, View } from "nsh";
+import { Image, type JSX, signal, Text, View } from "nsh";
 import { StudioProject } from "kuroko/studio";
-import { gameTheme, plain, textOn } from "kuroko-player-ui";
+import { type BoxImage, type Boxes, gameTheme, type MenuColors, plain, textOn } from "kuroko-player-ui";
 
+import { pickAsset } from "../files";
 import { lookOf } from "../library/items";
-import type { ThemeInfo } from "../native/types";
+import { AssetSelect } from "../script/CardForm";
+import type { Json, ThemeInfo } from "../native/types";
 import type { Rehearsal } from "../stage/rehearsal";
 import type { Studio } from "../studio";
 import { storyFont, wear } from "../theme";
-import { Button, Choice, Choose, ColorInput, Field, Icon, IconButton, say, Section, Sheet, Slider, Suggest } from "../ui";
+import {
+  Button,
+  Choice,
+  Choose,
+  ColorInput,
+  Field,
+  Icon,
+  IconButton,
+  type Option,
+  say,
+  Section,
+  Sheet,
+  Slider,
+  Suggest,
+  Tabs,
+} from "../ui";
 import { colorsOf, hardToRead } from "./colors";
 
 const PRESETS = StudioProject.presets() as ThemeInfo[];
@@ -17,7 +34,7 @@ const TITLES: { [preset: string]: string } = {
   "paper-novel": "Paper",
   "cyber-neon": "Neon",
 };
-const FONTS = [
+const FONTS: Option[] = [
   { value: "sans", title: "Sans serif" },
   { value: "serif", title: "Serif" },
   { value: "mono", title: "Monospace" },
@@ -25,18 +42,51 @@ const FONTS = [
 
 /** What a game can have otherwise than its preset: where `theme.json` keeps it, and what it is called. */
 const VALUES = {
-  accent: { section: "tokens", title: "Accent" },
-  dialogue_bg: { section: "tokens", title: "Dialogue box" },
-  dialogue_text: { section: "tokens", title: "Dialogue text" },
-  nameplate_bg: { section: "tokens", title: "Nameplate" },
-  radius_px: { section: "tokens", title: "Corners" },
-  backdrop_blur_px: { section: "tokens", title: "Blur behind" },
-  font_family: { section: "typography", title: "Font" },
-  dialogue_font_size: { section: "typography", title: "Size" },
-  line_height: { section: "typography", title: "Line height" },
+  accent: { path: ["tokens", "accent"], title: "Accent" },
+  dialogue_bg: { path: ["tokens", "dialogue_bg"], title: "Dialogue box" },
+  dialogue_text: { path: ["tokens", "dialogue_text"], title: "Dialogue text" },
+  nameplate_bg: { path: ["tokens", "nameplate_bg"], title: "Nameplate" },
+  radius_px: { path: ["tokens", "radius_px"], title: "Corners" },
+  backdrop_blur_px: { path: ["tokens", "backdrop_blur_px"], title: "Blur behind" },
+  font_family: { path: ["typography", "font_family"], title: "Font" },
+  title_font_family: { path: ["typography", "title_font_family"], title: "Headings" },
+  dialogue_font_size: { path: ["typography", "dialogue_font_size"], title: "Size" },
+  line_height: { path: ["typography", "line_height"], title: "Line height" },
+  dialogue_position: { path: ["dialogue", "position"], title: "Place" },
+  dialogue_width_px: { path: ["dialogue", "width_px"], title: "Width" },
+  dialogue_lines: { path: ["dialogue", "lines"], title: "Lines" },
+  menu_background: { path: ["menu", "background"], title: "Background" },
+  menu_foreground: { path: ["menu", "foreground"], title: "Text" },
+  menu_card: { path: ["menu", "card"], title: "Panels" },
+  menu_muted: { path: ["menu", "muted"], title: "Quiet areas" },
+  menu_muted_foreground: { path: ["menu", "muted_foreground"], title: "Quiet text" },
+  menu_border: { path: ["menu", "border"], title: "Lines between" },
 } as const;
 type Name = keyof typeof VALUES;
+/** The parts of `theme.json` that all of them are in. */
+const PARTS = ["tokens", "typography", "dialogue", "menu"] as const;
+/** The colors of the menus, by what the theme calls each. */
+const MENU: { name: Extract<Name, `menu_${string}`>; hint: string }[] = [
+  { name: "menu_background", hint: "The others follow from it, until they have a color of their own." },
+  { name: "menu_foreground", hint: "What stands on it." },
+  { name: "menu_card", hint: "Behind saves and settings." },
+  { name: "menu_muted", hint: "What is not chosen." },
+  { name: "menu_muted_foreground", hint: "Dates, and what explains something." },
+  { name: "menu_border", hint: "" },
+];
+const HEIGHTS = [
+  { value: "top", label: "Top" },
+  { value: "center", label: "Middle" },
+  { value: "bottom", label: "Bottom" },
+] as const;
 type Color = "accent" | "dialogue_bg" | "dialogue_text" | "nameplate_bg";
+
+/** What a value is called among all of them. */
+const called = (name: Name): string => {
+  const [part] = VALUES[name].path;
+  const title = VALUES[name].title.toLowerCase();
+  return part === "menu" ? `${title} of the menus` : part === "dialogue" ? `${title} of the box` : title;
+};
 
 const HARD = {
   bright: "On a bright picture the text is hard to read. Let less of it through the box, or change the text.",
@@ -50,22 +100,29 @@ export function Theme(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Elem
   const theme = () => studio.snapshot().theme;
   const look = () => studio.snapshot().look;
   const preset = () => PRESETS.find(({ preset }) => preset === look().preset) ?? PRESETS[0]!;
-  const set = (name: Name, value: string | number | null) => studio.setTheme([VALUES[name].section, name], value);
+  const set = (name: Name, value: string | number | null) => studio.setTheme(VALUES[name].path, value);
+  /** What `theme.json` says itself. */
+  const given = (name: Name): unknown => {
+    const [part, key] = VALUES[name].path;
+    return (theme()[part] as { [key: string]: unknown } | undefined)?.[key];
+  };
   /** Shows a value before it is chosen. */
   const trial = (change: Partial<ThemeInfo>) => wear({ ...look(), ...change });
-  const own = (name: Name) => look()[name] !== preset()[name];
+  const own = (name: Name) => {
+    const start = name === "title_font_family" ? undefined : (preset() as unknown as { [name: string]: unknown })[name];
+    return given(name) !== undefined && given(name) !== start;
+  };
   const changed = () => (Object.keys(VALUES) as Name[]).filter(own);
   const drop = () => {
-    const { tokens, typography } = theme();
-    studio.setTheme(["tokens"], null);
-    studio.setTheme(["typography"], null);
+    const before = theme();
+    const mine = PARTS.filter((part) => before[part] !== undefined);
+    for (const part of mine) studio.setTheme([part], null);
     say({
       title: "Everything is as the preset has it",
       action: {
         label: "Put mine back",
         run: () => {
-          studio.setTheme(["tokens"], tokens);
-          studio.setTheme(["typography"], typography);
+          for (const part of mine) studio.setTheme([part], before[part] as Json);
         },
       },
     });
@@ -101,6 +158,44 @@ export function Theme(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Elem
       hint,
     );
   const hard = () => hardToRead(look().dialogue_text, look().dialogue_bg);
+  /** A color of the menus that moves: the small menu shows it before it is chosen. */
+  const moving = signal<MenuColors>({});
+  const menus = () => gameTheme({ ...look(), menu: { ...look().menu, ...moving() } }).cssVars!.light as { [token: string]: string };
+  const menuColor = ({ name, hint }: (typeof MENU)[number]) => {
+    const key = VALUES[name].path[1];
+    return row(
+      name,
+      <ColorInput
+        label={`Menus, ${VALUES[name].title.toLowerCase()}`}
+        swatches={colorsOf(studio.snapshot())}
+        value={menus()[key.replaceAll("_", "-")]!}
+        onInput={(value) => moving.set({ [key]: value })}
+        onChange={(value) => {
+          moving.set({});
+          set(name, value);
+        }}
+      />,
+      hint || undefined,
+    );
+  };
+  const fonts = (): Option[] => [
+    ...FONTS,
+    ...studio.snapshot().assets.filter(({ kind }) => kind === "font").map(({ file, key }) => ({ value: file, title: key, group: "In the game" })),
+  ];
+  const bringFont = async (name: "font_family" | "title_font_family") => {
+    const from = await pickAsset("font");
+    const file = from && studio.importAsset("font", null, from);
+    if (file) set(name, file);
+  };
+  const font = (name: "font_family" | "title_font_family", hint: string) =>
+    row(
+      name,
+      <View class="flex-row items-center gap-1">
+        <Suggest class="flex-1" label={VALUES[name].title} options={fonts()} value={look()[name]} onChange={(value) => set(name, value || null)} />
+        <IconButton icon="export" label={`Import a font file for ${VALUES[name].title.toLowerCase()}`} onPress={() => void bringFont(name)} />
+      </View>,
+      hint,
+    );
   return (
     <Sheet>
       <Section title="Preset" hint="The box, its shape and the colors of the menus. Everything below starts from it.">
@@ -121,7 +216,7 @@ export function Theme(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Elem
           <If when={changed().length > 0}>
             <View class="flex-row items-center gap-3">
               <Text class="flex-1 text-note text-muted-foreground">
-                {`Your own, whichever you take: ${changed().map((name) => VALUES[name].title.toLowerCase()).join(", ")}.`}
+                {`Your own, whichever you take: ${changed().map(called).join(", ")}.`}
               </Text>
               <Button size="sm" variant="ghost" icon="restart" onPress={drop}>Use the preset's</Button>
             </View>
@@ -171,13 +266,70 @@ export function Theme(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Elem
           )}
         </View>
       </Section>
+      <Section
+        title="Dialogue box"
+        hint={
+          studio.snapshot().ui_parts.dialogue
+            ? `The game draws its own with ${studio.snapshot().ui_parts.dialogue}. The stage here shows the player's.`
+            : undefined
+        }
+      >
+        <View class="gap-1.5">
+          {row(
+            "dialogue_position",
+            <View class="flex-row">
+              <Tabs
+                label="Place of the box"
+                items={HEIGHTS}
+                value={look().dialogue_position}
+                onChange={(value) => set("dialogue_position", value)}
+              />
+            </View>,
+          )}
+          {row(
+            "dialogue_width_px",
+            <Slider
+              label="Width of the box"
+              min={400}
+              max={1280}
+              step={20}
+              format={(value) => `${value} pt`}
+              value={look().dialogue_width_px}
+              onChange={(value) => set("dialogue_width_px", value)}
+            />,
+            "At most, in a window that is 1280 wide.",
+          )}
+          {row(
+            "dialogue_lines",
+            <Slider
+              label="Lines of the box"
+              min={1}
+              max={8}
+              format={(value) => `${value}`}
+              value={look().dialogue_lines}
+              onChange={(value) => set("dialogue_lines", value)}
+            />,
+            "It has room for as many, and grows with more.",
+          )}
+        </View>
+      </Section>
+      <Section title="Pictures for boxes" hint="Drawn by your artist, in place of the plain ones. The corners keep their shape while the rest is stretched.">
+        <View class="gap-4">
+          <Each of={BOXES} key={({ name }) => name}>
+            {(box) => <Box studio={studio} name={box().name} title={box().title} />}
+          </Each>
+        </View>
+      </Section>
+      <Section title="Menus" hint="The pages for saves, settings and the gallery, and the title screen without a picture.">
+        <View class="flex-row flex-wrap items-start gap-6">
+          <View class="min-w-80 flex-1 gap-2.5">{MENU.map(menuColor)}</View>
+          <Sample colors={menus()} radius={look().radius_px} />
+        </View>
+      </Section>
       <Section title="Text">
         <View class="gap-2.5">
-          {row(
-            "font_family",
-            <Suggest label="Font" options={FONTS} value={look().font_family} onChange={(value) => set("font_family", value || null)} />,
-            "A family the player's computer has, or one of the three.",
-          )}
+          {font("font_family", "A font file of the game, one of the three, or a family the player's computer has.")}
+          {font("title_font_family", "The game's title, and what heads a page.")}
           {row(
             "dialogue_font_size",
             <Slider
@@ -204,6 +356,110 @@ export function Theme(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Elem
         </View>
       </Section>
     </Sheet>
+  );
+}
+
+const BOXES: { name: keyof Boxes; title: string }[] = [
+  { name: "dialogue", title: "Dialogue box" },
+  { name: "nameplate", title: "Nameplate" },
+  { name: "choice", title: "Choices" },
+];
+
+/** How wide an edge is shown at most, until somebody says otherwise. */
+const EDGE = 32;
+
+/** The picture one of the boxes is drawn with, and how much of its edges keeps its shape. */
+function Box(props: { studio: Studio; name: keyof Boxes; title: string }): JSX.Element {
+  const { studio, name, title } = props;
+  const box = () => studio.snapshot().theme.boxes?.[name];
+  const file = () => studio.snapshot().look.boxes[name]?.image;
+  const key = () => studio.snapshot().assets.find((asset) => asset.file === file())?.key ?? box()?.image ?? null;
+  const set = (next: BoxImage | null) => studio.setTheme(["boxes", name], next && { ...next });
+  const choose = async (image: string | null) => {
+    if (image === null) return;
+    const now = box();
+    if (now !== undefined) return set({ ...now, image });
+    set({ image, slice_px: 0 });
+    // A quarter of it is a likely edge.
+    const shown = file();
+    const size = shown === undefined ? null : await Image.getSize(studio.url(shown)).catch(() => null);
+    if (size === null || box()?.image !== image) return;
+    const slice_px = Math.round(Math.min(size.width, size.height) / 4);
+    set({ image, slice_px, ...(slice_px > EDGE ? { edge_px: EDGE } : {}) });
+  };
+  const pixels = (value: number) => `${value} px`;
+  return (
+    <View class="gap-1.5" role="group" accessibilityLabel={title}>
+      <Field layout="row" label={title}>
+        <View class="flex-row items-center gap-1">
+          <View class="min-w-0 flex-1">
+            <AssetSelect studio={studio} label={title} kind="ui" value={key()} placeholder="Plain" onChange={(image) => void choose(image)} />
+          </View>
+          <View class={box() ? "" : "invisible"}>
+            <IconButton size="sm" icon="restart" label={`${title}: plain again`} disabled={!box()} onPress={() => set(null)} />
+          </View>
+        </View>
+      </Field>
+      <If when={box()}>
+        {(now) => (
+          <>
+            <Field layout="row" label="Edge of the picture" hint="As much of each side is not stretched.">
+              <View class="pr-8">
+                <Slider
+                  label={`${title}, edge of the picture`}
+                  min={0}
+                  max={256}
+                  format={pixels}
+                  value={now().slice_px}
+                  onChange={(slice_px) => set({ ...now(), slice_px })}
+                />
+              </View>
+            </Field>
+            <Field layout="row" label="Shown as wide as">
+              <View class="pr-8">
+                <Slider
+                  label={`${title}, width of the edge`}
+                  min={0}
+                  max={128}
+                  format={pixels}
+                  value={now().edge_px ?? now().slice_px}
+                  onChange={(edge_px) => set({ ...now(), edge_px })}
+                />
+              </View>
+            </Field>
+          </>
+        )}
+      </If>
+    </View>
+  );
+}
+
+/** A page of the menus, small: a panel with a save, and the button that is chosen. */
+function Sample(props: { colors: { [token: string]: string }; radius: number }): JSX.Element {
+  const color = (token: string) => props.colors[token]!;
+  const corner = () => Math.min(props.radius / 2, 8);
+  return (
+    <View
+      testID="menus"
+      role="image"
+      accessibilityLabel="The menus in these colors"
+      class="w-60 gap-3 rounded-(--radius-card) border border-border p-4"
+      style={{ backgroundColor: color("background") }}
+    >
+      <Text class="text-lead font-semibold" style={{ color: color("foreground") }}>Load</Text>
+      <View class="gap-1 border p-3" style={{ backgroundColor: color("card"), borderColor: color("border"), borderRadius: corner() }}>
+        <Text class="text-note font-medium" style={{ color: color("card-foreground") }}>The first evening</Text>
+        <Text class="text-note" style={{ color: color("muted-foreground") }}>Yesterday, 21:40</Text>
+      </View>
+      <View class="flex-row gap-2">
+        <View class="flex-1 items-center py-1.5" style={{ backgroundColor: color("primary"), borderRadius: corner() }}>
+          <Text class="text-note font-medium" style={{ color: color("primary-foreground") }}>Saves</Text>
+        </View>
+        <View class="flex-1 items-center py-1.5" style={{ backgroundColor: color("muted"), borderRadius: corner() }}>
+          <Text class="text-note font-medium" style={{ color: color("muted-foreground") }}>Settings</Text>
+        </View>
+      </View>
+    </View>
   );
 }
 

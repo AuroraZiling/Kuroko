@@ -19,6 +19,9 @@ export const slashes = (path: string) => path.replaceAll("\\", "/");
 export const GAMES = `${slashes(homedir())}/${platform() === "windows" ? "AppData/Local/Temp" : ".cache"}/kuroko-studio`;
 export const STARTER = slashes(import.meta.url).replace(/\/packages\/.*$/, "/templates/starter-game");
 
+/** Pictures that the player is tested with. */
+export const PICTURES = slashes(import.meta.url).replace(/\/packages\/.*$/, "/packages/kuroko-player-ui/tests/stage");
+
 /** Opens the Studio with the starter game in a folder of its own. `kept` is what it remembers of the last time. */
 export async function openStudio(options: OpenOptions = {}, kept: object = {}): Promise<Opened> {
   const place = `${GAMES}/${crypto.randomUUID()}`;

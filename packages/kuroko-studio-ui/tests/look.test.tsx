@@ -1,7 +1,7 @@
-import { lstat } from "fs/promises";
+import { lstat, mkdir, readFile, writeFile } from "fs/promises";
 import { afterEach, beforeEach, expect, test } from "nsh/test";
 
-import { type Opened, openStudio, picture, until } from "./game";
+import { type Opened, openStudio, picture, PICTURES, until } from "./game";
 
 let studio: Opened;
 beforeEach(async () => {
@@ -33,8 +33,10 @@ test("a preset dresses the game", async () => {
   await app.wait(200);
   expect((await theme()).tokens.accent).toBe("#f59e0b");
   // The presets are one stop of the keyboard, and the arrow keys lead from one to the next.
-  await app.press("label:Font");
-  await app.press("Serif");
+  await app.press("label:/^Dialogue text: /");
+  await app.waitFor("label:Dialogue text as text");
+  await app.keyboard.press("Escape");
+  await app.wait(200);
   for (let tab = 0; tab < 20 && (await theme()).preset === "paper-novel"; tab++) {
     await app.keyboard.press("shift+tab");
     await app.keyboard.press("ArrowRight");
@@ -109,14 +111,74 @@ test("the font and the size of the text", async () => {
   await app.press("Serif");
   await app.wait(300);
   expect((await theme()).typography.font_family).toBe("serif");
-  // The size comes after the font.
+  // The size comes after the fonts.
   const size = async () => (await theme()).typography.dialogue_font_size;
-  for (let tab = 0; tab < 3 && (await size()) === 22; tab++) {
+  for (let tab = 0; tab < 6 && (await size()) === 22; tab++) {
     await app.keyboard.press("tab");
     await app.keyboard.press("ArrowRight");
     await app.wait(300);
   }
   expect(await size()).toBe(23);
+});
+
+test("the box stands somewhere else, and is drawn with a picture", async () => {
+  const { app, folder } = studio;
+  await app.press("Middle");
+  await app.wait(200);
+  expect((await theme()).dialogue).toEqual({ position: "center" });
+  await app.waitFor("Your own, whichever you take: accent, nameplate, place of the box.");
+  await app.press("label:Place: as the preset has it");
+  await app.wait(200);
+  expect((await theme()).dialogue?.position).toBe(undefined);
+
+  await mkdir(`${folder}/assets/ui`, { recursive: true });
+  await writeFile(`${folder}/assets/ui/box.png`, await readFile(`${PICTURES}/assets/box.png`));
+  await app.waitUntil(() => app.count("label:Dialogue box, edge of the picture") === 0);
+  await app.wait(600);
+  await app.press("label:Dialogue box");
+  await app.press("box");
+  await app.waitFor("label:Dialogue box, edge of the picture");
+  await app.wait(300);
+  expect((await theme()).boxes.dialogue.image).toBe("box");
+  await picture(app, "box-picture");
+  await app.press("label:Dialogue box: plain again");
+  await app.waitUntil(() => !app.shows("label:Dialogue box, edge of the picture"));
+  expect((await theme()).boxes?.dialogue).toBe(undefined);
+});
+
+test("the menus have colors of their own", async () => {
+  const { app } = studio;
+  await app.press("label:/^Menus, background: /");
+  await app.waitFor("label:Menus, background as text");
+  await app.clear("label:Menus, background as text");
+  await app.type("label:Menus, background as text", "#2b1d14");
+  await app.submit("label:Menus, background as text");
+  await app.wait(400);
+  await app.keyboard.press("Escape");
+  expect((await theme()).menu).toEqual({ background: "#2b1d14" });
+  // The words follow: they can be read on it.
+  await app.waitFor("label:/^Menus, text: #[ef]/");
+  await picture(app, "menu-colors");
+  await app.press("Use the preset's");
+  await app.wait(200);
+  expect((await theme()).menu).toBe(undefined);
+  await app.press("Put mine back");
+  await app.wait(200);
+  expect((await theme()).menu).toEqual({ background: "#2b1d14" });
+});
+
+test("the game has an icon", async () => {
+  const { app } = studio;
+  await app.press("Title screen");
+  await app.dropFiles("Choose an icon…", [`file:///${PICTURES}/body.png`]);
+  await app.waitFor("Choose another icon…");
+  const icon = async () => JSON.parse(await studio.read("kuroko.json")).icon;
+  expect(await icon()).toBe("assets/ui/icon.png");
+  expect(await there("assets/ui/icon.png")).toBe(true);
+  await picture(app, "icon");
+  await app.press("Use Kuroko's");
+  await app.waitFor("Choose an icon…");
+  expect(await icon()).toBe(undefined);
 });
 
 test("values on screen are named, added and moved", async () => {
@@ -192,6 +254,7 @@ test("a field that is not typed in shows what changes elsewhere", async () => {
   const { app, read, write } = studio;
   await app.press("Share");
   const title = "label:Title of the game";
+  await app.waitFor(title);
   await app.type(title, "");
   const other = (await read("kuroko.json")).replace("The Last Lamp on Lantern Hill", "The Second Lamp");
   await write("kuroko.json", other);

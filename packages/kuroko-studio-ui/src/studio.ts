@@ -3,6 +3,7 @@ import { StudioProject } from "kuroko/studio";
 
 import { Buffer, type Origin } from "./buffer";
 import { urlOf } from "./files";
+import type { Dress } from "./library/faces";
 import { Hand } from "./library/hand";
 import { Listener } from "./library/listener";
 import type { AssetKind, Changes, CharacterCard, Flow, Found, Json, Position, Saved, SceneInfo, Snapshot } from "./native/types";
@@ -378,8 +379,11 @@ export class Studio {
     say({ title: `${name} was removed`, action: { label: "Put it back", run: () => void this.importAsset(kind, key, from) } });
   }
 
-  importExpression(id: string, expression: string, from: string): void {
-    this.#do("The picture was not imported", () => this.project.importExpression(id, expression, from));
+  /** `dress` is what they wear and how they stand on the picture: the first of each where it says nothing. */
+  importExpression(id: string, expression: string, from: string, dress: Dress = {}): void {
+    this.#do("The picture was not imported", () =>
+      this.project.importExpression(id, expression, from, dress.outfit ?? null, dress.pose ?? null),
+    );
     this.#reread([`characters/${id}.yaml`]);
   }
 

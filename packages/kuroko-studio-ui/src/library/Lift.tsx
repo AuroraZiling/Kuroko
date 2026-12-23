@@ -45,13 +45,23 @@ export function Lift(props: { studio: Studio; item: Item; class?: string; childr
   );
 }
 
+export interface PictureProps {
+  layers: readonly string[];
+  icon: IconName;
+  /** It is somebody's, whose face is at the top. */
+  face?: boolean;
+  /** Nothing of it is cut off. */
+  whole?: boolean;
+  class: string;
+}
+
 /** A picture of the game, or its sign where it has none. */
-export function Picture(props: { layers: readonly string[]; icon: IconName; face?: boolean; class: string }): JSX.Element {
+export function Picture(props: PictureProps): JSX.Element {
   return (
     <View class={`overflow-hidden ${props.layers.length > 0 ? "bg-muted" : "items-center justify-center bg-track"} ${props.class}`}>
       <Each of={props.layers as string[]} key={(layer) => layer}>
         {/* A face is at the top of a standing figure. */}
-        {(layer) => <Image src={layer()} class={`absolute inset-0 object-cover ${props.face ? "object-top" : ""}`} />}
+        {(layer) => <Image src={layer()} class={`absolute ${props.whole ? "inset-1 object-contain" : `inset-0 object-cover ${props.face ? "object-top" : ""}`}`} />}
       </Each>
       <If when={props.layers.length === 0}>
         <Icon name={props.icon} class="tint-faint" />
@@ -79,7 +89,8 @@ export function Held(props: { studio: Studio }): JSX.Element {
                   layers={look.layers}
                   icon={look.icon}
                   face={look.shape === "face"}
-                  class={`rounded-(--radius-control) ${look.shape === "scene" ? "h-13.5 w-24" : look.shape === "face" ? "size-13.5" : "size-9"}`}
+                  whole={look.shape === "thing"}
+                  class={`rounded-(--radius-control) ${look.shape === "scene" ? "h-13.5 w-24" : look.shape ? "size-13.5" : "size-9"}`}
                 />
               </If>
               <View class="shrink gap-0.5 pr-2 pl-1">

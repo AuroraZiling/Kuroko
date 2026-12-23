@@ -3,14 +3,16 @@
 import type { AssetKind, Card, CharacterCard } from "../native/types";
 import type { Studio } from "../studio";
 import type { IconName } from "../ui";
+import { layersOf, usualFace } from "../library/faces";
+import { fits, spaced } from "../library/items";
 import { conditionWords, unquoted } from "./conditions";
 import { directiveIcon, directiveName, readCard } from "./directives";
 
 export interface Glance {
   icon: IconName;
   words: string;
-  /** A picture of it: the background, or a face with its layers. */
-  picture?: { kind: "scene" | "face"; layers: string[] };
+  /** A picture of it: the background, a face with its layers, or a thing. */
+  picture?: { kind: "scene" | "face" | "thing"; layers: string[] };
   /** The color of whom it is about. */
   color?: string;
   /** Its file is still to be made. */
@@ -18,8 +20,6 @@ export interface Glance {
   /** It is not written as it should be. */
   wrong?: boolean;
 }
-
-const spaced = (name: string) => name.replaceAll("_", " ");
 
 /** The character a script means by a name. */
 export function characterOf(studio: Studio, name: string): CharacterCard | undefined {
@@ -55,8 +55,13 @@ function wordsOf(studio: Studio, card: Card): string {
   const who = () => (value("character") === "all" ? "Everyone" : (characterOf(studio, value("character"))?.name ?? value("character")));
   const some = (...parts: string[]) => parts.filter((part) => part !== "").join(" ");
   switch (card.name) {
-    case "show":
-      return some(who(), spaced(value("expression")));
+    case "show": {
+      const dress = [value("outfit"), value("pose")].filter((part) => part !== "").map(spaced);
+      return some(who(), spaced(value("expression")), dress.length === 0 ? "" : `(${dress.join(", ")})`);
+    }
+    case "prop":
+      if (!on("clear")) return spaced(value("key"));
+      return value("key") === "all" ? "every prop leaves" : `${spaced(value("key"))} leaves`;
     case "move":
       return some(who(), value("at") === "" ? "" : `to ${value("at").startsWith("(") ? "a point" : spaced(value("at"))}`);
     case "hide":
@@ -118,12 +123,14 @@ export function glance(studio: Studio, source: string): Glance {
   if (card.name === "show") {
     const value = (key: string) => card.fields.find((field) => field.key === key)?.value ?? "";
     const who = characterOf(studio, value("character"));
-    // Without a name it is the usual one, else the first there is.
-    const usual = who && ("normal" in who.sprites ? "normal" : Object.keys(who.sprites)[0]!);
-    const sprite = who?.sprites[value("expression") || usual!];
-    const layers = sprite && sprite.missing.length === 0 ? sprite.layers : [];
-    const face = layers.length > 0 ? { picture: { kind: "face" as const, layers: layers.map((file) => studio.url(file)) } } : {};
-    return { icon, words, color: who?.theme_color, missing: layers.length === 0, wrong: who === undefined, ...face };
+    /** The one that is written, or the first that it can be. */
+    const meant = (written: string, known: readonly string[] = []) =>
+      written.includes("{{") ? known.find((key) => fits(written, key)) : written || undefined;
+    const face = who && (meant(value("expression"), Object.keys(who.sprites)) ?? usualFace(who));
+    const dress = { outfit: meant(value("outfit"), who?.outfits), pose: meant(value("pose"), who?.poses) };
+    const layers = layersOf(studio, who, face ?? "", dress);
+    const picture = layers.length > 0 ? { picture: { kind: "face" as const, layers } } : {};
+    return { icon, words, color: who?.theme_color, missing: layers.length === 0, wrong: who === undefined, ...picture };
   }
   const asset = assetOf(card);
   if (asset === null) {
@@ -131,13 +138,13 @@ export function glance(studio: Studio, source: string): Glance {
     return { icon, words, wrong: lost };
   }
   const { assets, unresolved } = studio.snapshot();
-  const file = assets.find(({ kind, key }) => kind === asset.kind && key === asset.key);
-  const drawn = file && (asset.kind === "bg" || asset.kind === "cg");
+  const file = assets.find(({ kind, key }) => kind === asset.kind && fits(asset.key, key));
+  const shape = asset.kind === "bg" || asset.kind === "cg" ? "scene" : asset.kind === "prop" ? "thing" : null;
   return {
     icon,
     words,
     missing: unresolved.some(({ kind, key }) => kind === asset.kind && key === asset.key),
-    ...(drawn ? { picture: { kind: "scene" as const, layers: [studio.url(file.file)] } } : {}),
+    ...(file && shape ? { picture: { kind: shape, layers: [studio.url(file.file)] } } : {}),
   };
 }
 

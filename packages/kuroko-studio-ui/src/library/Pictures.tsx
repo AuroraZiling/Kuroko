@@ -7,7 +7,7 @@ import { commandsFor, type Entry, FileDrop, Shelf } from "./Files";
 import { FILES, type Item, lookOf, type PictureKind, spaced } from "./items";
 import { Lift, Picture } from "./Lift";
 
-const KINDS: readonly PictureKind[] = ["bg", "cg", "mask", "video"];
+const KINDS: readonly PictureKind[] = ["bg", "cg", "prop", "mask", "video"];
 
 /** Everything the script shows. */
 export function Pictures(props: { studio: Studio }): JSX.Element {
@@ -54,6 +54,7 @@ function Tile(props: { studio: Studio; entry: Entry }): JSX.Element {
                 <Picture
                   layers={lookOf(studio, item()).layers}
                   icon={FILES[props.entry.kind].icon}
+                  whole={props.entry.kind === "prop"}
                   class={`aspect-video w-full rounded-(--radius-control) ${now() ? "outline-2 outline-offset-1 outline-accent" : ""}`}
                 />
               }

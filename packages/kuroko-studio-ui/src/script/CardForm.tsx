@@ -3,12 +3,14 @@ import { Text, View } from "nsh";
 import { StudioScript } from "kuroko/studio";
 
 import { pickAsset } from "../files";
+import { spaced } from "../library/items";
 import type { AssetKind, Card, Field as CardField, Snapshot } from "../native/types";
 import type { Studio } from "../studio";
 import { complain, Field, IconButton, NumberInput, type Option, Select, Suggest, Switch, TextInput } from "../ui";
 import { ConditionInput } from "./ConditionInput";
 import { numberOf, typeOf, unquoted } from "./conditions";
 import { directiveName, fieldTitle, readCard } from "./directives";
+import { characterOf } from "./glance";
 import { labelOptions, variableOptions } from "./variables";
 
 const SLOTS = ["far_left", "left", "center_left", "center", "center_right", "right", "far_right"];
@@ -151,12 +153,33 @@ function Control(props: ValueProps): JSX.Element {
       const character = () => props.card()?.fields.find((other) => other.kind === "character")?.value;
       return <ExpressionSelect studio={studio} character={character() ?? null} value={value()} onChange={change} />;
     }
+    case "outfit":
+    case "pose": {
+      const names = (): readonly string[] => {
+        const card = characterOf(studio, props.card()?.fields.find((other) => other.kind === "character")?.value ?? "");
+        return (first.kind === "outfit" ? card?.outfits : card?.poses) ?? [];
+      };
+      const said = () => variableOptions(snapshot()).filter((option) => typeOf(snapshot(), option.value) === "string");
+      return (
+        <Select
+          label={label}
+          clearable
+          options={[
+            ...names().map((name) => ({ value: name, title: spaced(name) })),
+            ...said().map(({ value }) => ({ value: `{{${value}}}`, title: value, group: "What a variable says" })),
+          ]}
+          value={value()}
+          placeholder="As before"
+          onChange={change}
+        />
+      );
+    }
     case "choice":
       return (
         <Select
           label={label}
           clearable={clearable}
-          options={named(first.options)}
+          options={[...named(first.options), ...(first.key === "effect" ? ownEffects(snapshot()) : [])]}
           value={value()}
           placeholder="As usual"
           onChange={change}
@@ -254,7 +277,7 @@ function Control(props: ValueProps): JSX.Element {
             clearable={clearable}
             options={[...named(SLOTS), { value: "point", title: "A point" }]}
             value={at() ? "point" : value()}
-            placeholder="Side by side with the others"
+            placeholder={props.card()?.name === "prop" ? "Where it is, or in the middle" : "Side by side with the others"}
             onChange={(slot) => change(slot === "point" ? "(0.5, 1)" : slot)}
           />
           <If when={at()}>{(now) => <Point label={label} value={now()} onChange={change} />}</If>
@@ -443,6 +466,10 @@ function Point(props
   );
 }
 
+/** The effects that the game brings itself. */
+const ownEffects = ({ assets }: Snapshot): Option[] =>
+  assets.filter(({ kind }) => kind === "effect").map(({ key }) => ({ value: key, title: words(key), group: "The game's own" }));
+
 /** The pictures or sounds of a kind, and those the script already names. */
 function assetOptions({ assets, unresolved }: Snapshot, kind: AssetKind): Option[] {
   const there = assets.filter((asset) => asset.kind === kind);
@@ -453,20 +480,25 @@ function assetOptions({ assets, unresolved }: Snapshot, kind: AssetKind): Option
   ];
 }
 
-interface AssetSelectProps {
+export interface AssetSelectProps {
   studio: Studio;
   label: string;
   kind: AssetKind;
   value: string | null;
+  placeholder?: string;
   onChange: (value: string | null) => void;
 }
 
 /** A picture or a sound of the game, or a new one that is still to be made. */
-function AssetSelect(props: AssetSelectProps): JSX.Element {
+export function AssetSelect(props: AssetSelectProps): JSX.Element {
   const { studio, kind } = props;
   const bring = async () => {
     const file = await pickAsset(kind);
-    if (file !== null) studio.importAsset(kind, props.value, file);
+    if (file === null) return;
+    const placed = studio.importAsset(kind, props.value, file);
+    // One that had no name yet is called by its file.
+    const made = props.value === null && studio.snapshot().assets.find((asset) => asset.kind === kind && asset.file === placed);
+    if (made) props.onChange(made.key);
   };
   return (
     <View class="flex-row items-center gap-1">
@@ -475,6 +507,7 @@ function AssetSelect(props: AssetSelectProps): JSX.Element {
         label={props.label}
         options={assetOptions(studio.snapshot(), kind)}
         value={props.value ?? ""}
+        placeholder={props.placeholder}
         onChange={props.onChange}
       />
       <IconButton icon="export" label={`Import a file for ${props.value ?? "it"}`} onPress={() => void bring()} />

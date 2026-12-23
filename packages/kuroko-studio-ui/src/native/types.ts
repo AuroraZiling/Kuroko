@@ -1,7 +1,7 @@
 // The JSON of `kuroko-studio`: the Rust types of the same names, field by
 // field. Lines and columns count from 0, columns in UTF-16 units.
 
-import type { Json, ThemeInfo } from "kuroko-player-ui";
+import type { Boxes, Json, MenuColors, ThemeInfo } from "kuroko-player-ui";
 
 export type { Json, ThemeInfo };
 
@@ -39,6 +39,8 @@ export interface Snapshot {
   /** The lines of the scenes that read or change each variable, counted from 0. */
   uses: { [variable: string]: { file: string; line: number }[] };
   custom_ui: boolean;
+  /** The files of `ui/` that take the place of a part of the player. Studio shows the player's own. */
+  ui_parts: { [part in "title" | "dialogue" | "choices" | "menu" | "hud"]?: string };
 }
 
 /** How a game that is not open looks: `cover.rs`. */
@@ -59,6 +61,8 @@ export interface Manifest {
   id: string;
   title: string;
   version: string;
+  /** The picture of the game's program. */
+  icon?: string;
   entry_scene: string;
   entry_label: string;
   stage: { width: number; height: number };
@@ -83,7 +87,10 @@ export interface GameTheme {
     radius_px?: number;
     backdrop_blur_px?: number;
   };
-  typography: { font_family?: string; dialogue_font_size?: number; line_height?: number };
+  typography: { font_family?: string; title_font_family?: string; dialogue_font_size?: number; line_height?: number };
+  menu?: MenuColors;
+  dialogue?: { position?: ThemeInfo["dialogue_position"]; width_px?: number; lines?: number };
+  boxes?: Boxes;
   hud: { enabled: boolean; position: HudPosition; items: HudItem[] };
 }
 
@@ -99,9 +106,20 @@ export interface CharacterCard {
   anchor: [number, number];
   default_scale: number;
   profile: string;
+  /** What they can wear, and how they can stand: the first of each is how they come on. */
+  outfits?: string[];
+  poses?: string[];
   expressions: { [key: string]: ExpressionSource };
   file: string;
-  sprites: { [key: string]: { layers: string[]; missing: string[]; description: string | null } };
+  /** What each expression is drawn with, in the first outfit and the first pose. */
+  sprites: { [key: string]: Sprite };
+}
+
+/** The files of an expression. */
+export interface Sprite {
+  layers: string[];
+  missing: string[];
+  description: string | null;
 }
 
 export interface LabelInfo {
@@ -197,7 +215,20 @@ export interface LorePage {
   excerpt: string;
 }
 
-export type AssetKind = "bg" | "cg" | "mask" | "sprite" | "bgm" | "bgs" | "se" | "voice" | "video";
+export type AssetKind =
+  | "bg"
+  | "cg"
+  | "mask"
+  | "sprite"
+  | "prop"
+  | "bgm"
+  | "bgs"
+  | "se"
+  | "voice"
+  | "video"
+  | "font"
+  | "ui"
+  | "effect";
 
 export interface AssetFile {
   file: string;
@@ -257,6 +288,8 @@ export type FieldKind =
       kind:
         | "character"
         | "expression"
+        | "outfit"
+        | "pose"
         | "text"
         | "name"
         | "duration"

@@ -14,16 +14,17 @@ import type { Rect, Visual } from "./visual";
 /** What a directive is about, before its words: a picture of it, a color, or its sign. */
 function Mark(props: { studio: Studio; source: string; selected?: boolean }): JSX.Element {
   const look = computed(() => glance(props.studio, props.source));
-  const face = () => look().picture?.kind === "face";
+  const kind = () => look().picture?.kind;
+  const shown = { face: "absolute -top-0.5 -left-2.5 h-15 w-10 object-cover object-top", thing: "absolute inset-px object-contain", scene: "absolute inset-0 object-cover" };
   return (
     <>
       <If when={look().picture}>
         {(picture) => (
-          <View class={`overflow-hidden rounded-sm bg-track ${face() ? "size-5" : "h-5 w-8.5"}`}>
+          <View class={`overflow-hidden rounded-sm bg-track ${kind() === "scene" ? "h-5 w-8.5" : "size-5"}`}>
             <Each of={picture().layers} key={(layer) => layer}>
               {(layer) => (
                 // A face is at the top of a standing figure.
-                <Image src={layer()} class={face() ? "absolute -top-0.5 -left-2.5 h-15 w-10 object-cover object-top" : "absolute inset-0 object-cover"} />
+                <Image src={layer()} class={shown[picture().kind]} />
               )}
             </Each>
           </View>

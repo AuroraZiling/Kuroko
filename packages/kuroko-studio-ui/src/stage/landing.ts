@@ -1,12 +1,17 @@
 // The stage, for what is dragged onto it out of the lists.
 
-import type { CharacterSnapshot } from "kuroko-player-ui";
+import { type CharacterSnapshot, spritesOf } from "kuroko-player-ui";
 
 import { layersOf, usualFace } from "../library/faces";
 import { type Landing, type Place, type Point, Spot } from "../library/hand";
 import { type Item, spaced } from "../library/items";
 import type { Rehearsal } from "./rehearsal";
-import { hold, placeAt, SLOTS } from "./space";
+import { HEIGHT, hold, placeAt, round, SLOTS } from "./space";
+
+/** What a prop is called among those on the stage. */
+const idOf = (key: string) => `prop:${key}`;
+/** How high a prop is that nobody gave a size, against the stage. */
+const SIZE = 0.3;
 
 /** Shows on the stage what letting go would do there, and does it. */
 export function stagePlace(rehearsal: Rehearsal): Place {
@@ -65,21 +70,61 @@ export function stagePlace(rehearsal: Rehearsal): Place {
     return { lands: true, says: "Comes in here", drawn: true };
   };
 
+  const thing = (key: string, page: Point): Landing => {
+    const rect = spot.rect()!;
+    const scene = rehearsal.scene()!;
+    const { x, y } = placeAt(scene, rect, { x: page.x - rect.x, y: page.y - rect.y });
+    const inside = (value: number) => Math.min(1, Math.max(0, value));
+    const place = { x: inside(hold(x, SLOTS)), y: inside(round(y)) };
+    at = place;
+    const id = idOf(key);
+    rehearsal.held.set(id);
+    if (scene.props?.some((other) => other.id === id)) {
+      rehearsal.carry(id, place.x, place.y);
+      return { lands: true, says: "Stands here", drawn: true };
+    }
+    const { assets, unresolved } = studio.snapshot();
+    const file = assets.find((asset) => asset.kind === "prop" && asset.key === key)?.file;
+    const coming: CharacterSnapshot = {
+      id,
+      prop: true,
+      name: key,
+      color: "#94a3b8",
+      expression: "",
+      layers: file === undefined ? [] : [file],
+      placeholder: unresolved.find((asset) => asset.kind === "prop" && asset.key === key)?.description ?? null,
+      facing: "right",
+      ...place,
+      anchor_x: 0.5,
+      anchor_y: 0.5,
+      scale: SIZE / HEIGHT,
+      flip: false,
+      z: spritesOf(scene).length,
+      brightness: 1,
+      speaking: false,
+    };
+    rehearsal.preview(({ props = [] }) => ({ props: [...props, coming] }));
+    return { lands: true, says: "Comes in here", drawn: true };
+  };
+
   const landing = (item: Item, page: Point): Landing => {
     if (item.kind === "variable") return { lands: false, says: "Variables go into the script" };
     if (rehearsal.place() === null) return { lands: false, says: "No line is on the stage" };
     switch (item.kind) {
       case "character":
         return person(item.key, item.expression, page);
+      case "prop":
+        return thing(item.key, page);
       case "bg":
       case "cg": {
         const { kind, key } = item;
         const path = studio.snapshot().assets.find((asset) => asset.kind === kind && asset.key === key)?.file ?? null;
         const description = studio.snapshot().unresolved.find((asset) => asset.kind === kind && asset.key === key)?.description;
-        rehearsal.preview(({ characters }) => ({
+        rehearsal.preview(({ characters, props }) => ({
           backdrop: { kind, key, path, description: description ?? null },
           // An event picture has everyone in it.
           characters: kind === "cg" ? [] : characters,
+          props: kind === "cg" ? [] : props,
         }));
         return { lands: true, says: "From this line on", drawn: true };
       }

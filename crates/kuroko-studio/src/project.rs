@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use kuroko_project::{AssetKind, BeatAnchor, PRESETS, ProjectBundle, Theme};
+use kuroko_project::{AssetKind, BeatAnchor, Dress, PRESETS, ProjectBundle, Theme};
 use kuroko_runtime::{Game, KurokoSession, Player, RemoteCommand};
 use kuroko_tools::{
     cache, change, import,
@@ -364,19 +364,59 @@ impl StudioProject {
         Ok(kept.map(|kept| kept.to_string_lossy().replace('\\', "/")))
     }
 
-    /// Copies a picture in as an expression of a character.
+    /// Copies a picture in as an expression of a character: the one they show
+    /// in this outfit and this pose, by default the first of each.
     pub fn import_expression(
         &mut self,
         id: String,
         expression: String,
         from: String,
+        outfit: Option<String>,
+        pose: Option<String>,
     ) -> Result<(), String> {
-        let key = format!("{id}/{expression}");
-        let root = self.workspace.root();
-        let file = import::import(root, AssetKind::Sprite, &key, Path::new(&from));
-        let file = file.map_err(chain)?;
-        self.set_character(id, vec!["expressions".to_owned(), expression], json!(file))?;
+        let (root, project) = (self.workspace.root(), self.workspace.project());
+        let dress = Dress {
+            outfit: outfit.as_deref(),
+            pose: pose.as_deref(),
+        };
+        let picture =
+            import::expression(root, project, (&id, &expression), dress, Path::new(&from));
+        let picture = picture.map_err(chain)?;
+        self.set_character(
+            id,
+            vec!["expressions".to_owned(), expression],
+            json!(picture),
+        )?;
         self.sync().map(|_| ())
+    }
+
+    /// What an expression of a character is drawn with in this outfit and this
+    /// pose: `{ layers, missing, description }`, or `null` without one.
+    pub fn sprite(
+        &self,
+        id: String,
+        expression: String,
+        outfit: Option<String>,
+        pose: Option<String>,
+    ) -> JsonValue {
+        let dress = Dress {
+            outfit: outfit.as_deref(),
+            pose: pose.as_deref(),
+        };
+        json(&snapshot::sprite(
+            self.workspace.project(),
+            &id,
+            &expression,
+            dress,
+        ))
+    }
+
+    /// Makes a font file of the game known to Studio's text; the name of its
+    /// family.
+    pub async fn register_font(this: Instance<Self>, file: String) -> Result<String, String> {
+        let path = this.with(|project| project.workspace.root().join(file));
+        let data = blocking(move || std::fs::read(path));
+        register_font(data.await.map_err(message)?.map_err(message)?).await
     }
 
     // Finding and writing
@@ -500,6 +540,45 @@ impl StudioProject {
         stage::express(project, &parse(anchor)?, &character, &expression).map(changed)
     }
 
+    /// `character` wears or stands in `value`: `what` is `outfit` or `pose`.
+    pub fn dress(
+        &self,
+        anchor: JsonValue,
+        character: String,
+        what: String,
+        value: String,
+    ) -> Result<JsonValue, String> {
+        let project = self.workspace.project();
+        stage::dress(project, &parse(anchor)?, &character, &what, &value).map(changed)
+    }
+
+    /// The prop `key` stands at `(x, y)`; it comes in if it is not there.
+    pub fn place_prop(
+        &self,
+        anchor: JsonValue,
+        key: String,
+        x: f64,
+        y: f64,
+    ) -> Result<JsonValue, String> {
+        let at = Some((x, y));
+        self.change_prop(anchor, &key, |values| values.at = at)
+    }
+
+    /// The prop `key` is `size` of the stage high.
+    pub fn size_prop(
+        &self,
+        anchor: JsonValue,
+        key: String,
+        size: f64,
+    ) -> Result<JsonValue, String> {
+        self.change_prop(anchor, &key, |values| values.size = Some(size))
+    }
+
+    /// The prop `key` goes.
+    pub fn clear_prop(&self, anchor: JsonValue, key: String) -> Result<JsonValue, String> {
+        self.change_prop(anchor, &key, |values| values.clear = true)
+    }
+
     /// The picture `key` is behind everything: `kind` is `bg` or `cg`.
     pub fn backdrop(
         &self,
@@ -608,6 +687,18 @@ impl StudioProject {
 
 /// For Rust.
 impl StudioProject {
+    fn change_prop(
+        &self,
+        anchor: JsonValue,
+        key: &str,
+        change: impl FnOnce(&mut stage::PropValues),
+    ) -> Result<JsonValue, String> {
+        let mut values = stage::PropValues::default();
+        change(&mut values);
+        let project = self.workspace.project();
+        stage::prop(project, &parse(anchor)?, key, values).map(changed)
+    }
+
     fn game(&self) -> Result<Game, String> {
         let game = Game::from_source(&self.workspace.source()).map_err(message)?;
         Ok(game.in_folder(self.workspace.root()))

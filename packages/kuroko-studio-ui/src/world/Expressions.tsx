@@ -2,11 +2,12 @@ import { type Accessor, Image, type JSX, signal, Text, View } from "nsh";
 import { Button as Base, RadioGroup } from "nsh/base";
 
 import { keyFor, pickAsset, split } from "../files";
-import { layersOf, usualFace } from "../library/faces";
+import { type Dress, layersOf, spriteOf, usualFace } from "../library/faces";
 import { FileDrop } from "../library/Files";
 import type { Item } from "../library/items";
 import { Lift } from "../library/Lift";
 import type { CharacterCard } from "../native/types";
+import { Names } from "../stage/Person";
 import { PictureOption } from "../stage/PictureOption";
 import type { Studio } from "../studio";
 import { Button, type Commands, ContextMenu, Dialog, Field, Icon, Menu, RING, TextInput } from "../ui";
@@ -22,10 +23,15 @@ export function Expressions(props: { studio: Studio; character: Accessor<Charact
   /** The face that is shown at full height. */
   const face = () => (looked() in character().expressions ? looked() : usualFace(character()));
 
+  // The pictures are those of one outfit and one pose at a time.
+  const [outfit, pose] = [signal<string | null>(null), signal<string | null>(null)];
+  const among = (names: readonly string[] = [], chosen: string | null) => (chosen !== null && names.includes(chosen) ? chosen : names[0]);
+  const dress = (): Dress => ({ outfit: among(character().outfits, outfit()), pose: among(character().poses, pose()) });
+
   const path = (key: string) => ["expressions", key];
   const item = (key: string): Item => ({ kind: "character", key: character().id, expression: key });
   const take = (key: string, files: string[]) => {
-    if (files[0]) studio.importExpression(character().id, key, files[0]);
+    if (files[0]) studio.importExpression(character().id, key, files[0], dress());
     looked.set(key);
   };
   /** Pictures dropped beside the faces are expressions named after their files. */
@@ -70,12 +76,19 @@ export function Expressions(props: { studio: Studio; character: Accessor<Charact
   };
 
   return (
-    <View class="@container" testID="expressions">
+    <View class="@container gap-4" testID="expressions">
+      <If when={(character().outfits?.length ?? 0) > 1 || (character().poses?.length ?? 0) > 1}>
+        <View class="flex-row flex-wrap gap-x-8 gap-y-3">
+          <Names label="Outfit" names={character().outfits ?? []} value={dress().outfit ?? undefined} onChange={outfit.set} />
+          <Names label="Pose" names={character().poses ?? []} value={dress().pose ?? undefined} onChange={pose.set} />
+        </View>
+      </If>
       <View class="flex-row items-start gap-6 @max-[430px]:flex-col">
         <If when={Object.keys(character().expressions).length > 0}>
           <Figure
             studio={studio}
             character={character()}
+            dress={dress()}
             face={face()}
             commands={commands(face())}
             onFiles={(files) => take(face(), files)}
@@ -97,8 +110,8 @@ export function Expressions(props: { studio: Studio; character: Accessor<Charact
                       <PictureOption
                         shape="portrait"
                         name={key()}
-                        layers={layersOf(studio, character(), key())}
-                        description={character().sprites[key()]?.description}
+                        layers={layersOf(studio, character(), key(), dress())}
+                        description={spriteOf(studio, character(), key(), dress())?.description}
                         checked={face() === key()}
                         onChoose={() => looked.set(key())}
                       />
@@ -145,6 +158,7 @@ export function Expressions(props: { studio: Studio; character: Accessor<Charact
 interface FigureProps {
   studio: Studio;
   character: CharacterCard;
+  dress: Dress;
   face: string;
   commands: Commands;
   onFiles: (files: string[]) => void;
@@ -154,7 +168,7 @@ interface FigureProps {
 /** Somebody from head to foot. */
 function Figure(props: FigureProps): JSX.Element {
   const { studio } = props;
-  const layers = () => layersOf(studio, props.character, props.face);
+  const layers = () => layersOf(studio, props.character, props.face, props.dress);
   const drawn = () => layers().length > 0;
   return (
     <View class="w-56 shrink-0 gap-2 @min-[620px]:w-72" testID="figure">

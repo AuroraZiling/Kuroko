@@ -137,7 +137,7 @@ impl Character {
     }
 
     /// The file `path` of the card is in this dress.
-    pub(crate) fn picture(&self, path: &str, dress: Dress<'_>) -> String {
+    pub fn picture(&self, path: &str, dress: Dress<'_>) -> String {
         let dress = self.dressed(dress);
         path.replace(OUTFIT, dress.outfit.unwrap_or_default())
             .replace(POSE, dress.pose.unwrap_or_default())

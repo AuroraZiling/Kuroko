@@ -1,15 +1,17 @@
-import { computed, type GestureResponderEvent, Image, type JSX, type KeyEvent, resource, signal, View } from "nsh";
-import type { CharacterSnapshot, StageSnapshot } from "kuroko-player-ui";
+import { computed, type GestureResponderEvent, Image, type JSX, type KeyEvent, resource, signal, untracked, View } from "nsh";
+import { type CharacterSnapshot, spritesOf, type StageSnapshot } from "kuroko-player-ui";
 
+import { spaced } from "../library/items";
 import { Popover, RING } from "../ui";
 import { Person } from "./Person";
 import type { Rehearsal } from "./rehearsal";
-import { hold, round, seen, SLOTS, unitOf } from "./space";
+import { HEIGHT, hold, round, seen, SLOTS, unitOf } from "./space";
 import { edge, Tag } from "./Tag";
+import { Thing } from "./Thing";
 
-/** How tall a sprite of scale 1 is against the stage, and how wide one without a picture: as the player draws them. */
-const HEIGHT = 0.9;
+/** How wide somebody and a thing without a picture are for their height, as the player draws them. */
 const FIGURE_ASPECT = 0.52;
+const THING_ASPECT = 1;
 
 /** The pointer has moved, and not only pressed. */
 const SLACK = 3;
@@ -25,11 +27,11 @@ export interface HandlesProps {
   height: number;
 }
 
-/** Everyone on the stage, to change how they look and to take by the hand. */
+/** Everyone and everything on the stage, to change how they look and to take by the hand. */
 export function Handles(props: HandlesProps): JSX.Element {
   const { held } = props.rehearsal;
   const at = (x: number, y: number) => seen(props.snapshot, props, { x, y });
-  const carried = () => props.snapshot.characters.find((character) => character.id === held());
+  const carried = () => spritesOf(props.snapshot).find((character) => character.id === held());
   return (
     <View class="absolute inset-0 overflow-hidden" style={{ pointerEvents: "box-none" }}>
       <If when={carried()}>
@@ -44,7 +46,7 @@ export function Handles(props: HandlesProps): JSX.Element {
           </Each>
         )}
       </If>
-      <Each of={props.snapshot.characters} key={(character) => character.id}>
+      <Each of={spritesOf(props.snapshot) as CharacterSnapshot[]} key={(character) => character.id}>
         {(character) => (
           <Handle
             rehearsal={props.rehearsal}
@@ -76,16 +78,18 @@ function Handle(props: HandleProps): JSX.Element {
   const { rehearsal } = props;
   const open = signal(false);
   const picture = computed(() => props.character.layers[0]);
+  const plain = untracked(() => props.character.prop) ? THING_ASPECT : FIGURE_ASPECT;
+  const name = () => (props.character.prop ? spaced(props.character.name) : props.character.name);
   const aspect = resource(async () => {
     const path = picture();
-    if (path === undefined) return FIGURE_ASPECT;
+    if (path === undefined) return plain;
     const { width, height } = await Image.getSize(props.url(path));
-    return height > 0 ? width / height : FIGURE_ASPECT;
+    return height > 0 ? width / height : plain;
   });
   const box = () => {
     const { anchor_x, anchor_y, scale } = props.character;
     const height = props.unit.height * HEIGHT * scale;
-    const width = height * (aspect() ?? FIGURE_ASPECT);
+    const width = height * (aspect() ?? plain);
     return { left: props.foot.x - anchor_x * width, top: props.foot.y - anchor_y * height, width, height };
   };
 
@@ -135,7 +139,7 @@ function Handle(props: HandleProps): JSX.Element {
   };
   return (
     <Popover
-      label={props.character.name}
+      label={name()}
       open={open()}
       placement="left"
       align="center"
@@ -143,8 +147,8 @@ function Handle(props: HandleProps): JSX.Element {
       trigger={
         <View
           role="button"
-          accessibilityLabel={`${props.character.name}, ${props.character.expression}`}
-          accessibilityHint="Changes the expression. Drag it, or press the arrow keys, to move it"
+          accessibilityLabel={`${name()}, ${props.character.prop ? "prop" : props.character.expression}`}
+          accessibilityHint={`Changes the ${props.character.prop ? "size" : "expression"}. Drag it, or press the arrow keys, to move it`}
           class={`group absolute items-start rounded-sm p-1 ${props.held ? "cursor-grabbing" : "cursor-grab"} ${edge(props.held || open())} ${RING}`}
           style={{ ...box(), zIndex: props.character.z }}
           onMoveShouldSetResponder={moves}
@@ -158,11 +162,16 @@ function Handle(props: HandleProps): JSX.Element {
           }}
           onKeyDown={nudge}
         >
-          <Tag held={props.held || open()} label={props.held ? `${props.character.x}, ${props.character.y}` : props.character.name} />
+          {/* A small prop has a name all the same. */}
+          <View class="pointer-events-none absolute left-1 top-1 w-60 items-start">
+            <Tag held={props.held || open()} label={props.held ? `${props.character.x}, ${props.character.y}` : name()} />
+          </View>
         </View>
       }
     >
-      <Person rehearsal={rehearsal} character={props.character} />
+      <If when={props.character.prop} else={<Person rehearsal={rehearsal} character={props.character} />}>
+        <Thing rehearsal={rehearsal} prop={props.character} />
+      </If>
     </Popover>
   );
 }

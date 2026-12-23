@@ -6,7 +6,7 @@ use std::{
 };
 
 use anyhow::{Context as _, anyhow, bail};
-use kuroko_project::{AssetKind, Project};
+use kuroko_project::{AssetKind, Dress, Project};
 use serde_json::Value;
 
 use crate::{cache, change, files};
@@ -125,6 +125,76 @@ pub fn register(
     };
     files::write_changed(&path, edited)?;
     Ok(vec![picture, card])
+}
+
+/// Copies the picture `from` in as an expression of a character in `dress`, and
+/// returns the path that goes into the character's card. One that has no place
+/// for the outfit or the pose gets it with the first picture that is not for
+/// the first of them: the picture there was stays that of the first.
+pub fn expression(
+    root: &Path,
+    project: &Project,
+    (id, expression): (&str, &str),
+    dress: Dress<'_>,
+    from: &Path,
+) -> anyhow::Result<String> {
+    let key = format!("{id}/{expression}");
+    let character = project.cast.get(id);
+    let character = character.ok_or_else(|| anyhow!("the game has no character `{id}`"))?;
+    let known = character.expressions.get(expression);
+    // Layers are replaced by the one picture.
+    let known = known.map(|known| known.paths()).unwrap_or_default();
+    let known = (known.len() == 1).then(|| known[0].as_str());
+
+    let (first, dress) = (
+        character.dressed(Dress::default()),
+        character.dressed(dress),
+    );
+    if let Some(path) = known.filter(|path| path.contains('{')) {
+        import_as(root, &character.picture(path, dress), from)?;
+        return Ok(path.to_owned());
+    }
+    if dress == first {
+        return import(root, AssetKind::Sprite, &key, from);
+    }
+    let mut folder = format!("{}{id}/", AssetKind::Sprite.directories()[0]);
+    for (names, place) in [
+        (&character.outfits, "{outfit}/"),
+        (&character.poses, "{pose}/"),
+    ] {
+        if names.len() > 1 {
+            folder += place;
+        }
+    }
+    let path = format!("{folder}{expression}.png");
+    let there = known.and_then(|known| files::inside(root, known));
+    if let Some(there) = there.filter(|there| there.is_file()) {
+        import_as(root, &character.picture(&path, first), &there)?;
+    }
+    import_as(root, &character.picture(&path, dress), from)?;
+    Ok(path)
+}
+
+/// Copies the picture `from` to `file`, in the format that one has.
+fn import_as(root: &Path, file: &str, from: &Path) -> anyhow::Result<()> {
+    let wanted = extension(Path::new(file));
+    if extension(from) == wanted {
+        return import(root, AssetKind::Sprite, file, from).map(|_| ());
+    }
+    let trouble = || format!("cannot take over “{}”", from.display());
+    let mut picture = image::open(from).with_context(trouble)?;
+    if matches!(wanted.as_str(), "jpg" | "jpeg") {
+        // That format has no alpha.
+        picture = picture.into_rgb8().into();
+    }
+    let to = files::inside(root, file);
+    let to = to.ok_or_else(|| anyhow!("`{file}` is not a file of the game"))?;
+    if let Some(folder) = to.parent() {
+        fs::create_dir_all(folder).with_context(trouble)?;
+    }
+    let stem = file.rsplit_once('.').map_or(file, |(stem, _)| stem);
+    retire(root, AssetKind::Sprite, stem).with_context(trouble)?;
+    picture.save(&to).with_context(trouble)
 }
 
 /// What the files of texts end with.
@@ -273,6 +343,51 @@ mod tests {
         assert!(refused.to_string().contains(file), "{refused}");
         assert_eq!(register(file).expect("registered"), [file]);
         assert_eq!(read(game, "characters/rin.yaml"), card);
+    }
+
+    #[test]
+    fn an_expression_gets_a_picture_for_an_outfit() {
+        let game = tempfile::tempdir().expect("a folder");
+        let game = game.path();
+        write(game, "kuroko.json", MANIFEST);
+        write(game, "scenes/a.scene.md", "## start\n@ending done\n");
+        let card = |smile: &str| {
+            format!(
+                "id: rin\nname: Rin\noutfits: [casual, uniform]\nexpressions:\n  smile: \"{smile}\"\n"
+            )
+        };
+        write(
+            game,
+            "characters/rin.yaml",
+            &card("assets/chars/rin/smile.png"),
+        );
+        write(game, "assets/chars/rin/smile.png", "as ever");
+        write(game, "new.png", "in uniform");
+        let take = |outfit| {
+            let project = crate::Game::open(game).expect("a game").loaded.project;
+            let dress = Dress { outfit, pose: None };
+            let from = game.join("new.png");
+            expression(game, &project, ("rin", "smile"), dress, &from).expect("a picture")
+        };
+        let path = take(Some("uniform"));
+        assert_eq!(path, "assets/chars/rin/{outfit}/smile.png");
+        assert_eq!(read(game, "assets/chars/rin/casual/smile.png"), "as ever");
+        assert_eq!(
+            read(game, "assets/chars/rin/uniform/smile.png"),
+            "in uniform"
+        );
+
+        // From here on each outfit has its own, in the format of the path.
+        write(game, "characters/rin.yaml", &card(&path));
+        let picture = image::RgbaImage::from_pixel(2, 2, image::Rgba([1, 2, 3, 255]));
+        picture.save(game.join("new.webp")).expect("a picture");
+        let project = crate::Game::open(game).expect("a game").loaded.project;
+        let smile = ("rin", "smile");
+        let from = game.join("new.webp");
+        let again = expression(game, &project, smile, Dress::default(), &from);
+        assert_eq!(again.expect("a picture"), path);
+        let casual = game.join("assets/chars/rin/casual/smile.png");
+        assert_eq!(image::open(casual).expect("a PNG").to_rgba8(), picture);
     }
 
     #[test]

@@ -126,6 +126,7 @@ test("a game has its new title on the list after it is closed", async () => {
   app = studio.app;
   try {
     await app.press("Share");
+    await app.waitFor("label:Title of the game");
     await app.clear("label:Title of the game");
     await app.type("label:Title of the game", "The First Lamp");
     await app.submit("label:Title of the game");

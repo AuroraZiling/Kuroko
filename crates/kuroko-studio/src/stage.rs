@@ -109,6 +109,95 @@ pub fn express(
     })
 }
 
+/// `character` wears or stands in `value` at the beat `anchor`: `what` is
+/// `outfit` or `pose`.
+pub fn dress(
+    project: &Project,
+    anchor: &BeatAnchor,
+    character: &str,
+    what: &str,
+    value: &str,
+) -> Result<Changed, String> {
+    let beat = Beat::find(project, anchor)?;
+    for staged in beat.staged() {
+        match staged.directive {
+            Directive::Show {
+                character: who,
+                outfit,
+                pose,
+                ..
+            } if beat.means(who, character) => {
+                let there = if what == "pose" { pose } else { outfit };
+                if there.is_some() || !staged.cue {
+                    return beat.with(staged.span, &[(what, Some(value))]);
+                }
+            }
+            _ if beat.leaves(&staged, character) => break,
+            _ => {}
+        }
+    }
+    let line = card::with(&format!("@show {character}"), what, Some(value))?;
+    Ok(beat.before(&line, Side::Beat))
+}
+
+/// The prop `key` is on the stage at the beat `anchor` with these values:
+/// where it stands, how large it is, or that it goes. They go into the
+/// `@prop` that sets the beat up, or into a new one before it.
+pub fn prop(
+    project: &Project,
+    anchor: &BeatAnchor,
+    key: &str,
+    values: PropValues,
+) -> Result<Changed, String> {
+    let beat = Beat::find(project, anchor)?;
+    // The middle of a prop is there: the slots, which are for feet, mean another
+    // height to it.
+    let at = values
+        .at
+        .map(|(x, y)| format!("({}, {})", rounded(x), rounded(y)));
+    let size = values.size.map(|size| rounded(size).to_string());
+    let changes: Vec<(&str, Option<&str>)> = [
+        ("at", at.as_deref()),
+        ("size", size.as_deref()),
+        ("clear", values.clear.then_some("true")),
+    ]
+    .into_iter()
+    .filter(|(_, value)| value.is_some())
+    .collect();
+    for staged in beat.staged() {
+        match staged.directive {
+            Directive::Prop {
+                key: Some(there),
+                clear: false,
+                ..
+            } if there == key => return beat.with(staged.span, &changes),
+            Directive::Prop {
+                key: there,
+                clear: true,
+                ..
+            } if there.as_deref().is_none_or(|there| there == key) => break,
+            _ => {}
+        }
+    }
+    let line = changes
+        .into_iter()
+        .try_fold(format!("@prop {key}"), |line, (field, value)| {
+            card::with(&line, field, value)
+        })?;
+    Ok(beat.before(&line, Side::Beat))
+}
+
+/// What [`prop`] changes.
+#[derive(Default)]
+pub struct PropValues {
+    /// Where it stands.
+    pub at: Option<(f64, f64)>,
+    /// How high it is, as a part of the stage.
+    pub size: Option<f64>,
+    /// It goes.
+    pub clear: bool,
+}
+
 /// The file `key` is heard, or as a video seen, at the beat `anchor`: `kind`
 /// is `bgm`, `bgs`, `se`, `voice` or `video`. There is one music and one video
 /// at a time: another one takes the place of what comes with the beat. A voice
@@ -251,9 +340,12 @@ pub fn say(project: &Project, anchor: &BeatAnchor, words: &str) -> Result<Change
 }
 
 /// What the script calls a place on the stage.
+fn rounded(value: f64) -> f64 {
+    (value * 1000.0).round() / 1000.0
+}
+
 fn place_name((x, y): (f64, f64)) -> String {
-    let round = |value: f64| (value * 1000.0).round() / 1000.0;
-    let (x, y) = (round(x), round(y));
+    let (x, y) = (rounded(x), rounded(y));
     // The slots are on the ground.
     let slot = Slot::ALL.into_iter().find(|slot| slot.x() == x && y == 1.0);
     slot.map_or(format!("({x}, {y})"), |slot| slot.name().to_owned())
@@ -723,6 +815,63 @@ mod tests {
         assert_eq!(
             entering("One.\n\n@hide rin\n\nTwo.\n", 1, Some("sad"), None),
             "One.\n\n@hide rin\n@show rin/sad\n\nTwo.\n"
+        );
+    }
+
+    #[test]
+    fn clothes_go_into_the_directive_that_brings_somebody() {
+        let dressed = |body: &str, ordinal| {
+            changed(body, ordinal, |project, anchor| {
+                dress(project, anchor, "rin", "outfit", "uniform")
+            })
+            .expect("dressed")
+        };
+        assert_eq!(
+            dressed("@show rin/smile at=left\n\nOne.\n", 0),
+            "@show rin/smile outfit=uniform at=left\n\nOne.\n"
+        );
+        assert_eq!(
+            dressed("@show rin\n\nOne.\n\nTwo.\n", 1),
+            "@show rin\n\nOne.\n\n@show rin outfit=uniform\n\nTwo.\n"
+        );
+    }
+
+    #[test]
+    fn a_prop_is_put_down_moved_and_taken_away() {
+        let there = |body: &str, ordinal, values| {
+            changed(body, ordinal, |project, anchor| {
+                prop(project, anchor, "lantern", values)
+            })
+            .expect("a prop")
+        };
+        let at = |x, y| PropValues {
+            at: Some((x, y)),
+            ..PropValues::default()
+        };
+        let put = there("One.\n\nTwo.\n", 1, at(0.4, 0.7));
+        assert_eq!(put, "One.\n\n@prop lantern at=(0.4, 0.7)\n\nTwo.\n");
+        let moved = there(&put, 1, at(0.75, 1.0));
+        assert_eq!(moved, "One.\n\n@prop lantern at=(0.75, 1)\n\nTwo.\n");
+        let size = PropValues {
+            size: Some(0.4),
+            ..PropValues::default()
+        };
+        assert_eq!(
+            there(&moved, 1, size),
+            "One.\n\n@prop lantern at=(0.75, 1) size=0.4\n\nTwo.\n"
+        );
+        let gone = PropValues {
+            clear: true,
+            ..PropValues::default()
+        };
+        assert_eq!(
+            there("@prop lantern\n\nOne.\n\nTwo.\n", 1, gone),
+            "@prop lantern\n\nOne.\n\n@prop lantern clear\n\nTwo.\n"
+        );
+        // One that went comes again.
+        assert_eq!(
+            there("@prop all clear\n\nOne.\n", 0, at(0.5, 1.0)),
+            "@prop all clear\n@prop lantern at=(0.5, 1)\n\nOne.\n"
         );
     }
 

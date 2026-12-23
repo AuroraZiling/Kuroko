@@ -1,7 +1,7 @@
 import { cleanup, computed, effect, keymap, type JSX, signal, Text, untracked, View } from "nsh";
 import { ResizablePanel, TitleBar } from "nsh/base";
 import { currentWindow, revealPath } from "nsh/desktop";
-import { follow, PlayerView } from "kuroko-player-ui";
+import { follow, loadFonts, PlayerView } from "kuroko-player-ui";
 
 import { Agents } from "../agents";
 import { sourceOf } from "../library/items";
@@ -91,6 +91,13 @@ export function Shell(props: ShellProps): JSX.Element {
   });
   const look = computed(() => JSON.stringify([studio.snapshot().look, playing()]));
   follow(look, () => wear(studio.snapshot().look, playing()));
+  // The game's fonts are read as they come. What is drawn with them follows by itself, but for the theme.
+  const fonts = computed(() => studio.snapshot().assets.filter(({ kind }) => kind === "font").map(({ file }) => file).join("\n"));
+  effect(() => {
+    const files = fonts().split("\n").filter(Boolean);
+    if (files.length === 0) return;
+    void loadFonts(files, (file) => studio.project.registerFont(file)).then(() => wear(studio.snapshot().look, playing()));
+  });
   const toggleStage = () => studio.view() === "write" && remember({ stage: !settings().stage });
   studio.shortcuts = {
     "mod+s": () => void studio.save(),

@@ -8,7 +8,7 @@ import { directiveIcon, directiveName, directives, directiveTitle } from "./dire
 import { example } from "./insert";
 
 /** What can happen in the middle of a line. */
-export const LINE_ACTIONS = ["show", "move", "hide", "camera", "fx", "se", "bgm", "bgs", "stop", "bg", "cg", "set"];
+export const LINE_ACTIONS = ["show", "move", "hide", "prop", "camera", "fx", "se", "bgm", "bgs", "stop", "bg", "cg", "set"];
 
 export interface ActionsProps {
   studio: Studio;

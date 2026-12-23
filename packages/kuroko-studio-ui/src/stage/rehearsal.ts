@@ -1,6 +1,7 @@
 import { type Accessor, type Signal, signal, type ViewRef } from "nsh";
 import {
   type Backdrop,
+  type CharacterSnapshot,
   nativeSound,
   Player,
   type Session,
@@ -22,6 +23,9 @@ interface Place {
   file: string;
   range: Range;
 }
+
+/** The key of a prop, out of what it is called among those on the stage; `null` for somebody. */
+const propOf = (id: string) => (id.startsWith("prop:") ? id.slice("prop:".length) : null);
 
 /** What is said at a beat, with its tags. */
 export interface Words {
@@ -257,11 +261,19 @@ export class Rehearsal {
     this.#draft.set({ snapshot: { ...now, ...changed(now) }, cues: [], instant: true });
   }
 
-  /** Shows `character` standing at a point, before it is written. */
-  carry(character: string, x: number, y: number): void {
-    this.preview(({ characters }) => ({
-      characters: characters.map((other) => (other.id === character ? { ...other, x, y } : other)),
-    }));
+  /** Shows a character or a prop standing at a point, before it is written. */
+  carry(id: string, x: number, y: number): void {
+    this.#sketch(id, { x, y });
+  }
+
+  /** Shows a prop in another size, before it is written: `scale` as the stage has it. */
+  swell(id: string, scale: number): void {
+    this.#sketch(id, { scale });
+  }
+
+  #sketch(id: string, changed: Partial<CharacterSnapshot>): void {
+    const sketched = (all: CharacterSnapshot[]) => all.map((other) => (other.id === id ? { ...other, ...changed } : other));
+    this.preview(({ characters, props = [] }) => ({ characters: sketched(characters), props: sketched(props) }));
   }
 
   /** Forgets what was only shown. */
@@ -290,6 +302,14 @@ export class Rehearsal {
         if (there) return at === undefined || this.put(key, at.x, at.y);
         return this.#change("Nobody came in", (anchor) => project.enter(anchor, key, item.expression, at?.x, at?.y));
       }
+      case "prop": {
+        const { x, y } = at ?? this.scene()?.props?.find((other) => propOf(other.id) === key) ?? { x: 0.5, y: 0.4 };
+        return this.#change("The prop was not written", (anchor) => project.placeProp(anchor, key, x, y));
+      }
+      case "font":
+      case "ui":
+      case "effect":
+        return false;
       default:
         return this.#change("It was not written", (anchor) => project.play(anchor, item.kind, key));
     }
@@ -302,9 +322,28 @@ export class Rehearsal {
     return (this.#native?.variables() ?? {}) as { [variable: string]: Json };
   }
 
-  /** Writes where `character` stands into the script. */
-  put(character: string, x: number, y: number): boolean {
-    return this.#change("The place was not written", (anchor) => this.studio.project.place(anchor, character, x, y));
+  /** Writes where a character or a prop stands into the script. */
+  put(id: string, x: number, y: number): boolean {
+    const { project } = this.studio;
+    const key = propOf(id);
+    return this.#change("The place was not written", (anchor) =>
+      key === null ? project.place(anchor, id, x, y) : project.placeProp(anchor, key, x, y),
+    );
+  }
+
+  /** The prop `key` is `size` of the stage high. */
+  resize(key: string, size: number): boolean {
+    return this.#change("The size was not written", (anchor) => this.studio.project.sizeProp(anchor, key, size));
+  }
+
+  /** The prop `key` leaves. */
+  away(key: string): boolean {
+    return this.#change("The prop did not leave", (anchor) => this.studio.project.clearProp(anchor, key));
+  }
+
+  /** `character` wears something else, or stands in another way. */
+  dress(character: string, what: "outfit" | "pose", name: string): boolean {
+    return this.#change("The change was not written", (anchor) => this.studio.project.dress(anchor, character, what, name));
   }
 
   /** `character` shows another expression. */

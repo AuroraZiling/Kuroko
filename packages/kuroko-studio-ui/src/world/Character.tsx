@@ -1,11 +1,20 @@
 import type { Accessor, JSX } from "nsh";
 import { Text, View } from "nsh";
 
+import { keyFor } from "../files";
 import { colorsOf } from "../look/colors";
 import type { CharacterCard } from "../native/types";
 import type { Studio } from "../studio";
 import { ColorInput, Field, IconButton, NumberInput, Section, Sheet, Slider, Tabs, TextInput } from "../ui";
 import { Expressions, MoreButton } from "./Expressions";
+
+const COMMAS = /[,，、]/;
+const listed = (names: readonly string[] = []) => names.join(", ");
+/** The names in a list, as scripts can write them; `null` without any. */
+const names = (list: string): string[] | null => {
+  const keys = [...new Set(list.split(COMMAS).map(keyFor).filter(Boolean))];
+  return keys.length > 0 ? keys : null;
+};
 
 /** A character's card, as a form. */
 export function Character(props: { studio: Studio; character: Accessor<CharacterCard> }): JSX.Element {
@@ -34,6 +43,20 @@ export function Character(props: { studio: Studio; character: Accessor<Character
         <Expressions studio={studio} character={character} />
       </Section>
 
+      <Section
+        title="Outfits and poses"
+        hint="Names, with commas between them. The first is how they come on; the script changes it. Each expression can have a picture for every one."
+      >
+        <View class="gap-2.5">
+          <Field layout="row" label="Outfits">
+            <TextInput label="Outfits" value={listed(character().outfits)} placeholder="casual, uniform" onChange={(value) => set(["outfits"], names(value))} />
+          </Field>
+          <Field layout="row" label="Poses">
+            <TextInput label="Poses" value={listed(character().poses)} placeholder="standing, arms_crossed" onChange={(value) => set(["poses"], names(value))} />
+          </Field>
+        </View>
+      </Section>
+
       <Section title="Profile" hint="Voice, history, secrets. Players never see it.">
         <TextInput
           label="Profile"
@@ -55,7 +78,7 @@ export function Character(props: { studio: Studio; character: Accessor<Character
                 label="Also known as"
                 value={character().aliases.join(", ")}
                 onChange={(value) =>
-                  set(["aliases"], value.split(/[,，、]/).map((name) => name.trim()).filter(Boolean))
+                  set(["aliases"], value.split(COMMAS).map((name) => name.trim()).filter(Boolean))
                 }
               />
             </Field>

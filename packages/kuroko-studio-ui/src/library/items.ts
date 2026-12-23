@@ -10,7 +10,7 @@ import { layersOf, usualFace } from "./faces";
 
 /** What a file is to the script. */
 export type FileKind = Exclude<AssetKind, "sprite">;
-export type PictureKind = "bg" | "cg" | "mask" | "video";
+export type PictureKind = "bg" | "cg" | "prop" | "mask" | "video";
 export type SoundKind = "bgm" | "bgs" | "se" | "voice";
 
 /** Something of the game that can be put into the script. */
@@ -24,12 +24,16 @@ export type Item =
 export const FILES: { readonly [kind in FileKind]: { title: string; one: string; icon: IconName } } = {
   bg: { title: "Backgrounds", one: "background", icon: "image" },
   cg: { title: "Event pictures", one: "event picture", icon: "image" },
+  prop: { title: "Props", one: "prop", icon: "flag" },
   mask: { title: "Transition masks", one: "transition mask", icon: "layers" },
   video: { title: "Videos", one: "video", icon: "film" },
   bgm: { title: "Music", one: "music", icon: "music" },
   bgs: { title: "Ambience", one: "ambience", icon: "music" },
   se: { title: "Sounds", one: "sound", icon: "sound" },
   voice: { title: "Voices", one: "voice", icon: "speech" },
+  font: { title: "Fonts", one: "font", icon: "paragraph" },
+  ui: { title: "Pictures of the interface", one: "picture of the interface", icon: "palette" },
+  effect: { title: "Effects", one: "effect", icon: "effect" },
 };
 
 /** How a picture follows a mask: `rule("wipe", 1s)`. */
@@ -97,6 +101,8 @@ export function inPlaceOf(source: string, item: Item): string | null {
       // The words were about the other picture.
       if (name === item.kind) return written({ key: item.key, description: null });
       return StudioScript.setField(`@${item.kind} ${item.key}`, "transition", value("transition"));
+    case "prop":
+      return name === "prop" ? written({ key: item.key, description: null }) : null;
     case "bgs":
       if (name !== "bgs") return null;
       return written({ key: item.key, ...(value("id") === value("key") ? { id: item.key } : {}) });
@@ -114,7 +120,7 @@ export interface Look {
   name: string;
   icon: IconName;
   /** A picture of it, where it has one. */
-  shape?: "scene" | "face";
+  shape?: "scene" | "face" | "thing";
   layers: string[];
   /** The color of whom it is about. */
   color?: string;
@@ -136,13 +142,23 @@ export function lookOf(studio: Studio, item: Item): Look {
     };
   }
   const file = studio.snapshot().assets.find((asset) => asset.kind === item.kind && asset.key === key)?.file;
-  const pictured = item.kind === "bg" || item.kind === "cg" || item.kind === "mask";
+  const pictured = item.kind === "bg" || item.kind === "cg" || item.kind === "mask" || item.kind === "prop";
   return {
     name: spaced(key),
     icon: FILES[item.kind].icon,
-    ...(pictured ? { shape: "scene" } : {}),
+    ...(pictured ? { shape: item.kind === "prop" ? "thing" : "scene" } : {}),
     layers: pictured && file !== undefined ? [studio.url(file)] : [],
   };
 }
 
-export const spaced = (key: string): string => key.replaceAll("_", " ");
+const VARIABLE = /\{\{([^}]*)\}\}/g;
+
+/** A name of the script as words. What a variable says in it is in brackets: `hill_{{time}}` is `hill [time]`. */
+export const spaced = (key: string): string => key.replaceAll(VARIABLE, "[$1]").replaceAll("_", " ");
+
+/** Whether `key` can be what `name` means, which may have variables in it. */
+export function fits(name: string, key: string): boolean {
+  if (!name.includes("{{")) return name === key;
+  const parts = name.replaceAll(VARIABLE, "\0").split("\0").map((part) => part.replaceAll(/[\\^$.*+?()[\]{}|]/g, "\\$&"));
+  return new RegExp(`^${parts.join(".+")}$`).test(key);
+}

@@ -2,7 +2,7 @@ import { type JSX, signal, Text, View } from "nsh";
 import { Button as Base } from "nsh/base";
 import { type Player, TitlePicture } from "kuroko-player-ui";
 
-import { split } from "../files";
+import { pickAsset, split } from "../files";
 import { bring, FileDrop } from "../library/Files";
 import { spaced } from "../library/items";
 import { Picture } from "../library/Lift";
@@ -23,6 +23,18 @@ export function TitleScreen(props: { studio: Studio; rehearsal: Rehearsal }): JS
   const own = (kind: AssetKind) => assets().find((asset) => asset.kind === kind && asset.key === TITLE)?.file ?? null;
   const others = () => assets().filter(({ kind, key }) => (kind === "bg" && key !== TITLE) || kind === "cg");
   const take = (from: string | undefined) => from !== undefined && studio.importAsset("bg", TITLE, from);
+  const icon = () => {
+    const file = studio.snapshot().manifest.icon;
+    return file !== undefined && assets().some((asset) => asset.file === file) ? [studio.url(file)] : [];
+  };
+  const takeIcon = (from: string) => {
+    const file = studio.importAsset("ui", "icon", from);
+    if (file !== null) studio.setManifest(["icon"], file);
+  };
+  const bringIcon = async () => {
+    const file = await pickAsset("ui");
+    if (file !== null) takeIcon(file);
+  };
   return (
     <Sheet>
       <View class="gap-3">
@@ -34,7 +46,9 @@ export function TitleScreen(props: { studio: Studio; rehearsal: Rehearsal }): JS
           <If when={rehearsal.player()} else={<Dark studio={studio} />}>{(player) => <Screen player={player()} />}</If>
         </FileDrop>
         <Text class="text-note text-muted-foreground">
-          {own("bg") === null
+          {studio.snapshot().ui_parts.title
+            ? `The game draws its own with ${studio.snapshot().ui_parts.title}. This is the player's.`
+            : own("bg") === null
             ? "What a player sees first. It has no picture yet: drop one on it, or choose one."
             : "What a player sees first. Drop another picture on it to change it."}
         </Text>
@@ -93,6 +107,22 @@ export function TitleScreen(props: { studio: Studio; rehearsal: Rehearsal }): JS
             </View>
           </Field>
         </View>
+      </Section>
+      <Section title="Icon" hint="The picture of the exported game: its program, its window, the tab of its page. A square one of 512 pixels or more is best.">
+        <FileDrop
+          class="-ml-2 flex-row items-center gap-4 self-start rounded-(--radius-card) border border-dashed p-2 pr-4"
+          over="border-accent bg-chosen"
+          idle="border-transparent"
+          onFiles={([file]) => file !== undefined && takeIcon(file)}
+        >
+          <Picture whole layers={icon()} icon="image" class="size-18 rounded-(--radius-card)" />
+          <View class="flex-row items-center gap-2">
+            <Button icon="image" onPress={() => void bringIcon()}>{icon().length === 0 ? "Choose an icon…" : "Choose another icon…"}</Button>
+            <If when={studio.snapshot().manifest.icon !== undefined}>
+              <Button variant="ghost" onPress={() => studio.setManifest(["icon"], null)}>Use Kuroko's</Button>
+            </If>
+          </View>
+        </FileDrop>
       </Section>
     </Sheet>
   );

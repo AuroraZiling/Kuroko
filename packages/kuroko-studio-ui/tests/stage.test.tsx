@@ -32,6 +32,20 @@ test("a sprite is dragged to its place in the script", async () => {
   await picture(app, "stage-dragged");
 });
 
+test("somebody changes their clothes on the stage", async () => {
+  const { app } = studio;
+  const card = "characters/rin.yaml";
+  await studio.write(card, (await studio.read(card)).replace("expressions:", "outfits: [casual, uniform]\nexpressions:"));
+  await app.wait(600);
+  await leadTo(app, "I had you down");
+  await app.press("label:Rin, normal");
+  await app.waitFor("id:person >> label:uniform");
+  await picture(app, "person-outfit");
+  await app.press("id:person >> label:uniform");
+  await app.waitUntil(() => app.accessibility("id:person >> label:uniform")!.checked === "true");
+  expect(await written("@show rin/normal")).toBe("@show rin/normal outfit=uniform enter=slide_right(0.4s)");
+});
+
 test("the stage shows each place that is written, also where nothing leads", async () => {
   const { app } = studio;
   const alone = "\n## alone\n\n@show rin/normal\n\nNobody comes here.\n";

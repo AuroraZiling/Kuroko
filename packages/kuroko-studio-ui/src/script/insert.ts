@@ -149,6 +149,7 @@ const spoken = (key: string) => key.replaceAll("_", " ");
 const FOUND: { [kind in AssetKind]?: { directive: string; hint: string } } = {
   bg: { directive: "bg", hint: "background" },
   cg: { directive: "cg", hint: "event picture" },
+  prop: { directive: "prop", hint: "prop" },
   bgm: { directive: "bgm", hint: "music" },
   bgs: { directive: "bgs", hint: "ambience" },
   se: { directive: "se", hint: "sound" },

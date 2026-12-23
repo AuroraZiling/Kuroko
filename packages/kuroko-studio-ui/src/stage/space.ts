@@ -16,6 +16,9 @@ export const PLACES: readonly { name: string; x: number }[] = [
 ];
 export const SLOTS = PLACES.map(({ x }) => x);
 
+/** How tall a sprite of scale 1 is against the stage, as the player draws it. */
+export const HEIGHT = 0.9;
+
 /** How near a place has to be to hold on to it. */
 const REACH = 0.012;
 

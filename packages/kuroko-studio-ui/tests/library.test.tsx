@@ -1,7 +1,7 @@
-import { lstat, mkdir, writeFile } from "fs/promises";
+import { lstat, mkdir, readFile, writeFile } from "fs/promises";
 import { afterEach, beforeEach, expect, test } from "nsh/test";
 
-import { type Opened, openStudio, picture, said, STARTER, until } from "./game";
+import { type Opened, openStudio, picture, PICTURES, said, STARTER, until } from "./game";
 
 const FILE = "scenes/ch01_post_office.scene.md";
 const HILL = `file:///${STARTER}/assets/bg/hill.png`;
@@ -82,6 +82,29 @@ test("somebody comes in where they are let go", async () => {
   expect(await saved()).toContain("\n@show haru at=right\n");
   // The script stays beside it.
   expect(app.shows("label:Scene")).toBe(true);
+});
+
+test("a prop is put on the stage, made larger and taken away", async () => {
+  const { app } = studio;
+  await mkdir(`${studio.folder}/assets/props`, { recursive: true });
+  await writeFile(`${studio.folder}/assets/props/paper_lantern.png`, await readFile(`${PICTURES}/face.png`));
+  await app.press("Pictures");
+  const lantern = "label:paper lantern";
+  await app.waitFor(lantern);
+  await app.dragAndHold(lantern, way(lantern, "id:stage", { x: 0.3, y: 0.4 }));
+  await app.waitFor("id:held >> text:Comes in here");
+  await picture(app, "prop-held");
+  await app.drop();
+  const on = "label:paper lantern, prop";
+  await app.waitFor(on);
+  expect(await saved()).toMatch(/\n@prop paper_lantern at=\(0\.\d+, 0\.\d+\)\n/);
+
+  await app.press(on);
+  await app.waitFor("id:prop");
+  await picture(app, "prop");
+  await app.press("Take it away");
+  await app.waitUntil(() => !app.shows(on));
+  expect(await saved()).toContain("\n@prop paper_lantern clear\n");
 });
 
 test("a face goes to a line, and to whoever is on the stage", async () => {

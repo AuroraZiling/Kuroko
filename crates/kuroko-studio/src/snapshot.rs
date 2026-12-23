@@ -4,8 +4,8 @@
 use std::collections::BTreeMap;
 
 use kuroko_project::{
-    AssetKind, AssetUse, Character, Dress, LoreEntry, Manifest, Node, ResolvedTheme, Theme,
-    UnresolvedAsset,
+    AssetKind, AssetUse, Character, Dress, LoreEntry, Manifest, Node, Project, ResolvedTheme,
+    Theme, UnresolvedAsset,
 };
 use kuroko_script::Diagnostic;
 use serde::Serialize;
@@ -38,6 +38,9 @@ pub struct Snapshot<'a> {
     /// The lines of the scenes that have to do with each variable.
     uses: BTreeMap<&'a str, Vec<Use<'a>>>,
     custom_ui: bool,
+    /// The files of `ui/` that take the place of a part of the player, by what
+    /// the player calls it.
+    ui_parts: BTreeMap<&'static str, &'static str>,
 }
 
 #[derive(Serialize)]
@@ -56,7 +59,7 @@ struct Card<'a> {
 
 /// What an expression is drawn with.
 #[derive(Serialize)]
-struct SpriteFiles {
+pub struct SpriteFiles {
     layers: Vec<String>,
     missing: Vec<String>,
     description: Option<String>,
@@ -131,15 +134,9 @@ pub fn of(workspace: &Workspace) -> Snapshot<'_> {
     let project = workspace.project();
     let report = workspace.report();
     let characters = project.cast.iter().map(|character| {
-        let sprites = character.expressions.keys().map(|key| {
-            let sprite = project.sprite(&character.id, key, Dress::default());
-            let sprite = sprite.unwrap_or_default();
-            let files = SpriteFiles {
-                layers: sprite.layers,
-                missing: sprite.missing,
-                description: sprite.description,
-            };
-            (key.as_str(), files)
+        let sprites = character.expressions.keys().filter_map(|key| {
+            let files = sprite(project, &character.id, key, Dress::default())?;
+            Some((key.as_str(), files))
         });
         Card {
             character,
@@ -197,6 +194,10 @@ pub fn of(workspace: &Workspace) -> Snapshot<'_> {
             .map(|(path, places)| (path.as_str(), places.iter().map(line).collect()))
             .collect(),
         custom_ui: project.has_custom_ui(),
+        ui_parts: project
+            .ui_parts()
+            .map(|part| (part.name, part.file))
+            .collect(),
     }
 }
 
@@ -251,16 +252,32 @@ fn missing(asset: &UnresolvedAsset) -> Missing<'_> {
     }
 }
 
+/// What `expression` of the character `id` is drawn with in `dress`.
+pub fn sprite(
+    project: &Project,
+    id: &str,
+    expression: &str,
+    dress: Dress<'_>,
+) -> Option<SpriteFiles> {
+    let sprite = project.sprite(id, expression, dress)?;
+    Some(SpriteFiles {
+        layers: sprite.layers,
+        missing: sprite.missing,
+        description: sprite.description,
+    })
+}
+
 fn asset(file: &str) -> AssetFile<'_> {
-    use AssetKind::{Bg, Bgm, Bgs, Cg, Font, Mask, Se, Sprite, Ui, Video, Voice};
-    let found = [Bg, Cg, Mask, Sprite, Bgm, Bgs, Se, Voice, Video, Font, Ui]
-        .into_iter()
-        .find_map(|kind| {
-            let key = file.strip_prefix(kind.directories()[0])?;
-            let (key, extension) = key.rsplit_once('.')?;
-            let fits = kind.extensions().contains(&extension);
-            fits.then(|| (kind, key.to_owned()))
-        });
+    use AssetKind::*;
+    let kinds = [
+        Bg, Cg, Mask, Sprite, Prop, Bgm, Bgs, Se, Voice, Video, Font, Ui, Effect,
+    ];
+    let found = kinds.into_iter().find_map(|kind| {
+        let key = file.strip_prefix(kind.directories()[0])?;
+        let (key, extension) = key.rsplit_once('.')?;
+        let fits = kind.extensions().contains(&extension);
+        fits.then(|| (kind, key.to_owned()))
+    });
     match found {
         Some((kind, key)) => AssetFile {
             file,

@@ -98,6 +98,12 @@ impl StudioProject {
         self.workspace.version(&file)
     }
 
+    /// The files with edits of a Studio that ended without closing the game: they
+    /// are unsaved edits again.
+    pub fn restored(&self) -> Vec<String> {
+        self.workspace.restored().to_vec()
+    }
+
     /// Changes a file without saving it; whether anything changed. The text was
     /// written on top of `version`: when another program's came in since, the
     /// file becomes a conflict.
@@ -169,8 +175,10 @@ impl StudioProject {
         Ok(())
     }
 
-    /// Ends `follow`.
+    /// Ends `follow`, and gives up the edits that are still not saved. They stay
+    /// in `.cache/recovered`.
     pub fn close(&mut self) {
+        self.workspace.close();
         self.watch = None;
         self.line = None;
         // An open index keeps the folder of the game from being moved.

@@ -57,6 +57,10 @@ export class Studio {
     const { scenes, characters } = snapshot;
     this.scene = signal((scenes.find((scene) => scene.entry) ?? scenes[0])?.file ?? null);
     if (characters[0]) this.topic.set({ kind: "character", id: characters[0].id });
+    const restored = project.restored();
+    if (restored.length > 0) {
+      say({ title: "Unsaved edits are back", detail: `Studio ended before they were saved: ${restored.join(", ")}` });
+    }
     void project
       .follow((changes) => this.#take(changes as unknown as Changes))
       .catch((error: unknown) => complain("Changes made by other programs are not noticed", error));

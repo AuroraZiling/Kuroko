@@ -1,6 +1,7 @@
+import { mkdir } from "fs/promises";
 import { afterEach, expect, test } from "nsh/test";
 
-import { type Opened, openStudio, picture, twice } from "./game";
+import { type Opened, openStudio, picture, twice, until } from "./game";
 
 let studio: Opened;
 afterEach(() => studio.end());
@@ -69,4 +70,27 @@ test("the menu of the game sets the look and closes the game", async () => {
   await app.waitFor("New game");
   await picture(app, "welcome-dark");
   expect(JSON.parse(app.storage()["studio"]!).scheme).toBe("dark");
+});
+
+test("edits are back when Studio ended before they were saved", async () => {
+  studio = await openStudio({ reducedMotion: true });
+  const { app, folder, read, write } = studio;
+  await app.press("The Last Lamp on Lantern Hill");
+  await app.press("Close the game");
+  await app.waitFor("New game");
+  // What a Studio leaves that did not get to close the game.
+  const file = "scenes/ch01_post_office.scene.md";
+  const text = await read(file);
+  const mine = text.replace("Forty years", "Fifty years");
+  expect(mine).not.toBe(text);
+  await mkdir(`${folder}/.cache/unsaved/1`, { recursive: true });
+  await write(".cache/unsaved/1/a.json", JSON.stringify({ file, base: text, text: mine }));
+  await app.press("label:Open The Last Lamp on Lantern Hill");
+  await app.waitFor("Unsaved edits are back");
+  await app.waitFor("label:unsaved changes");
+  await picture(app, "unsaved");
+  expect(await read(file)).toBe(text);
+  await app.keyboard.press("mod+s");
+  await until(app, async () => (await read(file)) === mine);
+  await app.waitUntil(() => !app.shows("label:unsaved changes"));
 });

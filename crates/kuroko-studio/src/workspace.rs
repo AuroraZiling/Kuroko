@@ -5,6 +5,10 @@
 //! other programs write to it. One with unsaved edits keeps them, and says
 //! that there is another version until its writer picks one; the version that
 //! loses is kept in `.cache/recovered`.
+//!
+//! Edits that are not saved are in `.cache/unsaved` too, for as long as that is
+//! so: when the Studio ends without closing the game, they are there again the
+//! next time it is opened.
 
 use std::{
     collections::{BTreeMap, BTreeSet},
@@ -19,9 +23,9 @@ use kuroko_project::{
 use kuroko_script::Diagnostic;
 use kuroko_tools::{
     cache::{self, CACHE},
-    fault, files,
+    fault, files, live,
 };
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::pictures::{self, Stamp};
@@ -108,6 +112,19 @@ impl TextFile {
     }
 }
 
+/// The folder in the cache for edits that are not saved. Each Studio has its
+/// own in it, as two may have the same game open.
+const UNSAVED: &str = "unsaved";
+
+/// An edit that is not saved, as the cache has it.
+#[derive(Serialize, Deserialize)]
+struct Unsaved {
+    file: String,
+    /// The text it was made on top of.
+    base: String,
+    text: String,
+}
+
 /// The files that are not read here, and what tells two versions of one apart.
 type Others = BTreeMap<String, Option<Stamp>>;
 
@@ -149,6 +166,10 @@ pub struct Workspace {
     copies: BTreeMap<String, String>,
     /// How many texts of other programs were taken in since the game was opened.
     taken: u32,
+    /// The files with unsaved edits that are in the cache.
+    kept: BTreeSet<String>,
+    /// The files with edits of a Studio that did not close the game.
+    restored: Vec<String>,
     loaded: LoadedProject,
     report: CheckReport,
     /// Why the files as they are now are no game; the fields above are then
@@ -208,11 +229,17 @@ impl Workspace {
                 others.insert(path, stamp);
             }
         }
+        let left = left_unsaved(root, &mut texts);
         let files = Files {
             texts: &texts,
             others: &others,
         };
-        let loaded = Project::load(&files)?;
+        // Edits must not keep the game from being opened.
+        let (loaded, broken) = match Project::load(&files) {
+            Ok(loaded) => (loaded, None),
+            Err(error) if left.is_empty() => return Err(error.into()),
+            Err(error) => (Project::load(&source)?, Some(error.into())),
+        };
         let report = check(&loaded);
         pictures::clear(&root.join(CACHE));
         let mut workspace = Self {
@@ -221,12 +248,89 @@ impl Workspace {
             others,
             copies: BTreeMap::new(),
             taken: 0,
+            kept: BTreeSet::new(),
+            restored: Vec::new(),
             loaded,
             report,
-            broken: None,
+            broken,
         };
         workspace.copy_replaced();
+        for (file, was) in left {
+            workspace.keep(&file);
+            // It goes once this Studio has it, or when there is nothing in it.
+            let entry = workspace.texts.get(&file);
+            let edited = entry.is_some_and(|entry| entry.draft.is_some());
+            let moved = workspace.unsaved_file(&file).is_ok_and(|now| now != was);
+            if !edited || (moved && workspace.kept.contains(&file)) {
+                let _ = fs::remove_file(&was);
+                let _ = was.parent().map(fs::remove_dir);
+            }
+            if edited && !workspace.restored.contains(&file) {
+                workspace.restored.push(file);
+            }
+        }
         Ok(workspace)
+    }
+
+    /// The files with edits that were not saved when the Studio ended the last
+    /// time, without closing the game. They are unsaved edits again.
+    pub fn restored(&self) -> &[String] {
+        &self.restored
+    }
+
+    /// Lets go of the game. Edits that are still not saved are given up; they
+    /// stay in `.cache/recovered`.
+    pub fn close(&mut self) {
+        let unsaved: Vec<String> = self.unsaved().map(str::to_owned).collect();
+        for file in unsaved {
+            let text = self.text(&file).unwrap_or_default().to_owned();
+            // What cannot be put there comes back the next time.
+            if self.recover(&file, &text).is_ok() {
+                self.forget(&file);
+            }
+        }
+    }
+
+    /// Where the cache has the unsaved edits of a file.
+    fn unsaved_file(&self, file: &str) -> Result<PathBuf, io::ErrorKind> {
+        let folder = self.cache().map_err(|error| error.kind())?;
+        let folder = folder.join(UNSAVED).join(std::process::id().to_string());
+        let name = file.replace('%', "%25").replace('/', "%2F");
+        Ok(folder.join(format!("{name}.json")))
+    }
+
+    /// Has the unsaved edits of a file in the cache, or not when there are none.
+    /// That is for the worst case: where it cannot be done, the work goes on.
+    fn keep(&mut self, file: &str) {
+        let Some((entry, text)) = self
+            .texts
+            .get(file)
+            .and_then(|entry| Some((entry, entry.draft.as_ref()?)))
+        else {
+            return self.forget(file);
+        };
+        let unsaved = Unsaved {
+            file: file.to_owned(),
+            base: entry.disk.clone(),
+            text: text.clone(),
+        };
+        let kept = self.unsaved_file(file).is_ok_and(|kept| {
+            let unsaved = serde_json::to_string(&unsaved).unwrap_or_default();
+            files::write(&kept, unsaved).is_ok()
+        });
+        if kept {
+            self.kept.insert(file.to_owned());
+        }
+    }
+
+    fn forget(&mut self, file: &str) {
+        if self.kept.remove(file)
+            && let Ok(kept) = self.unsaved_file(file)
+        {
+            let _ = fs::remove_file(&kept);
+            // The folder goes with the last of them.
+            let _ = kept.parent().map(fs::remove_dir);
+        }
     }
 
     /// The game's folder.
@@ -346,6 +450,7 @@ impl Workspace {
             return Ok(false);
         }
         entry.draft = (text != entry.disk || entry.other.is_some()).then_some(text);
+        self.keep(file);
         self.reload();
         Ok(true)
     }
@@ -371,6 +476,7 @@ impl Workspace {
         }
         write(&path, file, &entry.encoding.write(draft))?;
         entry.disk = entry.draft.take().unwrap_or_default();
+        self.forget(file);
         Ok(())
     }
 
@@ -413,6 +519,7 @@ impl Workspace {
             _ => {}
         }
         self.texts.remove(file);
+        self.forget(file);
         self.reload();
         Ok(())
     }
@@ -448,6 +555,7 @@ impl Workspace {
                 self.texts.remove(file);
             }
         }
+        self.forget(file);
         self.reload();
         Ok(())
     }
@@ -508,6 +616,15 @@ impl Workspace {
                     entry.other = None;
                 }
             }
+        }
+        let settled = |file: &&String| {
+            self.texts
+                .get(*file)
+                .is_none_or(|file| file.draft.is_none())
+        };
+        let settled: Vec<String> = self.kept.iter().filter(settled).cloned().collect();
+        for file in settled {
+            self.forget(&file);
         }
         let gone: Vec<String> = self
             .texts
@@ -600,6 +717,50 @@ impl Workspace {
             }
         }
     }
+}
+
+/// Puts the edits into `texts` that a Studio left when it ended without closing
+/// the game at `root`: the files, and where the cache has the edits.
+fn left_unsaved(root: &Path, texts: &mut BTreeMap<String, TextFile>) -> Vec<(String, PathBuf)> {
+    let list = |folder: &Path| {
+        let entries = fs::read_dir(folder).into_iter().flatten().flatten();
+        entries.map(|entry| entry.path()).collect::<Vec<_>>()
+    };
+    let folders = list(&root.join(CACHE).join(UNSAVED));
+    // They may be those of another window, which is still at work.
+    if folders.is_empty() || live::find(root).is_some() {
+        return Vec::new();
+    }
+    let mut found: Vec<_> = folders.iter().flat_map(|folder| list(folder)).collect();
+    // The latest edit of a file is the one that stays.
+    found.sort_by_key(|kept| fs::metadata(kept).and_then(|kept| kept.modified()).ok());
+    let mut left = Vec::new();
+    for kept in found {
+        let read = fs::read(&kept).ok();
+        let read = read.and_then(|text| serde_json::from_slice::<Unsaved>(&text).ok());
+        let Some(Unsaved { file, base, text }) = read else {
+            continue;
+        };
+        if !is_text(&file) || files::inside(root, &file).is_none() {
+            continue;
+        }
+        // An earlier edit may have come before this one.
+        let on_disk = |entry: &TextFile| entry.other != Some(None);
+        let there = texts.get(&file).is_some_and(on_disk);
+        let entry = texts.entry(file.clone()).or_default();
+        entry.other = match there {
+            // The file may have changed since.
+            true => (entry.disk != base).then(|| Some(entry.disk.clone())),
+            false => Some(None),
+        };
+        entry.draft = Some(text);
+        if there && entry.draft.as_ref() == Some(&entry.disk) {
+            entry.draft = None;
+            entry.other = None;
+        }
+        left.push((file, kept));
+    }
+    left
 }
 
 fn read(path: &Path) -> Option<(Encoding, String)> {
@@ -834,6 +995,108 @@ pub(crate) mod tests {
         }
     }
 
+    fn unsaved(folder: &Folder) -> usize {
+        let folders = fs::read_dir(folder.0.join(".cache").join(UNSAVED));
+        let folders = folders.into_iter().flatten().flatten();
+        folders
+            .map(|folder| fs::read_dir(folder.path()).expect("a folder").count())
+            .sum()
+    }
+
+    #[test]
+    fn edits_outlive_a_studio_that_ended_too_soon() {
+        let (folder, mut game) = game("ended");
+        let text = game.text(SCENE).expect("a scene").replace("One", "Two");
+        game.create("world/a.md", "# A\n").expect("created");
+        game.edit(SCENE, "never mind").expect("edited");
+        game.edit(SCENE, &text).expect("edited");
+        game.edit("world/a.md", "# B\n").expect("edited");
+        // It is not dropped as in a crash, but nothing is done then either.
+        drop(game);
+
+        let mut game = Workspace::open(&folder.0).expect("a game");
+        assert_eq!(game.restored(), [SCENE, "world/a.md"]);
+        assert_eq!(game.text(SCENE), Some(&*text));
+        assert_eq!(game.conflicts().count(), 0);
+        assert!(folder.read(SCENE).contains("One."), "it is not saved yet");
+        assert_eq!(game.project().lore[0].title, "B");
+        game.save(SCENE).expect("saved");
+        assert!(folder.read(SCENE).contains("Two."));
+        assert_eq!(unsaved(&folder), 1);
+        // An edit that is taken back is none.
+        game.edit("world/a.md", "# A\n").expect("edited");
+        assert_eq!(unsaved(&folder), 0);
+        drop(game);
+        let game = Workspace::open(&folder.0).expect("a game");
+        assert!(game.restored().is_empty() && game.unsaved().next().is_none());
+    }
+
+    #[test]
+    fn edits_that_come_back_do_not_undo_the_work_of_others() {
+        let (folder, mut game) = game("ended-conflict");
+        game.create("world/a.md", "# A\n").expect("created");
+        game.create("world/b.md", "# A\n").expect("created");
+        for file in [SCENE, "world/a.md", "world/b.md"] {
+            game.edit(file, "# Mine\n").expect("edited");
+        }
+        drop(game);
+        folder.write(SCENE, "# Theirs\n");
+        folder.write("world/b.md", "# Mine\n");
+        fs::remove_file(folder.0.join("world/a.md")).expect("removed");
+
+        let mut game = Workspace::open(&folder.0).expect("a game");
+        assert_eq!(game.restored(), [SCENE, "world/a.md"], "the third is saved");
+        assert_eq!(game.conflicts().collect::<Vec<_>>(), [SCENE, "world/a.md"]);
+        assert!(game.save(SCENE).is_err());
+        game.resolve(SCENE, Keep::Disk).expect("settled");
+        game.resolve("world/a.md", Keep::Mine).expect("settled");
+        assert_eq!(folder.read(SCENE), "# Theirs\n");
+        assert_eq!(folder.read("world/a.md"), "# Mine\n");
+        assert_eq!(unsaved(&folder), 0);
+    }
+
+    #[test]
+    fn edits_that_broke_the_game_come_back_too() {
+        let (folder, mut game) = game("ended-broken");
+        game.edit(MANIFEST_FILE, "{").expect("edited");
+        drop(game);
+        let mut game = Workspace::open(&folder.0).expect("a game");
+        assert!(game.broken().is_some());
+        assert_eq!(game.project().manifest.title, "T");
+        assert_eq!(game.text(MANIFEST_FILE), Some("{"));
+        game.edit(MANIFEST_FILE, MANIFEST).expect("edited");
+        assert!(game.broken().is_none());
+        assert_eq!(unsaved(&folder), 0);
+    }
+
+    #[test]
+    fn edits_that_are_given_up_stay_in_the_cache() {
+        let (folder, mut game) = game("given-up");
+        game.edit(SCENE, "Mine.\n").expect("edited");
+        folder.write(SCENE, "Theirs.\n");
+        assert!(game.save(SCENE).is_err());
+        game.close();
+        assert_eq!(unsaved(&folder), 0);
+        let recovered = fs::read_dir(folder.0.join(".cache/recovered")).expect("a folder");
+        let recovered = recovered.map(|entry| entry.expect("a file").path()).next();
+        let recovered = fs::read_to_string(recovered.expect("a file")).expect("text");
+        assert_eq!(recovered, "Mine.\n");
+        let game = Workspace::open(&folder.0).expect("a game");
+        assert!(game.restored().is_empty());
+    }
+
+    #[test]
+    fn edits_of_another_window_are_left_to_it() {
+        let (folder, mut game) = game("two");
+        game.edit(SCENE, "Mine.\n").expect("edited");
+        let line = live::Listener::open(&folder.0, |_| Err(String::new())).expect("open");
+        let other = Workspace::open(&folder.0).expect("a game");
+        assert!(other.restored().is_empty());
+        drop(line);
+        let other = Workspace::open(&folder.0).expect("a game");
+        assert_eq!(other.restored(), [SCENE]);
+    }
+
     #[test]
     fn a_picture_that_is_drawn_again_is_heard_of() {
         let (folder, mut game) = game("picture");
@@ -862,6 +1125,39 @@ pub(crate) mod tests {
         // Nor is it when the game is opened again.
         let game = Workspace::open(&folder.0).expect("a game");
         assert_eq!(folder.read(&game.copies()[picture]), "a third");
+    }
+
+    #[test]
+    fn the_latest_of_several_edits_comes_back() {
+        let (folder, game) = game("several");
+        drop(game);
+        let disk = folder.read(SCENE).replace("\r\n", "\n");
+        let leave = |studio: u32, file: &str, base: &str, text: &str| {
+            let left = serde_json::json!({ "file": file, "base": base, "text": text });
+            folder.write(
+                &format!(".cache/unsaved/{studio}/x.json"),
+                &left.to_string(),
+            );
+            // Two files may have to be told apart by their times.
+            std::thread::sleep(std::time::Duration::from_millis(30));
+        };
+        // The latest one got to the disk, so the one before it is history.
+        leave(1, SCENE, "Before.\n", "Older.\n");
+        leave(2, SCENE, "Before.\n", &disk);
+        let game = Workspace::open(&folder.0).expect("a game");
+        assert!(game.restored().is_empty());
+        assert_eq!(game.text(SCENE), Some(&*disk));
+        assert_eq!((game.conflicts().count(), unsaved(&folder)), (0, 0));
+        drop(game);
+        // A file that is gone stays gone, whichever edit is looked at.
+        leave(1, "world/a.md", "A\n", "Older.\n");
+        leave(2, "world/a.md", "A\n", "Newer.\n");
+        let mut game = Workspace::open(&folder.0).expect("a game");
+        assert_eq!(game.restored(), ["world/a.md"]);
+        assert_eq!(game.text("world/a.md"), Some("Newer.\n"));
+        game.resolve("world/a.md", Keep::Disk).expect("settled");
+        assert!(!folder.0.join("world/a.md").exists() && !game.has("world/a.md"));
+        assert_eq!(unsaved(&folder), 0);
     }
 
     #[test]

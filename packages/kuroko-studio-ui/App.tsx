@@ -93,7 +93,7 @@ function App(): JSX.Element {
         open={leaving()}
         danger
         title="Close without your last changes?"
-        message={`${studio()?.snapshot().conflicts.join(", ") ?? ""}: another program changed it too, and nobody chose a version yet. Yours is not kept in the game.`}
+        message={`${studio()?.snapshot().conflicts.join(", ") ?? ""}: another program changed it too, and nobody chose a version yet. Yours is not kept in the game; a copy stays in .cache/recovered.`}
         action="Close"
         onClose={() => leaving.set(false)}
         onConfirm={quit}

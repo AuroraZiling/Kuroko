@@ -9,10 +9,13 @@ use kuroko_script::{
     format_inlines, format_line, format_speaker, parse_text,
 };
 
-use crate::card;
+use crate::{card, document::quote};
 
 /// A scene's file and the text it gets.
 pub type Changed = (String, String);
+
+/// How long a picture takes to follow a mask it was just given.
+const REVEAL: &str = "1s";
 
 /// `character` stands at `(x, y)` when the beat `anchor` is reached: in the
 /// `@show` or `@move` that sets the beat up, or in a new `@move` before it.
@@ -23,11 +26,7 @@ pub fn place(
     (x, y): (f64, f64),
 ) -> Result<Changed, String> {
     let beat = Beat::find(project, anchor)?;
-    let round = |value: f64| (value * 1000.0).round() / 1000.0;
-    let (x, y) = (round(x), round(y));
-    // The slots are on the ground.
-    let slot = Slot::ALL.into_iter().find(|slot| slot.x() == x && y == 1.0);
-    let place = slot.map_or(format!("({x}, {y})"), |slot| slot.name().to_owned());
+    let place = place_name((x, y));
     for staged in beat.staged() {
         match staged.directive {
             Directive::Show {
@@ -43,6 +42,26 @@ pub fn place(
         }
     }
     Ok(beat.before(&format!("@move {character} at={place}"), Side::Beat))
+}
+
+/// `character`, who is not on the stage, is there at the beat `anchor`: with
+/// `expression` or as they usually look, at `at` or where there is room.
+pub fn enter(
+    project: &Project,
+    anchor: &BeatAnchor,
+    character: &str,
+    expression: Option<&str>,
+    at: Option<(f64, f64)>,
+) -> Result<Changed, String> {
+    let beat = Beat::find(project, anchor)?;
+    let mut line = format!("@show {character}");
+    if let Some(expression) = expression {
+        line += &format!("/{expression}");
+    }
+    if let Some(at) = at {
+        line += &format!(" at={}", place_name(at));
+    }
+    Ok(beat.before(&line, Side::Beat))
 }
 
 /// `character` shows `expression` at the beat `anchor`: where the script says
@@ -71,8 +90,9 @@ pub fn express(
             return beat.with(staged.span, &[("expression", Some(expression))]);
         }
     }
+    let saying = |line: &mut Dialogue| line.expression = Some(expression.to_owned());
     if let Some(line) = said.filter(|line| line.expression.is_some()) {
-        return Ok(beat.spoken(line, expression));
+        return Ok(beat.spoken(line, saying));
     }
     for staged in setup {
         match staged.directive {
@@ -84,9 +104,75 @@ pub fn express(
         }
     }
     Ok(match said {
-        Some(line) => beat.spoken(line, expression),
+        Some(line) => beat.spoken(line, saying),
         None => beat.before(&format!("@show {character}/{expression}"), Side::Beat),
     })
+}
+
+/// The file `key` is heard, or as a video seen, at the beat `anchor`: `kind`
+/// is `bgm`, `bgs`, `se`, `voice` or `video`. There is one music and one video
+/// at a time: another one takes the place of what comes with the beat. A voice
+/// is that of the line, where somebody speaks.
+pub fn play(
+    project: &Project,
+    anchor: &BeatAnchor,
+    kind: &str,
+    key: &str,
+) -> Result<Changed, String> {
+    let beat = Beat::find(project, anchor)?;
+    if kind == "voice"
+        && let BlockKind::Dialogue(line) = &beat.block().kind
+    {
+        return Ok(beat.spoken(line, |line| line.voice = Some(key.to_owned())));
+    }
+    let line = match kind {
+        // An ambience is stopped by its name.
+        "bgs" => format!("@bgs {key} {key}"),
+        "bgm" | "se" | "voice" | "video" => format!("@{kind} {key}"),
+        _ => return Err(format!("`@{kind}` plays nothing")),
+    };
+    for staged in beat.staged() {
+        let there = match staged.directive {
+            Directive::Bgm { key: there, .. } if kind == "bgm" => there,
+            Directive::Video { key: there, .. } if kind == "video" => there,
+            Directive::Bgs { key: there, .. } if kind == "bgs" && there == key => there,
+            Directive::Se { key: there, .. } if kind == "se" && there == key => there,
+            _ => continue,
+        };
+        // Where a music loops is about the file it was written for.
+        let changes: &[_] = match kind {
+            "bgm" => &[("key", Some(key)), ("loop_start", None), ("loop_end", None)],
+            _ => &[("key", Some(key))],
+        };
+        return match there == key {
+            true => Ok(beat.unchanged()),
+            false => beat.with(staged.span, changes),
+        };
+    }
+    Ok(beat.before(&line, Side::Beat))
+}
+
+/// The picture that comes with the beat `anchor` follows the mask `mask`.
+/// Where none does, `shown`, the kind and the key of the one that is there,
+/// comes again.
+pub fn reveal(
+    project: &Project,
+    anchor: &BeatAnchor,
+    mask: &str,
+    shown: (&str, &str),
+) -> Result<Changed, String> {
+    let beat = Beat::find(project, anchor)?;
+    let rule = format!("rule({}, {REVEAL})", quote(mask));
+    let with_beat = beat
+        .staged()
+        .into_iter()
+        .find(|staged| staged.is_backdrop());
+    if let Some(staged) = with_beat {
+        return beat.with(staged.span, &[("transition", Some(&rule))]);
+    }
+    let (kind, key) = shown;
+    let line = card::with(&format!("@{kind} {key}"), "transition", Some(&rule))?;
+    Ok(beat.before(&line, Side::Setup))
 }
 
 /// The picture `key` is behind everything at the beat `anchor`: `kind` is `bg`
@@ -102,12 +188,10 @@ pub fn backdrop(
     }
     let beat = Beat::find(project, anchor)?;
     let line = format!("@{kind} {key}");
-    let shown = beat.staged().into_iter().find(|staged| {
-        matches!(
-            staged.directive,
-            Directive::Bg { .. } | Directive::Cg { .. }
-        )
-    });
+    let shown = beat
+        .staged()
+        .into_iter()
+        .find(|staged| staged.is_backdrop());
     let Some(shown) = shown else {
         return Ok(beat.before(&line, Side::Setup));
     };
@@ -166,6 +250,15 @@ pub fn say(project: &Project, anchor: &BeatAnchor, words: &str) -> Result<Change
     Ok(beat.replaced((start, end), &text.replace('\n', &format!("\n{indent}"))))
 }
 
+/// What the script calls a place on the stage.
+fn place_name((x, y): (f64, f64)) -> String {
+    let round = |value: f64| (value * 1000.0).round() / 1000.0;
+    let (x, y) = (round(x), round(y));
+    // The slots are on the ground.
+    let slot = Slot::ALL.into_iter().find(|slot| slot.x() == x && y == 1.0);
+    slot.map_or(format!("({x}, {y})"), |slot| slot.name().to_owned())
+}
+
 /// A beat where it is written.
 struct Beat<'a> {
     project: &'a Project,
@@ -182,6 +275,13 @@ struct Staged<'a> {
     span: (usize, usize),
     /// It is a `{do: ...}` in the words.
     cue: bool,
+}
+
+impl Staged<'_> {
+    /// It puts a picture behind everything.
+    fn is_backdrop(&self) -> bool {
+        matches!(self.directive, Directive::Bg { .. } | Directive::Cg { .. })
+    }
 }
 
 /// Where a new directive goes.
@@ -299,6 +399,11 @@ impl<'a> Beat<'a> {
         (self.scene.file.clone(), text)
     }
 
+    /// As it is.
+    fn unchanged(&self) -> Changed {
+        (self.scene.file.clone(), self.scene.source.clone())
+    }
+
     /// With other values in the directive at `span`.
     fn with(
         &self,
@@ -312,13 +417,15 @@ impl<'a> Beat<'a> {
         Ok(self.replaced(span, &line))
     }
 
-    /// With `line`, the beat's own, said with `expression`.
-    fn spoken(&self, line: &Dialogue, expression: &str) -> Changed {
-        let speaker = format_speaker(&Dialogue {
-            expression: Some(expression.to_owned()),
+    /// With `line`, the beat's own, said in another way: `change` leaves its
+    /// words alone.
+    fn spoken(&self, line: &Dialogue, change: impl FnOnce(&mut Dialogue)) -> Changed {
+        let mut speaker = Dialogue {
             text: Vec::new(),
             ..line.clone()
-        });
+        };
+        change(&mut speaker);
+        let speaker = format_speaker(&speaker);
         let block = self.block();
         let words = line
             .text
@@ -456,6 +563,13 @@ mod tests {
         .expect("a picture")
     }
 
+    fn playing(body: &str, ordinal: usize, kind: &str, key: &str) -> String {
+        changed(body, ordinal, |project, anchor| {
+            play(project, anchor, kind, key)
+        })
+        .expect("a sound")
+    }
+
     fn saying(body: &str, ordinal: usize, words: &str) -> Result<String, String> {
         changed(body, ordinal, |project, anchor| say(project, anchor, words))
     }
@@ -586,6 +700,94 @@ mod tests {
         assert_eq!(
             before("One.\n\n<!-- @id two -->\nTwo.\n", 1, "bg"),
             "One.\n\n@bg sea\n\n<!-- @id two -->\nTwo.\n"
+        );
+    }
+
+    #[test]
+    fn who_was_not_there_comes_in() {
+        let entering = |body: &str, ordinal, expression, at| {
+            changed(body, ordinal, |project, anchor| {
+                enter(project, anchor, "rin", expression, at)
+            })
+            .expect("somebody")
+        };
+        assert_eq!(
+            entering("@bg hill\n\nOne.\n", 0, Some("smile"), Some((0.75, 1.0))),
+            "@bg hill\n@show rin/smile at=right\n\nOne.\n"
+        );
+        assert_eq!(
+            entering("One.\n\nTwo.\n", 1, None, Some((0.3, 0.9))),
+            "One.\n\n@show rin at=(0.3, 0.9)\n\nTwo.\n"
+        );
+        // Whoever has just left comes back after that.
+        assert_eq!(
+            entering("One.\n\n@hide rin\n\nTwo.\n", 1, Some("sad"), None),
+            "One.\n\n@hide rin\n@show rin/sad\n\nTwo.\n"
+        );
+    }
+
+    #[test]
+    fn a_sound_comes_with_the_beat() {
+        let body = "@bgm evening fade=2s\n@se door\n\nOne.\n\nTwo.\n";
+        assert_eq!(
+            playing(body, 0, "bgm", "night"),
+            "@bgm night fade=2s\n@se door\n\nOne.\n\nTwo.\n"
+        );
+        assert_eq!(
+            playing(body, 1, "bgm", "night"),
+            "@bgm evening fade=2s\n@se door\n\nOne.\n\n@bgm night\n\nTwo.\n"
+        );
+        assert_eq!(
+            playing(body, 0, "se", "bell"),
+            "@bgm evening fade=2s\n@se door\n@se bell\n\nOne.\n\nTwo.\n"
+        );
+        assert_eq!(playing(body, 0, "se", "door"), body);
+        assert_eq!(
+            playing(
+                "@bgm evening volume=0.8 loop_start=2 loop_end=9\n\nOne.\n",
+                0,
+                "bgm",
+                "night"
+            ),
+            "@bgm night volume=0.8\n\nOne.\n"
+        );
+        assert_eq!(
+            playing("One.\n", 0, "bgs", "wind"),
+            "@bgs wind wind\n\nOne.\n"
+        );
+        let nothing = changed("One.\n", 0, |project, anchor| {
+            play(project, anchor, "bg", "hill")
+        });
+        assert!(nothing.is_err());
+    }
+
+    #[test]
+    fn a_voice_is_that_of_the_line() {
+        assert_eq!(
+            playing("**Rin** (smile): Hi.\n", 0, "voice", "rin_01"),
+            "**Rin** (smile, voice=rin_01): Hi.\n"
+        );
+        assert_eq!(
+            playing("Hi.\n", 0, "voice", "rin_01"),
+            "@voice rin_01\n\nHi.\n"
+        );
+    }
+
+    #[test]
+    fn a_picture_follows_a_mask() {
+        let revealed = |body: &str| {
+            changed(body, 0, |project, anchor| {
+                reveal(project, anchor, "wipe", ("cg", "hug"))
+            })
+            .expect("a mask")
+        };
+        assert_eq!(
+            revealed("@bg hill \"A hill\" transition=dissolve\n@show rin\n\nOne.\n"),
+            "@bg hill \"A hill\" transition=rule(\"wipe\", 1s)\n@show rin\n\nOne.\n"
+        );
+        assert_eq!(
+            revealed("@show rin\n\nOne.\n"),
+            "@cg hug transition=rule(\"wipe\", 1s)\n@show rin\n\nOne.\n"
         );
     }
 

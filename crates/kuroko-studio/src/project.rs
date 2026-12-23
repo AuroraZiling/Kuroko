@@ -443,6 +443,21 @@ impl StudioProject {
         stage::place(project, &parse(anchor)?, &character, (x, y)).map(changed)
     }
 
+    /// `character`, who is not on the stage, comes in: at `(x, y)`, or where
+    /// there is room.
+    pub fn enter(
+        &self,
+        anchor: JsonValue,
+        character: String,
+        expression: Option<String>,
+        x: Option<f64>,
+        y: Option<f64>,
+    ) -> Result<JsonValue, String> {
+        let project = self.workspace.project();
+        let expression = expression.as_deref();
+        stage::enter(project, &parse(anchor)?, &character, expression, x.zip(y)).map(changed)
+    }
+
     /// `character` shows `expression`.
     pub fn express(
         &self,
@@ -463,6 +478,25 @@ impl StudioProject {
     ) -> Result<JsonValue, String> {
         let project = self.workspace.project();
         stage::backdrop(project, &parse(anchor)?, &kind, &key).map(changed)
+    }
+
+    /// The file `key` plays: `kind` is `bgm`, `bgs`, `se`, `voice` or `video`.
+    pub fn play(&self, anchor: JsonValue, kind: String, key: String) -> Result<JsonValue, String> {
+        let project = self.workspace.project();
+        stage::play(project, &parse(anchor)?, &kind, &key).map(changed)
+    }
+
+    /// The picture that comes follows the mask `mask`: where none comes, `key`
+    /// of `kind`, which is there, comes again.
+    pub fn reveal(
+        &self,
+        anchor: JsonValue,
+        mask: String,
+        kind: String,
+        key: String,
+    ) -> Result<JsonValue, String> {
+        let project = self.workspace.project();
+        stage::reveal(project, &parse(anchor)?, &mask, (&kind, &key)).map(changed)
     }
 
     /// Other words are said.

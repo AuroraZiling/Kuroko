@@ -6,6 +6,8 @@ import type { JSX } from "nsh";
 /** A value of a script variable, or what crosses `@call`. */
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 
+// Screens and functions of `@call`
+
 /** What a screen called with `@call ui:Name(...)` gets. */
 export interface CallProps {
   /** The arguments, checked against `args_schema`. */
@@ -18,12 +20,186 @@ export interface CallProps {
   complete: (value?: Json) => void;
 }
 
-/** What `ui/HudOverlay.tsx` gets. */
-export interface HudProps {
-  /** The story's variables, `persistent.` ones included; follows the story. */
+// Parts of the player that a file in `ui/` takes the place of. Each is the
+// default export of its file. Where one fails, the player shows its own.
+
+/** What every part of the player gets. What is a function follows the story and the player: call it in the JSX. */
+export interface PartProps {
+  /** The story's variables, `persistent.` ones included: on the title screen those tell what was reached before. */
   variables: () => { [name: string]: Json };
   /** The language the story is told in, such as `ja`; follows the player's choice. */
   language: () => string;
+  /** The room there is, in the interface's own points. `compact`: too narrow for two columns, as on an upright phone. */
+  room: () => { width: number; height: number; compact: boolean };
+}
+
+/** Something the player can do here, with its name in their language. */
+export interface Action {
+  /** Which one it is; the props say which there are. */
+  id: string;
+  label: string;
+  /** Turned on, such as auto mode, or the page that is open. */
+  on: boolean;
+  enabled: boolean;
+  run: () => void;
+}
+
+/** How words are drawn that keep the script's own colors, sizes, waves and ruby. */
+export interface WordsStyle {
+  /** The color, as a `text-*` class; by default the theme's `text-dialogue-foreground`. */
+  color?: string;
+  /** In interface points; by default the theme's `dialogue_font_size`. */
+  size?: number;
+  lineHeight?: number;
+  /** Leaves out the mark after the last word that says the line is over. */
+  mark?: false;
+}
+
+/** What `ui/HudOverlay.tsx` gets. */
+export type HudProps = PartProps;
+
+/** What `ui/TitleScreen.tsx` gets: the first screen, over the whole window. */
+export interface TitleProps extends PartProps {
+  /** The game's title in the language of the story. */
+  title: () => string;
+  /** The version in `kuroko.json`. */
+  version: string;
+  /** The picture `assets/bg/title.*`, for `<Image src>`. */
+  picture: string | null;
+  /**
+   * What can be done, in the order of the player's own menu: `continue` where there is a save, `start`, `load`,
+   * `settings`, and `gallery` where the game has one.
+   */
+  actions: () => Action[];
+}
+
+/** Who says a line. */
+export interface Speaker {
+  /** The character's id; `null` for a name without a card. */
+  id: string | null;
+  name: string;
+  /** The character's `theme_color`. */
+  color: string | null;
+}
+
+/** What `ui/DialogueBox.tsx` gets: the dialogue over the stage. A press beside its controls reads on. */
+export interface DialogueProps extends PartProps {
+  /** Who speaks; `null` while the story is told. */
+  speaker: () => Speaker | null;
+  /** The words, written at the player's speed, with the second language under them. Put them where they belong. */
+  words: (style?: WordsStyle) => JSX.Element;
+  /** The whole line without its styles. */
+  text: () => string;
+  /** The line is written and waits for the player. */
+  finished: () => boolean;
+  /** The quick actions: `save`, `load`, `quickSave`, `quickLoad`, `auto`, `skip`, `backlog`, `hide`, `settings`. */
+  actions: () => Action[];
+}
+
+/** One option of `@choice`. */
+export interface ChoiceOption {
+  /** Its words without their styles. */
+  text: string;
+  /** Its words as the script styles them, with the second language under them. */
+  words: (style?: WordsStyle) => JSX.Element;
+  /** `disabled_if` does not hold. */
+  enabled: boolean;
+  /** Why it is not enabled. */
+  hint: string | null;
+  /** Takes it. Only the first counts. */
+  choose: () => void;
+}
+
+/** What `ui/ChoiceList.tsx` gets: the options of one `@choice`. The keys 1 to 9 choose without its help. */
+export interface ChoiceProps extends PartProps {
+  options: ChoiceOption[];
+}
+
+/** A page of the menu. */
+export type PageName = "save" | "load" | "backlog" | "settings" | "gallery";
+
+/** A save, as a slot shows it. */
+export interface SavedGame {
+  slot: string;
+  /** When it was made, as `Date` takes it. */
+  time: number;
+  /** The title of the scene. */
+  scene: string;
+  /** The line it was made at. */
+  summary: string;
+  /** The stage of that moment, `width` points wide. */
+  picture: (width: number) => JSX.Element;
+}
+
+/** A line that was said. */
+export interface PastLine {
+  speaker: string | null;
+  text: string;
+  /** Plays its voice again; `null` without one. */
+  replay: (() => void) | null;
+  /** Goes back to it; `null` for the current one. */
+  back: (() => void) | null;
+}
+
+/** What the player has seen and reached. */
+export interface GalleryView {
+  /** A picture not seen yet has no `picture`. */
+  images: { picture: string | null; description: string | null; unlocked: boolean }[];
+  endings: { title: string | null; reached: boolean }[];
+}
+
+/** What the settings change. */
+export interface Preferences {
+  /** Characters per second; 0 shows text at once. */
+  text_speed: number;
+  auto_delay_ms: number;
+  skip_unread: boolean;
+  /** Volumes go from 0 to 1. */
+  master_volume: number;
+  bgm_volume: number;
+  bgs_volume: number;
+  se_volume: number;
+  voice_volume: number;
+  /** Advancing cuts the voice off; the game's choice when `null`. */
+  voice_interrupt: boolean | null;
+  /** By character id. */
+  voices: { [id: string]: { volume: number; muted: boolean } };
+  /** The language the story is told in; the scripts' when `null`. */
+  language: string | null;
+  /** A second language, shown under the first. */
+  subtitles: string | null;
+}
+
+/** What `ui/GameMenu.tsx` gets: the menu over the story or the title, and all its pages. Escape closes it. */
+export interface MenuProps extends PartProps {
+  /** The page that is open. */
+  page: () => PageName;
+  /** The pages there are now. The open one is `on`. */
+  pages: () => Action[];
+  /** The player's own content of the open page: slots, settings, the backlog or the gallery. */
+  content: () => JSX.Element;
+  /** The menu lies over the story, not over the title screen. */
+  inStory: () => boolean;
+  close: () => void;
+  /** Leaves the story, and asks first. */
+  toTitle: () => void;
+
+  // For pages of its own
+
+  /** The saves there are. */
+  saves: () => SavedGame[];
+  /** Saves into a slot, over what is in it. A slot is any short word, such as `1`. */
+  save: (slot: string) => void;
+  /** Loads a slot, and asks first where that would lose something. */
+  load: (slot: string) => void;
+  /** Deletes a save, without asking. */
+  remove: (slot: string) => void;
+  /** What was said, newest last. */
+  backlog: () => PastLine[];
+  gallery: () => GalleryView;
+  preferences: () => Preferences;
+  /** Changes some of the settings. They apply at once and are kept. */
+  setPreferences: (change: Partial<Preferences>) => void;
 }
 
 /** The default export of the module of a `ui:` call. */
@@ -32,10 +208,22 @@ export type CallScreen = (props: CallProps) => JSX.Element;
 export type CallFunction = (args: { [name: string]: Json }) => Json | undefined | Promise<Json | undefined>;
 /** The default export of `ui/HudOverlay.tsx`. */
 export type HudOverlay = (props: HudProps) => JSX.Element;
+/** The default export of `ui/TitleScreen.tsx`. */
+export type TitleScreen = (props: TitleProps) => JSX.Element;
+/** The default export of `ui/DialogueBox.tsx`. */
+export type DialogueBox = (props: DialogueProps) => JSX.Element;
+/** The default export of `ui/ChoiceList.tsx`. */
+export type ChoiceList = (props: ChoiceProps) => JSX.Element;
+/** The default export of `ui/GameMenu.tsx`. */
+export type GameMenu = (props: MenuProps) => JSX.Element;
 
 /** What a game's compiled UI calls when it is loaded. The kuroko command writes the module that does. */
 export interface CustomUiApi {
   screen(target: string, component: CallScreen): void;
   function(target: string, run: CallFunction): void;
   hud(component: HudOverlay): void;
+  title(component: TitleScreen): void;
+  dialogue(component: DialogueBox): void;
+  choices(component: ChoiceList): void;
+  menu(component: GameMenu): void;
 }

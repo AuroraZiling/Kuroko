@@ -3,9 +3,9 @@
 
 import type { AudioBusConfig, AudioCommand } from "kuroko-web-audio";
 
-import type { Json } from "./game-ui";
+import type { Json, Preferences, Speaker } from "./game-ui";
 
-export type { AudioBusConfig, AudioCommand, Json };
+export type { AudioBusConfig, AudioCommand, Json, Preferences, Speaker };
 
 // The game
 
@@ -134,13 +134,6 @@ export interface TextRun {
 /** Something between two characters; `at` counts Unicode scalar values. */
 export type TextMark = { at: number } & ({ kind: "pause"; ms: number | null } | { kind: "cue" });
 
-export interface Speaker {
-  /** `null` for a name without a card. */
-  id: string | null;
-  name: string;
-  color: string | null;
-}
-
 export interface Voice {
   key: string;
   path: string | null;
@@ -265,26 +258,6 @@ export interface SaveInfo {
   summary: string;
   /** The stage when it was made; anything after an update of the engine. */
   stage: unknown;
-}
-
-export interface Preferences {
-  /** Characters per second; 0 shows text at once. */
-  text_speed: number;
-  auto_delay_ms: number;
-  skip_unread: boolean;
-  master_volume: number;
-  bgm_volume: number;
-  bgs_volume: number;
-  se_volume: number;
-  voice_volume: number;
-  /** Advancing cuts the voice off; the game's choice when `null`. */
-  voice_interrupt: boolean | null;
-  /** By character id. */
-  voices: { [id: string]: { volume: number; muted: boolean } };
-  /** The language the story is told in; the scripts' when `null`. */
-  language: string | null;
-  /** A second language, shown under the first. */
-  subtitles: string | null;
 }
 
 /** What Studio asks for, as the host event `kuroko.command`. */

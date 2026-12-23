@@ -2,7 +2,7 @@ import { cleanup, computed, effect, type JSX, keymap, lifecycle, platform, signa
 
 import { follow } from "./follow";
 import { Menu } from "./menu/Menu";
-import { Title, TitleBackdrop } from "./menu/Title";
+import { TitleScreen } from "./menu/Title";
 import { type Player, type Question as Asked, QUICK_SLOT } from "./player";
 import { StageView } from "./stage/StageView";
 import { Story } from "./story/Story";
@@ -90,14 +90,7 @@ export function PlayerView(props: PlayerViewProps) {
         <StageView player={player} width={size().width} height={size().height} paused={covered()} />
         <If
           when={inStory()}
-          else={
-            <>
-              <TitleBackdrop player={player} />
-              <InterfaceFrame rect={{ x: 0, y: 0, ...size() }}>
-                <Title player={player} />
-              </InterfaceFrame>
-            </>
-          }
+          else={<TitleScreen player={player} size={size()} />}
         >
           <Story player={player} width={size().width} height={size().height} />
         </If>

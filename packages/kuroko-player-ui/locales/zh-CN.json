@@ -29,6 +29,7 @@
   "call.returns": "返回 %{value}",
   "call.continue": "继续",
   "call.unknown": "游戏里没有这个函数",
+  "part.failed": "游戏自带的界面出错，已改用播放器的默认界面：%{reason}",
   "backlog.empty": "还没有任何对话。",
   "backlog.voice": "播放语音：%{line}",
   "backlog.back": "回到：%{line}",

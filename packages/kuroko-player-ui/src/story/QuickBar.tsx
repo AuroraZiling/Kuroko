@@ -1,9 +1,21 @@
 import { Text, View } from "nsh";
 import { Button } from "nsh/base";
-import { t } from "nsh/i18n";
 
-import { type Player, QUICK_SLOT } from "../player";
+import { type QuickName, quickActions } from "../parts";
+import type { Player } from "../player";
 import { FrameContext, Icon, type IconName, PRESSABLE } from "../ui";
+
+const ICONS: Readonly<Record<QuickName, IconName>> = {
+  save: "save",
+  load: "load",
+  quickSave: "quickSave",
+  quickLoad: "quickLoad",
+  auto: "auto",
+  skip: "skip",
+  backlog: "backlog",
+  hide: "hide",
+  settings: "settings",
+};
 
 interface QuickActionProps {
   icon: IconName;
@@ -35,6 +47,9 @@ function QuickAction(props: QuickActionProps) {
   );
 }
 
+/** The modes, which stay on. */
+const ON: ReadonlySet<QuickName> = new Set(["auto", "skip"]);
+
 /** The actions a reader wants without leaving the page. */
 export function QuickBar(props: { player: Player; /** Only a drawing of itself. */ drawn?: boolean }) {
   const { player } = props;
@@ -45,15 +60,17 @@ export function QuickBar(props: { player: Player; /** Only a drawing of itself. 
       accessibilityElementsHidden={props.drawn}
       style={{ pointerEvents: props.drawn ? "none" : "box-none" }}
     >
-      <QuickAction icon="save" label={t("page.save")} onPress={() => player.openPage("save")} />
-      <QuickAction icon="load" label={t("page.load")} onPress={() => player.openPage("load")} />
-      <QuickAction icon="quickSave" label={t("quick.save")} onPress={() => void player.save(QUICK_SLOT)} />
-      <QuickAction icon="quickLoad" label={t("quick.load")} disabled={!player.saves().has(QUICK_SLOT)} onPress={() => player.askLoad(QUICK_SLOT)} />
-      <QuickAction icon="auto" label={t("quick.auto")} on={player.auto()} onPress={() => player.toggleAuto()} />
-      <QuickAction icon="skip" label={t("quick.skip")} on={player.skipping()} onPress={() => (player.skipping() ? player.stopSkip() : player.startSkip())} />
-      <QuickAction icon="backlog" label={t("page.backlog")} onPress={() => player.openPage("backlog")} />
-      <QuickAction icon="hide" label={t("quick.hide")} onPress={() => player.toggleHidden()} />
-      <QuickAction icon="settings" label={t("quick.settings")} onPress={() => player.openPage("settings")} />
+      <Each of={quickActions(player)} key={(action) => action.id}>
+        {(action) => (
+          <QuickAction
+            icon={ICONS[action().id]}
+            label={action().label}
+            on={ON.has(action().id) ? action().on : undefined}
+            disabled={!action().enabled}
+            onPress={() => action().run()}
+          />
+        )}
+      </Each>
     </View>
   );
 }

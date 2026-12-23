@@ -10,13 +10,22 @@ export {
   type CallFunction,
   type CallProps,
   type CallScreen,
+  type ChoiceList,
+  type ChoiceProps,
   collector,
   type CustomUi,
   type CustomUiApi,
+  type DialogueBox,
+  type DialogueProps,
+  type GameMenu,
   type HudOverlay,
   type HudProps,
+  type MenuProps,
   NO_CUSTOM_UI,
+  type Parts,
   STAND_INS,
+  type TitleProps,
+  type TitleScreen,
 } from "./runtime/custom";
 export * from "./runtime/protocol";
 export { nativeSound, type Sound, webSound } from "./runtime/sound";

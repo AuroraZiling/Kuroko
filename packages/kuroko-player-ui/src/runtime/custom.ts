@@ -1,20 +1,57 @@
 // A game's own TSX: the screens and functions of `ui/extensions.json`, and
-// `ui/HudOverlay.tsx`.
+// the files of `ui/` that take the place of a part of the player.
 
-import type { CallFunction, CallScreen, CustomUiApi, HudOverlay } from "./game-ui";
+import type { CallFunction, CallScreen, ChoiceList, CustomUiApi, DialogueBox, GameMenu, HudOverlay, TitleScreen } from "./game-ui";
 
-export type { CallFunction, CallProps, CallScreen, CustomUiApi, HudOverlay, HudProps } from "./game-ui";
+export type {
+  Action,
+  CallFunction,
+  CallProps,
+  CallScreen,
+  ChoiceList,
+  ChoiceOption,
+  ChoiceProps,
+  CustomUiApi,
+  DialogueBox,
+  DialogueProps,
+  GalleryView,
+  GameMenu,
+  HudOverlay,
+  HudProps,
+  MenuProps,
+  PartProps,
+  PastLine,
+  SavedGame,
+  TitleProps,
+  TitleScreen,
+  WordsStyle,
+} from "./game-ui";
 
-/** What a game brings: each by its `@call` target. */
-export interface CustomUi {
+/** The parts of the player that a game may bring itself; `null` where the player's own stays. */
+export interface Parts {
+  /** `ui/HudOverlay.tsx` */
+  hud: HudOverlay | null;
+  /** `ui/TitleScreen.tsx` */
+  title: TitleScreen | null;
+  /** `ui/DialogueBox.tsx` */
+  dialogue: DialogueBox | null;
+  /** `ui/ChoiceList.tsx` */
+  choices: ChoiceList | null;
+  /** `ui/GameMenu.tsx` */
+  menu: GameMenu | null;
+}
+
+/** What a game brings: screens and functions by their `@call` target, and parts. */
+export interface CustomUi extends Parts {
   screens: ReadonlyMap<string, CallScreen>;
   functions: ReadonlyMap<string, CallFunction>;
-  hud: HudOverlay | null;
   /** They run somewhere else, not in this host: here the story goes on with their mock values. */
   elsewhere?: boolean;
 }
 
-export const NO_CUSTOM_UI: CustomUi = { screens: new Map(), functions: new Map(), hud: null };
+const NO_PARTS: Parts = { hud: null, title: null, dialogue: null, choices: null, menu: null };
+
+export const NO_CUSTOM_UI: CustomUi = { screens: new Map(), functions: new Map(), ...NO_PARTS };
 
 /** For a host that does not run what a game brings. */
 export const STAND_INS: CustomUi = { ...NO_CUSTOM_UI, elsewhere: true };
@@ -23,13 +60,20 @@ export const STAND_INS: CustomUi = { ...NO_CUSTOM_UI, elsewhere: true };
 export function collector(): { api: CustomUiApi; ui: CustomUi } {
   const screens = new Map<string, CallScreen>();
   const functions = new Map<string, CallFunction>();
-  const ui = { screens, functions, hud: null as HudOverlay | null };
+  const ui = { screens, functions, ...NO_PARTS };
+  const part =
+    <K extends keyof Parts>(name: K) =>
+    (component: NonNullable<Parts[K]>) => {
+      (ui as Parts)[name] = component;
+    };
   const api: CustomUiApi = {
     screen: (target, component) => void screens.set(target, component),
     function: (target, run) => void functions.set(target, run),
-    hud(component) {
-      ui.hud = component;
-    },
+    hud: part("hud"),
+    title: part("title"),
+    dialogue: part("dialogue"),
+    choices: part("choices"),
+    menu: part("menu"),
   };
   return { api, ui };
 }

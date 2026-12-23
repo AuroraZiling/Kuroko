@@ -59,7 +59,7 @@ export function Story(props: StoryProps): JSX.Element {
         <Presence when={open() && adv()} motion="rise" class="absolute inset-0" open>
           <DialogueBox player={player} rehearsal={props.rehearsal} retouch={props.retouch} onHeight={taken.set} />
         </Presence>
-        <If when={open() && beat()?.type === "choice" && !nvl()}>
+        <If when={open() && beat()?.type === "choice" && (!nvl() || player.custom.choices !== null)}>
           <Choices player={player} rehearsal={props.rehearsal} />
         </If>
         <CallHost player={player} />

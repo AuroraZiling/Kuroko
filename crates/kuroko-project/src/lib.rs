@@ -33,7 +33,7 @@ pub use crate::{
     bundle::{BUNDLE_FORMAT, ProjectBundle},
     character::{Cast, Character, ExpressionSource, Facing},
     check::{CheckReport, check},
-    extensions::{ArgSpec, CallKind, CallSpec, Extensions, ReturnSpec},
+    extensions::{ArgSpec, CallKind, CallSpec, Extensions, ReturnSpec, UI_PARTS, UiPart},
     freeze::{FrozenScene, freeze_ids},
     graph::{Edge, EdgeKind, EndingRef, Node, NodeId, Scenery, StoryGraph},
     lore::LoreEntry,

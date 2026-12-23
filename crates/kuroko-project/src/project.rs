@@ -13,7 +13,7 @@ use crate::{
     beats::{LabelBeats, label_beats},
     character::{Cast, Character},
     data::DataFile,
-    extensions::Extensions,
+    extensions::{Extensions, UI_PARTS, UiPart},
     lore::{LoreEntry, parse_lore},
     manifest::Manifest,
     source::{ProjectSource, SourceError},
@@ -27,7 +27,6 @@ pub const MANIFEST_FILE: &str = "kuroko.json";
 pub const THEME_FILE: &str = "theme.json";
 pub(crate) const EXTENSIONS_FILE: &str = "ui/extensions.json";
 pub(crate) const SCENE_SUFFIX: &str = ".scene.md";
-const HUD_OVERRIDE: &str = "ui/HudOverlay.tsx";
 
 /// Why there is no project to work with at all.
 #[derive(Debug, Error)]
@@ -320,9 +319,16 @@ impl Project {
         self.scenes.values()
     }
 
+    /// The parts of the player the project brings itself.
+    pub fn ui_parts(&self) -> impl Iterator<Item = &'static UiPart> + '_ {
+        UI_PARTS
+            .iter()
+            .filter(|part| self.files.contains(part.file))
+    }
+
     /// Whether the project replaces the built-in HUD with `ui/HudOverlay.tsx`.
     pub fn has_custom_hud(&self) -> bool {
-        self.files.contains(HUD_OVERRIDE)
+        self.ui_parts().any(|part| part.name == "hud")
     }
 
     /// Whether the project has its own TSX.

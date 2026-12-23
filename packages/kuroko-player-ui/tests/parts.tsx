@@ -1,0 +1,126 @@
+// Every part of the player as a game may bring it itself.
+
+import { Image, signal, Text, View } from "nsh";
+import { Button } from "nsh/base";
+
+import type {
+  Action,
+  ChoiceProps,
+  CustomUiApi,
+  DialogueProps,
+  HudProps,
+  MenuProps,
+  TitleProps,
+} from "../src/runtime/game-ui";
+
+function Does(props: { action: Action; name?: string }) {
+  return (
+    <Button
+      accessibilityLabel={`${props.name ?? "own"} ${props.action.id}`}
+      selected={props.action.on}
+      disabled={!props.action.enabled}
+      onPress={() => props.action.run()}
+      class="rounded-(--radius) bg-primary px-4 py-2 disabled:opacity-45"
+    >
+      <Text class="text-primary-foreground">{props.action.label}</Text>
+    </Button>
+  );
+}
+
+function TitleScreen(props: TitleProps) {
+  return (
+    <View class="flex-1 items-center justify-center gap-4 bg-stage">
+      {props.picture !== null && <Image src={props.picture} class="absolute inset-0 object-cover" />}
+      <Text role="header" class="text-5xl text-stage-foreground">{`~ ${props.title()} ${props.version} ~`}</Text>
+      <Text class="text-stage-foreground">{props.variables()["persistent.cleared"] ? "You came back" : "Welcome"}</Text>
+      <View class="flex-row gap-3">
+        <Each of={props.actions()} key={(action) => action.id}>
+          {(action) => <Does action={action()} />}
+        </Each>
+      </View>
+    </View>
+  );
+}
+
+function DialogueBox(props: DialogueProps) {
+  return (
+    <View testID="own-box" class="absolute inset-x-10 bottom-10 gap-2 bg-card p-6">
+      <Text class="text-card-foreground">{`${props.speaker()?.name ?? "Narrator"} (${props.finished() ? "over" : "speaking"}, ${props.text().length})`}</Text>
+      {props.words({ color: "text-card-foreground", size: 30, mark: false })}
+      <View class="flex-row gap-2" style={{ pointerEvents: "box-none" }}>
+        <Each of={props.actions()} key={(action) => action.id}>
+          {(action) => <Does action={action()} />}
+        </Each>
+      </View>
+    </View>
+  );
+}
+
+function ChoiceList(props: ChoiceProps) {
+  return (
+    <View class="absolute right-10 top-10 gap-2">
+      {props.options.map((option) => (
+        <Button accessibilityLabel={`own ${option.text}`} disabled={!option.enabled} onPress={option.choose} class="bg-card p-3">
+          {option.words({ color: "text-card-foreground" })}
+          {option.hint !== null && <Text class="text-muted-foreground">{option.hint}</Text>}
+        </Button>
+      ))}
+    </View>
+  );
+}
+
+function GameMenu(props: MenuProps) {
+  const own = signal(true);
+  return (
+    <View class="flex-1 gap-4 bg-background/90 p-8">
+      <Text class="text-foreground">{`own menu: ${props.page()}, ${props.inStory() ? "story" : "title"}`}</Text>
+      <View class="flex-row gap-2">
+        <Each of={props.pages()} key={(page) => page.id}>
+          {(page) => <Does action={page()} name="own page" />}
+        </Each>
+        <Button accessibilityLabel="own close" onPress={() => props.close()}>
+          <Text class="text-foreground">Close</Text>
+        </Button>
+        <Button accessibilityLabel="own way" onPress={() => own.set(!own())}>
+          <Text class="text-foreground">Mine</Text>
+        </Button>
+        <Button accessibilityLabel="own save into 1" onPress={() => props.save("1")}>
+          <Text class="text-foreground">Save</Text>
+        </Button>
+        <Button accessibilityLabel="own faster" onPress={() => props.setPreferences({ text_speed: 90 })}>
+          <Text class="text-foreground">{`speed ${props.preferences().text_speed}`}</Text>
+        </Button>
+      </View>
+      <If when={own()} else={<View class="flex-1">{props.content()}</View>}>
+        <Each of={props.saves()} key={(save) => save.slot}>
+          {(save) => (
+            <View>
+              {save().picture(160)}
+              <Text class="text-foreground">{`slot ${save().slot}: ${save().summary}`}</Text>
+            </View>
+          )}
+        </Each>
+        <Each of={props.backlog()} key="index">
+          {(line) => (
+            <Button accessibilityLabel={`back to ${line().text}`} disabled={line().back === null} onPress={() => line().back?.()}>
+              <Text class="text-foreground">{`${line().speaker ?? "-"}: ${line().text}`}</Text>
+            </Button>
+          )}
+        </Each>
+        <Text class="text-foreground">{`${props.gallery().endings.length} endings`}</Text>
+      </If>
+    </View>
+  );
+}
+
+function HudOverlay(props: HudProps) {
+  return <Text class="absolute left-10 top-10 text-stage-foreground">{`own love ${props.variables()["love"]} of ${props.room().width}`}</Text>;
+}
+
+export function ownParts(api: CustomUiApi): void {
+  api.title(TitleScreen);
+  api.dialogue(DialogueBox);
+  api.choices(ChoiceList);
+  api.menu(GameMenu);
+  api.hud(HudOverlay);
+}

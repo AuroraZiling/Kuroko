@@ -1,0 +1,95 @@
+// The parts of the player that a game brings itself, from files in its `ui/`:
+// what each of them gets, and the player's own in the place of one that fails.
+
+import { ErrorBoundary, type JSX } from "nsh";
+import { t } from "nsh/i18n";
+
+import { type Player, type PageName, QUICK_SLOT } from "./player";
+import type { Parts } from "./runtime/custom";
+import type { Action, PartProps } from "./runtime/game-ui";
+import type { Frame } from "./ui";
+
+/** What every part gets. `frame` is the one around it, read from `FrameContext` while it renders. */
+export function partProps(player: Player, frame: () => Frame): PartProps {
+  return {
+    variables() {
+      // Every beat may have changed them, and so may the profile that is taken up with the game.
+      player.view();
+      player.game();
+      return player.variables();
+    },
+    language: () => player.game().language,
+    room() {
+      const { width, height, compact } = frame();
+      return { width, height, compact };
+    },
+  };
+}
+
+export interface OwnPartProps {
+  player: Player;
+  part: keyof Parts;
+  /** The player's own, for when the game's fails. */
+  fallback: () => JSX.Element;
+  children: JSX.Element;
+}
+
+/** Shows a part the game brings. A mistake in it must not end the game. */
+export function OwnPart(props: OwnPartProps) {
+  const failed = (error: unknown) => {
+    // Not while the interface is being built: the notice is a part of it.
+    queueMicrotask(() => props.player.partFailed(props.part, error));
+    return props.fallback();
+  };
+  return <ErrorBoundary fallback={failed}>{props.children}</ErrorBoundary>;
+}
+
+// What the player can do, by the names the game's own parts know them by
+
+const action = (id: string, label: string, run: () => void, more: { on?: boolean; enabled?: boolean } = {}): Action => ({
+  id,
+  label,
+  on: more.on ?? false,
+  enabled: more.enabled ?? true,
+  run,
+});
+
+const open = (player: Player, page: PageName, label = t(`page.${page}`)) =>
+  action(page, label, () => player.openPage(page), { on: player.page() === page });
+
+/** What the title screen offers. */
+export function titleActions(player: Player): Action[] {
+  const newest = player.newestSave;
+  return [
+    ...(newest === null ? [] : [action("continue", t("title.continue"), () => void player.load(newest.slot))]),
+    action("start", t("title.start"), () => player.start()),
+    open(player, "load"),
+    open(player, "settings"),
+    ...(player.game().gallery ? [open(player, "gallery")] : []),
+  ];
+}
+
+export type QuickName = "save" | "load" | "quickSave" | "quickLoad" | "auto" | "skip" | "backlog" | "hide" | "settings";
+
+/** What a reader wants without leaving the page. */
+export function quickActions(player: Player): (Action & { id: QuickName })[] {
+  const list = [
+    open(player, "save"),
+    open(player, "load"),
+    action("quickSave", t("quick.save"), () => void player.save(QUICK_SLOT)),
+    action("quickLoad", t("quick.load"), () => player.askLoad(QUICK_SLOT), { enabled: player.saves().has(QUICK_SLOT) }),
+    action("auto", t("quick.auto"), () => player.toggleAuto(), { on: player.auto() }),
+    action("skip", t("quick.skip"), () => (player.skipping() ? player.stopSkip() : player.startSkip()), { on: player.skipping() }),
+    open(player, "backlog"),
+    action("hide", t("quick.hide"), () => player.toggleHidden()),
+    open(player, "settings", t("quick.settings")),
+  ];
+  return list as (Action & { id: QuickName })[];
+}
+
+/** The pages of the menu, where it is open now. */
+export function menuPages(player: Player): (Action & { id: PageName })[] {
+  const story: PageName[] = player.screen() === "story" ? ["save", "load", "backlog", "settings"] : ["load", "settings"];
+  const pages: PageName[] = player.game().gallery ? [...story, "gallery"] : story;
+  return pages.map((page) => open(player, page)) as (Action & { id: PageName })[];
+}

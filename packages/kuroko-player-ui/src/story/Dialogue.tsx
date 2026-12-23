@@ -1,6 +1,8 @@
 import { type Accessor, computed, type Edges, type JSX, Text, View } from "nsh";
 
+import { OwnPart, partProps, quickActions } from "../parts";
 import type { Player } from "../player";
+import type { WordsStyle } from "../runtime/game-ui";
 import type { PageLine, Speaker, TextRun } from "../runtime/protocol";
 import { plain } from "../text";
 import { textOn } from "../theme";
@@ -31,11 +33,13 @@ function Nameplate(props: { speaker: Speaker }) {
   );
 }
 
+/** The line waits for the player: at its end, or at a pause in it. */
+const ends = (player: Player) => player.finished() || player.line()?.state() === "waiting";
+
 /** The mark that says the line is over. It keeps its place while hidden, so the text never moves for it. */
-function EndMark(props: { player: Player; size: number }) {
-  const shows = () => props.player.finished() || props.player.line()?.state() === "waiting";
+function EndMark(props: { player: Player }) {
   return (
-    <View class="pl-1.5" style={{ visibility: shows() ? "visible" : "hidden" }} accessibilityElementsHidden>
+    <View class="pl-1.5" style={{ visibility: ends(props.player) ? "visible" : "hidden" }} accessibilityElementsHidden>
       <View class="animate-bounce motion-reduce:animate-none" style={{ animationDuration: 1600 }}>
         <Icon name="more" class="tint-dialogue-foreground" />
       </View>
@@ -50,25 +54,28 @@ interface LineProps {
   typewriter?: Typewriter;
   /** The same in the player's second language. */
   subtitle?: readonly TextRun[];
+  /** The looks a box of the game's own asks for. */
+  style?: WordsStyle;
 }
 
 function Line(props: LineProps) {
   const { player } = props;
   const theme = () => player.game().theme;
   const runs = () => props.settled?.runs ?? props.typewriter?.runs ?? [];
+  const size = () => props.style?.size ?? theme().dialogue_font_size;
   return (
     <View>
       <View accessible accessibilityLabel={plain(runs())} accessibilityLiveRegion={props.typewriter ? "polite" : "none"}>
         <RichText
           runs={runs()}
           typewriter={props.typewriter}
-          size={theme().dialogue_font_size}
-          lineHeight={theme().line_height}
-          color="text-dialogue-foreground"
-          end={props.typewriter ? <EndMark player={player} size={theme().dialogue_font_size} /> : null}
+          size={size()}
+          lineHeight={props.style?.lineHeight ?? theme().line_height}
+          color={props.style?.color ?? "text-dialogue-foreground"}
+          end={props.typewriter && props.style?.mark !== false ? <EndMark player={player} /> : null}
         />
       </View>
-      <Subtitle runs={props.subtitle ?? props.settled?.subtitle} size={theme().dialogue_font_size} />
+      <Subtitle runs={props.subtitle ?? props.settled?.subtitle} size={size()} color={props.style?.color} />
     </View>
   );
 }
@@ -104,7 +111,8 @@ function Room(props: { player: Player; draft: string; below?: number }) {
 interface Shown {
   key: unknown;
   speaker: Speaker | null;
-  line: () => JSX.Element;
+  runs: readonly TextRun[];
+  line: (style?: WordsStyle) => JSX.Element;
 }
 
 /** What the box shows: the line being written, or the one a menu answers. */
@@ -114,11 +122,12 @@ function current(player: Player): Shown | null {
   const { beat } = view;
   const typewriter = player.line();
   if (beat.type === "line" && typewriter !== null) {
-    return { key: typewriter, speaker: beat.speaker, line: () => <Line player={player} typewriter={typewriter} subtitle={beat.subtitle} /> };
+    const line = (style?: WordsStyle) => <Line player={player} typewriter={typewriter} subtitle={beat.subtitle} style={style} />;
+    return { key: typewriter, speaker: beat.speaker, runs: beat.runs, line };
   }
   if (beat.type === "choice" && beat.prompt !== null) {
     const { prompt } = beat;
-    return { key: beat, speaker: prompt.speaker, line: () => <Line player={player} settled={prompt} /> };
+    return { key: beat, speaker: prompt.speaker, runs: prompt.runs, line: (style) => <Line player={player} settled={prompt} style={style} /> };
   }
   return null;
 }
@@ -134,14 +143,44 @@ export interface DialogueBoxProps {
 /** The row of the nameplate, the edge of the box under it, and how far below that the words begin. */
 const [NAMEPLATE, BORDER, ABOVE] = [44, 1, 30];
 
-/** The dialogue box at the foot of the stage. */
+/** What is said now, or was last: the words stay while their box goes away. */
+function useShown(player: Player): Accessor<Shown | null> {
+  let last: Shown | null = null;
+  return computed(() => (last = current(player) ?? last));
+}
+
+/** The dialogue, in the game's own box if it has one. */
 export function DialogueBox(props: DialogueBoxProps) {
+  const { player } = props;
+  const Own = player.custom.dialogue;
+  if (Own === null) return <Box {...props} />;
+  const own = partProps(player, FrameContext());
+  const shown = useShown(player);
+  const words = (style?: WordsStyle) => (
+    <Each of={shown() ? [shown()!] : []} key={(item) => item.key}>
+      {(item) => item().line(style)}
+    </Each>
+  );
+  return (
+    <OwnPart player={player} part="dialogue" fallback={() => <Box {...props} />}>
+      <Own
+        {...own}
+        speaker={() => shown()?.speaker ?? null}
+        words={words}
+        text={() => plain(shown()?.runs ?? [])}
+        finished={() => ends(player)}
+        actions={() => quickActions(player)}
+      />
+    </OwnPart>
+  );
+}
+
+/** The dialogue box at the foot of the stage. */
+function Box(props: DialogueBoxProps) {
   const { player } = props;
   const frame = FrameContext();
   const insets = useInsets();
-  // The words stay while the box goes away.
-  let last: Shown | null = null;
-  const shown = computed(() => (last = current(player) ?? last));
+  const shown = useShown(player);
   const lines = () => (frame().compact ? 5 : 3);
   const inset = () => (frame().compact ? 24 : 44);
   const words = () => ({ top: NAMEPLATE + BORDER + ABOVE, left: BORDER + inset(), right: BORDER + inset(), bottom: 0 });
@@ -250,7 +289,8 @@ export function DialoguePage(props: { player: Player; rehearsal?: boolean; retou
               </View>
             </View>
           </If>
-          <If when={beat()?.type === "choice"}>
+          {/* The game's own list of choices stands over the page instead. */}
+          <If when={beat()?.type === "choice" && player.custom.choices === null}>
             <Choices player={player} inline rehearsal={props.rehearsal} />
           </If>
         </View>

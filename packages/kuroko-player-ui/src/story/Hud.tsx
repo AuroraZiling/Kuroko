@@ -1,6 +1,7 @@
 import { Text, View } from "nsh";
 import { t } from "nsh/i18n";
 
+import { OwnPart, partProps } from "../parts";
 import type { Player } from "../player";
 import type { Json } from "../runtime/protocol";
 import { FrameContext } from "../ui";
@@ -30,22 +31,27 @@ export interface HudProps {
   taken: number;
 }
 
-/** The story's values in a corner of the stage. It only shows them: they change in the script. */
+/** The story's values over the stage, in the game's own way if it has one. They only show: they change in the script. */
 export function Hud(props: HudProps) {
+  const { player } = props;
+  const Own = player.custom.hud;
+  if (Own === null) return <Values {...props} />;
+  const own = partProps(player, FrameContext());
+  return (
+    <If when={player.view()?.hud != null}>
+      <OwnPart player={player} part="hud" fallback={() => <Values {...props} />}>
+        <Own {...own} />
+      </OwnPart>
+    </If>
+  );
+}
+
+/** The values `theme.json` names, in a corner of the stage. */
+function Values(props: HudProps) {
   const { player } = props;
   const frame = FrameContext();
   const values = () => player.view()?.hud ?? [];
   const low = () => player.game().hud.startsWith("bottom");
-  const Custom = player.custom.hud;
-  if (Custom !== null) {
-    // Read again after every beat.
-    const variables = () => (player.view() === null ? {} : player.variables());
-    return (
-      <If when={player.view()?.hud != null}>
-        <Custom variables={variables} language={() => player.game().language} />
-      </If>
-    );
-  }
   return (
     <If when={values().length > 0}>
       <View

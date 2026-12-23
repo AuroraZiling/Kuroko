@@ -29,6 +29,7 @@
   "call.returns": "returns %{value}",
   "call.continue": "Continue",
   "call.unknown": "the game has no such function",
+  "part.failed": "A screen of this game failed, and the player's own stands in: %{reason}",
   "backlog.empty": "Nothing was said yet.",
   "backlog.voice": "Play the voice: %{line}",
   "backlog.back": "Go back to: %{line}",

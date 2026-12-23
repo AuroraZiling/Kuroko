@@ -1,4 +1,5 @@
-//! `ui/extensions.json`: what `@call` may reach.
+//! What a game's own TSX is for: `ui/extensions.json`, what `@call` may reach,
+//! and the files that take the place of a part of the player.
 
 use std::collections::BTreeMap;
 
@@ -6,6 +7,39 @@ use kuroko_script::{Code, Diagnostic, Value, ValueType};
 use serde::{Deserialize, Serialize};
 
 use crate::data::DataFile;
+
+/// A part of the player that a file of the game takes the place of.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct UiPart {
+    /// What the player calls it: the function of `CustomUiApi` that takes it.
+    pub name: &'static str,
+    /// The file whose default export it is, project-relative.
+    pub file: &'static str,
+}
+
+/// Every part of the player a game may bring itself.
+pub const UI_PARTS: [UiPart; 5] = [
+    UiPart {
+        name: "title",
+        file: "ui/TitleScreen.tsx",
+    },
+    UiPart {
+        name: "dialogue",
+        file: "ui/DialogueBox.tsx",
+    },
+    UiPart {
+        name: "choices",
+        file: "ui/ChoiceList.tsx",
+    },
+    UiPart {
+        name: "menu",
+        file: "ui/GameMenu.tsx",
+    },
+    UiPart {
+        name: "hud",
+        file: "ui/HudOverlay.tsx",
+    },
+];
 
 /// The extensions file.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]

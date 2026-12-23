@@ -3,7 +3,8 @@
 //!
 //! The work happens in `.kuroko/ui/` of the game: a small NSH project with a
 //! copy of `ui/`, the player's theme tokens, the types of `kuroko/ui`, and a
-//! generated module that registers what `ui/extensions.json` names.
+//! generated module that registers what `ui/extensions.json` names and the parts
+//! of the player the game brings itself.
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
@@ -12,7 +13,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use std::{fs, io};
 
 use anyhow::Context as _;
-use kuroko_project::CallKind;
+use kuroko_project::{CallKind, UI_PARTS};
 use kuroko_script::Severity;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -24,7 +25,6 @@ use crate::game::Game;
 /// The folder of generated files in a game.
 pub(crate) const BUILD_FOLDER: &str = ".kuroko";
 const ENTRY: &str = "entry.ts";
-const HUD: &str = "ui/HudOverlay.tsx";
 /// The types a game's screens import, as the player declares them.
 const TYPES: &str = include_str!("../../../packages/kuroko-player-ui/src/runtime/game-ui.ts");
 /// Every token of the player's theme. The values follow the game when it runs.
@@ -298,9 +298,14 @@ fn entry(game: &Game, dir: &Path) -> (String, Vec<(u32, String)>) {
         };
         calls.push((text, module));
     }
-    if has(HUD) {
-        let n = import(&|n| format!("module{n}"), HUD);
-        calls.push((format!("api.hud(module{n})"), HUD.to_owned()));
+    for part in UI_PARTS {
+        if has(part.file) {
+            let n = import(&|n| format!("module{n}"), part.file);
+            calls.push((
+                format!("api.{}(module{n})", part.name),
+                part.file.to_owned(),
+            ));
+        }
     }
     let mut text =
         String::from("// Written by kuroko.\nimport type { CustomUiApi } from \"kuroko/ui\";\n");

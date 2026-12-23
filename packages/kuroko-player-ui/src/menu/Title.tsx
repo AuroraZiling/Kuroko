@@ -1,6 +1,6 @@
-import { type AnimatedNode, createMotion, Image, type JSX, reduceMotion, Text, View } from "nsh";
-import { t } from "nsh/i18n";
+import { type AnimatedNode, createMotion, Image, type JSX, reduceMotion, type Size, Text, View } from "nsh";
 
+import { OwnPart, partProps, titleActions } from "../parts";
 import type { Player } from "../player";
 import { motion } from "../theme";
 import { Button, FrameContext, InterfaceFrame, useInsets } from "../ui";
@@ -39,6 +39,43 @@ export function TitleBackdrop(props: { player: Player }) {
   );
 }
 
+/** The first screen, in the game's own way if it has one. */
+export function TitleScreen(props: { player: Player; size: Size }) {
+  const { player } = props;
+  const builtIn = () => (
+    <>
+      <TitleBackdrop player={player} />
+      <InterfaceFrame rect={{ x: 0, y: 0, ...props.size }}>
+        <Title player={player} />
+      </InterfaceFrame>
+    </>
+  );
+  if (player.custom.title === null) return builtIn();
+  return (
+    <OwnPart player={player} part="title" fallback={builtIn}>
+      <InterfaceFrame rect={{ x: 0, y: 0, ...props.size }}>
+        <OwnTitle player={player} />
+      </InterfaceFrame>
+    </OwnPart>
+  );
+}
+
+function OwnTitle(props: { player: Player }) {
+  const { player } = props;
+  const Own = player.custom.title!;
+  const own = partProps(player, FrameContext());
+  const { title_image, version } = player.game();
+  return (
+    <Own
+      {...own}
+      title={() => player.game().title}
+      version={version}
+      picture={title_image === null ? null : player.url(title_image)}
+      actions={() => titleActions(player)}
+    />
+  );
+}
+
 export interface TitlePictureProps {
   player: Player;
   /** The room there is, in points. */
@@ -64,7 +101,6 @@ export function Title(props: { player: Player }) {
   const { player } = props;
   const frame = FrameContext();
   const insets = useInsets();
-  const newest = () => player.newestSave;
   return (
     <View
       class="flex-1 justify-between"
@@ -81,27 +117,13 @@ export function Title(props: { player: Player }) {
         </Text>
       </Rise>
       <Rise order={1} class="w-64 gap-1">
-        <If when={newest()}>
-          {(save) => (
-            <Button variant="primary" size="lg" align="start" onPress={() => void player.load(save().slot)}>
-              {t("title.continue")}
+        <Each of={titleActions(player)} key={(action) => action.id}>
+          {(action, index) => (
+            <Button variant={index() === 0 ? "primary" : "stage"} size="lg" align="start" onPress={() => action().run()}>
+              {action().label}
             </Button>
           )}
-        </If>
-        <Button variant={newest() ? "stage" : "primary"} size="lg" align="start" onPress={() => player.start()}>
-          {t("title.start")}
-        </Button>
-        <Button variant="stage" size="lg" align="start" onPress={() => player.openPage("load")}>
-          {t("page.load")}
-        </Button>
-        <Button variant="stage" size="lg" align="start" onPress={() => player.openPage("settings")}>
-          {t("page.settings")}
-        </Button>
-        <If when={player.game().gallery}>
-          <Button variant="stage" size="lg" align="start" onPress={() => player.openPage("gallery")}>
-            {t("page.gallery")}
-          </Button>
-        </If>
+        </Each>
       </Rise>
     </View>
   );

@@ -1,7 +1,8 @@
 import { type Accessor, batch, Image, type Signal, signal } from "nsh";
 import { t } from "nsh/i18n";
 
-import { type CustomUi, NO_CUSTOM_UI } from "./runtime/custom";
+import { type CustomUi, NO_CUSTOM_UI, type Parts } from "./runtime/custom";
+import type { PageName } from "./runtime/game-ui";
 import type {
   Beat,
   CallBeat,
@@ -21,7 +22,7 @@ import type { StageState } from "./stage/StageRenderer";
 import { graphemes, plain } from "./text";
 import { Typewriter } from "./typewriter";
 
-export type PageName = "save" | "load" | "backlog" | "settings" | "gallery";
+export type { PageName };
 
 /** How a beat starts: played, cut short by a click, or shown again as after a rollback. */
 type Entrance = "play" | "click" | "restore";
@@ -698,6 +699,12 @@ export class Player {
       value = this.#session.mockReturn(name);
     }
     if (turn === this.#turn) this.complete(call.id, value);
+  }
+
+  /** A part of the player that the game brings does not work: the player shows its own. */
+  partFailed(part: keyof Parts, error: unknown): void {
+    console.error(`the game's own ${part}:`, error);
+    this.#say(t("part.failed", { reason: message(error) }));
   }
 
   /** What a call returns when its screen is missing. */

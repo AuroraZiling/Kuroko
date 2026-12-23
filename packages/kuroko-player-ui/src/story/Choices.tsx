@@ -2,14 +2,34 @@ import { type AnimatedNode, createMotion, keymap, platform, reduceMotion, signal
 import { Button } from "nsh/base";
 import { t } from "nsh/i18n";
 
+import { OwnPart, partProps } from "../parts";
 import type { Player } from "../player";
+import type { ChoiceOption, WordsStyle } from "../runtime/game-ui";
 import type { ChoiceBeat, OptionView } from "../runtime/protocol";
 import { plain } from "../text";
 import { motion } from "../theme";
-import { Icon } from "../ui";
+import { FrameContext, Icon } from "../ui";
 import { blur } from "./Dialogue";
 import { RichText } from "./RichText";
 import { Subtitle } from "./Subtitle";
+
+/** The words of an option, with the second language under them. */
+function OptionWords(props: { player: Player; option: OptionView; style?: WordsStyle; centered?: boolean }) {
+  const size = () => props.style?.size ?? props.player.game().theme.dialogue_font_size * 0.92;
+  const place = () => (props.centered ? "text-center" : "");
+  return (
+    <>
+      <RichText
+        runs={props.option.runs}
+        size={size()}
+        lineHeight={props.style?.lineHeight ?? 1.4}
+        color={props.style?.color ?? "text-dialogue-foreground"}
+        class={place()}
+      />
+      <Subtitle runs={props.option.subtitle} size={size()} color={props.style?.color} class={place()} />
+    </>
+  );
+}
 
 interface OptionProps {
   player: Player;
@@ -23,7 +43,6 @@ interface OptionProps {
 
 function Option(props: OptionProps) {
   const { player, option } = props;
-  const theme = () => player.game().theme;
   const moves = createMotion({
     enter: reduceMotion() ? "fadeIn" : { keyframes: { opacity: [0, 1], translateY: [16, 0] }, spring: motion.settle },
     delay: reduceMotion() ? 0 : props.position * motion.stagger,
@@ -43,14 +62,7 @@ function Option(props: OptionProps) {
           {platform.desktop && props.position < 9 ? props.position + 1 : ""}
         </Text>
         <View class={`flex-1 gap-0.5 ${option.enabled ? "" : "opacity-55"}`}>
-          <RichText
-            runs={option.runs}
-            size={theme().dialogue_font_size * 0.92}
-            lineHeight={1.4}
-            color="text-dialogue-foreground"
-            class="text-center"
-          />
-          <Subtitle runs={option.subtitle} size={theme().dialogue_font_size * 0.92} class="text-center" />
+          <OptionWords player={player} option={option} centered />
           <If when={option.hint}>{(hint) => <Text class="text-center text-sm text-dialogue-foreground">{hint()}</Text>}</If>
         </View>
         <View class="w-4 items-center">
@@ -71,13 +83,57 @@ export interface ChoicesProps {
   rehearsal?: boolean;
 }
 
-/** The options of a menu. */
+/** The menu the story waits at. */
+const menuOf = (player: Player) => {
+  const beat = player.view()?.beat;
+  return beat?.type === "choice" ? beat : null;
+};
+
+/** What lies over the story takes the keys. */
+const covered = (player: Player) => player.page() !== null || player.question() !== null || player.hidden();
+
+/** Has the keys 1 to 9 choose from `options`. */
+function bindNumbers(player: Player, options: readonly OptionView[], choose: (option: OptionView) => void): void {
+  options.slice(0, 9).forEach((option, at) => {
+    keymap.bind(String(at + 1), () => !covered(player) && choose(option), { scope: "window", when: "notEditing" });
+  });
+}
+
+/** The options of a menu, in the game's own way if it has one. */
 export function Choices(props: ChoicesProps) {
   const { player } = props;
-  const beat = () => {
-    const beat = player.view()?.beat;
-    return beat?.type === "choice" ? beat : null;
+  const Own = player.custom.choices;
+  if (Own === null) return <Options {...props} />;
+  const own = partProps(player, FrameContext());
+  const list = (choice: ChoiceBeat) => {
+    const choose = (option: OptionView) => {
+      if (option.enabled && menuOf(player) === choice) player.choose(option.index);
+    };
+    bindNumbers(player, choice.options, choose);
+    const options = choice.options.map(
+      (option): ChoiceOption => ({
+        text: plain(option.runs),
+        words: (style) => <OptionWords player={player} option={option} style={style} />,
+        enabled: option.enabled,
+        hint: option.hint,
+        choose: () => choose(option),
+      }),
+    );
+    return <Own {...own} options={options} />;
   };
+  return (
+    <OwnPart player={player} part="choices" fallback={() => <Options {...props} inline={false} />}>
+      <Each of={menuOf(player) ? [menuOf(player)!] : []} key={(choice) => choice}>
+        {(choice) => list(choice())}
+      </Each>
+    </OwnPart>
+  );
+}
+
+/** The player's own list of options. */
+function Options(props: ChoicesProps) {
+  const { player } = props;
+  const beat = () => menuOf(player);
   const menu = (choice: ChoiceBeat) => {
     const chosen = signal<number | null>(null);
     const choose = (option: OptionView) => {
@@ -89,9 +145,8 @@ export function Choices(props: ChoicesProps) {
 
     const buttons = new Map<number, ViewRef>();
     let focused = -1;
-    const covered = () => player.page() !== null || player.question() !== null || player.hidden();
     const step = (by: number) => {
-      if (covered()) return;
+      if (covered(player)) return;
       const open = choice.options.flatMap((option, at) => (option.enabled ? [at] : []));
       const at = open.indexOf(focused);
       const to = at < 0 ? (by > 0 ? 0 : open.length - 1) : (at + by + open.length) % open.length;
@@ -101,9 +156,7 @@ export function Choices(props: ChoicesProps) {
     if (!props.rehearsal) {
       const options = { scope: "window", when: "notEditing" } as const;
       keymap.bind({ down: () => step(1), up: () => step(-1) }, options);
-      choice.options.slice(0, 9).forEach((option, at) => {
-        keymap.bind(String(at + 1), () => !covered() && choose(option), options);
-      });
+      bindNumbers(player, choice.options, choose);
     }
     return (
       <View

@@ -6,9 +6,10 @@ import { Button } from "nsh/base";
 import { Window } from "nsh/desktop";
 import { KurokoSession } from "kuroko/runtime";
 
+import { ownParts } from "./parts";
 import { collector, DEVICE_LANGUAGES, gameTheme, Player, PlayerView, type Session, type Sound, speak, STAND_INS } from "../src/index";
 
-const { scene, files: whole, root, manifest, assets = [], theme, locales = {}, hosted = false } = host.params as {
+const { scene, files: whole, root, manifest, assets = [], theme, locales = {}, hosted = false, parts = false, broken = false } = host.params as {
   scene?: string;
   files?: Record<string, string>;
   root?: string;
@@ -19,6 +20,10 @@ const { scene, files: whole, root, manifest, assets = [], theme, locales = {}, h
   locales?: Record<string, object>;
   /** The player is a part of another app, which has a bar at the top and runs nothing of the game's own. */
   hosted?: boolean;
+  /** The game brings every part of the player itself. */
+  parts?: boolean;
+  /** They all fail. */
+  broken?: boolean;
 };
 
 const files = whole ?? {
@@ -57,6 +62,14 @@ api.screen("ui:Sign", (props) => (
   </View>
 ));
 api.function("logic:double", ({ n }) => (n as number) * 2);
+
+if (parts) ownParts(api);
+if (broken) {
+  const fails = () => {
+    throw new Error("out of order");
+  };
+  for (const part of ["hud", "title", "dialogue", "choices", "menu"] as const) api[part](fails);
+}
 
 const silent: Sound = { run() {}, configure() {}, preload() {}, voiceEnd: () => Promise.resolve(), dispose() {} };
 const session = new KurokoSession(JSON.stringify({ format: 1, files, assets })) as unknown as Session;

@@ -12,7 +12,7 @@ const PAGES = 8;
 const SLOTS = 6;
 
 /** The stage of a save, unless an older engine wrote it in another form. */
-function stageOf(save: SaveInfo): StageSnapshot | null {
+export function stageOf(save: SaveInfo): StageSnapshot | null {
   const stage = save.stage as Partial<StageSnapshot> | null;
   const whole = typeof stage === "object" && stage !== null && Array.isArray(stage.characters) && Array.isArray(stage.effects) && stage.camera !== undefined && typeof stage.width === "number";
   return whole ? (stage as StageSnapshot) : null;

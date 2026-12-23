@@ -29,6 +29,7 @@
   "call.returns": "戻り値 %{value}",
   "call.continue": "続ける",
   "call.unknown": "ゲームにこの関数がありません",
+  "part.failed": "このゲームの画面でエラーが発生したため、標準の画面を表示しています：%{reason}",
   "backlog.empty": "まだ会話がありません。",
   "backlog.voice": "ボイスを再生：%{line}",
   "backlog.back": "ここまで戻る：%{line}",

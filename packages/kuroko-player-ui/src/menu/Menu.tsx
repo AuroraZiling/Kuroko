@@ -1,13 +1,17 @@
-import { type JSX, type Size, Text, View } from "nsh";
+import { computed, type JSX, type Size, Text, View } from "nsh";
 import { Dialog } from "nsh/base";
 import { t } from "nsh/i18n";
 
+import { menuPages, OwnPart, partProps } from "../parts";
 import type { PageName, Player } from "../player";
+import type { GalleryView, MenuProps as OwnMenuProps, PastLine, SavedGame } from "../runtime/game-ui";
+import { StageRenderer } from "../stage/StageRenderer";
+import { plain } from "../text";
 import { motion } from "../theme";
 import { Button, FrameContext, IconButton, type IconName, InterfaceFrame, Presence, Settle, Tabs, Toaster, useInsets } from "../ui";
 import { Backlog } from "./Backlog";
 import { Gallery } from "./Gallery";
-import { Saves } from "./Saves";
+import { Saves, stageOf } from "./Saves";
 import { Settings } from "./Settings";
 
 const ICONS: Readonly<Record<PageName, IconName>> = { save: "save", load: "load", backlog: "backlog", settings: "settings", gallery: "gallery" };
@@ -29,10 +33,6 @@ export function Menu(props: MenuProps) {
   // The page stays while the menu goes away.
   let last: PageName = "settings";
   const page = () => (last = player.page() ?? last);
-  const names = (): PageName[] => {
-    const story: PageName[] = player.screen() === "story" ? ["save", "load", "backlog", "settings"] : ["load", "settings"];
-    return player.game().gallery ? [...story, "gallery"] : story;
-  };
   const content = (name: PageName): JSX.Element => {
     switch (name) {
       case "save":
@@ -47,43 +47,126 @@ export function Menu(props: MenuProps) {
         return <Gallery player={player} />;
     }
   };
+  // Of its own, not read in the dialog: a dialog told again that it is open makes everything in it anew.
+  const isOpen = computed(() => player.page() !== null);
+  const shown = () => (
+    <Each of={[page()]} key={(name) => name}>
+      {(name) => (
+        <Presence when duration={motion.fast} class="flex-1">
+          {content(name())}
+        </Presence>
+      )}
+    </Each>
+  );
+  const builtIn = () => (
+    <MenuLayout
+      player={player}
+      title={nameOf(page())}
+      rail={
+        <Tabs
+          label={t("menu.label")}
+          variant={FrameContext()().compact ? "row" : "rail"}
+          items={menuPages(player).map(({ id, label }) => ({ value: id, label, icon: ICONS[id] }))}
+          value={page()}
+          onChange={(value) => player.openPage(value)}
+        />
+      }
+    >
+      {shown()}
+    </MenuLayout>
+  );
+  const Own = player.custom.menu;
   return (
     <Dialog
-      open={player.page() !== null}
+      open={isOpen()}
       animation="fade"
       accessibilityLabel={nameOf(page())}
       onOpenChange={({ open }) => !open && player.closePage()}
       // The bar is above, and comes last: the focus starts in the menu.
-      class="flex-1 flex-col-reverse bg-background"
+      class={`flex-1 flex-col-reverse ${Own === null ? "bg-background" : ""}`}
     >
       <View class="flex-1">
         <InterfaceFrame rect={{ x: 0, y: 0, ...props.size }}>
-          <MenuLayout
-            player={player}
-            title={nameOf(page())}
-            rail={
-              <Tabs
-                label={t("menu.label")}
-                variant={FrameContext()().compact ? "row" : "rail"}
-                items={names().map((value) => ({ value, label: nameOf(value), icon: ICONS[value] }))}
-                value={page()}
-                onChange={(value) => player.openPage(value)}
-              />
-            }
-          >
-            <Each of={[page()]} key={(name) => name}>
-              {(name) => (
-                <Presence when duration={motion.fast} class="flex-1">
-                  {content(name())}
-                </Presence>
-              )}
-            </Each>
-          </MenuLayout>
+          {Own === null ? (
+            builtIn()
+          ) : (
+            <OwnPart player={player} part="menu" fallback={() => <View class="flex-1 bg-background">{builtIn()}</View>}>
+              <OwnMenu player={player} page={page} content={shown} />
+            </OwnPart>
+          )}
           <Toaster message={player.notice()} />
         </InterfaceFrame>
       </View>
       {props.bar?.()}
     </Dialog>
+  );
+}
+
+/** The menu the game brings, over the story or the title screen as they are. */
+function OwnMenu(props: { player: Player; page: () => PageName; content: () => JSX.Element }) {
+  const { player } = props;
+  const Own = player.custom.menu!;
+  const own = partProps(player, FrameContext());
+  const saves = (): SavedGame[] =>
+    [...player.saves().values()].map((save) => ({
+      slot: save.slot,
+      time: save.timestamp_ms,
+      scene: save.scene_title,
+      summary: save.summary,
+      picture(width) {
+        const stage = stageOf(save);
+        const height = stage === null ? (width * 9) / 16 : (width * stage.height) / stage.width;
+        return (
+          <View class="overflow-hidden bg-stage" style={{ width, height }}>
+            {stage !== null && (
+              <StageRenderer state={{ snapshot: stage, cues: [], instant: true }} url={player.url} width={width} height={height} paused />
+            )}
+          </View>
+        );
+      },
+    }));
+  const backlog = (): PastLine[] => {
+    player.view();
+    return player.backlog().map(({ speaker, runs, voice, steps }) => ({
+      speaker: speaker?.name ?? null,
+      text: plain(runs),
+      replay: voice?.path ? () => player.replayVoice(voice) : null,
+      back: steps > 0 ? () => player.rollback(steps) : null,
+    }));
+  };
+  const gallery = (): GalleryView => {
+    player.view();
+    const { images, endings } = player.gallery();
+    return {
+      endings,
+      images: images.map(({ path, description, unlocked }) => ({
+        picture: unlocked && path !== null ? player.url(path) : null,
+        description: unlocked ? description : null,
+        unlocked,
+      })),
+    };
+  };
+  const actions: Pick<OwnMenuProps, "close" | "toTitle" | "save" | "load" | "remove" | "setPreferences"> = {
+    close: () => player.closePage(),
+    toTitle: () => player.askTitle(),
+    save: (slot) => void player.save(slot),
+    load: (slot) => player.askLoad(slot),
+    remove: (slot) => void player.deleteSave(slot),
+    setPreferences: (change) => player.setPreferences(change),
+  };
+  return (
+    <Own
+      {...own}
+      {...actions}
+      page={props.page}
+      pages={() => menuPages(player)}
+      content={props.content}
+      inStory={() => player.screen() === "story"}
+      saves={saves}
+      backlog={backlog}
+      gallery={gallery}
+      preferences={() => player.preferences()}
+    />
   );
 }
 

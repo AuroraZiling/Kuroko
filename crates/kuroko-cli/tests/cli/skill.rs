@@ -73,6 +73,7 @@ fn listed_directives_are_read() {
 
 @bg key "description" transition=blinds(300ms) wait
 @cg key "description" transition=wipe_left(1s) unlock=false
+@bg key transition=rule("clock", 0.8s)
 @show rin/shy at=far_left scale=1.1 flip=true z=2 enter=pop(300ms) wait
 @move rin at=(0.3, 1) scale=1.2 duration=600ms ease=spring wait
 @camera zoom=1.2 pan=(-0.05, 0) shake=0.6(400ms) duration=300ms wait
@@ -80,6 +81,9 @@ fn listed_directives_are_read() {
 @fx rain intensity=0.6 duration=1s
 @fx rain clear
 @fx flash
+@fx snow intensity=1
+@fx sakura
+@fx dust
 @video key skippable=false
 @video key loop=true
 @bgm key fade=1s volume=0.8 loop_start=12.5 loop_end=73.2

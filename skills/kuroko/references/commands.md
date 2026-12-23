@@ -11,6 +11,7 @@ stdout. The same input prints the same output. Exit codes: 0 well, 1 the game ha
 | `kuroko graph [dir]` | Labels, the ways between them, their conditions, endings |
 | `kuroko playtest [dir] --sweep` | Tries every option; which endings are reached, and by which route |
 | `kuroko playtest [dir] --route 0,2,1` | Plays one way; the numbers are options of the menus in order, from 0 as written |
+| `kuroko render [dir] --scene ch01 --beat <place> --out frame.png` | Takes a picture of the stage at a beat |
 | `kuroko freeze-ids [dir]` | Writes an id over every beat that has none |
 | `kuroko i18n extract [dir]` | Writes the texts to translate into `locales/<language>.json`. `--lang ja,zh-CN` names languages |
 | `kuroko export [dir] --target web --out <dir>` | A folder to give to players. Also `windows`, `macos`, `linux` |
@@ -53,6 +54,20 @@ earlier playthrough left in `persistent.`), `unreached` labels, `silent_ends`, a
 too large to try everything. It stops once every ending is reached: `beats_reached` below `beats` can be a line that only
 a later playthrough shows. A route has its `steps`, line by line with the options that were open, and the `vars` at the
 end: read it to judge pacing and continuity. Calls return their `mock_return`.
+
+## `render`
+
+Draws the stage as the player sees it at a beat, once everything is in its place: background, characters, camera and
+effects, without the dialogue box or the HUD. It needs no window and no Studio. `--beat` is a frozen id, a label, or a
+line of the scene's file, and the first beat when it is left out; `--width` is the picture's (default: the stage's own).
+
+```json
+{ "ok": true, "out": "frame.png", "width": 1920, "height": 1080, "scene": "ch01", "label": "start", "line": 30,
+  "beat": "ch01_b004", "speaker": "Haru", "text": "…", "exact": true, "notices": [] }
+```
+
+`exact` is false when no way through the story leads to the beat: variables and the stage are then a guess. Missing
+pictures are drawn as the same storyboard cards the player shows, and a card stands in for a video.
 
 ## Freezing
 

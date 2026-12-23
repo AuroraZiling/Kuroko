@@ -22,11 +22,23 @@ Staging directives run together, at once, up to the next beat. Add `wait` to one
 
 - **Places** (`at=`): `far_left`, `left`, `center_left`, `center`, `center_right`, `right`, `far_right`, or `(x, y)`
   from 0 to 1. Without `at`, characters share the stage evenly and make room for each other.
-- **Transitions**: `none`, `dissolve`, `fade_black`, `fade_white`, `wipe_left`, `blinds`
+- **Transitions**: `none`, `dissolve`, `fade_black`, `fade_white`, `wipe_left`, `blinds`, and `rule("clock", 0.8s)`,
+  which follows a picture: see below
 - **Entrances and exits**: `none`, `fade`, `slide_left`, `slide_right`, `slide_up`, `slide_down`, `pop`. Left and
   right name the side they come from or go to.
 - **Easing**: `linear`, `ease`, `ease_in`, `ease_out`, `ease_in_out`, `spring`
-- **Effects**: `sepia`, `blur`, `vignette`, `flash`, `glitch`, `rain`
+- **Effects**: `sepia`, `blur`, `vignette`, `flash`, `glitch`, and weather: `rain`, `snow`, `sakura` (petals), `dust`
+  (motes in the light). More `intensity` is more drops, flakes, petals or motes
+
+A `rule` transition follows a mask, a grayscale picture: the new background comes first where the mask is black and last
+where it is white. A round gradient opens from the middle, a gradient around a point sweeps like the hand of a clock,
+stripes make blinds. The mask is an asset like any other, and may be written with its folder and ending:
+
+```markdown
+@bg platform transition=rule("masks/clock.png", 0.8s)
+```
+
+Without the file, and in a web export, it is a dissolve of the same length. Weather in a web export is simpler.
 
 Whoever speaks is lit, the others dim. A dialogue line with an expression changes the sprite by itself, so `@show` is
 only for coming in, moving or a silent change.
@@ -49,6 +61,7 @@ A key is a file name without its ending.
 |---|---|---|
 | `@bg rooftop` | `assets/bg/rooftop.png` | png, webp, jpg, jpeg |
 | `@cg kiss` | `assets/cg/kiss.png` | the same |
+| `rule("clock")` | `assets/masks/clock.png`, grayscale, 16:9 like the stage | the same |
 | `rin/shy` | what the card says, else `assets/chars/rin_shy.png` | the same |
 | `@bgm`, `@bgs`, `@se`, voices | `assets/audio/bgm/`, `bgs/`, `se/`, `voice/` | ogg, mp3, wav, flac |
 | `@video opening` | `assets/video/opening.mp4` | mp4, webm |

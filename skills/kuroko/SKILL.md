@@ -17,7 +17,7 @@ scenes/<id>.scene.md     the script
 ui/extensions.json       what `@call` may call; ui/*.tsx are the screens
 world/*.md               the lorebook: facts to keep consistent (never shipped)
 locales/<language>.json  the texts in another language, by beat
-assets/                  bg/ cg/ chars/ audio/{bgm,bgs,se,voice}/ video/
+assets/                  bg/ cg/ chars/ masks/ audio/{bgm,bgs,se,voice}/ video/
 ```
 
 `.kuroko/`, `.cache/` and `dist/` are made by Kuroko and its Studio: read nothing from them, and commit none of them.
@@ -30,6 +30,7 @@ assets/                  bg/ cg/ chars/ audio/{bgm,bgs,se,voice}/ video/
 3. `kuroko check --json` until `errors` is 0. Every diagnostic has a file, a line and a column.
 4. `kuroko playtest --sweep --json` until `ok` is true: every ending is reached and nothing loops.
 5. `kuroko playtest --route 0,1` to read one way through as the player gets it.
+6. `kuroko render --scene <id> --beat <line> --out frame.png` after staging something, and look at the picture.
 
 Exit codes: 0 all is well, 1 the game has a problem, 2 the command could not run. Report warnings you leave behind;
 `KRK-W001` (missing art) is normal while a game is being written.
@@ -41,8 +42,8 @@ stage and in a game that is being played, so write a file whole, not in steps. I
 file, Studio asks them which version to keep; the other one stays in `.cache/recovered/`, named by its time and file.
 Studio keeps nothing about the story anywhere else.
 
-With the MCP server `kuroko-mcp` you can ask what they are looking at, go to a beat and get a picture of the stage. Look at
-what you staged before you call it done: [agent-tools.md](references/agent-tools.md) has the steps.
+With the MCP server `kuroko-mcp` you can ask what they are looking at, go to a beat and get a picture of the stage with the
+dialogue on it: [agent-tools.md](references/agent-tools.md) has the steps.
 
 ## Read what you need
 

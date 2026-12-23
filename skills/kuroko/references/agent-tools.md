@@ -43,5 +43,6 @@ Text says what a line does; only a picture says whether it works. After changing
    placeholder, not a mistake.
 6. Fix and go back to 2. Then `studio_jump_to` where they were in step 1.
 
-They see their window move with every jump: look at the beats you changed, not at all of them. Without Studio, work with
-`playtest_run` and say that nobody has looked at the stage.
+They see their window move with every jump: look at the beats you changed, not at all of them. Without Studio,
+`kuroko render <dir> --scene <id> --beat <line> --out frame.png` draws the same stage without a dialogue box, and moves
+nobody's window: [commands.md](commands.md).

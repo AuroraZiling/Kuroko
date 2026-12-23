@@ -49,6 +49,24 @@ fn e002_undeclared_variables_everywhere() {
 }
 
 #[test]
+fn the_lines_that_have_to_do_with_a_variable() {
+    let report = report(&source(
+        "## start\nThe mood was met. {{player.name}}.\n\n@set mood = mood * 2\n\
+         @if met && mood > 1\nx\n@endif\n@call ui:NameInput(max=1) -> player.name\n\
+         @choice\n- a [if: met] -> @set mood = 1; @jump #start\n",
+    ));
+    let lines = |variable: &str| -> Vec<u32> {
+        let uses = report.variables.get(variable);
+        uses.into_iter().flatten().map(|place| place.line).collect()
+    };
+    // Not the words that only read like one, and a line once.
+    assert_eq!(lines("mood"), [4, 5, 10]);
+    assert_eq!(lines("met"), [5, 10]);
+    assert_eq!(lines("player.name"), [2, 8]);
+    assert_eq!(lines("affection.rin"), [0; 0]);
+}
+
+#[test]
 fn e002_type_mismatches() {
     for (body, at, message) in [
         (

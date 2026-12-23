@@ -29,6 +29,9 @@ pub struct CheckReport {
     pub unresolved: Vec<UnresolvedAsset>,
     /// The story's graph.
     pub graph: StoryGraph,
+    /// The lines of the scenes that read or change each variable.
+    #[serde(skip)]
+    pub variables: BTreeMap<String, Vec<AssetUse>>,
 }
 
 impl CheckReport {
@@ -48,6 +51,7 @@ pub fn check(loaded: &LoadedProject) -> CheckReport {
         diagnostics: loaded.diagnostics.clone(),
         unresolved: BTreeMap::new(),
         beat_ids: BTreeMap::new(),
+        variables: BTreeMap::new(),
     };
     checker.entry(&graph);
     checker.hud();
@@ -63,6 +67,7 @@ pub fn check(loaded: &LoadedProject) -> CheckReport {
     let Checker {
         mut diagnostics,
         unresolved,
+        variables,
         ..
     } = checker;
     let unresolved: Vec<UnresolvedAsset> = unresolved.into_values().collect();
@@ -79,6 +84,7 @@ pub fn check(loaded: &LoadedProject) -> CheckReport {
         diagnostics,
         unresolved,
         graph,
+        variables,
     }
 }
 
@@ -126,6 +132,7 @@ struct Checker<'a> {
     unresolved: BTreeMap<(AssetKind, String), UnresolvedAsset>,
     /// Frozen ids and where they were first seen.
     beat_ids: BTreeMap<String, (String, u32)>,
+    variables: BTreeMap<String, Vec<AssetUse>>,
 }
 
 impl Checker<'_> {
@@ -327,6 +334,7 @@ impl Checker<'_> {
         for inline in inlines {
             match &inline.kind {
                 InlineKind::Var(path) => {
+                    self.variable(scene, path, *inline.span);
                     if self.project.manifest.variable_type(path).is_none() {
                         self.undeclared(scene, path, *inline.span);
                     }
@@ -457,6 +465,18 @@ impl Checker<'_> {
         found
     }
 
+    /// Notes that a line has to do with a variable.
+    fn variable(&mut self, scene: &Scene, path: &str, span: Span) {
+        let place = use_at(scene, span);
+        let uses = self.variables.entry(path.to_owned()).or_default();
+        if !uses
+            .iter()
+            .any(|known| (&known.file, known.line) == (&place.file, place.line))
+        {
+            uses.push(place);
+        }
+    }
+
     fn infer(&self, expr: &Expr) -> Result<ValueType, ExprError> {
         infer_type(expr, &|path| self.project.manifest.variable_type(path))
     }
@@ -466,6 +486,7 @@ impl Checker<'_> {
         // Every undeclared variable is worth its own report; inference stops at one.
         let mut undeclared = Vec::new();
         expr.visit_vars(&mut |path, span| {
+            self.variable(scene, path, span);
             if self.project.manifest.variable_type(path).is_none() {
                 undeclared.push((path.to_owned(), span));
             }
@@ -511,6 +532,7 @@ impl Checker<'_> {
     }
 
     fn assignment(&mut self, scene: &Scene, var: &str, at: Span, op: AssignOp, value: &Expr) {
+        self.variable(scene, var, at);
         let declared = self.project.manifest.variable_type(var);
         if declared.is_none() {
             self.undeclared(scene, var, at);
@@ -568,6 +590,7 @@ impl Checker<'_> {
             }
         }
         let Some(var) = &call.bind else { return };
+        self.variable(scene, var, span);
         let returned = spec.returns_schema.as_ref().map(|schema| schema.value_type);
         let message = match (self.project.manifest.variable_type(var), returned) {
             (None, _) => return self.undeclared(scene, var, span),

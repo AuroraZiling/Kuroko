@@ -284,6 +284,19 @@ impl Finder<'_> {
         if in_string(arguments) {
             return Vec::new();
         }
+        let open = arguments.rsplit_once("{{");
+        if open.is_some_and(|(_, path)| !path.contains("}}")) {
+            let close = if self.after.starts_with('}') {
+                ""
+            } else {
+                "}}"
+            };
+            let close = |item: Item| {
+                let text = format!("{}{close}", item.label);
+                item.insert(text)
+            };
+            return self.variables().into_iter().map(close).collect();
+        }
         let known = DIRECTIVES.iter().find(|(known, _, _)| *known == name);
         let Some(fields) = known
             .and_then(|(_, example, _)| card::read(example).ok())
@@ -555,6 +568,9 @@ mod tests {
         assert!(at("@bg hill \"a ").is_empty());
         assert_eq!(at("@bgs "), ["air"]);
         assert_eq!(at("@stop "), ["bgm", "bgs", "voice", "all"]);
+        assert_eq!(at("@bg street_{{"), ["rin.love}}"]);
+        assert_eq!(at("@show rin/{{ri"), ["rin.love}}"]);
+        assert_eq!(at("@bg {{rin.love}} w"), ["transition=", "wait"]);
     }
 
     #[test]

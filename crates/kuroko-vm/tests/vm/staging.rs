@@ -171,7 +171,14 @@ fn dressed(scene: &str) -> Vm {
     .fold(crate::source(scene), |source, file| {
         source.with_asset(format!("assets/chars/{file}.png"))
     });
-    let story = crate::story_of(&source.with("characters/rin.yaml", card));
+    let manifest = crate::MANIFEST.replace(
+        "\"variables\": {",
+        "\"variables\": { \"mood\": { \"type\": \"string\", \"default\": \"normal\" }, \"wear\": { \"type\": \"string\", \"default\": \"\" },",
+    );
+    let source = source
+        .with("kuroko.json", manifest)
+        .with("characters/rin.yaml", card);
+    let story = crate::story_of(&source);
     Vm::new(story, PersistentStore::default())
 }
 
@@ -219,6 +226,59 @@ fn pictures_are_loaded_ahead_for_what_a_character_will_wear() {
         [
             "assets/chars/uniform_lean.png",
             "assets/chars/uniform_lean_smile.png"
+        ]
+    );
+}
+
+#[test]
+fn variables_choose_what_is_staged() {
+    let scene = "@set wear = \"uniform\"\n@set love = 3\n@bg {{wear}}_{{love}}\n\
+        @show rin/{{mood}} outfit={{wear}}\nOne.\n\n\
+        @set mood = \"smile\"\n@set wear = \"casual\"\n@prop {{wear}} size=0.2\n\
+        **Rin** ({{mood}}): Two{do: @show rin pose=lean outfit={{wear}}}.\n\n\
+        @prop {{wear}} clear\n@show rin/{{gone}}\nThree.\n";
+    let mut vm = dressed(scene);
+    vm.start().unwrap();
+    let first = vm.snapshot();
+    assert_eq!(first.backdrop.unwrap().key, "uniform_3");
+    let rin = &first.characters[0];
+    assert_eq!(
+        (rin.expression.as_str(), rin.outfit.as_deref()),
+        ("normal", Some("uniform"))
+    );
+
+    let transition = vm.step_advance().unwrap();
+    let second = &transition.frames[0].snapshot;
+    assert_eq!(second.characters[0].expression, "smile");
+    assert_eq!(second.characters[0].outfit.as_deref(), Some("uniform"));
+    assert_eq!(second.props[0].id, "prop:casual");
+    let settled = vm.snapshot().characters.remove(0);
+    assert_eq!(settled.outfit.as_deref(), Some("casual"));
+
+    vm.step_advance().unwrap();
+    let third = vm.snapshot();
+    assert!(third.props.is_empty());
+    // Not a variable of the game: what is written stays, and a placeholder says so.
+    assert_eq!(third.characters[0].expression, "{{gone}}");
+}
+
+#[test]
+fn a_gallery_has_every_picture_a_variable_can_choose() {
+    let source = crate::source("@cg kiss_{{name}} \"A kiss\"\nOne.\n\n@cg kiss_rin\nTwo.\n")
+        .with_asset("assets/cg/kiss_rin.png")
+        .with_asset("assets/cg/kiss_sora.webp")
+        .with_asset("assets/bg/kiss_of_the_sun.png");
+    let story = crate::story_of(&source);
+    let images: Vec<_> = story
+        .gallery()
+        .iter()
+        .map(|image| (image.key.as_str(), image.path.as_deref()))
+        .collect();
+    assert_eq!(
+        images,
+        [
+            ("kiss_rin", Some("assets/cg/kiss_rin.png")),
+            ("kiss_sora", Some("assets/cg/kiss_sora.webp")),
         ]
     );
 }

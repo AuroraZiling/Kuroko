@@ -3,10 +3,13 @@
 //! Equality is semantic: source spans and blank lines are [`Trivia`] and
 //! never make two trees differ.
 
+use std::borrow::Cow;
+
 use serde::{Deserialize, Serialize};
 
 use crate::{
     expr::Expr,
+    name::fill_name,
     span::{Span, Trivia},
 };
 
@@ -559,6 +562,75 @@ impl Directive {
             Directive::Ending { .. } => "ending",
             Directive::Return => "return",
         }
+    }
+
+    /// The names in it that may have variables in them: the keys of assets,
+    /// expressions, outfits and poses.
+    fn names(&self) -> [Option<&String>; 3] {
+        match self {
+            Directive::Bg {
+                key, transition, ..
+            }
+            | Directive::Cg {
+                key, transition, ..
+            } => {
+                let mask = transition.as_ref().and_then(|change| change.mask.as_ref());
+                [Some(key), mask, None]
+            }
+            Directive::Show {
+                expression,
+                outfit,
+                pose,
+                ..
+            } => [expression.as_ref(), outfit.as_ref(), pose.as_ref()],
+            Directive::Prop { key, .. } => [key.as_ref(), None, None],
+            Directive::Video { key, .. }
+            | Directive::Bgm { key, .. }
+            | Directive::Bgs { key, .. }
+            | Directive::Se { key, .. }
+            | Directive::Voice { key, .. } => [Some(key), None, None],
+            _ => [None; 3],
+        }
+    }
+
+    fn names_mut(&mut self) -> [Option<&mut String>; 3] {
+        match self {
+            Directive::Bg {
+                key, transition, ..
+            }
+            | Directive::Cg {
+                key, transition, ..
+            } => {
+                let mask = transition.as_mut().and_then(|change| change.mask.as_mut());
+                [Some(key), mask, None]
+            }
+            Directive::Show {
+                expression,
+                outfit,
+                pose,
+                ..
+            } => [expression.as_mut(), outfit.as_mut(), pose.as_mut()],
+            Directive::Prop { key, .. } => [key.as_mut(), None, None],
+            Directive::Video { key, .. }
+            | Directive::Bgm { key, .. }
+            | Directive::Bgs { key, .. }
+            | Directive::Se { key, .. }
+            | Directive::Voice { key, .. } => [Some(key), None, None],
+            _ => [None, None, None],
+        }
+    }
+
+    /// The directive with what `value` gives for each variable in its names.
+    pub fn filled(&self, mut value: impl FnMut(&str) -> String) -> Cow<'_, Self> {
+        let open = |name: &&String| name.contains("{{");
+        if !self.names().iter().flatten().any(open) {
+            return Cow::Borrowed(self);
+        }
+        let mut filled = self.clone();
+        for name in filled.names_mut().into_iter().flatten() {
+            *name = fill_name(name, &mut value).into_owned();
+        }
+        Cow::Owned(filled)
     }
 
     /// Whether the directive stops the story for the player: a timed wait, a

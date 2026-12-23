@@ -3,11 +3,15 @@
 use std::collections::{HashMap, VecDeque};
 
 use kuroko_project::{AssetKind, Dress};
-use kuroko_script::ast::{Animation, Directive};
+use kuroko_script::{
+    ast::{Animation, Directive},
+    fill_name,
+};
 
 use crate::{
     compile::{Op, StopOp},
     language::{Teller, spoken_after},
+    reduce::shown,
     story::Story,
     vm::Vm,
 };
@@ -37,12 +41,13 @@ impl Vm {
         let mut worn: HashMap<_, _> = stage
             .outfits
             .iter()
-            .map(|(id, outfit)| (id.as_str(), (Some(outfit.as_str()), None)))
+            .map(|(id, outfit)| (id.clone(), (Some(outfit.clone()), None)))
             .collect();
         for character in &stage.characters {
-            worn.entry(&character.id).or_default().1 = character.pose.as_deref();
+            worn.entry(character.id.clone()).or_default().1 = character.pose.clone();
         }
         let mut found = Files {
+            vm: self,
             story,
             teller: self.teller(),
             worn,
@@ -86,17 +91,22 @@ impl Vm {
 }
 
 struct Files<'a> {
+    /// Names with variables in them are read with the values of now: they are
+    /// often chosen long before.
+    vm: &'a Vm,
     story: &'a Story,
     teller: Teller<'a>,
     /// The outfit and the pose of characters, by id, as far as they are seen.
-    worn: HashMap<&'a str, (Option<&'a str>, Option<&'a str>)>,
+    worn: HashMap<String, (Option<String>, Option<String>)>,
     paths: Vec<String>,
 }
 
-impl<'a> Files<'a> {
-    fn add(&mut self, at: usize, op: &'a Op) {
+impl Files<'_> {
+    fn add(&mut self, at: usize, op: &Op) {
+        let vm = self.vm;
+        let value = |path: &str| shown(&vm.session.vars, &vm.persistent, path);
         match op {
-            Op::Stage(directive) => match directive {
+            Op::Stage(directive) => match directive.filled(value).as_ref() {
                 Directive::Bg {
                     key, transition, ..
                 } => {
@@ -117,9 +127,9 @@ impl<'a> Files<'a> {
                     ..
                 } => {
                     if let Some(card) = self.story.project.cast.resolve(character) {
-                        let worn = self.worn.entry(&card.id).or_default();
-                        worn.0 = outfit.as_deref().or(worn.0);
-                        worn.1 = pose.as_deref().or(worn.1);
+                        let worn = self.worn.entry(card.id.clone()).or_default();
+                        worn.0 = outfit.clone().or(worn.0.take());
+                        worn.1 = pose.clone().or(worn.1.take());
                     }
                     self.sprite(character, expression.as_deref());
                 }
@@ -141,7 +151,8 @@ impl<'a> Files<'a> {
                 ..
             } => {
                 if let Some(expression) = &line.expression {
-                    self.sprite(&line.speaker, Some(expression));
+                    let expression = fill_name(expression, value);
+                    self.sprite(&line.speaker, Some(&expression));
                 }
                 self.voice(Some(at), line.voice.as_deref());
             }
@@ -179,8 +190,11 @@ impl<'a> Files<'a> {
             return;
         };
         let expression = expression.or(card.default_expression());
-        let (outfit, pose) = self.worn.get(card.id.as_str()).copied().unwrap_or_default();
-        let dress = Dress { outfit, pose };
+        let (outfit, pose) = self.worn.get(&card.id).cloned().unwrap_or_default();
+        let dress = Dress {
+            outfit: outfit.as_deref(),
+            pose: pose.as_deref(),
+        };
         let sprite = expression.and_then(|expression| project.sprite(&card.id, expression, dress));
         for path in sprite.unwrap_or_default().layers {
             self.push(path);

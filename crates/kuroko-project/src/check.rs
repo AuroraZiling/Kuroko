@@ -9,6 +9,7 @@ use kuroko_script::{
     },
     diagnostic::did_you_mean,
     expr::{BinaryOp, ExprError, infer_type},
+    name_fits, name_vars,
 };
 use serde::Serialize;
 
@@ -350,6 +351,7 @@ impl Checker<'_> {
         if let Some(id) = self.character(scene, &dialogue.speaker, span)
             && let Some(expression) = &dialogue.expression
         {
+            self.name(scene, expression, span);
             self.sprite(&id, expression, use_at(scene, span));
         }
         if let Some(voice) = &dialogue.voice {
@@ -411,9 +413,12 @@ impl Checker<'_> {
             Directive::Prop {
                 key: Some(key),
                 description,
-                clear: false,
+                clear,
                 ..
-            } => asset(AssetKind::Prop, key, description),
+            } => match clear {
+                true => self.name(scene, key, span),
+                false => asset(AssetKind::Prop, key, description),
+            },
             Directive::Show {
                 character,
                 expression,
@@ -427,10 +432,9 @@ impl Checker<'_> {
                 self.dress(scene, &id, outfit.as_deref(), pose.as_deref(), span);
                 let card = self.project.cast.get(&id);
                 let default = card.and_then(|card| card.default_expression());
-                match expression.as_deref().or(default) {
-                    Some(expression) => self.sprite(&id, expression, use_at(scene, span)),
-                    None => self.sprite(&id, "normal", use_at(scene, span)),
-                }
+                let expression = expression.as_deref().or(default).unwrap_or("normal");
+                self.name(scene, expression, span);
+                self.sprite(&id, expression, use_at(scene, span));
             }
             Directive::Move { character, .. }
             | Directive::Hide {
@@ -503,6 +507,21 @@ impl Checker<'_> {
         found
     }
 
+    /// The variables in the name of something staged.
+    fn name(&mut self, scene: &Scene, name: &str, span: Span) {
+        for path in name_vars(name) {
+            self.variable(scene, path, span);
+            match self.project.manifest.variable_type(path) {
+                None => self.undeclared(scene, path, span),
+                Some(ValueType::List) => {
+                    let message = format!("`{path}` is a list, which cannot be part of a name");
+                    self.report(scene, Code::Variable, span, message);
+                }
+                Some(_) => {}
+            }
+        }
+    }
+
     /// Reports an outfit or a pose that the card does not list.
     fn dress(
         &mut self,
@@ -521,9 +540,11 @@ impl Checker<'_> {
             ("pose", pose, &card.poses),
         ];
         for (what, name, known) in given {
-            let Some(name) = name.filter(|name| known.iter().all(|known| known != name)) else {
+            let Some(name) = name else { continue };
+            self.name(scene, name, span);
+            if known.iter().any(|known| name_fits(name, known)) {
                 continue;
-            };
+            }
             let known = known.iter().map(String::as_str);
             let message = format!("`{id}` has no {what}");
             self.unknown(scene, Code::UnknownReference, span, &message, name, known);
@@ -676,6 +697,16 @@ impl Checker<'_> {
     fn sprite(&mut self, id: &str, expression: &str, at: AssetUse) {
         let key = format!("{id}/{expression}");
         let project = self.project;
+        // What the card has is looked at with the card.
+        if name_vars(expression).next().is_some()
+            && let Some(card) = project.cast.get(id)
+            && card
+                .expressions
+                .keys()
+                .any(|known| name_fits(expression, known))
+        {
+            return;
+        }
         let dresses = project
             .cast
             .get(id)
@@ -711,7 +742,12 @@ impl Checker<'_> {
         description: Option<String>,
         span: Span,
     ) {
-        if self.project.asset(kind, key).is_none() {
+        self.name(scene, key, span);
+        let found = match name_vars(key).next() {
+            Some(_) => !self.project.asset_choices(kind, key).is_empty(),
+            None => self.project.asset(kind, key).is_some(),
+        };
+        if !found {
             let expected = vec![Project::expected_path(kind, key)];
             self.missing_asset(kind, key, description, expected, use_at(scene, span));
         }

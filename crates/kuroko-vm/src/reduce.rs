@@ -10,6 +10,7 @@ use kuroko_script::{
         ModeChange, RULE, StopTarget,
     },
     expr::{assign, evaluate},
+    fill_name,
 };
 
 use crate::{
@@ -365,9 +366,10 @@ impl<'a> Reducer<'a> {
             }
             StopOp::Video { key, skippable } => {
                 self.close(0);
-                let path = self.path(AssetKind::Video, key);
+                let key = fill_name(key, |path| self.shown(path));
+                let path = self.path(AssetKind::Video, &key);
                 Beat::Video(VideoView {
-                    key: key.clone(),
+                    key: key.into_owned(),
                     path,
                     skippable: *skippable,
                 })
@@ -395,9 +397,11 @@ impl<'a> Reducer<'a> {
             view.speaker = Some(self.speaker(dialogue, id.as_deref()));
             if let Some(id) = &id
                 && let Some(expression) = &dialogue.expression
-                && let Some(character) = on_stage(&mut self.session.stage, id)
             {
-                character.expression.clone_from(expression);
+                let expression = fill_name(expression, |path| self.shown(path));
+                if let Some(character) = on_stage(&mut self.session.stage, id) {
+                    character.expression = expression.into_owned();
+                }
             }
             if let Some(key) = &dialogue.voice {
                 self.voice(key, id.clone(), Some(op));
@@ -583,6 +587,8 @@ impl<'a> Reducer<'a> {
         if matches!(self.staging, Staging::Ignore) {
             return;
         }
+        let filled = directive.filled(|path| self.shown(path));
+        let directive = filled.as_ref();
         match directive {
             Directive::Bg {
                 key,

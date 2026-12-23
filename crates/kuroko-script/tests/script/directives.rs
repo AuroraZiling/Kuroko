@@ -128,6 +128,35 @@ fn show_dresses_a_character() {
 }
 
 #[test]
+fn names_can_have_variables_in_them() {
+    for line in [
+        "@show rin/{{mood}} outfit={{outfit}}_{{season}} pose={{pose.rin}}",
+        "@bg street_{{weather}}/{{time}} \"A street\"",
+        "@cg {{cg}} transition=rule(\"{{mask}}\", 1s)",
+        "@prop {{item}} clear",
+        "@bgm {{song}} fade=1s",
+        "@bgs air {{wind}}",
+        "@se {{sound}}",
+        "@voice {{line}}",
+        "@video {{opening}}",
+    ] {
+        assert_eq!(format_directive(&directive(line)), line);
+    }
+    for (line, message) in [
+        ("@show rin/{{ mood }}", "without spaces"),
+        ("@bg street_{{weather", "without spaces"),
+        ("@bg {{a/b}}", "without spaces"),
+        ("@bg {{place}}/../secret", "between folders"),
+        ("@show {{who}}", "not a valid character id"),
+        ("@bgs {{id}} wind", "expected an ambience id"),
+        ("@fx {{effect}}", "unknown effect"),
+    ] {
+        let found = problem(line);
+        assert!(found.contains(message), "{line}: {found}");
+    }
+}
+
+#[test]
 fn prop_comes_on_moves_and_leaves() {
     let placed = r#"@prop lantern "A paper lantern" at=(0.4, 0.7) size=0.25 flip=true z=-1 enter=pop(0.2s) duration=0.5s ease=spring wait"#;
     let read = directive(placed);

@@ -317,11 +317,16 @@ impl InlineParser {
     }
 }
 
-/// The offset of the `}` ending a tag, skipping those in strings.
+/// The offset of the `}` ending a tag, skipping those in strings and those of
+/// a `{{variable}}`.
 fn closing_brace(text: &str) -> Option<usize> {
-    let (mut quoted, mut escaped) = (false, false);
+    let (mut quoted, mut escaped, mut past) = (false, false, 0);
     for (i, c) in text.char_indices() {
         match c {
+            _ if i < past => {}
+            '{' if !quoted && text[i..].starts_with("{{") => {
+                past = text[i..].find("}}").map_or(past, |end| i + end + 2);
+            }
             _ if escaped => escaped = false,
             '\\' if quoted => escaped = true,
             '"' => quoted = !quoted,

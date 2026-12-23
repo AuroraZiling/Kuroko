@@ -22,6 +22,7 @@ pub mod expr;
 mod format;
 mod inline;
 mod lint;
+mod name;
 mod parser;
 mod scan;
 pub mod span;
@@ -37,6 +38,7 @@ pub use crate::{
     },
     inline::parse_text,
     lint::{LintConfig, display_width, lint_scene},
+    name::{NamePart, fill_name, name_fits, name_parts, name_vars},
     parser::{IMPLICIT_LABEL, ParsedScene, parse_scene},
     span::{LineIndex, Span, Trivia},
     value::{Value, ValueType},

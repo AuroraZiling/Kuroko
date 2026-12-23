@@ -48,7 +48,7 @@ fn text_that_looks_like_markup_is_escaped_again() {
 /// every construct must round trip, whatever their order and spacing.
 #[test]
 fn random_documents_round_trip() {
-    const FRAGMENTS: [&str; 25] = [
+    const FRAGMENTS: [&str; 27] = [
         "## l{n} | T",
         "Narration with {shake}a {color=#fff}b{/color}{/shake}.",
         "Two\nlines {ruby:a|b} {{x.y}}.",
@@ -59,6 +59,8 @@ fn random_documents_round_trip() {
         "@show rin outfit=summer pose=lean",
         "@prop lantern \"A lantern\" at=(0.4, 0.7) size=0.3 enter=pop",
         "@prop all clear exit=fade(0.2s)",
+        "**Rin** ({{mood}}): Well{do: @show rin/{{mood}} outfit={{x.y}}; @bg a_{{b}}}, {{x.y}}{w}.",
+        "@bg street_{{weather}} transition=dissolve",
         "@move rin at=(0.25, 0.9) duration=0.333s ease=spring",
         "@camera pan=(-0.1, 0) shake=0.5 reset",
         "@bgm m loop_start=1.234567 volume=0.1",

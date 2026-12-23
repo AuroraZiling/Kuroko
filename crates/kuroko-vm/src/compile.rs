@@ -10,6 +10,7 @@ use kuroko_script::{
         DisabledIf, Inline, ModeChange,
     },
     expr::{BinaryOp, ExprKind},
+    name_vars,
 };
 
 use crate::story::GalleryImage;
@@ -382,13 +383,22 @@ impl Compiler<'_> {
                     ..
                 } = staging
                     && *unlock != Some(false)
-                    && self.shown.insert(key.clone())
                 {
-                    self.program.gallery.push(GalleryImage {
-                        key: key.clone(),
-                        description: description.clone(),
-                        path: self.project.asset(AssetKind::Cg, key).map(str::to_owned),
-                    });
+                    // Every picture that the variables can choose.
+                    let keys = match name_vars(key).next() {
+                        Some(_) => self.project.asset_choices(AssetKind::Cg, key),
+                        None => vec![key.clone()],
+                    };
+                    for key in keys {
+                        if self.shown.insert(key.clone()) {
+                            let path = self.project.asset(AssetKind::Cg, &key);
+                            self.program.gallery.push(GalleryImage {
+                                path: path.map(str::to_owned),
+                                description: description.clone(),
+                                key,
+                            });
+                        }
+                    }
                 }
                 self.push(Op::Stage(staging.clone()), offset);
             }

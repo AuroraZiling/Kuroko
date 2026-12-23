@@ -1,5 +1,6 @@
 //! From asset keys to files, and the ledger of what is still missing.
 
+use kuroko_script::name_fits;
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -224,6 +225,30 @@ impl Project {
             missing,
             description: None,
         })
+    }
+
+    /// The keys of the files that `name`, which has variables in it, can mean.
+    pub fn asset_choices(&self, kind: AssetKind, name: &str) -> Vec<String> {
+        let name = kind.key(name);
+        if name.starts_with("assets/") {
+            let files = self.files.iter().filter(|file| name_fits(name, file));
+            return files.cloned().collect();
+        }
+        // As with a plain key, the first folder that has it has the say.
+        let choices = kind.directories().iter().map(|directory| {
+            let keys = self.files.iter().filter_map(|file| {
+                let (key, extension) = file.strip_prefix(directory)?.rsplit_once('.')?;
+                let fits = kind.extensions().contains(&extension) && name_fits(name, key);
+                fits.then(|| key.to_owned())
+            });
+            let mut keys: Vec<_> = keys.collect();
+            keys.dedup();
+            keys
+        });
+        choices
+            .into_iter()
+            .find(|keys| !keys.is_empty())
+            .unwrap_or_default()
     }
 
     /// The keys that name the files of a kind.

@@ -336,6 +336,58 @@ fn e001_a_picture_changes_with_what_the_card_lists() {
 }
 
 #[test]
+fn names_with_variables_are_checked_against_what_there_is() {
+    let checked = |line: &str| {
+        let source = source(&format!("## start\n{line}\n@ending done\n"))
+            .with("characters/rin.yaml", dressed_rin())
+            .with_asset("assets/chars/casual/stand.png")
+            .with_asset("assets/chars/casual/lean.png")
+            .with_asset("assets/chars/uniform/stand.png")
+            .with_asset("assets/chars/uniform/lean.png")
+            .with_asset("assets/chars/stand_smile.png")
+            .with_asset("assets/chars/lean_smile.png");
+        findings(&source)
+    };
+    // `roof` is a background, and the card has `uniform` and `smile`.
+    for line in [
+        "@bg {{player.name}}",
+        "@bg r{{player.name}}f",
+        "@show rin/{{player.name}} outfit=uni{{player.name}}",
+        "**Rin** ({{player.name}}): Hi.",
+    ] {
+        assert_eq!(checked(line), [""; 0], "{line}");
+    }
+    for (line, message) in [
+        (
+            "@bg street_{{player.name}}",
+            "KRK-W001 scenes/main.scene.md:2:1 no file for the bg `street_{{player.name}}`",
+        ),
+        (
+            "@show rin/very_{{player.name}}",
+            "no file for the sprite `rin/very_{{player.name}}`",
+        ),
+        (
+            "@show rin outfit=ball_{{player.name}}",
+            "`rin` has no outfit `ball_{{player.name}}`",
+        ),
+        (
+            "@bg {{plyer.name}}",
+            "KRK-E002 scenes/main.scene.md:2:1 undeclared variable `plyer.name`",
+        ),
+        ("@prop {{nothing}} clear", "undeclared variable `nothing`"),
+        ("@bg {{items}}", "`items` is a list"),
+    ] {
+        let found = checked(line);
+        assert!(
+            found.iter().any(|found| found.contains(message)),
+            "{line}: {found:#?}"
+        );
+    }
+    let source = source("## start\n@bg {{player.name}}\n@ending done\n");
+    assert_eq!(report(&source).variables["player.name"].len(), 1);
+}
+
+#[test]
 fn w001_props() {
     let report = report(&source(
         "## start\n@prop lantern \"A paper lantern\" at=(0.4, 0.7)\n@prop lantern at=left\n@prop lantern clear\n@ending done\n",

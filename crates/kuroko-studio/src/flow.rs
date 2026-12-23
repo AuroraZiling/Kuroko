@@ -213,10 +213,17 @@ fn picture_of(project: &Project, report: &CheckReport, scenery: &Scenery) -> Pic
         let asset = missing.find(|asset| asset.kind == *kind && asset.key == *key)?;
         asset.description.clone()
     };
+    // With variables in its name it is the picture the story starts with, or
+    // else any that they can choose.
+    let file = project.asset(*kind, &filled_in(project, key));
+    let file = file.map(str::to_owned).or_else(|| {
+        let choices = project.asset_choices(*kind, key);
+        project.asset(*kind, choices.first()?).map(str::to_owned)
+    });
     Picture {
         kind: *kind,
         key: key.clone(),
-        file: project.asset(*kind, key).map(str::to_owned),
+        file,
         description: description.clone().or_else(elsewhere),
     }
 }

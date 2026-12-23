@@ -7,6 +7,7 @@ use crate::{
     },
     diagnostic::{Problem, did_you_mean},
     expr::{Expr, ExprError, parse_expr},
+    name::fill_name,
     scan::{Cursor, is_id, is_ident, is_key, is_var_path},
     span::{Span, Trivia},
 };
@@ -206,13 +207,13 @@ fn parse_named(name: &str, name_span: Span, rest: &str, base: usize) -> Result<D
             };
             check_id(character, word.span, "character")?;
             if let Some(expression) = expression {
-                check_id(expression, word.span, "expression")?;
+                check_open_id(expression, word.span, "expression")?;
             }
             Directive::Show {
                 character: character.to_owned(),
                 expression: expression.map(str::to_owned),
-                outfit: args.named_id("outfit")?,
-                pose: args.named_id("pose")?,
+                outfit: args.open_id("outfit")?,
+                pose: args.open_id("pose")?,
                 at: args.placement()?,
                 scale: args.number("scale", 0.01, 10.0)?,
                 flip: args.bool("flip")?,
@@ -643,6 +644,19 @@ fn check_id(id: &str, span: Span, what: &str) -> Result<()> {
     )
 }
 
+/// Checks an id that may have variables in it, such as `{{mood}}`.
+fn check_open_id(id: &str, span: Span, what: &str) -> Result<()> {
+    let plain = fill_name(id, |_| "x".to_owned());
+    if plain.contains(['{', '}']) {
+        let problem = Problem::new(span, format!("`{id}` is not a valid {what} id"));
+        return Err(problem.help(OPEN));
+    }
+    check_id(&plain, span, what)
+}
+
+/// How variables are written in names.
+const OPEN: &str = "a variable in a name is written `{{mood}}`, without spaces";
+
 fn check_name(name: &str, span: Span, what: &str, known: &[&'static str]) -> Result<()> {
     if known.contains(&name) {
         return Ok(());
@@ -654,14 +668,17 @@ fn check_name(name: &str, span: Span, what: &str, known: &[&'static str]) -> Res
     })
 }
 
+/// Checks the key of an asset, which may have variables in it.
 fn check_key(key: &str, span: Span) -> Result<()> {
-    if key.chars().all(is_key) && !key.split('/').any(|s| matches!(s, "" | "." | "..")) {
+    let plain = fill_name(key, |_| "x".to_owned());
+    if plain.chars().all(is_key) && !plain.split('/').any(|s| matches!(s, "" | "." | "..")) {
         return Ok(());
     }
-    Err(
-        Problem::new(span, format!("`{key}` is not a valid asset key"))
-            .help("keys use letters, digits, `_`, `-`, `.` and `/` between folders"),
-    )
+    let problem = Problem::new(span, format!("`{key}` is not a valid asset key"));
+    Err(problem.help(match plain.contains(['{', '}']) {
+        true => OPEN,
+        false => "keys use letters, digits, `_`, `-`, `.` and `/` between folders",
+    }))
 }
 
 /// A bare word of a directive's arguments, or the text of a named value.
@@ -804,6 +821,13 @@ impl<'a> Args<'a> {
     fn named_id(&mut self, name: &'static str) -> Result<Option<String>> {
         self.take_named(name)
             .map(|word| check_id(word.text, word.span, name).map(|()| word.text.to_owned()))
+            .transpose()
+    }
+
+    /// The id given as `name=`, which may have variables in it.
+    fn open_id(&mut self, name: &'static str) -> Result<Option<String>> {
+        self.take_named(name)
+            .map(|word| check_open_id(word.text, word.span, name).map(|()| word.text.to_owned()))
             .transpose()
     }
 

@@ -10,6 +10,7 @@ use crate::{
     diagnostic::{Code, Diagnostic, Problem},
     directive::{expression, parse_actions, parse_directive, split_name},
     inline::{InlineParser, parse_inline},
+    name::fill_name,
     scan::{Cursor, is_id, is_key},
     span::{LineIndex, Span, Trivia},
 };
@@ -733,7 +734,9 @@ fn dialogue_header(cursor: &mut Cursor<'_>) -> Result<Dialogue, Problem> {
                 Some(key) if !key.is_empty() && key.chars().all(is_key) => {
                     voice.replace(key.to_owned())
                 }
-                None if !part.is_empty() && part.chars().all(is_id) => {
+                None if !part.is_empty()
+                    && fill_name(part, |_| "x".to_owned()).chars().all(is_id) =>
+                {
                     expression.replace(part.to_owned())
                 }
                 _ => {

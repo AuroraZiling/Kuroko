@@ -3,6 +3,7 @@ import { Input as Base } from "nsh/base";
 
 import { follow } from "kuroko-player-ui";
 
+import { focusing } from "./focus";
 import { Icon, type IconName } from "./Icon";
 import { FIELD } from "./surface";
 
@@ -30,6 +31,7 @@ export interface TextInputProps {
 /** A text field that keeps its own draft while it is being typed in. */
 export function TextInput(props: TextInputProps) {
   const draft = signal(untracked(() => props.value));
+  const arrive = focusing();
   let input: InputRef | undefined;
   let editing = false;
   let dropped = false;
@@ -56,6 +58,7 @@ export function TextInput(props: TextInputProps) {
       <Base
         ref={(ref) => {
           input = ref;
+          arrive(ref);
         }}
         accessibilityLabel={props.label}
         value={draft()}

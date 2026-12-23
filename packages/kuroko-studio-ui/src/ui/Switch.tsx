@@ -1,6 +1,7 @@
 import { Text, View } from "nsh";
 import { Switch as Base } from "nsh/base";
 
+import { focusing } from "./focus";
 import { RING } from "./surface";
 
 export interface SwitchProps {
@@ -15,6 +16,7 @@ export interface SwitchProps {
 export function Switch(props: SwitchProps) {
   return (
     <Base
+      ref={focusing()}
       accessibilityLabel={props.label}
       checked={props.checked}
       onChange={({ checked }) => props.onChange(checked)}

@@ -1,6 +1,7 @@
 import { Text, View } from "nsh";
 import { Combobox as BaseCombobox, Select as Base } from "nsh/base";
 
+import { focusing } from "./focus";
 import { Icon } from "./Icon";
 import { FIELD, POPUP, POPUP_ROW } from "./surface";
 
@@ -38,6 +39,7 @@ export function Select(props: SelectProps) {
   const plain = () => props.variant === "plain";
   return (
     <Base
+      ref={focusing()}
       accessibilityLabel={props.label}
       items={props.options as Option[]}
       value={props.value}
@@ -101,6 +103,7 @@ export function Suggest(props: SuggestProps) {
   };
   return (
     <BaseCombobox
+      ref={focusing()}
       accessibilityLabel={props.label}
       items={options()}
       value={props.value === "" ? [] : [props.value]}

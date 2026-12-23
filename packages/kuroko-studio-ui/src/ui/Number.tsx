@@ -3,6 +3,7 @@ import { NumberInput as Base, Slider as BaseSlider } from "nsh/base";
 
 import { follow } from "kuroko-player-ui";
 
+import { focusing } from "./focus";
 import { Icon } from "./Icon";
 import { FIELD } from "./surface";
 
@@ -34,6 +35,7 @@ export function NumberInput(props: NumberInputProps) {
   const step = "h-4.25 w-7 items-center justify-center hover:bg-hover active:bg-press";
   return (
     <Base
+      ref={focusing()}
       accessibilityLabel={props.label}
       value={draft()}
       min={props.min}

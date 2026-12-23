@@ -4,6 +4,7 @@
 export { Button, ButtonFace, type ButtonProps, IconButton, type IconButtonProps } from "./Button";
 export { ColorInput, type ColorInputProps } from "./Color";
 export { Dialog, type DialogProps } from "./Dialog";
+export { focusNext } from "./focus";
 export { Icon, type IconName, type IconProps } from "./Icon";
 export { Field, type FieldProps, TextInput, type TextInputProps } from "./Input";
 export { type Command, type Commands, ContextMenu, Menu } from "./Menu";

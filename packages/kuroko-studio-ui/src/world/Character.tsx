@@ -1,6 +1,7 @@
 import type { Accessor, JSX } from "nsh";
 import { Text, View } from "nsh";
 
+import { colorsOf } from "../look/colors";
 import type { CharacterCard } from "../native/types";
 import type { Studio } from "../studio";
 import { ColorInput, Field, IconButton, NumberInput, Section, Sheet, Slider, Tabs, TextInput } from "../ui";
@@ -59,7 +60,7 @@ export function Character(props: { studio: Studio; character: Accessor<Character
               />
             </Field>
             <Field layout="row" label="Color">
-              <ColorInput label="Color" value={character().theme_color} onChange={(value) => set(["theme_color"], value)} />
+              <ColorInput label="Color" swatches={colorsOf(studio.snapshot())} value={character().theme_color} onChange={(value) => set(["theme_color"], value)} />
             </Field>
           </Section>
         </View>

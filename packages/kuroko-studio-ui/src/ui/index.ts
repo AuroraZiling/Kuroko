@@ -2,7 +2,7 @@
 // each is used.
 
 export { Button, ButtonFace, type ButtonProps, IconButton, type IconButtonProps } from "./Button";
-export { ColorInput, type ColorInputProps } from "./Color";
+export { ColorInput, type ColorInputProps, type Swatch } from "./Color";
 export { Dialog, type DialogProps } from "./Dialog";
 export { focusNext } from "./focus";
 export { Icon, type IconName, type IconProps } from "./Icon";

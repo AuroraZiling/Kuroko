@@ -12,6 +12,7 @@ import {
 
 import type { Buffer } from "../buffer";
 import { type Point, Spot } from "../library/hand";
+import { colorsOf } from "../look/colors";
 import type { Studio } from "../studio";
 import { Button, ColorInput, Icon, type IconName, Menu, Popover, POPUP, RING, Slider } from "../ui";
 import { COLUMN, VIEWS } from "./Blocks";
@@ -500,7 +501,7 @@ function MarkBar(props: { visual: Visual }): JSX.Element {
         }
       >
         <View class="w-60 gap-3">
-          <ColorInput label="Color of the text" value={color()} onChange={(value) => editor.run(setMark("color", { color: value }))} />
+          <ColorInput label="Color of the text" swatches={colorsOf(props.visual.studio.snapshot())} value={color()} onChange={(value) => editor.run(setMark("color", { color: value }))} />
           <If when={active("color")}>
             <Button size="sm" class="self-start" onPress={() => editor.run(unsetMark("color"))}>
               As the rest

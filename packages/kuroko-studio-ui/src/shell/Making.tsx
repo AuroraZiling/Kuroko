@@ -1,6 +1,7 @@
 import { type JSX, signal, View } from "nsh";
 import { follow } from "kuroko-player-ui";
 
+import { colorsOf } from "../look/colors";
 import type { Made, Studio } from "../studio";
 import { ColorInput, Dialog, Field, TextInput } from "../ui";
 
@@ -79,7 +80,7 @@ function Somebody(props: { studio: Studio }): JSX.Element {
           <TextInput label="Name" autoFocus value={name()} placeholder="Rin" onInput={name.set} />
         </Field>
         <Field label="Color" hint="It tints the nameplate and the placeholders.">
-          <ColorInput label="Color" value={color()} onChange={color.set} />
+          <ColorInput label="Color" swatches={colorsOf(studio.snapshot())} value={color()} onChange={color.set} />
         </Field>
       </View>
     </Dialog>

@@ -1,0 +1,37 @@
+// The colors a game has, and whether its words can be read on them.
+
+import { contrast, parseColor, type Rgba } from "kuroko-player-ui";
+
+import type { Snapshot } from "../native/types";
+import type { Swatch } from "../ui";
+
+/** The colors of the cast and of the theme, each once. */
+export function colorsOf({ characters, look }: Snapshot): Swatch[] {
+  const all = [
+    ...characters.map(({ name, theme_color }) => ({ name, color: theme_color })),
+    { name: "Accent", color: look.accent },
+    { name: "Nameplate", color: look.nameplate_bg },
+    { name: "Dialogue text", color: look.dialogue_text },
+  ];
+  const known = new Set<string>();
+  return all.filter(({ color }) => {
+    const same = color.toLowerCase();
+    return !known.has(same) && known.add(same);
+  });
+}
+
+/** What WCAG asks of text of this size. */
+const READABLE = 4.5;
+
+/** `color` before something that is wholly dark or bright: `0` or `255`. */
+const before = ([red, green, blue, alpha]: Rgba, behind: number) =>
+  `rgb(${[red, green, blue].map((part) => Math.round(part * alpha + behind * (1 - alpha))).join(", ")})`;
+
+/** The pictures that `text` cannot be read on in a `box` which lets some of them through. */
+export function hardToRead(text: string, box: string): "bright" | "dark" | "any" | null {
+  const color = parseColor(box);
+  if (color === null) return null;
+  const hard = (behind: number) => contrast(text, before(color, behind)) < READABLE;
+  const [dark, bright] = [hard(0), hard(255)];
+  return dark && bright ? "any" : dark ? "dark" : bright ? "bright" : null;
+}

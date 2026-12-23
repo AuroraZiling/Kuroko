@@ -36,6 +36,8 @@ pub enum AssetKind {
     Font,
     /// A picture the theme draws a box with.
     Ui,
+    /// The program of a screen effect.
+    Effect,
     /// The TSX or TypeScript module of an `@call` target.
     Module,
 }
@@ -61,6 +63,7 @@ impl AssetKind {
             AssetKind::Mask => "mask",
             AssetKind::Font => "font",
             AssetKind::Ui => "ui",
+            AssetKind::Effect => "effect",
             AssetKind::Module => "module",
         }
     }
@@ -69,7 +72,7 @@ impl AssetKind {
     pub fn named(name: &str) -> Option<Self> {
         use AssetKind::*;
         let kinds = [
-            Bg, Cg, Sprite, Prop, Bgm, Bgs, Se, Voice, Video, Mask, Font, Ui, Module,
+            Bg, Cg, Sprite, Prop, Bgm, Bgs, Se, Voice, Video, Mask, Font, Ui, Effect, Module,
         ];
         kinds.into_iter().find(|kind| kind.as_str() == name)
     }
@@ -89,6 +92,7 @@ impl AssetKind {
             AssetKind::Mask => &["assets/masks/"],
             AssetKind::Font => &["assets/fonts/"],
             AssetKind::Ui => &["assets/ui/"],
+            AssetKind::Effect => &["assets/effects/"],
             AssetKind::Module => &["ui/"],
         }
     }
@@ -117,6 +121,7 @@ impl AssetKind {
             AssetKind::Bgm | AssetKind::Bgs | AssetKind::Se | AssetKind::Voice => SOUNDS,
             AssetKind::Video => VIDEOS,
             AssetKind::Font => FONTS,
+            AssetKind::Effect => &["wgsl"],
             AssetKind::Module => &["tsx", "ts"],
         }
     }

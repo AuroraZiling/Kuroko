@@ -3,9 +3,9 @@
 use std::path::Path;
 
 use anyhow::Context as _;
-use kuroko_project::{CheckReport, DirSource, LoadedProject, MANIFEST_FILE, Project, check};
+use kuroko_project::{CheckReport, DirSource, LoadedProject, MANIFEST_FILE, Project};
 
-use crate::finding::Finding;
+use crate::{effects::check, finding::Finding};
 
 /// A game and what is wrong with it.
 pub struct Game {

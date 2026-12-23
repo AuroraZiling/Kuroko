@@ -1,6 +1,10 @@
 //! The stage as a GPU view of NSH.
 
-use std::{collections::VecDeque, path::PathBuf, time::Duration};
+use std::{
+    collections::{BTreeMap, VecDeque},
+    path::PathBuf,
+    time::Duration,
+};
 
 use nsh_core::{JsonValue, Rgba};
 use nsh_gpu::{GpuContext, GpuFrame, GpuRenderer, wgpu};
@@ -24,6 +28,7 @@ const PATIENCE: f64 = 1.5;
 /// - `paused`: what moves by itself stands still, as under a menu.
 /// - `calm`: the player asked for less motion.
 /// - `background`: what cards of backgrounds are headed with.
+/// - `effects`: the programs of the game's own effects, by name.
 ///
 /// Where nothing is, the view's own background shows. The event
 /// `drawn { turn }` says which state is on the screen, once its pictures are,
@@ -45,6 +50,7 @@ pub struct StageView {
     calm: bool,
     ground: Option<Rgba>,
     background: Option<String>,
+    effects: BTreeMap<String, String>,
     /// How long it was not paused, and when that was counted.
     alive: Duration,
     counted: Duration,
@@ -72,6 +78,13 @@ impl StageView {
     /// Fills what nothing covers with `ground`.
     pub fn with_ground(mut self, ground: Rgba) -> Self {
         self.ground = Some(ground);
+        self
+    }
+
+    /// Draws the effects that Kuroko does not have with these programs, by
+    /// name: [`Project::effect_programs`](kuroko_project::Project::effect_programs).
+    pub fn with_effects(mut self, programs: BTreeMap<String, String>) -> Self {
+        self.effects = programs;
         self
     }
 
@@ -174,6 +187,7 @@ impl GpuRenderer for StageView {
         if let Some(factory) = self.factory.take() {
             painter.set_factory(factory);
         }
+        painter.set_effects(&self.effects);
         painter.fetch(&self.ahead);
         self.painter = Some(painter);
         self.dress();
@@ -199,6 +213,12 @@ impl GpuRenderer for StageView {
                 self.background = read(name, value);
                 self.dress();
             }
+            "effects" => {
+                self.effects = read(name, value).unwrap_or_default();
+                if let Some(painter) = &mut self.painter {
+                    painter.set_effects(&self.effects);
+                }
+            }
             _ => log::warn!("the stage has no prop `{name}`"),
         }
     }
@@ -215,6 +235,7 @@ impl GpuRenderer for StageView {
         }
         let now = frame.time().as_secs_f64();
         let (view, format) = ((frame.width(), frame.height()), frame.format());
+        let scale = frame.scale();
         let target = frame.target().clone();
         let Some(painter) = &mut self.painter else {
             return;
@@ -230,8 +251,8 @@ impl GpuRenderer for StageView {
         };
         self.moving = !self.states.is_empty();
         if let Some(shot) = self.scene.shot(now) {
-            painter.draw(frame.encoder(), (&target, format), &shot, self.alive);
-            let lives = shot.lives() || painter.acting();
+            painter.draw(frame.encoder(), (&target, format), &shot, self.alive, scale);
+            let lives = shot.lives() || painter.lives(&shot) || painter.acting();
             self.moving |= self.scene.moving(now) || (lives && !self.paused && !self.calm);
         } else {
             painter.clear(frame.encoder(), (&target, format));

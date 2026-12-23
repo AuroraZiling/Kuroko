@@ -149,7 +149,7 @@ fn names_can_have_variables_in_them() {
         ("@bg {{place}}/../secret", "between folders"),
         ("@show {{who}}", "not a valid character id"),
         ("@bgs {{id}} wind", "expected an ambience id"),
-        ("@fx {{effect}}", "unknown effect"),
+        ("@fx {{effect}}", "not a valid effect id"),
     ] {
         let found = problem(line);
         assert!(found.contains(message), "{line}: {found}");
@@ -276,7 +276,12 @@ fn fx_names_are_checked() {
         panic!()
     };
     assert!(clear);
-    assert!(problem("@fx vignete").contains("did you mean `vignette`?"));
+    // A game may have it: only the check of the project knows.
+    let Directive::Fx { effect, .. } = directive("@fx ripple") else {
+        panic!()
+    };
+    assert_eq!(effect, "ripple");
+    assert!(problem("@fx rip/ple").contains("not a valid effect id"));
 }
 
 #[test]

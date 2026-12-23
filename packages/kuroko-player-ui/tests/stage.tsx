@@ -10,9 +10,10 @@ import "kuroko/runtime";
 
 import { type Player, StageRenderer, type StageState, StageView } from "../src/index";
 
-const { root, states, width, height } = host.params as unknown as {
+const { root, states, effects, width, height } = host.params as unknown as {
   root: string;
   states: StageState[];
+  effects: Record<string, string>;
   width: number;
   height: number;
 };
@@ -23,7 +24,7 @@ const url = (path: string) => root + path;
 const player = {
   url,
   stage: () => states[at()]!,
-  game: () => ({ stage: states[at()]!.snapshot }),
+  game: () => ({ stage: states[at()]!.snapshot, effects }),
   loadWith() {},
 } as unknown as Player;
 
@@ -32,7 +33,7 @@ mount(() => (
     <View class="flex-1 bg-stage">
       <View class="flex-row">
         <View class="overflow-hidden" style={{ width, height }}>
-          <StageRenderer state={{ ...states[at()]!, instant: true }} url={url} width={width} height={height} paused />
+          <StageRenderer state={{ ...states[at()]!, instant: true }} url={url} width={width} height={height} programs={effects} paused />
         </View>
         <View class="overflow-hidden" style={{ width, height }}>
           <StageView player={player} width={width} height={height} paused />

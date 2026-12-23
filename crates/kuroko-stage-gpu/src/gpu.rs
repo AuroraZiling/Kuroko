@@ -3,6 +3,7 @@
 use std::{collections::HashMap, num::NonZeroU64, sync::Arc};
 
 use bytemuck::{Pod, Zeroable};
+use nsh_core::shader::Shader;
 use nsh_gpu::wgpu;
 
 use crate::shelf::{Pixels, Texture};
@@ -141,6 +142,10 @@ pub(crate) struct Gpu {
     pipeline_layout: wgpu::PipelineLayout,
     sampler: wgpu::Sampler,
     pipelines: HashMap<(Program, wgpu::TextureFormat), wgpu::RenderPipeline>,
+    /// What the effects of games are drawn with, as NSH's shaders are.
+    effect_layout: wgpu::BindGroupLayout,
+    /// By the program's hash; `None` for what the graphics card refused.
+    effects: HashMap<(u64, wgpu::TextureFormat), Option<wgpu::RenderPipeline>>,
     /// Stands in where there is no picture: a clear one.
     blank: Texture,
     params: wgpu::Buffer,
@@ -183,6 +188,35 @@ impl Gpu {
                 picture(4),
             ],
         });
+        let block = |binding| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+            ty: wgpu::BindingType::Buffer {
+                ty: wgpu::BufferBindingType::Uniform,
+                has_dynamic_offset: true,
+                min_binding_size: None,
+            },
+            count: None,
+        };
+        let effect_layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("kuroko effect"),
+            entries: &[
+                block(0),
+                block(1),
+                wgpu::BindGroupLayoutEntry {
+                    binding: 2,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+                // The stage. The rest are the pictures of NSH's transitions
+                // and glass, which an effect has not.
+                picture(3),
+                picture(4),
+                picture(5),
+                picture(6),
+            ],
+        });
         let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("kuroko stage"),
             bind_group_layouts: &[Some(&layout)],
@@ -204,6 +238,8 @@ impl Gpu {
             pipeline_layout,
             sampler,
             pipelines: HashMap::new(),
+            effect_layout,
+            effects: HashMap::new(),
             blank,
             params,
             noted: Vec::new(),
@@ -264,6 +300,116 @@ impl Gpu {
                 cache: None,
             });
         self.pipelines.insert((program, format), pipeline);
+    }
+
+    /// Makes the effect of a game ready to draw into `format`, and says whether
+    /// the graphics card takes it.
+    pub(crate) fn effect_ready(&mut self, shader: &Shader, format: wgpu::TextureFormat) -> bool {
+        let key = (shader.hash(), format);
+        if let Some(known) = self.effects.get(&key) {
+            return known.is_some();
+        }
+        let device = &self.device;
+        // It was checked already, but the last word is the driver's.
+        let scope = device.push_error_scope(wgpu::ErrorFilter::Validation);
+        let module = device.create_shader_module(wgpu::ShaderModuleDescriptor {
+            label: Some("kuroko effect"),
+            source: wgpu::ShaderSource::Wgsl(shader.wgsl().into()),
+        });
+        let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("kuroko effect"),
+            bind_group_layouts: &[Some(&self.effect_layout)],
+            immediate_size: 0,
+        });
+        let pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+            label: Some("kuroko effect"),
+            layout: Some(&layout),
+            vertex: wgpu::VertexState {
+                module: &module,
+                entry_point: Some("nsh_vertex"),
+                compilation_options: Default::default(),
+                buffers: &[],
+            },
+            primitive: Default::default(),
+            depth_stencil: None,
+            multisample: Default::default(),
+            fragment: Some(wgpu::FragmentState {
+                module: &module,
+                entry_point: Some("nsh_fragment"),
+                compilation_options: Default::default(),
+                targets: &[Some(format.into())],
+            }),
+            multiview_mask: None,
+            cache: None,
+        });
+        let refused = pollster::block_on(scope.pop());
+        if let Some(error) = &refused {
+            log::error!("the graphics card refuses an effect: {error}");
+        }
+        let pipeline = refused.is_none().then_some(pipeline);
+        self.effects.insert(key, pipeline).is_none() && self.effects[&key].is_some()
+    }
+
+    /// Draws `stage` into `target` through an effect that is ready. Its
+    /// parameters are at `params`: NSH's own, and then the effect's.
+    pub(crate) fn effect(
+        &self,
+        encoder: &mut wgpu::CommandEncoder,
+        (target, format): (&wgpu::TextureView, wgpu::TextureFormat),
+        shader: &Shader,
+        params: [u32; 2],
+        stage: &Texture,
+    ) {
+        let Some(Some(pipeline)) = self.effects.get(&(shader.hash(), format)) else {
+            return;
+        };
+        let block = || {
+            wgpu::BindingResource::Buffer(wgpu::BufferBinding {
+                buffer: &self.params,
+                offset: 0,
+                size: NonZeroU64::new(STRIDE),
+            })
+        };
+        let picture = |texture: &'_ Texture| texture.view.clone();
+        let (stage, blank) = (picture(stage), picture(&self.blank));
+        let resources = [
+            block(),
+            block(),
+            wgpu::BindingResource::Sampler(&self.sampler),
+            wgpu::BindingResource::TextureView(&stage),
+            wgpu::BindingResource::TextureView(&blank),
+            wgpu::BindingResource::TextureView(&blank),
+            wgpu::BindingResource::TextureView(&blank),
+        ];
+        let entries: Vec<_> = resources
+            .into_iter()
+            .zip(0..)
+            .map(|(resource, binding)| wgpu::BindGroupEntry { binding, resource })
+            .collect();
+        let group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: None,
+            layout: &self.effect_layout,
+            entries: &entries,
+        });
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("kuroko effect"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: target,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        pass.set_pipeline(pipeline);
+        pass.set_bind_group(0, &group, &params);
+        pass.draw(0..3, 0..1);
     }
 
     /// Notes the parameters of a draw and returns where they are.

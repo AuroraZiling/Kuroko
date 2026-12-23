@@ -30,6 +30,8 @@ export interface GameInfo {
   title_image: string | null;
   /** The font files of the game, those its theme names first. */
   fonts: string[];
+  /** The programs of the game's own screen effects (`assets/effects/*.wgsl`), by name. */
+  effects: Record<string, string>;
   cast: { id: string; name: string; color: string }[];
   voiced: boolean;
   gallery: boolean;

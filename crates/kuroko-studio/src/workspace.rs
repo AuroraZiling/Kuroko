@@ -18,12 +18,12 @@ use std::{
 
 use kuroko_project::{
     CheckReport, DirSource, LoadError, LoadedProject, MANIFEST_FILE, Project, ProjectSource,
-    SourceError, check, read_text,
+    SourceError, read_text,
 };
 use kuroko_script::Diagnostic;
 use kuroko_tools::{
     cache::{self, CACHE},
-    fault, files, live,
+    check, fault, files, live,
 };
 use serde::{Deserialize, Serialize};
 use thiserror::Error;

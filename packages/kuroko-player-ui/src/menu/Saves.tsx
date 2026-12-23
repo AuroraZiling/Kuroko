@@ -74,6 +74,7 @@ function Slot(props: SlotProps) {
                       url={player.url}
                       width={props.width - 2}
                       height={height()}
+                      programs={player.game().effects}
                       paused
                     />
                   </Presence>

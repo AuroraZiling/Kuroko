@@ -1,6 +1,6 @@
 //! Finding and reading the game a player runs.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -75,6 +75,8 @@ pub struct GameInfo {
     pub theme: kuroko_project::ResolvedTheme,
     /// The font files of the game, those its theme names first.
     pub fonts: Vec<String>,
+    /// The programs of the game's own screen effects, by name.
+    pub effects: BTreeMap<String, String>,
     /// The corner of the built-in HUD.
     pub hud: kuroko_project::HudPosition,
     /// Whether `ui/HudOverlay.tsx` takes the place of the built-in HUD.
@@ -240,6 +242,7 @@ impl Game {
             },
             theme: project.look(),
             fonts: fonts(project),
+            effects: project.effect_programs(),
             hud: project.theme.hud.position,
             custom_hud: project.has_custom_hud(),
             custom_ui: project.has_custom_ui(),

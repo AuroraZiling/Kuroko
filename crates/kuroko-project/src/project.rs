@@ -27,6 +27,12 @@ pub const MANIFEST_FILE: &str = "kuroko.json";
 pub const THEME_FILE: &str = "theme.json";
 pub(crate) const EXTENSIONS_FILE: &str = "ui/extensions.json";
 pub(crate) const SCENE_SUFFIX: &str = ".scene.md";
+pub(crate) const EFFECT_FOLDER: &str = "assets/effects/";
+pub(crate) const EFFECT_SUFFIX: &str = ".wgsl";
+/// What stands before the source of an effect, on its first line: how strong
+/// it is, from 0 to 1. A block of uniforms takes a multiple of 16 bytes on
+/// some graphics cards.
+pub const EFFECT_UNIFORMS: &str = "struct Uniforms { @size(16) amount: f32 } ";
 
 /// Why there is no project to work with at all.
 #[derive(Debug, Error)]
@@ -145,6 +151,8 @@ pub struct Project {
     pub(crate) scenes: BTreeMap<String, Scene>,
     /// `locales/*.json`, by language.
     pub(crate) translations: BTreeMap<String, Translation>,
+    /// `assets/effects/*.wgsl`, by name.
+    pub(crate) effects: BTreeMap<String, String>,
     pub(crate) files: BTreeSet<String>,
     pub(crate) data: DataFiles,
 }
@@ -263,6 +271,14 @@ impl Project {
             translations.insert(language, translation);
         }
 
+        let mut effects = BTreeMap::new();
+        for path in matching(&files, EFFECT_FOLDER, EFFECT_SUFFIX) {
+            let name = &path[EFFECT_FOLDER.len()..path.len() - EFFECT_SUFFIX.len()];
+            if let Some(text) = text(path, &mut diagnostics) {
+                effects.insert(name.to_owned(), text);
+            }
+        }
+
         let mut scenes: BTreeMap<String, Scene> = BTreeMap::new();
         for path in matching(&files, "scenes/", SCENE_SUFFIX) {
             let Some(text) = text(path, &mut diagnostics) else {
@@ -295,6 +311,7 @@ impl Project {
             lore,
             scenes,
             translations,
+            effects,
             files,
             data,
         };
@@ -317,6 +334,22 @@ impl Project {
     /// Every scene, by id.
     pub fn scenes(&self) -> impl Iterator<Item = &Scene> {
         self.scenes.values()
+    }
+
+    /// The screen effects the project brings itself, by name, each with what
+    /// its file says.
+    pub fn effects(&self) -> impl Iterator<Item = (&str, &str)> {
+        let effects = self.effects.iter();
+        effects.map(|(name, source)| (name.as_str(), source.as_str()))
+    }
+
+    /// The same as programs for a renderer.
+    pub fn effect_programs(&self) -> BTreeMap<String, String> {
+        let program = |(name, source): (&str, &str)| {
+            let program = format!("{EFFECT_UNIFORMS}{source}");
+            (name.to_owned(), program)
+        };
+        self.effects().map(program).collect()
     }
 
     /// The parts of the player the project brings itself.

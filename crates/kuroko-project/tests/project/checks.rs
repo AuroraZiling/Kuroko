@@ -1,4 +1,4 @@
-use kuroko_project::AssetKind;
+use kuroko_project::{AssetKind, Project, ProjectBundle};
 use kuroko_script::{Code, Diagnostic};
 
 use crate::{assert_only, findings, report, scene_findings, source};
@@ -385,6 +385,37 @@ fn names_with_variables_are_checked_against_what_there_is() {
     }
     let source = source("## start\n@bg {{player.name}}\n@ending done\n");
     assert_eq!(report(&source).variables["player.name"].len(), 1);
+}
+
+#[test]
+fn w001_effects() {
+    let source =
+        source("## start\n@fx rain\n@fx ripple\n@fx vignete\n@fx rippel clear\n@ending done\n")
+            .with(
+                "assets/effects/ripple.wgsl",
+                "fn shade(uv: vec2f) -> vec4f {}",
+            );
+    let report = report(&source);
+    let help = |key: &str| {
+        let found = report.diagnostics.iter().find(|d| d.message.contains(key));
+        found.unwrap().help.clone().unwrap()
+    };
+    assert_eq!(report.unresolved.len(), 2);
+    assert_eq!(
+        help("vignete"),
+        "did you mean `vignette`? Otherwise add assets/effects/vignete.wgsl"
+    );
+    assert!(help("rippel").starts_with("did you mean `ripple`?"));
+
+    let project = Project::load(&source).unwrap().project;
+    let programs = project.effect_programs();
+    assert!(programs["ripple"].ends_with("fn shade(uv: vec2f) -> vec4f {}"));
+    // The web has the text in its bundle.
+    let bundle = ProjectBundle::new(&source).unwrap();
+    assert_eq!(
+        Project::load(&bundle).unwrap().project.effect_programs(),
+        programs
+    );
 }
 
 #[test]

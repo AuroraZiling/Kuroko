@@ -2,8 +2,8 @@
 
 use crate::{
     ast::{
-        Action, Animation, AssignOp, CallDirective, Directive, EASINGS, EFFECTS, JumpTarget,
-        ModeChange, Placement, RULE, SPRITE_ANIMATIONS, Slot, StopTarget, TRANSITIONS,
+        Action, Animation, AssignOp, CallDirective, Directive, EASINGS, JumpTarget, ModeChange,
+        Placement, RULE, SPRITE_ANIMATIONS, Slot, StopTarget, TRANSITIONS,
     },
     diagnostic::{Problem, did_you_mean},
     expr::{Expr, ExprError, parse_expr},
@@ -265,7 +265,7 @@ fn parse_named(name: &str, name_span: Span, rest: &str, base: usize) -> Result<D
         }
         "fx" => {
             let word = args.word("an effect")?;
-            check_name(word.text, word.span, "effect", &EFFECTS)?;
+            check_id(word.text, word.span, "effect")?;
             Directive::Fx {
                 effect: word.text.to_owned(),
                 intensity: args.number("intensity", 0.0, 1.0)?,

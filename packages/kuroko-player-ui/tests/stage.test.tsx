@@ -82,8 +82,22 @@ const STAGES: [name: string, state: StageState, mean: number, visible: number][]
   ],
   ["film", stage({ characters: two, effects: [{ name: "sepia", intensity: 0.8 }, { name: "vignette", intensity: 1 }] }), 1.5, 0.01],
   ["blur", stage({ characters: two, effects: [{ name: "blur", intensity: 0.6 }] }), 3, 0.05],
+  [
+    "own-effects",
+    stage({ characters: two, effects: [{ name: "sepia", intensity: 0.4 }, { name: "ripple", intensity: 1 }, { name: "night", intensity: 0.7 }] }),
+    2,
+    0.03,
+  ],
   ["cover", stage({ width: 1440, height: 1080, fit_mode: "cover_safe", characters: two }), 1, 0.01],
 ];
+
+const program = (shade: string) => `struct Uniforms { @size(16) amount: f32 } fn shade(uv: vec2f) -> vec4f { ${shade} }`;
+
+/** What a game's own effects are, as the player gets them. */
+const EFFECTS = {
+  night: program("let c = sample_content(uv); return vec4f(mix(c.rgb, c.rgb * vec3f(0.3, 0.4, 0.8), uniforms.amount), c.a);"),
+  ripple: program("return sample_content(uv + vec2f(sin(uv.y * 40.0), 0.0) * 0.02 * uniforms.amount);"),
+};
 
 /** One call may only take so long: the work on a picture is done some rows at a time. */
 const ROWS = 48;
@@ -153,7 +167,7 @@ async function show(states: StageState[]): Promise<{ app: App; draws: boolean }>
     platform: "windows",
     width: WIDTH * 2,
     height: HEIGHT + 40,
-    host: { params: { root: ROOT, states, width: WIDTH, height: HEIGHT } },
+    host: { params: { root: ROOT, states, effects: EFFECTS, width: WIDTH, height: HEIGHT } },
   });
   const draws = await app.screenshot().then(
     () => true,

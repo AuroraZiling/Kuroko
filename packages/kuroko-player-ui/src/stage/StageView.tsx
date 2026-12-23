@@ -36,6 +36,7 @@ function Views(props: StageViewProps & { over?: boolean }) {
         url={props.player.url}
         width={props.width}
         height={props.height}
+        programs={props.player.game().effects}
         paused={props.paused}
         over={props.over}
       />
@@ -44,9 +45,9 @@ function Views(props: StageViewProps & { over?: boolean }) {
 }
 
 const GpuStage = gpuView<
-  { stage: object; ahead: readonly string[]; paused: boolean; calm: boolean; background: string },
+  { stage: object; ahead: readonly string[]; paused: boolean; calm: boolean; background: string; effects: object },
   { drawn: { turn: number }; loaded: { files: readonly string[] } }
->("kuroko.stage", { props: ["stage", "ahead", "paused", "calm", "background"], events: ["drawn", "loaded"] });
+>("kuroko.stage", { props: ["stage", "ahead", "paused", "calm", "background", "effects"], events: ["drawn", "loaded"] });
 
 /** A stage that is not on the screen after this long is drawn with views. It waits up to 1.5 s for pictures itself. */
 const LATE_MS = 2500;
@@ -95,6 +96,7 @@ function Drawn(props: StageViewProps) {
         paused={props.paused ?? false}
         calm={reduceMotion()}
         background={t("stage.background")}
+        effects={player.game().effects}
         onDrawn={drawn}
         onLoaded={pictures.loaded}
       />

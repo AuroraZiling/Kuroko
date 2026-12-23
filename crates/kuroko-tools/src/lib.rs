@@ -8,6 +8,7 @@
 
 pub mod cache;
 pub mod change;
+mod effects;
 pub mod export;
 pub mod fault;
 pub mod files;
@@ -23,6 +24,7 @@ pub mod report;
 pub mod ui;
 pub mod yaml_edit;
 
+pub use effects::check;
 pub use finding::Finding;
 pub use game::Game;
 

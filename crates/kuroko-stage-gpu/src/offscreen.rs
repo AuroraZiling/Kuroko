@@ -1,6 +1,6 @@
 //! The stage without a window.
 
-use std::{path::PathBuf, time::Duration};
+use std::{collections::BTreeMap, path::PathBuf, time::Duration};
 
 use image::RgbaImage;
 use kuroko_vm::StageSnapshot;
@@ -85,11 +85,13 @@ impl Offscreen {
     }
 
     /// The stage once everything on it is in its place, `width` pixels wide.
-    /// Its files are in `root`. A card stands in for a video.
+    /// Its files are in `root`, and `effects` has the programs of the game's own
+    /// effects. A card stands in for a video.
     pub fn still(
         &self,
         mut snapshot: StageSnapshot,
         root: impl Into<PathBuf>,
+        effects: BTreeMap<String, String>,
         width: u32,
     ) -> Result<RgbaImage, OffscreenError> {
         let shape = f64::from(snapshot.height.max(1)) / f64::from(snapshot.width.max(1));
@@ -97,7 +99,8 @@ impl Offscreen {
         if let Some(video) = &mut snapshot.video {
             video.path = None;
         }
-        let mut stage = StageView::new().with_root(root).with_ground(GROUND);
+        let stage = StageView::new().with_root(root).with_ground(GROUND);
+        let mut stage = stage.with_effects(effects);
         stage.show(StageState::settled(snapshot));
         self.take(&mut stage, (width, height), MOMENT)
     }

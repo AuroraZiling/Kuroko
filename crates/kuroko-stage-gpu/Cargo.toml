@@ -17,7 +17,7 @@ image.workspace = true
 kuroko-project.workspace = true
 kuroko-vm.workspace = true
 log.workspace = true
-nsh-core.workspace = true
+nsh-core = { workspace = true, features = ["shader"] }
 nsh-gpu.workspace = true
 pollster.workspace = true
 serde.workspace = true

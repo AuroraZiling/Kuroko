@@ -60,7 +60,7 @@ pub(crate) fn run(
     vm.finish_beat();
     let snapshot = vm.snapshot();
     let width = width.unwrap_or(snapshot.width);
-    let picture = Offscreen::open()?.still(snapshot, dir, width)?;
+    let picture = Offscreen::open()?.still(snapshot, dir, project.effect_programs(), width)?;
     if let Some(folder) = out.parent() {
         fs::create_dir_all(folder)
             .with_context(|| format!("cannot make the folder `{}`", folder.display()))?;

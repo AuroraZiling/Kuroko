@@ -8,10 +8,10 @@ use std::{
 use anyhow::{Context as _, anyhow};
 use kuroko_project::{
     AssetKind, BeatKind, CallSpec, DirSource, ExpressionSource, LoreEntry, Project, ProjectSource,
-    Scene, SourceError, check,
+    Scene, SourceError,
 };
 use kuroko_tools::{
-    Finding, Game, import,
+    Finding, Game, check, import,
     report::{Check, Graph, Playtest},
 };
 use schemars::JsonSchema;

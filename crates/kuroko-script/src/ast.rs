@@ -696,7 +696,8 @@ pub const SPRITE_ANIMATIONS: [&str; 7] = [
     "slide_down",
     "pop",
 ];
-/// Names of `@fx` screen effects.
+/// Names of the `@fx` screen effects that every game has. A game adds its own
+/// as `assets/effects/<name>.wgsl`.
 pub const EFFECTS: [&str; 9] = [
     "sepia", "blur", "flash", "vignette", "glitch", "rain", "snow", "sakura", "dust",
 ];

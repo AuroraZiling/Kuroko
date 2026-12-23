@@ -1,5 +1,7 @@
 //! Backdrops and characters.
 
+use kuroko_project::EFFECT_UNIFORMS;
+use kuroko_stage_gpu::StageView;
 use nsh_gpu::GpuRenderer as _;
 use serde_json::json;
 
@@ -90,6 +92,59 @@ fn props_stand_among_the_characters() {
     assert_color(at(&taken, 0.5, 0.9), RED, 1);
     set.show(stage(prop(0)));
     assert_color(at(&set.take(1.0), 0.5, 0.5), RED, 1);
+}
+
+#[test]
+fn a_game_has_effects_of_its_own() {
+    let program = |body: &str| {
+        let shade = format!("fn shade(uv: vec2f) -> vec4f {{ {body} }}");
+        format!("{EFFECT_UNIFORMS}{shade}")
+    };
+    // Red and blue change places, the left half goes to the right, and a
+    // third is not a program at all.
+    let swap = "let c = sample_content(uv); return mix(c, c.bgra, uniforms.amount);";
+    let turn = "return sample_content(vec2f(1.0 - uv.x, uv.y));";
+    let effects = [("broken", "return 1;"), ("swap", swap), ("turn", turn)];
+    let effects = effects.map(|(name, body)| (name.to_owned(), program(body)));
+    let mut set = Set::new();
+    set.stage = StageView::new()
+        .with_root(set.root())
+        .with_effects(effects.into());
+    set.picture("bg.png", (64, 36), |x, _| if x < 0.5 { RED } else { GREEN });
+    let stage = |effects: &[(&str, f64)]| {
+        let mut state = state(Some("bg.png"), vec![], json!([]));
+        let effects = effects.iter();
+        let effects = effects.map(|(name, amount)| json!({ "name": name, "intensity": amount }));
+        state["snapshot"]["effects"] = effects.collect();
+        state["instant"] = json!(true);
+        state
+    };
+    let swapped = [RED[2], RED[1], RED[0], 255];
+
+    set.show(stage(&[("swap", 1.0)]));
+    let taken = set.take(0.0);
+    assert_color(at(&taken, 0.2, 0.5), swapped, 1);
+    // Half as strong it is halfway there.
+    set.show(stage(&[("swap", 0.5)]));
+    let middle = RED[0].midpoint(RED[2]);
+    assert_color(
+        at(&set.take(1.0), 0.2, 0.5),
+        [middle, RED[1], middle, 255],
+        1,
+    );
+    // One goes over the other, over what Kuroko draws itself.
+    set.show(stage(&[
+        ("broken", 1.0),
+        ("swap", 1.0),
+        ("turn", 1.0),
+        ("unknown", 1.0),
+    ]));
+    let taken = set.take(2.0);
+    assert_color(at(&taken, 0.8, 0.5), swapped, 1);
+    set.show(stage(&[("swap", 1.0), ("flash", 1.0)]));
+    assert_color(at(&set.take(3.0), 0.2, 0.5), [255; 4], 1);
+    set.show(stage(&[]));
+    assert_color(at(&set.take(4.0), 0.2, 0.5), RED, 1);
 }
 
 #[test]

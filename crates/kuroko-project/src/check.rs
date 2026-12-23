@@ -5,7 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use kuroko_script::{
     Code, Diagnostic, Expr, Span, ValueType,
     ast::{
-        Action, AssignOp, Block, BlockKind, CallDirective, Dialogue, Directive, Inline, InlineKind,
+        Action, AssignOp, Block, BlockKind, CallDirective, Dialogue, Directive, EFFECTS, Inline,
+        InlineKind,
     },
     diagnostic::did_you_mean,
     expr::{BinaryOp, ExprError, infer_type},
@@ -130,7 +131,16 @@ fn missing(project: &Project, asset: &UnresolvedAsset) -> Diagnostic {
         },
     );
     if !asset.expected.is_empty() {
-        diagnostic.help = Some(format!("add {}", asset.expected.join(", ")));
+        let add = format!("add {}", asset.expected.join(", "));
+        let own = project.effects().map(|(name, _)| name);
+        let meant = match asset.kind {
+            AssetKind::Effect => did_you_mean(&asset.key, EFFECTS.into_iter().chain(own)),
+            _ => None,
+        };
+        diagnostic.help = Some(match meant {
+            Some(name) => format!("did you mean `{name}`? Otherwise {add}"),
+            None => add,
+        });
     }
     diagnostic
 }
@@ -474,12 +484,16 @@ impl Checker<'_> {
                 }
             }
             Directive::Call(call) => self.call(scene, call, span),
+            Directive::Fx { effect, .. } => {
+                if !EFFECTS.contains(&effect.as_str()) {
+                    self.asset(scene, AssetKind::Effect, effect, None, span);
+                }
+            }
             Directive::Hide {
                 character: None, ..
             }
             | Directive::Prop { .. }
             | Directive::Camera { .. }
-            | Directive::Fx { .. }
             | Directive::Stop { .. }
             | Directive::Mode { .. }
             | Directive::Hud { .. }

@@ -5,10 +5,19 @@
 //! the weather and what colors it. A stage without effects is drawn straight
 //! into the view.
 
-use std::{collections::HashMap, path::PathBuf, sync::Arc, time::Duration};
+use std::{
+    collections::{BTreeMap, HashMap},
+    path::PathBuf,
+    sync::Arc,
+    time::Duration,
+};
 
 use kuroko_project::AssetKind;
 use kuroko_vm::{Backdrop, CharacterSnapshot, StageSnapshot};
+use nsh_core::{
+    geometry::{Percentage, Points, Size},
+    shader,
+};
 use nsh_gpu::{GpuWaker, wgpu};
 
 use crate::{
@@ -69,6 +78,8 @@ pub(crate) struct Painter {
     actors: HashMap<String, Actor>,
     /// What effects are drawn from, as large as the view.
     rooms: [Option<Arc<Texture>>; 2],
+    /// The effects the game brings itself, by name.
+    effects: HashMap<String, shader::Shader>,
     /// What cards of backgrounds are headed with.
     pub(crate) background: String,
     pub(crate) ground: wgpu::Color,
@@ -90,6 +101,7 @@ impl Painter {
             factory: None,
             actors: HashMap::new(),
             rooms: [None, None],
+            effects: HashMap::new(),
             background: "Background".to_owned(),
             ground: wgpu::Color::TRANSPARENT,
             view: (0, 0),
@@ -101,9 +113,28 @@ impl Painter {
         self.actors.clear();
     }
 
+    /// Takes the effects the game brings itself. Without a program that works
+    /// the stage is shown as it is.
+    pub(crate) fn set_effects(&mut self, programs: &BTreeMap<String, String>) {
+        let programs = programs.iter().filter_map(|(name, program)| {
+            let shader = shader::Shader::compile(program);
+            let shader = shader.map_err(|error| log::error!("the effect `{name}`: {error}"));
+            Some((name.clone(), shader.ok()?))
+        });
+        self.effects = programs.collect();
+    }
+
+    /// Whether an effect that is on moves by itself.
+    pub(crate) fn lives(&self, shot: &Shot<'_>) -> bool {
+        let own = |(name, _): &(&str, f32)| self.effects.get(*name).is_some_and(|e| e.animated());
+        shot.own_effects.iter().any(own)
+    }
+
     /// Gets ready for a picture of this size.
     pub(crate) fn begin(&mut self, view: (u32, u32), format: wgpu::TextureFormat) {
         self.gpu.warm_up(format);
+        let Self { gpu, effects, .. } = self;
+        effects.retain(|_, effect| gpu.effect_ready(effect, format));
         self.view = view;
         self.shelf.turn();
         let Self { shelf, gpu, .. } = self;
@@ -178,6 +209,7 @@ impl Painter {
         (target, format): (&wgpu::TextureView, wgpu::TextureFormat),
         shot: &Shot<'_>,
         time: Duration,
+        scale: f32,
     ) {
         let size = (self.view.0 as f32, self.view.1 as f32);
         let lens = Lens {
@@ -224,6 +256,7 @@ impl Painter {
             pictures: [Some(room), None, None],
             instances: 1,
         };
+        let own = self.own_effects(shot, time, scale);
         let ground = Some(self.ground);
         self.gpu.hand_over();
         let mut next = 0;
@@ -236,10 +269,54 @@ impl Painter {
         draws.extend(weather);
         if colors {
             let room = self.room(next, format);
+            next += 1;
             self.gpu.pass(encoder, (&room.view, format), ground, &draws);
             draws = vec![filmed(Program::Grade, room)];
         }
-        self.gpu.pass(encoder, (target, format), ground, &draws);
+        let Some((last, own)) = own.split_last() else {
+            self.gpu.pass(encoder, (target, format), ground, &draws);
+            return;
+        };
+        // Each goes over what the one before made of the stage. What is drawn
+        // reads the latest room alone, so two are enough.
+        let mut stage = self.room(next % 2, format);
+        self.gpu
+            .pass(encoder, (&stage.view, format), ground, &draws);
+        for (effect, params) in own {
+            next += 1;
+            let room = self.room(next % 2, format);
+            let onto = (&room.view, format);
+            self.gpu.effect(encoder, onto, effect, *params, &stage);
+            stage = room;
+        }
+        let (effect, params) = last;
+        self.gpu
+            .effect(encoder, (target, format), effect, *params, &stage);
+    }
+
+    /// The game's own effects that are on, and where their parameters are.
+    fn own_effects(
+        &mut self,
+        shot: &Shot<'_>,
+        time: Duration,
+        scale: f32,
+    ) -> Vec<(shader::Shader, [u32; 2])> {
+        let points = |pixels: u32| Points(pixels as f32 / scale);
+        let size = Size::new(points(self.view.0), points(self.view.1));
+        let mut own = Vec::new();
+        for (name, amount) in &shot.own_effects {
+            let Some(effect) = self.effects.get(*name).filter(|_| *amount > FAINT) else {
+                continue;
+            };
+            let none = Percentage(0.0);
+            let nsh = shader::builtins(size, time.as_secs_f32(), scale, none, Points(0.0));
+            let params = [
+                self.gpu.note(&nsh),
+                self.gpu.note(&[*amount, 0.0, 0.0, 0.0]),
+            ];
+            own.push((effect.clone(), params));
+        }
+        own
     }
 
     fn room(&mut self, i: usize, format: wgpu::TextureFormat) -> Arc<Texture> {

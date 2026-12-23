@@ -15,7 +15,7 @@ import {
 import { follow } from "../follow";
 import { motion } from "../theme";
 import { type Backdrop, spritesOf, type StageCue, type StageSnapshot } from "../runtime/protocol";
-import { Effects, EffectsState } from "./Effects";
+import { type EffectPrograms, Effects, EffectsState } from "./Effects";
 import { BackdropPlaceholder } from "./Placeholder";
 import { TRANSITIONS } from "./shaders";
 import { type Move, Sprite, SpriteState } from "./Sprite";
@@ -35,6 +35,8 @@ export interface StageRendererProps {
   /** The room there is, in points. The stage is fitted into it as the snapshot says. */
   width: number;
   height: number;
+  /** The programs of the game's own effects. Those it has at first are the ones there are. */
+  programs?: EffectPrograms;
   /** Effects that move by themselves stand still, as under a menu. */
   paused?: boolean;
   /** The same stage is drawn under it, and shows until its pictures are loaded. */
@@ -81,7 +83,7 @@ export function StageRenderer(props: StageRendererProps) {
   const transition = signal({ name: "none", duration: 0 });
   const video = signal<StageSnapshot["video"]>(null);
   const size = signal({ aspect: 16 / 9, cover: false });
-  const effects = new EffectsState();
+  const effects = new EffectsState(Object.keys(untracked(() => props.programs) ?? {}));
   const camera = { zoom: createAnimatedValue(1), x: createAnimatedValue(0), y: createAnimatedValue(0) };
   const shake = { x: createAnimatedValue(0), y: createAnimatedValue(0) };
 
@@ -170,7 +172,7 @@ export function StageRenderer(props: StageRendererProps) {
       accessibilityElementsHidden
       style={{ left: frame().x, top: frame().y, width: frame().width, height: frame().height }}
     >
-      <Effects effects={effects} paused={props.paused}>
+      <Effects effects={effects} programs={props.programs} paused={props.paused}>
         <View
           class="absolute"
           style={{

@@ -120,7 +120,7 @@ function OwnMenu(props: { player: Player; page: () => PageName; content: () => J
         return (
           <View class="overflow-hidden bg-stage" style={{ width, height }}>
             {stage !== null && (
-              <StageRenderer state={{ snapshot: stage, cues: [], instant: true }} url={player.url} width={width} height={height} paused />
+              <StageRenderer state={{ snapshot: stage, cues: [], instant: true }} url={player.url} width={width} height={height} programs={player.game().effects} paused />
             )}
           </View>
         );

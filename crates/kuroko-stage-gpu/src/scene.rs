@@ -318,6 +318,13 @@ struct Strength {
 }
 
 impl Strength {
+    fn none() -> Self {
+        Self {
+            lasting: Tween::still(0.0),
+            burst: None,
+        }
+    }
+
     fn at(&self, now: f64) -> f64 {
         /// How much of a burst's time it takes to come.
         const RISE: f64 = 0.12;
@@ -349,14 +356,12 @@ pub(crate) struct Scene {
     pan_y: Tween,
     jolt: Option<Jolt>,
     effects: [Strength; EFFECTS.len()],
+    /// Those the game brings itself, by name.
+    own_effects: BTreeMap<String, Strength>,
 }
 
 impl Default for Scene {
     fn default() -> Self {
-        let none = Strength {
-            lasting: Tween::still(0.0),
-            burst: None,
-        };
         Self {
             snapshot: None,
             change: None,
@@ -365,7 +370,8 @@ impl Default for Scene {
             pan_x: Tween::still(0.0),
             pan_y: Tween::still(0.0),
             jolt: None,
-            effects: [none; EFFECTS.len()],
+            effects: [Strength::none(); EFFECTS.len()],
+            own_effects: BTreeMap::new(),
         }
     }
 }
@@ -469,7 +475,18 @@ impl Scene {
             .iter()
             .map(|effect| (effect.name.as_str(), effect.intensity))
             .collect();
-        for (name, strength) in EFFECTS.iter().zip(&mut self.effects) {
+        // One that is gone needs no place any more.
+        self.own_effects
+            .retain(|_, effect| effect.moving(now) || effect.lasting.target() > 0.0);
+        for name in wanted.keys() {
+            if !EFFECTS.contains(name) && !self.own_effects.contains_key(*name) {
+                self.own_effects
+                    .insert((*name).to_owned(), Strength::none());
+            }
+        }
+        let own = self.own_effects.iter_mut();
+        let own = own.map(|(name, strength)| (name.as_str(), strength));
+        for (name, strength) in EFFECTS.into_iter().zip(&mut self.effects).chain(own) {
             let to = wanted.get(name).copied().unwrap_or_default();
             if how == How::AtOnce {
                 strength.lasting = Tween::still(to);
@@ -483,7 +500,7 @@ impl Scene {
                         intensity,
                         duration_ms,
                     } if burst == name => {
-                        let peak = match (how, *name) {
+                        let peak = match (how, name) {
                             (How::Calm, "flash") => intensity / 3.0,
                             (How::Calm, _) => 0.0,
                             _ => *intensity,
@@ -606,7 +623,11 @@ impl Scene {
             || self.jolt.is_some()
             || self.sprites.iter().any(|s| s.leaving || s.moving(now))
             || camera.iter().any(|value| value.moving(now))
-            || self.effects.iter().any(|effect| effect.moving(now))
+            || self
+                .effects
+                .iter()
+                .chain(self.own_effects.values())
+                .any(|effect| effect.moving(now))
     }
 
     /// The picture at `now`, or `None` before the first state.
@@ -646,6 +667,12 @@ impl Scene {
                 (x as f32, y as f32)
             }),
             effects: self.effects.map(|effect| effect.at(now) as f32),
+            own_effects: self
+                .own_effects
+                .iter()
+                .map(|(name, effect)| (name.as_str(), effect.at(now) as f32))
+                .filter(|(_, amount)| *amount > 0.0)
+                .collect(),
         })
     }
 }
@@ -664,6 +691,8 @@ pub(crate) struct Shot<'a> {
     /// Against the stage's height.
     pub(crate) shake: (f32, f32),
     pub(crate) effects: [f32; EFFECTS.len()],
+    /// The effects the game brings itself that are on, by name.
+    pub(crate) own_effects: Vec<(&'a str, f32)>,
 }
 
 impl Shot<'_> {

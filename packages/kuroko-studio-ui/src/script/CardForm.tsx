@@ -3,7 +3,7 @@ import { Text, View } from "nsh";
 import { StudioScript } from "kuroko/studio";
 
 import { pickAsset } from "../files";
-import type { Card, Field as CardField, Snapshot } from "../native/types";
+import type { AssetKind, Card, Field as CardField, Snapshot } from "../native/types";
 import type { Studio } from "../studio";
 import { complain, Field, IconButton, NumberInput, type Option, Select, Suggest, Switch, TextInput } from "../ui";
 import { fieldTitle, readCard } from "./directives";
@@ -15,15 +15,18 @@ const words = (name: string) => {
 };
 const named = (names: readonly string[]): Option[] => names.map((value) => ({ value, title: words(value) }));
 
-/** `fade(0.4s)` as its name and its seconds; the same for `0.7(0.5s)`. */
-function timed(value: string | null): { name: string | null; seconds: number | null } {
-  const parts = /^([^(]+)(?:\(([\d.]+)(ms|s)?\))?$/.exec(value?.trim() ?? "");
-  if (!parts) return { name: value, seconds: null };
-  const time = parts[2] === undefined ? null : Number(parts[2]) * (parts[3] === "ms" ? 0.001 : 1);
-  return { name: parts[1]!, seconds: time };
+/** `fade(0.4s)` as its name and its seconds; the same for `0.7(0.5s)`, and for `rule("clock", 0.4s)` with its mask. */
+function timed(value: string | null): { name: string | null; mask: string | null; seconds: number | null } {
+  const parts = /^([^(]+)(?:\((?:"([^"]*)")?\s*,?\s*(?:([\d.]+)(ms|s)?)?\))?$/.exec(value?.trim() ?? "");
+  if (!parts) return { name: value, mask: null, seconds: null };
+  const time = parts[3] === undefined ? null : Number(parts[3]) * (parts[4] === "ms" ? 0.001 : 1);
+  return { name: parts[1]!, mask: parts[2] ?? null, seconds: time };
 }
 
-const withTime = (name: string, seconds: number | null) => (seconds === null ? name : `${name}(${tidy(seconds)}s)`);
+function withTime(name: string, seconds: number | null, mask: string | null = null): string {
+  const inside = [...(mask === null ? [] : [`"${mask}"`]), ...(seconds === null ? [] : [`${tidy(seconds)}s`])];
+  return inside.length === 0 ? name : `${name}(${inside.join(", ")})`;
+}
 const tidy = (value: number) => String(Math.round(value * 1000) / 1000);
 
 /** `(0.5, 1)` as its numbers. */
@@ -131,28 +134,8 @@ function Control(props: ValueProps): JSX.Element {
   const { snapshot } = studio;
 
   switch (first.kind) {
-    case "asset": {
-      const kind = first.asset;
-      const options = () => {
-        const { assets, unresolved } = snapshot();
-        const there = assets.filter((asset) => asset.kind === kind);
-        const missing = unresolved.filter((asset) => asset.kind === kind);
-        return [
-          ...there.map(({ key }) => ({ value: key, title: key, group: "In the game" })),
-          ...missing.map(({ key }) => ({ value: key, title: key, group: "Still to be made" })),
-        ];
-      };
-      const bring = async () => {
-        const file = await pickAsset(kind);
-        if (file !== null) studio.importAsset(kind, value(), file);
-      };
-      return (
-        <View class="flex-row items-center gap-1">
-          <Suggest class="flex-1" label={label} options={options()} value={value() ?? ""} onChange={change} />
-          <IconButton icon="export" label={`Import a file for ${value() ?? "it"}`} onPress={() => void bring()} />
-        </View>
-      );
-    }
+    case "asset":
+      return <AssetSelect studio={studio} label={label} kind={first.asset} value={value()} onChange={change} />;
     case "character": {
       const cast = () => snapshot().characters;
       const who = () =>
@@ -186,27 +169,44 @@ function Control(props: ValueProps): JSX.Element {
       );
     case "animation": {
       const now = () => timed(value());
+      const choose = (name: string | null) => {
+        if (name === null) return change(null);
+        // A rule follows a picture: the first there is, until another is chosen.
+        const mask = name === "rule" ? (assetOptions(snapshot(), "mask")[0]?.value ?? "clock") : null;
+        change(withTime(name, now().seconds, mask));
+      };
       return (
-        <View class="flex-row gap-1.5">
-          <Select
-            class="flex-1"
-            label={label}
-            clearable
-            options={named(first.options)}
-            value={now().name}
-            placeholder="As usual"
-            onChange={(name) => change(name === null ? null : withTime(name, now().seconds))}
-          />
-          <If when={now().name !== null && now().name !== "none"}>
-            <NumberInput
-              class="w-22"
-              label={`${label}, in seconds`}
-              min={0}
-              max={60}
-              step={0.1}
-              placeholder="s"
-              value={now().seconds}
-              onChange={(seconds) => change(withTime(now().name!, seconds))}
+        <View class="gap-1.5">
+          <View class="flex-row gap-1.5">
+            <Select
+              class="flex-1"
+              label={label}
+              clearable
+              options={named(first.options)}
+              value={now().name}
+              placeholder="As usual"
+              onChange={choose}
+            />
+            <If when={now().name !== null && now().name !== "none"}>
+              <NumberInput
+                class="w-22"
+                label={`${label}, in seconds`}
+                min={0}
+                max={60}
+                step={0.1}
+                placeholder="s"
+                value={now().seconds}
+                onChange={(seconds) => change(withTime(now().name!, seconds, now().mask))}
+              />
+            </If>
+          </View>
+          <If when={now().name === "rule"}>
+            <AssetSelect
+              studio={studio}
+              label="The mask it follows"
+              kind="mask"
+              value={now().mask}
+              onChange={(mask) => mask && change(withTime("rule", now().seconds, mask))}
             />
           </If>
         </View>
@@ -355,6 +355,45 @@ function Point(props: { label: string; value: [number, number] | null; onChange:
         value={props.value?.[1] ?? null}
         onChange={(y) => y !== null && set(props.value?.[0] ?? 0, y)}
       />
+    </View>
+  );
+}
+
+/** The pictures or sounds of a kind, and those the script already names. */
+function assetOptions({ assets, unresolved }: Snapshot, kind: AssetKind): Option[] {
+  const there = assets.filter((asset) => asset.kind === kind);
+  const missing = unresolved.filter((asset) => asset.kind === kind);
+  return [
+    ...there.map(({ key }) => ({ value: key, title: key, group: "In the game" })),
+    ...missing.map(({ key }) => ({ value: key, title: key, group: "Still to be made" })),
+  ];
+}
+
+interface AssetSelectProps {
+  studio: Studio;
+  label: string;
+  kind: AssetKind;
+  value: string | null;
+  onChange: (value: string | null) => void;
+}
+
+/** A picture or a sound of the game, or a new one that is still to be made. */
+function AssetSelect(props: AssetSelectProps): JSX.Element {
+  const { studio, kind } = props;
+  const bring = async () => {
+    const file = await pickAsset(kind);
+    if (file !== null) studio.importAsset(kind, props.value, file);
+  };
+  return (
+    <View class="flex-row items-center gap-1">
+      <Suggest
+        class="flex-1"
+        label={props.label}
+        options={assetOptions(studio.snapshot(), kind)}
+        value={props.value ?? ""}
+        onChange={props.onChange}
+      />
+      <IconButton icon="export" label={`Import a file for ${props.value ?? "it"}`} onPress={() => void bring()} />
     </View>
   );
 }

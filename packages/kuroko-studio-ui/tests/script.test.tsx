@@ -71,6 +71,22 @@ test("the form that opens is of the block at the caret", async () => {
   expect(forms()).toBe(details);
 });
 
+test("a transition follows a mask that is chosen with it", async () => {
+  const { app } = studio;
+  await app.press("text:post office");
+  await app.wait(400);
+  await app.press("label:Transition >> nth=0");
+  await app.press("Rule");
+  await app.waitFor("label:The mask it follows");
+  // It keeps its time, and has a mask from the start: without one it is no transition.
+  expect(await saved()).toContain('half-packed crates" transition=rule("clock", 1.2s) wait');
+  await picture(app, "mask");
+  await app.press("label:Transition >> nth=0");
+  await app.press("Dissolve");
+  await app.waitUntil(() => !app.shows("label:The mask it follows"));
+  expect(await saved()).toContain('half-packed crates" transition=dissolve(1.2s) wait');
+});
+
 test("a character is called with @", async () => {
   const { app } = studio;
   await app.press(`text:${FIRST}`);

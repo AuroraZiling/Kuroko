@@ -18,6 +18,8 @@ interface Kind {
 export const KINDS: readonly Kind[] = [
   { kind: "bg", title: "Backgrounds", icon: "image", write: (key) => `@bg ${key}` },
   { kind: "cg", title: "Event pictures", icon: "image", write: (key) => `@cg ${key}` },
+  // The background is a storyboard until one is chosen.
+  { kind: "mask", title: "Transition masks", icon: "image", write: (key) => `@bg next_place transition=rule("${key}", 1s)` },
   { kind: "bgm", title: "Music", icon: "music", write: (key) => `@bgm ${key}` },
   { kind: "bgs", title: "Ambience", icon: "music", write: (key) => `@bgs ${key} ${key}` },
   { kind: "se", title: "Sounds", icon: "sound", write: (key) => `@se ${key}` },
@@ -105,7 +107,7 @@ const ROW = `h-8 flex-row items-center gap-2 rounded-(--radius-control) px-2 tra
 
 function Present(props: { studio: Studio; kind: Kind; asset: AssetFile; onReplace: () => void }): JSX.Element {
   const { studio } = props;
-  const pictured = () => props.asset.kind === "bg" || props.asset.kind === "cg";
+  const pictured = () => ["bg", "cg", "mask"].includes(props.asset.kind ?? "");
   const write = () => writeBelow(studio, props.kind.write(props.asset.key));
   return (
     <ContextMenu

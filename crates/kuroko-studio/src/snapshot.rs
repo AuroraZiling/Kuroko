@@ -215,8 +215,8 @@ fn missing(asset: &UnresolvedAsset) -> Missing<'_> {
 }
 
 fn asset(file: &str) -> AssetFile<'_> {
-    use AssetKind::{Bg, Bgm, Bgs, Cg, Se, Sprite, Video, Voice};
-    let found = [Bg, Cg, Sprite, Bgm, Bgs, Se, Voice, Video]
+    use AssetKind::{Bg, Bgm, Bgs, Cg, Mask, Se, Sprite, Video, Voice};
+    let found = [Bg, Cg, Mask, Sprite, Bgm, Bgs, Se, Voice, Video]
         .into_iter()
         .find_map(|kind| {
             let key = file.strip_prefix(kind.directories()[0])?;

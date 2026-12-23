@@ -167,7 +167,7 @@ export interface LorePage {
   tags: string[];
 }
 
-export type AssetKind = "bg" | "cg" | "sprite" | "bgm" | "bgs" | "se" | "voice" | "video";
+export type AssetKind = "bg" | "cg" | "mask" | "sprite" | "bgm" | "bgs" | "se" | "voice" | "video";
 
 export interface AssetFile {
   file: string;

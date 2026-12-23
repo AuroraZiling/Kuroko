@@ -4,7 +4,7 @@
 import { mkdir, readdir, readFile, writeFile } from "fs/promises";
 import { expect, open, test } from "nsh/test";
 
-import { clear, GAMES, picture, STARTER } from "./game";
+import { clear, GAMES, ownWindow, picture, STARTER } from "./game";
 
 test("a game from nothing to its exports", async () => {
   const place = `${GAMES}/e2e-${Date.now()}`;
@@ -89,15 +89,20 @@ test("a game from nothing to its exports", async () => {
   await app.wait(500);
   await shot("5-reloaded");
 
-  // The whole game, in a program of its own.
-  // Not with F5: hosts under development reload the app with it.
+  // The whole game: here, then in a program of its own.
   await app.press("label:Play the game");
-  await app.waitFor("label:Stop the game", { timeout: 600000 });
+  await app.press("New game");
+  await app.waitFor("label:Q.Save");
+  await shot("6-here");
+  await app.press("Back to Studio");
+  await app.waitFor("label:Play the game");
+  await ownWindow(app, "title");
   console.log("playing");
   await app.wait(12000);
-  await shot("6-playing");
-  await app.press("label:Stop the game");
-  await app.waitFor("label:Play the game", { timeout: 10000 });
+  await shot("7-playing");
+  await app.press("label:Ways to play");
+  await app.press("Close the game's window");
+  await app.wait(3000);
   expect(app.texts().some((line) => line.includes("broke off"))).toBe(false);
   console.log("stopped");
 
@@ -106,7 +111,7 @@ test("a game from nothing to its exports", async () => {
   await app.press("label:Paper");
   await app.press("Export for Web");
   await app.waitUntil(() => app.texts().some((line) => /^(Exported:|\d+ problems? to solve)/.test(line)), { timeout: 600000 });
-  await shot("7-exported");
+  await shot("8-exported");
   console.log(app.texts().find((line) => line.startsWith("Exported:")) ?? "not exported");
   expect((await read("dist/web/index.html")).includes("Night Train")).toBe(true);
   await app.press("Export for Windows");

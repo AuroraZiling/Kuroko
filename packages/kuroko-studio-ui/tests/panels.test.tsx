@@ -1,9 +1,9 @@
-import { type AccessibilityNode, afterEach, beforeEach, expect, test } from "nsh/test";
+import { afterEach, beforeEach, expect, test } from "nsh/test";
 
 import { mkdir, writeFile } from "fs/promises";
 import { Buffer } from "buffer";
 
-import { type Opened, openStudio, picture, STARTER } from "./game";
+import { type Opened, openStudio, picture, said, STARTER } from "./game";
 
 const FILE = "scenes/ch01_post_office.scene.md";
 const PICTURE = `file:///${STARTER}/assets/bg/hill.png`;
@@ -17,13 +17,6 @@ beforeEach(async () => {
   await studio.app.waitFor("id:stage");
 });
 afterEach(() => studio.end());
-
-/** What the stage says. */
-const said = () => {
-  const words = (node: AccessibilityNode): string => `${node.name} ${node.children.map(words).join(" ")}`;
-  const stage = studio.app.accessibility("id:stage");
-  return stage === null ? "" : words(stage);
-};
 
 /** The script on disk, everything saved. */
 async function saved() {
@@ -55,7 +48,7 @@ test("what is missing leads to its line", async () => {
   await picture(app, "unresolved");
   await app.press("label:cg last_train, used 1 times");
   // The caret is there, and the stage with it: at the line the picture is shown for.
-  await app.waitUntil(() => said().includes("The carriage shrinks to one lit window"));
+  await app.waitUntil(() => said(studio.app).includes("The carriage shrinks to one lit window"));
   await picture(app, "unresolved-gone");
 });
 
@@ -86,7 +79,7 @@ test("a choice is made on the stage", async () => {
   await app.press("text:Some Things Stay Sealed >> nth=0");
   await app.wait(300);
   await app.press("text:To Whoever Stays Last >> nth=0");
-  for (let step = 0; step < 20 && !said().includes("Read it together"); step++) {
+  for (let step = 0; step < 20 && !said(studio.app).includes("Read it together"); step++) {
     await app.press("label:Back one line");
     await app.wait(80);
   }
@@ -95,9 +88,9 @@ test("a choice is made on the stage", async () => {
   // The window's keys are the Studio's.
   await app.keyboard.press("1");
   await app.wait(400);
-  expect(said()).toContain("Read it together");
+  expect(said(studio.app)).toContain("Read it together");
   await app.press("id:stage >> label:Read it together");
-  await app.waitUntil(() => !said().includes("Read it together"));
+  await app.waitUntil(() => !said(studio.app).includes("Read it together"));
 });
 
 test("panels stay where they are put", async () => {

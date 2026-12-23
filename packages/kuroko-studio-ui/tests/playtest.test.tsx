@@ -2,18 +2,14 @@
 // takes minutes.
 import { expect, test } from "nsh/test";
 
-import { openStudio, picture } from "./game";
-
-const READY = { timeout: 600000 };
+import { gameThere, openStudio, ownWindow, picture } from "./game";
 
 test("a running game is told of changes, and starts anew for a changed screen", async () => {
   const studio = await openStudio();
   const { app } = studio;
   await app.press("Stage and script");
   await app.waitFor("id:stage");
-  // F5 alone reloads the app in hosts under development.
-  await app.keyboard.press("shift+f5");
-  await app.waitFor("label:Stop the game", READY);
+  await ownWindow(app, "line");
 
   const screen = await studio.read("ui/NameInput.tsx");
   await studio.write("ui/NameInput.tsx", `${screen}\n// Changed.\n`);
@@ -27,14 +23,16 @@ test("a running game is told of changes, and starts anew for a changed screen", 
   const made = () => studio.read(".kuroko/playtest/playtest.txt").catch(() => "");
   const before = await made();
   await app.press("Start it anew");
+  await gameThere(app);
   for (let tries = 0; tries < 100 && ["", before].includes(await made()); tries++) await app.wait(100);
   expect(["", before].includes(await made())).toBe(false);
-  await app.waitFor("label:Stop the game", READY);
 
   await studio.write("ui/NameInput.tsx", screen);
   await app.waitFor("Start it anew");
-  await app.press("label:Stop the game");
-  await app.waitFor("label:Play the game");
+  // Played here, it is not in its window too.
+  await app.press("label:Play the game");
+  await app.waitFor("New game");
+  await app.waitUntil(() => !app.shows("Start it anew"), { timeout: 10000 });
   expect(app.texts().some((line) => line.includes("broke off"))).toBe(false);
   await app.wait(500);
   expect(app.shows("Start it anew")).toBe(false);

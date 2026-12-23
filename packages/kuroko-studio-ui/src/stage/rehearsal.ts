@@ -1,45 +1,26 @@
 import { type Accessor, type Signal, signal, type ViewRef } from "nsh";
-import { nativeSound, Player, type Session, type StageState } from "kuroko-player-ui";
+import { nativeSound, Player, type Session, STAND_INS, type StageState } from "kuroko-player-ui";
 
 import type { Position, Range } from "../native/types";
 import { settings } from "../settings";
 import type { Studio } from "../studio";
 import { complain } from "../ui";
-
-/** A beat of the story: `BeatAnchor` of `kuroko-project`. */
-interface Anchor {
-  scene: string;
-  label: string;
-  ordinal: number;
-}
+import { type Anchor, type Native, sessionOf } from "./session";
 
 const keyOf = (anchor: Anchor) => `${anchor.scene}#${anchor.label}:${anchor.ordinal}`;
 
 /** How long the caret takes, at most, to be where the rehearsal sent it. */
 const ECHO_MS = 1000;
 
-type Native = ReturnType<Studio["project"]["rehearse"]>;
-
-/** The game's session without what a player keeps on their computer: a rehearsal has no saves and no profile. */
-function borrowed(native: Native, refresh: () => unknown): Session {
-  const instead: { [method: string]: unknown } = {
-    remote: (command: { op: string }) => (command.op === "reload" ? refresh() : native.remote(command)),
-    restore: async () => {},
-    flush: async () => {},
-    saves: async () => [],
-    save: () => Promise.reject(new Error("a rehearsal has no saves")),
-    load: () => Promise.reject(new Error("a rehearsal has no saves")),
-    deleteSave: async () => {},
-  };
-  return new Proxy(native, {
-    get(target, name) {
-      const own = instead[name as string];
-      if (own !== undefined) return own;
-      const value: unknown = Reflect.get(target, name, target);
-      return typeof value === "function" ? value.bind(target) : value;
-    },
-  }) as unknown as Session;
-}
+/** What a player keeps on their computer: a rehearsal has no saves and no profile. */
+const NOTHING_KEPT = {
+  restore: async () => {},
+  flush: async () => {},
+  saves: async () => [],
+  save: () => Promise.reject(new Error("a rehearsal has no saves")),
+  load: () => Promise.reject(new Error("a rehearsal has no saves")),
+  deleteSave: async () => {},
+};
 
 /**
  * The game on the stage beside the script. It shows the beat at the caret, and where it is led on, step by step or by
@@ -135,9 +116,10 @@ export class Rehearsal {
     const { project } = this.#studio;
     const native = project.rehearse();
     const player = new Player({
-      session: borrowed(native, () => project.refresh(native)),
+      session: sessionOf(project, native, NOTHING_KEPT),
       sound: nativeSound(native as unknown as Session),
       url: (path) => this.#studio.url(path),
+      custom: STAND_INS,
       onBeat: () => this.#heard(),
     });
     this.#native = native;

@@ -1,4 +1,4 @@
-import { cleanup, Overlay, signal, Text, View } from "nsh";
+import { type Accessor, cleanup, Overlay, signal, Text, View } from "nsh";
 import { Toast, type ToastEntry, ToastManager, ToastStack } from "nsh/base";
 
 import { Button, IconButton } from "./Button";
@@ -9,7 +9,10 @@ export interface Notice {
   /** Without one it only tells. */
   kind?: "done" | "problem";
   title: string;
-  detail?: string;
+  /** For something that goes on, what it is at. */
+  detail?: string | Accessor<string>;
+  /** It stays until it is taken away: what it says is still so. */
+  lasting?: boolean;
   action?: { label: string; run: () => void };
 }
 
@@ -40,7 +43,7 @@ export function say(notice: Notice): () => void {
   count += 1;
   const id = `notice-${count}`;
   notices.set(id, notice);
-  const timeout = notice.action ? null : notice.kind === "problem" ? PROBLEM_MS : DONE_MS;
+  const timeout = notice.action || notice.lasting ? null : notice.kind === "problem" ? PROBLEM_MS : DONE_MS;
   manager.push(id, { title: notice.title }, { timeout });
   sync();
   return () => dismiss(id);
@@ -66,11 +69,12 @@ export function Toaster() {
           {(entry) => {
             const notice = notices.get(entry().id)!;
             const sign = SIGNS[notice.kind ?? "note"];
+            const detail = () => (typeof notice.detail === "function" ? notice.detail() : notice.detail);
             return (
               <Toast
                 transitionStatus={entry().status}
                 role={notice.kind === "problem" ? "alert" : "status"}
-                accessibilityLabel={[notice.title, notice.detail].filter(Boolean).join(". ")}
+                accessibilityLabel={[notice.title, detail()].filter(Boolean).join(". ")}
                 onDismissRequest={() => dismiss(entry().id)}
                 class="flex-row items-start gap-2.5 rounded-(--radius-popup) border border-border bg-popover p-3 shadow-lg transition duration-180 ease-out motion-reduce:duration-0"
                 startingClass="opacity-0 translate-y-3"
@@ -81,8 +85,8 @@ export function Toaster() {
                 </View>
                 <View class="flex-1 gap-0.5">
                   <Text class="text-sm font-medium text-popover-foreground">{notice.title}</Text>
-                  <If when={notice.detail}>
-                    {(detail) => <Text class="line-clamp-6 text-xs leading-4 text-muted-foreground">{detail()}</Text>}
+                  <If when={detail()}>
+                    {(words) => <Text class="line-clamp-6 text-xs leading-4 text-popover-foreground/75">{words()}</Text>}
                   </If>
                   <If when={notice.action}>
                     {(action) => (

@@ -1,6 +1,6 @@
 import { lstat, mkdir, readdir, readFile, rmdir, unlink, writeFile } from "fs/promises";
 import { homedir, platform } from "os";
-import { type App, open, type OpenOptions } from "nsh/test";
+import { type AccessibilityNode, type App, open, type OpenOptions } from "nsh/test";
 
 export interface Opened {
   app: App;
@@ -30,7 +30,7 @@ export async function openStudio(options: OpenOptions = {}): Promise<Opened> {
     width: 1480,
     height: 920,
     ...options,
-    storage: { studio: JSON.stringify(studio) },
+    storage: { ...options.storage, studio: JSON.stringify(studio) },
   });
   await app.press("label:Open Lantern Hill");
   await app.waitFor("label:Find anything");
@@ -55,6 +55,27 @@ export async function picture(app: App, name: string): Promise<boolean> {
     if (!String(error).includes("needs a real platform")) throw error;
     return false;
   }
+}
+
+/** What the stage beside the script says. */
+export function said(app: App): string {
+  const words = (node: AccessibilityNode): string => `${node.name} ${node.children.map(words).join(" ")}`;
+  const stage = app.accessibility("id:stage");
+  return stage === null ? "" : words(stage);
+}
+
+/** Opens the game in a window of its own. The first time packages the player, which takes minutes. */
+export async function ownWindow(app: App, from: "title" | "line"): Promise<void> {
+  await app.press("label:Ways to play");
+  await app.press(`In a window of its own, from ${from === "title" ? "the title" : "this line"}`);
+  await gameThere(app);
+}
+
+/** Waits until the game's own window is there. */
+export async function gameThere(app: App): Promise<void> {
+  const preparing = "Getting the game's own window ready";
+  await app.waitFor(preparing);
+  await app.waitUntil(() => !app.shows(preparing), { timeout: 600000 });
 }
 
 /** Waits for what has to be read from the disk. */

@@ -29,6 +29,16 @@ not smaller than 1024 × 640.
 | Stage and script | Scenes, assets | The script | Stage, details | Problems, unresolved assets (closed) |
 | Theme and export | Theme, values on screen | Preview | Export | |
 
+## Playing
+
+Play is at once: the game opens in Studio's window, over the workspaces, which wait as they were left. A bar of the same
+40 points stays, with the way back at its left. Under it everything is the game's: its theme, its font, its menus, its
+keys. It takes in every edit while it is played, and when it is left the caret is at the line the story was at. Its saves
+and settings are kept with Studio's own, apart from those of the exported game.
+
+What a game's own TSX does is stood in for there. That runs only in a window of its own, a program that Studio packages
+first and that cannot take Studio down with it. The game is played in one place at a time.
+
 ## The storyboard
 
 A card is a part of the story (a label), 216 × 60. Its first line has its title and how many lines are in it, its second
@@ -79,6 +89,10 @@ swatches) are data and come through `style`.
 `src/theme.ts` adds the open game's `primary`, `dialogue*`, `nameplate*`, `stage*`, `scrim`, `radius` and `radius-lg`:
 the player's own components on the stage are drawn with those. The Studio's controls do not use them.
 
+A theme is the whole window's, so a game that is played there takes the other tokens it has too, such as `background`,
+`card`, `muted-foreground`, `border` and the font. What Studio shows over it, its bar and its notices, keeps to those no
+game has: `popover`, `popover-foreground`, `faint`, `accent` and `accent-foreground`.
+
 ## Controls (`src/ui`)
 
 Screens are composed from these only: `Button`, `IconButton`, `ButtonFace`, `TextInput`, `NumberInput`, `Slider`,
@@ -118,7 +132,8 @@ file's last version stays in `.cache/recovered`.
 | Somebody is dragged on the stage | They follow the pointer, and hold on to the script's named places | Same |
 | The rehearsal moves the caret | The script scrolls to it | Same |
 | Exporting | A bar that breathes, and what is being done | A still bar |
-| Preparing a playtest | None: the button says what is being done | |
+| The game opens in Studio, and is left | None: it is there at once | |
+| Preparing the game's own window | None: a notice says what is being done | |
 | The stage | As the player's DESIGN.md | As there |
 
 ## Keyboard
@@ -129,6 +144,7 @@ file's last version stays in `.cache/recovered`.
 | Ctrl+K | Find a line, a label, a character, a page |
 | Ctrl+S | Save everything |
 | F5, Shift+F5 | Play from the title, from the line at the caret |
+| Shift+F5 in the game | Back to Studio. Every other key is the game's |
 | `/`, `@`, `{` in the script | Staging and story, a character's line, a tag inside a line |
 | Ctrl+Enter in the script | The form of the card or line at the caret |
 | Alt+Up, Alt+Down in the script | Move the block |
@@ -143,5 +159,5 @@ Ctrl is Command on a Mac. Everything is also a stop of Tab, and says its name an
 ## Words
 
 Buttons say what they do ("Export for Web"), and a message says what happened and what is left to do. A notice goes by
-itself, unless it offers something: then it stays until it is answered or no longer true. The files' own words (`@show`,
-`label`) are used where the writer will meet them in the source, and plain ones elsewhere.
+itself, unless it offers something or says what still goes on: then it stays until it is answered or no longer true. The
+files' own words (`@show`, `label`) are used where the writer will meet them in the source, and plain ones elsewhere.

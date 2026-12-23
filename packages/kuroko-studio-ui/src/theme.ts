@@ -23,16 +23,20 @@ const STORY = [
 
 type Vars = Record<string, string>;
 
-/** Shows the game's colors and corners on the stage, and Studio's everywhere else. */
-export function wear(look: ThemeInfo): void {
+/**
+ * Shows the game's colors and corners on the stage, and Studio's everywhere else. While the whole game is played it
+ * looks as it does on its own, its menus too: what Studio shows then keeps to the tokens a game has not.
+ */
+export function wear(look: ThemeInfo, playing = false): void {
   const { theme, light } = gameTheme(look).cssVars as { theme: Vars; light: Vars };
-  const story = Object.fromEntries(STORY.map((name) => [name, light[name]!]));
+  const story = playing ? light : Object.fromEntries(STORY.map((name) => [name, light[name]!]));
   setTheme({
     cssVars: {
       theme: {
         ...own.cssVars.theme,
         radius: theme.radius!,
         "radius-lg": theme["radius-lg"]!,
+        ...(playing ? { "font-sans": theme["font-sans"]! } : {}),
       },
       light: { ...own.cssVars.light, ...story },
       dark: { ...own.cssVars.dark, ...story },

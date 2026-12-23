@@ -2,6 +2,7 @@ import type { ViewRef } from "nsh";
 import type { WindowRef } from "nsh/desktop";
 
 import type { Position } from "./native/types";
+import type { Play } from "./stage/play";
 import type { Rehearsal } from "./stage/rehearsal";
 import type { Studio, WorkspaceName } from "./studio";
 import { say } from "./ui";
@@ -31,13 +32,15 @@ const NAMES: { [workspace in WorkspaceName]: string } = {
 export class Agents {
   readonly #studio: Studio;
   readonly #rehearsal: Rehearsal;
+  readonly #play: Play;
   readonly #window: WindowRef;
   /** The author was told that somebody else turns the pages. */
   #introduced = false;
 
-  constructor(studio: Studio, rehearsal: Rehearsal, window: WindowRef) {
+  constructor(studio: Studio, rehearsal: Rehearsal, play: Play, window: WindowRef) {
     this.#studio = studio;
     this.#rehearsal = rehearsal;
+    this.#play = play;
     this.#window = window;
   }
 
@@ -83,6 +86,7 @@ export class Agents {
     return {
       game: manifest.title,
       workspace: NAMES[studio.workspace()],
+      playing: this.#play.player() !== null,
       place: scene === null ? null : studio.project.describePlace(scene, at.line, at.column),
       character: topic.kind === "character" ? topic.id : null,
       page: topic.kind === "page" ? topic.id : null,
@@ -92,7 +96,15 @@ export class Agents {
     };
   }
 
+  /** Nobody is taken out of a game they play. */
+  #undisturbed(): void {
+    if (this.#play.player() !== null) {
+      throw new Error("the author is playing the game in Studio's window: the stage is back once they stop, with Shift+F5");
+    }
+  }
+
   #jump(place: Place): unknown {
+    this.#undisturbed();
     const studio = this.#studio;
     // What the agent wrote a moment ago counts.
     studio.readDisk();
@@ -109,6 +121,7 @@ export class Agents {
   }
 
   async #capture(): Promise<unknown> {
+    this.#undisturbed();
     const studio = this.#studio;
     const stage: ViewRef | null = this.#rehearsal.view;
     if (studio.workspace() !== "script" || stage === null) {

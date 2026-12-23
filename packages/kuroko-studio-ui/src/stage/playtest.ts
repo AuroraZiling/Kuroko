@@ -1,4 +1,4 @@
-import { type Accessor, Clipboard, lifecycle, type Signal, signal } from "nsh";
+import { type Accessor, Clipboard, lifecycle, signal } from "nsh";
 import type { StudioPlaytest } from "kuroko/studio";
 
 import type { Problem, Range } from "../native/types";
@@ -19,7 +19,6 @@ export type PlaytestState = "off" | "preparing" | "running" | "leaving";
 export class Playtest {
   readonly #studio: Studio;
   readonly #state = signal<PlaytestState>("off");
-  readonly #doing: Signal<string> = signal("");
   #running: StudioPlaytest | null = null;
   #ended: (() => void)[] = [];
   /** Takes back what was last said about a game. */
@@ -31,10 +30,6 @@ export class Playtest {
 
   get state(): Accessor<PlaytestState> {
     return this.#state;
-  }
-  /** What preparing it is at. */
-  get doing(): Accessor<string> {
-    return this.#doing;
   }
 
   /** Starts the game, or starts it anew. With `here`, at the line at the caret. */
@@ -51,10 +46,11 @@ export class Playtest {
     const anchor = here && caret ? studio.project.beatAt(caret.file, caret.at.line, caret.at.column) : null;
     await this.stop();
     this.#state.set("preparing");
-    this.#doing.set("Getting ready");
+    const doing = signal("Studio can be used meanwhile.");
+    const ready = say({ title: "Getting the game's own window ready", detail: doing, lasting: true });
     try {
       const running = await studio.project.playtest(
-        (what) => this.#doing.set(what),
+        (what) => doing.set(what),
         (event) => this.#heard(event as Said),
       );
       const errors = running.errors as (Problem & { line?: number })[] | null;
@@ -74,6 +70,8 @@ export class Playtest {
     } catch (error) {
       this.#state.set("off");
       complain("The game was not started", error);
+    } finally {
+      ready();
     }
   }
 

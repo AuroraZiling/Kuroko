@@ -1,6 +1,6 @@
-import { type AccessibilityNode, afterEach, beforeEach, expect, test } from "nsh/test";
+import { afterEach, beforeEach, expect, test } from "nsh/test";
 
-import { type Opened, openStudio, picture, windowed } from "./game";
+import { type Opened, openStudio, picture, said, windowed } from "./game";
 
 const FILE = "scenes/ch01_post_office.scene.md";
 let studio: Opened;
@@ -11,21 +11,14 @@ beforeEach(async () => {
 });
 afterEach(() => studio.end());
 
-/** What the stage says. */
-const said = () => {
-  const words = (node: AccessibilityNode): string => `${node.name} ${node.children.map(words).join(" ")}`;
-  const stage = studio.app.accessibility("id:stage");
-  return stage === null ? "" : words(stage);
-};
-
 /** Goes on until the story is at `text`. */
 async function until(text: string) {
   for (let step = 0; step < 12; step++) {
-    if (said().includes(text)) return;
+    if (said(studio.app).includes(text)) return;
     await studio.app.press("label:On to the next line");
     await studio.app.wait(60);
   }
-  throw new Error(`the stage never said ${text}, but ${said()}`);
+  throw new Error(`the stage never said ${text}, but ${said(studio.app)}`);
 }
 
 /** Saves, and reads the line of the script that starts with `start`. */
@@ -57,7 +50,7 @@ test("the stage shows each place that is written, also where nothing leads", asy
   for (const line of ["text:/^You came/", "text:Nobody comes here."]) {
     await app.waitFor(line);
     await app.press(line);
-    await app.waitUntil(() => said().includes(line.includes("You") ? "You came" : "Nobody comes"));
+    await app.waitUntil(() => said(studio.app).includes(line.includes("You") ? "You came" : "Nobody comes"));
     for (let round = 1; round <= 3; round++) {
       const before = app.layout("label:Rin, normal")!.x;
       await app.drag("label:Rin, normal", { x: -40, y: 0 });
@@ -85,9 +78,9 @@ test("the transport leads the story and the caret", async () => {
   expect(app.enabled("label:Back one line")).toBe(false);
   await until("The register needs a name");
   await app.press("label:Back one line");
-  await app.waitUntil(() => said().includes("I had you down"));
+  await app.waitUntil(() => said(studio.app).includes("I had you down"));
   await app.press("label:From the beginning");
-  await app.waitUntil(() => said().includes("closes today"));
+  await app.waitUntil(() => said(studio.app).includes("closes today"));
   await app.press("label:Play from here");
   await app.waitFor("label:Stop");
   await app.press("label:Stop");

@@ -2,13 +2,14 @@ import { exists } from "fs/promises";
 import { cleanup, type JSX, mount, resource, signal, View } from "nsh";
 import { Application, Window } from "nsh/desktop";
 import { addTranslations } from "nsh/i18n";
-import { WORDS } from "kuroko-player-ui";
+import { speak, TRANSLATIONS } from "kuroko-player-ui";
 import { StudioProject } from "kuroko/studio";
 
 import { pickFolder } from "./src/files";
 import { loadSettings, rememberGame, settings } from "./src/settings";
 import { Shell } from "./src/shell/Shell";
 import { Welcome } from "./src/shell/Welcome";
+import { STUDIO_LANGUAGE } from "./src/stage/play";
 import { Studio } from "./src/studio";
 import { wear } from "./src/theme";
 import { complain, Dialog, Toaster } from "./src/ui";
@@ -103,8 +104,9 @@ function App(): JSX.Element {
   );
 }
 
-// The stage shows parts of the player, whose words come with its own app only.
-addTranslations({ en: WORDS });
+// Studio shows the player, whose words come with its own app only.
+addTranslations(TRANSLATIONS);
+speak(STUDIO_LANGUAGE);
 
 mount(() => (
   <Window

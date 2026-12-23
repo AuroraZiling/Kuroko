@@ -142,7 +142,8 @@ struct PlaytestRun {
 #[derive(Deserialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 struct AssetRegister {
-    /// What the file is.
+    /// What the file is. A `mask` is a grayscale picture that a `rule`
+    /// transition follows.
     kind: Kind,
     /// The key scripts use, such as `post_office`. For a sprite it is
     /// `character/expression`, such as `rin/smile`.
@@ -158,6 +159,7 @@ struct AssetRegister {
 enum Kind {
     Bg,
     Cg,
+    Mask,
     Sprite,
     Bgm,
     Bgs,
@@ -171,6 +173,7 @@ impl From<Kind> for AssetKind {
         match kind {
             Kind::Bg => Self::Bg,
             Kind::Cg => Self::Cg,
+            Kind::Mask => Self::Mask,
             Kind::Sprite => Self::Sprite,
             Kind::Bgm => Self::Bgm,
             Kind::Bgs => Self::Bgs,

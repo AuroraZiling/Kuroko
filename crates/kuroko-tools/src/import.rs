@@ -19,13 +19,10 @@ pub fn import(root: &Path, kind: AssetKind, key: &str, from: &Path) -> anyhow::R
         bail!("“{name}” has another format: {known} work here");
     }
     // A key may name a whole path, as the cards of characters do.
-    let stem = match key.starts_with("assets/") {
-        true => key
-            .rsplit_once('.')
-            .map_or(key, |(stem, _)| stem)
-            .to_owned(),
-        false => format!("{}{key}", kind.directories()[0]),
-    };
+    let expected = Project::expected_path(kind, key);
+    let stem = expected
+        .rsplit_once('.')
+        .map_or(&*expected, |(stem, _)| stem);
     let place = |file: &str| {
         files::inside(root, file).ok_or_else(|| anyhow!("`{file}` is not a file of the game"))
     };

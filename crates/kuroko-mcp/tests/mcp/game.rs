@@ -159,6 +159,9 @@ fn the_story_is_played() {
             .as_array()
             .is_some_and(|steps| steps.len() > 10)
     );
+    let named = json!({ "route": [0, 0], "returns": ["Mio"] });
+    let route = client.call("playtest_run", named);
+    assert_eq!(route["vars"]["player.name"], "Mio");
 }
 
 #[test]

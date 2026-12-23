@@ -45,6 +45,10 @@ pub struct CallSpec {
     /// What it returns in headless playtests.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mock_return: Option<Value>,
+    /// What else it may return, for a playtest that tries every way. Of a
+    /// `bool` both values are tried anyway.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub other_mock_returns: Vec<Value>,
 }
 
 /// One argument of a call.
@@ -73,6 +77,22 @@ impl CallSpec {
     pub fn module_path(&self) -> String {
         format!("ui/{}", self.module.trim_start_matches("./"))
     }
+
+    /// Everything a playtest lets it return, its `mock_return` first. Nothing
+    /// for a call that returns nothing.
+    pub fn mock_returns(&self) -> Vec<Value> {
+        let mut returns = Vec::from_iter(self.mock_return.clone());
+        let both = match self.mock_return {
+            Some(Value::Bool(mock)) => Some(Value::Bool(!mock)),
+            _ => None,
+        };
+        for other in self.other_mock_returns.iter().cloned().chain(both) {
+            if !returns.contains(&other) {
+                returns.push(other);
+            }
+        }
+        returns
+    }
 }
 
 impl Extensions {
@@ -90,27 +110,29 @@ impl Extensions {
                 let message = format!("the module of `{target}` must be inside `ui/`");
                 diagnostics.push(file.at_key(Code::Syntax, target, message));
             }
-            let Some(mock) = &spec.mock_return else {
-                if spec.returns_schema.is_some() {
-                    let message =
-                        format!("`{target}` returns a value, so it needs a `mock_return`");
-                    diagnostics.push(
-                        file.at_key(Code::Variable, target, message)
-                            .with_help("headless playtests use it in place of the real call"),
-                    );
-                }
-                continue;
-            };
-            let found = mock.value_type();
+            if spec.returns_schema.is_some() && spec.mock_return.is_none() {
+                let message = format!("`{target}` returns a value, so it needs a `mock_return`");
+                diagnostics.push(
+                    file.at_key(Code::Variable, target, message)
+                        .with_help("headless playtests use it in place of the real call"),
+                );
+            }
             let expected = spec.returns_schema.as_ref().map(|schema| schema.value_type);
-            match expected.and_then(|expected| mock.clone().coerce(expected)) {
-                Some(value) => spec.mock_return = Some(value),
-                None => {
-                    let expected = expected.map_or("nothing", ValueType::as_str);
-                    let message =
-                        format!("`{target}` returns {expected}, but its `mock_return` is {found}");
-                    diagnostics.push(file.at_key(Code::Variable, target, message));
+            let mut fit = |mock: &mut Value, is: &str| {
+                if let Some(value) = expected.and_then(|expected| mock.clone().coerce(expected)) {
+                    *mock = value;
+                    return;
                 }
+                let found = mock.value_type();
+                let expected = expected.map_or("nothing", ValueType::as_str);
+                let message = format!("`{target}` returns {expected}, but {is} {found}");
+                diagnostics.push(file.at_key(Code::Variable, target, message));
+            };
+            if let Some(mock) = &mut spec.mock_return {
+                fit(mock, "its `mock_return` is");
+            }
+            for mock in &mut spec.other_mock_returns {
+                fit(mock, "one of its `other_mock_returns` is");
             }
         }
     }

@@ -1,8 +1,11 @@
+use std::sync::Arc;
+
 use kuroko_project::{BeatAnchor, MatchLevel};
-use kuroko_vm::{Beat, Decision, PersistentStore, Vm, VmError};
+use kuroko_script::Value;
+use kuroko_vm::{Beat, Decision, PersistentStore, SaveInfo, Vm, VmError};
 use serde_json::json;
 
-use crate::{RICH, days, int, started, text, vm};
+use crate::{RICH, days, int, started, story, text, vm};
 
 /// Plays `route` with mocked calls until the beat at `anchor`.
 fn play_to(vm: &mut Vm, anchor: &BeatAnchor, decisions: &[Decision]) {
@@ -38,17 +41,9 @@ fn a_jump_gives_what_playing_there_gives() {
             let anchor = scene.anchor(&label.label, ordinal).unwrap();
             let mut jumped = vm.clone();
             let outcome = jumped.jump_to_anchor(&anchor).unwrap();
-            // The mocked roll fails, so nobody hears "Lucky."
-            assert_eq!(
-                outcome.exact,
-                label.beats[ordinal].text != "Lucky.",
-                "{}",
-                label.beats[ordinal].text
-            );
+            // The mocked roll fails, but "Lucky." is behind one that does not.
+            assert!(outcome.exact, "{}", label.beats[ordinal].text);
             assert!(outcome.transition.instant);
-            if !outcome.exact {
-                continue;
-            }
             let mut played = vm.clone();
             play_to(&mut played, &anchor, jumped.decisions());
             assert_eq!(jumped.anchor(), played.anchor());
@@ -66,7 +61,38 @@ fn a_jump_gives_what_playing_there_gives() {
             jumps += 1;
         }
     }
-    assert_eq!(jumps, 13);
+    assert_eq!(jumps, 14);
+}
+
+#[test]
+fn a_beat_behind_another_result_is_reached_as_a_player_would() {
+    let scene = "## start\n@call logic:duel() -> name\n@call ui:NameInput() -> name\n@call logic:roll(dc=1) -> met\n@if met\n@jump #won\n@endif\nLost.\n\n@ending bad\n\n## won\nWon.\n\n@ending good\n";
+    let story = story(scene);
+    let mut vm = Vm::new(Arc::clone(&story), PersistentStore::default());
+    let mut decisions = Vec::new();
+    for (label, met) in [("start", false), ("won", true)] {
+        let beats = story.project().scene("main").unwrap().beats();
+        let beats = beats.iter().find(|beats| beats.label == label).unwrap();
+        let anchor = story.project().scene("main").unwrap();
+        let anchor = anchor.anchor(label, beats.beats.len() - 1).unwrap();
+        let there = vm.jump_to_anchor(&anchor).unwrap();
+        assert!(there.exact, "{label}");
+        assert_eq!(vm.vars().get("met"), Some(&Value::Bool(met)));
+        assert_eq!(
+            vm.vars().get("name"),
+            Some(&Value::String("Mock".to_owned()))
+        );
+        // And it stays there while the script is edited.
+        let edited = vm.reload(Arc::clone(&story)).unwrap().unwrap();
+        assert!(edited.exact);
+        decisions.push(vm.save(SaveInfo::default()).unwrap().decisions);
+    }
+    let call = |value: Value| Decision::Call(Some(value));
+    let text = |text: &str| call(Value::String(text.to_owned()));
+    assert_eq!(
+        decisions[1],
+        [text("lost"), text("Mock"), call(Value::Bool(true))]
+    );
 }
 
 #[test]

@@ -2,8 +2,8 @@
 
 use std::sync::OnceLock;
 
-use kuroko_project::{BeatAnchor, Project, Scene, StoryGraph};
-use kuroko_script::{Expr, Value, parse_expr};
+use kuroko_project::{BeatAnchor, CallSpec, Project, Scene, StoryGraph};
+use kuroko_script::{Expr, Value, ast::CallDirective, parse_expr};
 use serde::Serialize;
 
 use crate::{
@@ -162,5 +162,31 @@ impl Story {
             .get(target)?
             .mock_return
             .clone()
+    }
+
+    /// The call at `op`, if the story goes by what it returns.
+    pub(crate) fn deciding_call(&self, op: usize) -> Option<&CallDirective> {
+        let Op::Beat {
+            stop: StopOp::Call(call),
+            ..
+        } = &self.program.ops[op]
+        else {
+            return None;
+        };
+        let var = call.bind.as_ref()?;
+        self.influence().has(op + 1, var).then_some(call)
+    }
+
+    /// What there is to try at the call at `op`: nothing, unless the story goes
+    /// by what it returns and that can be more than its mock, which is the first.
+    pub(crate) fn returns_to_try(&self, op: usize) -> Vec<Value> {
+        let call = self.deciding_call(op);
+        let spec = call.and_then(|call| self.project.extensions.calls.get(&call.target));
+        let returns = spec.map(CallSpec::mock_returns).unwrap_or_default();
+        if returns.len() > 1 {
+            returns
+        } else {
+            Vec::new()
+        }
     }
 }

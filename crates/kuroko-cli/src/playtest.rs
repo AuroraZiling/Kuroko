@@ -2,11 +2,13 @@
 
 use std::path::Path;
 
+use anyhow::Context as _;
 use kuroko_tools::{
     Finding, Game,
     report::{Playtest, Sweep},
 };
 use kuroko_vm::RouteReport;
+use serde_json::Value;
 
 use crate::output::{self, Outcome, Output};
 
@@ -14,8 +16,11 @@ pub(crate) fn run(
     output: &Output,
     dir: &Path,
     route: Option<Vec<usize>>,
+    returns: Option<&str>,
 ) -> anyhow::Result<Outcome> {
-    let report = Playtest::run(Game::open(dir)?, route);
+    let returns: Vec<Value> = serde_json::from_str(returns.unwrap_or("[]"))
+        .context("`--returns` takes a JSON list, such as `[true, 3]`")?;
+    let report = Playtest::run(Game::open(dir)?, route, &returns);
     output.result(&report, |report| match report {
         Playtest::Unplayable { diagnostics, .. } => output::findings(diagnostics),
         Playtest::Route(route) => describe_route(&route.report),
@@ -34,7 +39,10 @@ fn describe_route(report: &RouteReport) -> String {
             .map(|name| format!("{name}: "))
             .unwrap_or_default();
         let place = format!("{}#{}:{}", label.scene, label.label, step.line);
-        text.push_str(&format!("{place}  {speaker}{}\n", step.text));
+        let returned = step.returned.as_ref();
+        let returned = returned.map(|value| format!(" -> {value}"));
+        let returned = returned.unwrap_or_default();
+        text.push_str(&format!("{place}  {speaker}{}{returned}\n", step.text));
         for (index, option) in &step.options {
             let mark = if step.chosen == Some(*index) {
                 ">"
@@ -68,7 +76,15 @@ fn describe_sweep(sweep: &Sweep) -> String {
                     Some(n) if n > 1 => format!(" in playthrough {n}"),
                     _ => String::new(),
                 };
-                format!("reached by --route {}{again}", route.join(","))
+                let returns = match serde_json::to_string(&ending.returns) {
+                    Ok(returns) if !ending.returns.is_empty() => format!(" --returns '{returns}'"),
+                    _ => String::new(),
+                };
+                let options = match route.is_empty() {
+                    true => String::new(),
+                    false => format!(" {}", route.join(",")),
+                };
+                format!("reached by --route{options}{returns}{again}")
             }
             (None, _) => "not reached".to_owned(),
         };

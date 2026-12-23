@@ -72,6 +72,11 @@ impl Influence {
         }
     }
 
+    /// Whether `var` matters from `op` on.
+    pub(crate) fn has(&self, op: usize, var: &str) -> bool {
+        self.at(op).any(|name| name == var)
+    }
+
     /// The variables that matter from `op` on, as scripts write them.
     pub(crate) fn at(&self, op: usize) -> impl Iterator<Item = &str> {
         let row = &self.bits[op * self.words..][..self.words];

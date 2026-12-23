@@ -10,7 +10,7 @@ stdout. The same input prints the same output. Exit codes: 0 well, 1 the game ha
 | `kuroko check [dir]` | Finds problems in scripts, cards, theme, assets and `ui/` |
 | `kuroko graph [dir]` | Labels, the ways between them, their conditions, endings |
 | `kuroko playtest [dir] --sweep` | Tries every option; which endings are reached, and by which route |
-| `kuroko playtest [dir] --route 0,2,1` | Plays one way; the numbers are options of the menus in order, from 0 as written |
+| `kuroko playtest [dir] --route 0,2,1` | Plays one way; the numbers are options of the menus in order, from 0 as written. `--returns` takes the results of its calls |
 | `kuroko render [dir] --scene ch01 --beat <place> --out frame.png` | Takes a picture of the stage at a beat |
 | `kuroko freeze-ids [dir]` | Writes an id over every beat that has none |
 | `kuroko i18n extract [dir]` | Writes the texts to translate into `locales/<language>.json`. `--lang ja,zh-CN` names languages |
@@ -54,7 +54,12 @@ earlier playthrough left in `persistent.`), `unreached` labels, `silent_ends`, a
 too large to try everything. Then what was not reached is no proof of a mistake: check it with a `--route`. A sweep
 stops once every ending is reached: `beats_reached` below `beats` can be a line that only a later playthrough shows. A
 route has its `steps`, line by line with the options that were open, and the `vars` at the end: read it to judge pacing
-and continuity. Calls return their `mock_return`.
+and continuity.
+
+Calls return their `mock_return`. Where the story goes by the result, a sweep tries the `other_mock_returns` as well, and
+both values of a `bool`. An ending that needs one of those has `returns`, the results of the calls on its way in turn:
+replay it with `--route 0,1 --returns '[true, 3]'`. Calls after the last of them return their mocks. A `notices` entry
+that names `other_mock_returns` says that only the mock was there to try: what is unreached may be behind another result.
 
 ## `render`
 

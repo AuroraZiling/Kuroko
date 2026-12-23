@@ -6,17 +6,19 @@ use std::{
 };
 
 use kuroko_project::BeatKind;
-use kuroko_script::{Code, Diagnostic, Span};
+use kuroko_script::{Code, Diagnostic, Span, Value};
 use serde::Serialize;
 
 use crate::{
+    compile::Op,
     error::{Location, VmError},
     explore::{Explorer, Leg, Order, Walker, digest},
     persistent::PersistentStore,
+    reduce::Session,
     story::{EndingInfo, Story},
     text::plain,
     vars::StoryVars,
-    view::Beat,
+    view::{Beat, Decision},
     vm::Vm,
 };
 
@@ -76,6 +78,9 @@ pub struct RouteStep {
     /// The option chosen.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub chosen: Option<usize>,
+    /// What the call returned.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub returned: Option<serde_json::Value>,
 }
 
 /// What playing a scripted route gave.
@@ -103,8 +108,8 @@ pub struct RouteReport {
 /// What a sweep has found so far.
 #[derive(Default)]
 struct Found {
-    /// The way to each ending, and the playthrough it takes.
-    endings: BTreeMap<String, (Vec<usize>, usize)>,
+    /// The way to each ending.
+    endings: BTreeMap<String, Way>,
     /// Beats that were shown, by index.
     visited: Vec<bool>,
     /// The last beats before the story just stops.
@@ -112,6 +117,15 @@ struct Found {
     loops: BTreeMap<String, Diagnostic>,
     notices: BTreeSet<String>,
     states: usize,
+}
+
+/// The way to an ending.
+struct Way {
+    /// The options chosen.
+    route: Vec<usize>,
+    /// See [`EndingReport::returns`].
+    returns: Vec<Value>,
+    playthrough: usize,
 }
 
 /// How a sweep got to an ending.
@@ -124,6 +138,10 @@ pub struct EndingReport {
     pub reached: bool,
     /// The options to choose, to be passed as a route.
     pub route: Option<Vec<usize>>,
+    /// What the calls on the way return, in turn, to be passed with the route.
+    /// Those left out at the end return their mocks: mostly all of them.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub returns: Vec<Value>,
     /// 1 when a new player can reach it; more when it needs what earlier
     /// playthroughs leave in `persistent.*`.
     pub playthrough: Option<usize>,
@@ -145,7 +163,7 @@ pub struct SweepReport {
     pub unreached: Vec<LabelRef>,
     /// Where the story just stops, without an ending.
     pub silent_ends: Vec<Location>,
-    /// How many different menus were met.
+    /// How many different menus, and calls with several results, were met.
     pub states: usize,
     /// Problems in the script that were passed over.
     pub notices: Vec<String>,
@@ -171,10 +189,11 @@ impl PlaytestRunner {
         Self { story, limits }
     }
 
-    /// Plays from the start, choosing the options of `route` in turn. Calls
-    /// return their mocks. The route may end at a menu: the report then ends
-    /// with the menu's options.
-    pub fn route(&self, route: &[usize]) -> RouteReport {
+    /// Plays from the start, choosing the options of `route` in turn. The calls
+    /// that return something return `returns` in turn, then their mocks. The
+    /// route may end at a menu: the report then ends with the menu's options.
+    pub fn route(&self, route: &[usize], returns: &[serde_json::Value]) -> RouteReport {
+        let mut returns = returns.iter();
         let mut vm = Vm::new(Arc::clone(&self.story), PersistentStore::default());
         let mut report = RouteReport {
             steps: Vec::new(),
@@ -229,9 +248,16 @@ impl PlaytestRunner {
                     vm.choose(index)
                 }
                 Beat::Call(call) => {
-                    let (id, mock) = (call.id, self.story.mock_return(&call.target));
-                    let mock = serde_json::to_value(mock).unwrap_or_default();
-                    vm.resume_call(id, &mock)
+                    let id = call.id;
+                    if let Some(mock) = self.story.mock_return(&call.target) {
+                        if returns.len() > 0 {
+                            passed.clear();
+                        }
+                        let given = returns.next().cloned();
+                        step.returned = given.or_else(|| serde_json::to_value(mock).ok());
+                    }
+                    let result = step.returned.clone().unwrap_or_default();
+                    vm.resume_call(id, &result)
                 }
                 _ => vm.step_advance(),
             };
@@ -248,6 +274,12 @@ impl PlaytestRunner {
             let left = route.len() - report.used;
             report.notices.push(format!(
                 "the story ended with {left} choices of the route left"
+            ));
+        }
+        if report.finished && returns.len() > 0 {
+            let left = returns.len();
+            report.notices.push(format!(
+                "the story ended with {left} results for calls left"
             ));
         }
         report
@@ -277,10 +309,12 @@ impl PlaytestRunner {
             text,
             options: BTreeMap::new(),
             chosen: None,
+            returned: None,
         }
     }
 
-    /// Tries every option of every menu. Endings that need something of an
+    /// Tries every option of every menu, and every result of every call that
+    /// decides something. Endings that need something of an
     /// earlier playthrough are looked for by starting over with the profile a
     /// player has after reaching the others.
     pub fn sweep(&self) -> SweepReport {
@@ -315,17 +349,18 @@ impl PlaytestRunner {
                 }
             }
             for (id, route) in &routes {
-                let endings = &mut found.endings;
-                endings
-                    .entry(id.clone())
-                    .or_insert_with(|| (route.clone(), playthrough));
+                found.endings.entry(id.clone()).or_insert_with(|| Way {
+                    route: chosen(route),
+                    returns: self.replay(route, persistent.clone()).returned,
+                    playthrough,
+                });
             }
             if found.endings.len() == story.endings().len() || !complete {
                 break;
             }
             let mut later = persistent.clone();
             for (_, route) in &routes {
-                later = self.profile_after(route, later);
+                later = self.replay(route, later).persistent;
             }
             if later.vars == persistent.vars {
                 break;
@@ -342,7 +377,7 @@ impl PlaytestRunner {
         &self,
         mut explorer: Explorer<'_>,
         found: &mut Found,
-        routes: &mut Vec<(String, Vec<usize>)>,
+        routes: &mut Vec<(String, Vec<Decision>)>,
     ) -> (usize, bool) {
         let mut complete = true;
         while let Some(trial) = explorer.next() {
@@ -387,7 +422,7 @@ impl PlaytestRunner {
             visited,
             silent,
             loops,
-            notices,
+            mut notices,
             states,
         } = found;
         let mut labels: BTreeMap<LabelRef, bool> = BTreeMap::new();
@@ -399,13 +434,22 @@ impl PlaytestRunner {
             };
             *labels.entry(label).or_default() |= visited;
         }
+        let unreached: Vec<_> = labels
+            .into_iter()
+            .filter(|(_, visited)| !visited)
+            .map(|(label, _)| label)
+            .collect();
+        if !unreached.is_empty() || endings.len() < story.endings().len() {
+            notices.extend(self.one_result(&visited));
+        }
         let ending = |info: &EndingInfo| {
             let found = endings.get(&info.id);
             EndingReport {
                 ending: info.clone(),
                 reached: found.is_some(),
-                route: found.map(|(route, _)| route.clone()),
-                playthrough: found.map(|(_, playthrough)| *playthrough),
+                route: found.map(|way| way.route.clone()),
+                returns: found.map(|way| way.returns.clone()).unwrap_or_default(),
+                playthrough: found.map(|way| way.playthrough),
             }
         };
         SweepReport {
@@ -413,11 +457,7 @@ impl PlaytestRunner {
             complete,
             beats: visited.len(),
             beats_reached: visited.iter().filter(|visited| **visited).count(),
-            unreached: labels
-                .into_iter()
-                .filter(|(_, visited)| !visited)
-                .map(|(label, _)| label)
-                .collect(),
+            unreached,
             silent_ends: silent.into_values().collect(),
             states,
             notices: notices.into_iter().collect(),
@@ -425,31 +465,45 @@ impl PlaytestRunner {
         }
     }
 
-    /// The profile of a player who had `persistent` and then played `route`.
-    fn profile_after(&self, route: &[usize], persistent: PersistentStore) -> PersistentStore {
+    /// Says which calls had just their mock to return though the story goes by
+    /// their results: what was not reached may be behind another one.
+    fn one_result(&self, visited: &[bool]) -> impl Iterator<Item = String> {
         let story = &*self.story;
+        let calls = story.program.ops.iter().enumerate().filter_map(|(at, op)| {
+            let Op::Beat { beat, .. } = op else {
+                return None;
+            };
+            let call = story.deciding_call(at).filter(|_| visited[*beat])?;
+            story.returns_to_try(at).is_empty().then_some(&call.target)
+        });
+        calls.map(|target| {
+            format!(
+                "the story goes by what `{target}` returns, and only its `mock_return` was tried: \
+                 name others in its `other_mock_returns`"
+            )
+        })
+    }
+
+    /// Plays `route` as a player who has `persistent`, up to its end.
+    fn replay(&self, route: &[Decision], persistent: PersistentStore) -> Walker<'_> {
         let vm = Vm::new(Arc::clone(&self.story), persistent);
         let persistent = vm.persistent().clone();
         let Ok((session, mut pc)) = vm.opening() else {
-            return persistent;
+            return Walker::new(&self.story, Session::default(), persistent);
         };
-        let mut walker = Walker {
-            story,
-            session,
-            persistent,
-            notices: Vec::new(),
-        };
+        let mut walker = Walker::new(&self.story, session, persistent);
         let mut route = route.iter();
         while let Leg::Choice { op, options } = walker.walk(pc, &mut |_| false) {
-            let Some(index) = route.next().filter(|index| options.contains(index)) else {
+            let next = route.next().filter(|next| match next {
+                Decision::Choice(option) => options.contains(option),
+                Decision::Call(_) => true,
+            });
+            let Some(next) = next.and_then(|next| walker.decide(op, next)) else {
                 break;
             };
-            let Some(target) = story.option_target(op, *index) else {
-                break;
-            };
-            pc = target;
+            pc = next;
         }
-        walker.persistent
+        walker
     }
 
     fn endless(&self, at: &Location) -> Diagnostic {
@@ -467,4 +521,13 @@ impl PlaytestRunner {
             help: Some("add a choice, a condition that ends the loop, or an `@ending`".to_owned()),
         }
     }
+}
+
+/// The options chosen in `route`.
+fn chosen(route: &[Decision]) -> Vec<usize> {
+    let options = route.iter().filter_map(|decision| match decision {
+        Decision::Choice(option) => Some(*option),
+        Decision::Call(_) => None,
+    });
+    options.collect()
 }

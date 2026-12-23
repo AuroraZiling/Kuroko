@@ -7,6 +7,7 @@ use std::{path::Path, sync::Arc};
 use kuroko_project::{Project, StoryGraph, UnresolvedAsset};
 use kuroko_vm::{PlaytestRunner, RouteReport, Story, SweepReport};
 use serde::Serialize;
+use serde_json::Value;
 
 use crate::{
     Finding, Game,
@@ -120,21 +121,22 @@ pub struct Sweep {
 }
 
 impl Playtest {
-    /// Plays `game`: by the options of `route`, or every way there is.
-    pub fn run(game: Game, route: Option<Vec<usize>>) -> Self {
+    /// Plays `game`: by the options of `route`, with calls returning `returns`
+    /// in turn and then their mocks, or every way there is.
+    pub fn run(game: Game, route: Option<Vec<usize>>, returns: &[Value]) -> Self {
         if !game.report.is_playable() {
             return Self::Unplayable {
                 ok: false,
                 diagnostics: game.errors(),
             };
         }
-        Self::play(game.loaded.project, route)
+        Self::play(game.loaded.project, route, returns)
     }
 
-    fn play(project: Project, route: Option<Vec<usize>>) -> Self {
+    fn play(project: Project, route: Option<Vec<usize>>, returns: &[Value]) -> Self {
         let runner = PlaytestRunner::new(Arc::new(Story::new(project)));
         if let Some(route) = route {
-            let report = runner.route(&route);
+            let report = runner.route(&route, returns);
             return Self::Route(Route {
                 ok: report.finished && report.diagnostics.is_empty(),
                 route,

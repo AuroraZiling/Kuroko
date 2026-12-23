@@ -149,6 +149,44 @@ fn a_route_is_played_to_its_ending() {
 }
 
 #[test]
+fn an_ending_behind_a_result_is_found_and_played() {
+    let dir = starter();
+    let write = |file: &str, text: &str| {
+        fs::write(dir.path().join("game").join(file), text).expect("written");
+    };
+    write(
+        "ui/extensions.json",
+        r#"{ "calls": { "logic:duel": { "kind": "logic", "module": "./duel.ts",
+            "returns_schema": { "type": "bool" }, "mock_return": false } } }"#,
+    );
+    write(
+        "scenes/ch01_post_office.scene.md",
+        "## start\n@call logic:duel() -> read_letter\n@if read_letter\n@ending won \"Won\"\n@endif\n@ending lost \"Lost\"\n",
+    );
+    let sweep = kuroko(dir.path(), &["playtest", "game"]);
+    let way = "won \"Won\": reached by --route --returns '[true]'";
+    assert!(sweep.stdout.contains(way), "{}", sweep.stdout);
+    let route = ["playtest", "game", "--route", "--returns", "[true]"];
+    let played = kuroko(dir.path(), &route);
+    assert_eq!(played.code, 0, "{}", played.stdout);
+    assert!(
+        played.stdout.contains("logic:duel -> true"),
+        "{}",
+        played.stdout
+    );
+    let route = [&route[..], &["--json"]].concat();
+    assert_eq!(kuroko(dir.path(), &route).json()["ending"]["id"], "won");
+    // Results go with a route, as a list.
+    for wrong in [
+        &["--returns", "[true]"][..],
+        &["--route", "--returns", "yes"],
+    ] {
+        let run = kuroko(dir.path(), &[&["playtest", "game"], wrong].concat());
+        assert_eq!(run.code, 2, "{wrong:?}: {}", run.stdout);
+    }
+}
+
+#[test]
 fn freezing_ids_twice_changes_nothing() {
     let dir = starter();
     let first = kuroko(dir.path(), &["freeze-ids", "game", "--json"]).json();

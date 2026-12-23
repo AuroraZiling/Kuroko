@@ -67,7 +67,8 @@ impl Way {
 impl Vm {
     /// Shows the beat at `anchor` as it settles after playing from the start:
     /// the shortest playthrough that leads there, with calls returning their
-    /// mocks. The player's profile stays as it is.
+    /// mocks unless only another result does. The player's profile stays as it
+    /// is.
     pub fn jump_to_anchor(&mut self, anchor: &BeatAnchor) -> Result<JumpOutcome, VmError> {
         let story = Arc::clone(&self.story);
         let gone = || VmError::UnknownAnchor(format!("{}#{}", anchor.scene, anchor.label));
@@ -219,14 +220,14 @@ fn retrace(vm: &Vm, target: usize, decisions: &[Decision], mut pass: usize) -> O
     None
 }
 
-/// The options to choose on the shortest playthrough to `target`; where there
-/// are too many to try them all, on one that leads there.
+/// What to decide on the shortest playthrough to `target`; where there is too
+/// much to try it all, on one that leads there.
 fn search(
     story: &Story,
     start: (Session, usize),
     persistent: PersistentStore,
     target: usize,
-) -> Option<Vec<usize>> {
+) -> Option<Vec<Decision>> {
     for order in [Order::Nearest, Order::Farthest] {
         let (start, persistent) = (start.clone(), persistent.clone());
         let target = Some(target);
@@ -249,7 +250,7 @@ fn replay(
     mut way: Way,
     mut pc: usize,
     target: usize,
-    route: Vec<usize>,
+    route: Vec<Decision>,
 ) -> Result<Way, VmError> {
     let mut route = route.into_iter();
     loop {
@@ -267,20 +268,22 @@ fn replay(
             (
                 Beat::Choice(_),
                 Op::Beat {
-                    stop: StopOp::Choice { options, end },
+                    stop: StopOp::Choice { end, .. },
                     ..
                 },
-            ) => match route.next() {
-                Some(index) => {
-                    way.decisions.push(Decision::Choice(index));
-                    options[index].target
-                }
-                None => *end,
-            },
-            _ => {
-                return_mock(story, &mut way, op);
-                op + 1
+            ) => {
+                let next = route.next();
+                next.and_then(|next| decide(story, &mut way, op, next))
+                    .unwrap_or(*end)
             }
+            (Beat::Call(call), _) => {
+                let decided = !story.returns_to_try(op).is_empty();
+                let decided = decided.then(|| route.next()).flatten();
+                let decided =
+                    decided.unwrap_or_else(|| Decision::Call(story.mock_return(&call.target)));
+                decide(story, &mut way, op, decided).unwrap_or(op + 1)
+            }
+            _ => op + 1,
         };
     }
 }
@@ -296,41 +299,33 @@ fn force(story: &Story, mut way: Way, path: &[usize]) -> Way {
             continue;
         };
         way.pass(op, before, &beat);
-        if let Op::Beat {
-            stop: StopOp::Choice { options, .. },
-            ..
-        } = &story.program.ops[op]
-            && let Some(index) = options.iter().position(|option| option.target == next)
-        {
-            way.decisions.push(Decision::Choice(index));
+        let Op::Beat { stop, .. } = &story.program.ops[op] else {
+            continue;
+        };
+        let decision = match stop {
+            StopOp::Choice { options, .. } => {
+                let chosen = options.iter().position(|option| option.target == next);
+                chosen.map(Decision::Choice)
+            }
+            StopOp::Call(call) => Some(Decision::Call(story.mock_return(&call.target))),
+            _ => None,
+        };
+        if let Some(decision) = decision {
+            decide(story, &mut way, op, decision);
         }
-        return_mock(story, &mut way, op);
     }
     way
 }
 
-fn return_mock(story: &Story, way: &mut Way, op: usize) {
-    let Op::Beat {
-        stop: StopOp::Call(call),
-        ..
-    } = &story.program.ops[op]
-    else {
-        return;
-    };
-    way.decisions
-        .push(Decision::Call(story.mock_return(&call.target)));
-    let (session, persistent) = (
-        std::mem::take(&mut way.before),
-        std::mem::take(&mut way.persistent),
-    );
-    let mut walker = Walker {
-        story,
-        session,
-        persistent,
-        notices: Vec::new(),
-    };
-    walker.bind_mock(op);
+/// Decides something on the way: where the story goes on.
+fn decide(story: &Story, way: &mut Way, op: usize, decision: Decision) -> Option<usize> {
+    let session = std::mem::take(&mut way.before);
+    let persistent = std::mem::take(&mut way.persistent);
+    let mut walker = Walker::new(story, session, persistent);
+    let next = walker.decide(op, &decision);
     (way.before, way.persistent) = (walker.session, walker.persistent);
+    way.decisions.push(decision);
+    next
 }
 
 /// The shortest way through the ops from `start` to `target`, conditions left aside.

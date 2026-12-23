@@ -33,7 +33,9 @@ before the screen exists:
 ```
 
 Types are those of variables. A call that returns something needs a `mock_return`: `playtest` uses it, and so does the
-player while the screen is missing.
+player while the screen is missing. Where the story goes by the result, list the others that matter too, such as
+`"mock_return": "lost", "other_mock_returns": ["won", "fled"]`: a sweep tries them all, or it calls what is behind them
+unreached. Of a `bool` it tries both without that.
 
 ## A screen
 

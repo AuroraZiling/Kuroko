@@ -69,6 +69,15 @@ enum Command {
         /// The options to choose, from 0, such as `0,1,0`
         #[arg(long, value_delimiter = ',', num_args = 0..=1, conflicts_with = "sweep")]
         route: Option<Vec<usize>>,
+        /// What the calls on the route return, in turn, as a JSON list such as
+        /// `[true, 3]`; those after it return their mocks
+        #[arg(
+            long,
+            value_name = "JSON",
+            requires = "route",
+            conflicts_with = "sweep"
+        )]
+        returns: Option<String>,
         /// Try every option and see which endings can be reached (the default)
         #[arg(long)]
         sweep: bool,
@@ -142,8 +151,9 @@ fn main() -> ExitCode {
         Command::Playtest {
             dir,
             route,
+            returns,
             sweep: _,
-        } => playtest::run(&output, &dir, route),
+        } => playtest::run(&output, &dir, route, returns.as_deref()),
         Command::Render {
             dir,
             scene,

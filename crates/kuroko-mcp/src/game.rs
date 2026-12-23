@@ -73,7 +73,8 @@ pub(crate) fn tools() -> Vec<Tool> {
             "playtest_run",
             "Play the story",
             "Plays the story without a window. With a route, everything shown on that way; \
-             without one, every way is tried: which endings can be reached and by which route, \
+             without one, every way is tried: which endings can be reached, by which route and \
+             results of calls, \
              what is never shown, and where the story stops or loops.",
             playtest,
         ),
@@ -137,6 +138,9 @@ struct PlaytestRun {
     /// The options to choose, from 0, one per menu. Every way is tried
     /// without it.
     route: Option<Vec<usize>>,
+    /// What the calls on the route return, in turn, such as `[true, 3]`; those
+    /// after it return their `mock_return`. Needs `route`.
+    returns: Option<Vec<Value>>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -542,7 +546,12 @@ fn new_file(name: &str) -> anyhow::Result<String> {
 }
 
 fn playtest(dir: &Path, asked: PlaytestRun) -> anyhow::Result<Answer> {
-    Answer::new(&Playtest::run(Game::open(dir)?, asked.route))
+    let returns = asked.returns.unwrap_or_default();
+    anyhow::ensure!(
+        asked.route.is_some() || returns.is_empty(),
+        "`returns` goes with a `route`"
+    );
+    Answer::new(&Playtest::run(Game::open(dir)?, asked.route, &returns))
 }
 
 fn register(dir: &Path, asked: AssetRegister) -> anyhow::Result<Answer> {

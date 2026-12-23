@@ -196,6 +196,19 @@ fn themes_are_validated_and_resolved() {
 }
 
 #[test]
+fn a_playtest_has_every_result_once() {
+    let calls = r#"{ "calls": {
+        "logic:a": { "kind": "logic", "module": "./a.ts", "returns_schema": { "type": "bool" }, "mock_return": false },
+        "logic:b": { "kind": "logic", "module": "./b.ts", "returns_schema": { "type": "float" }, "mock_return": 1, "other_mock_returns": [2, 1.0, 2.5] },
+        "logic:c": { "kind": "logic", "module": "./c.ts" } } }"#;
+    let loaded = load(&source(SCENE).with("ui/extensions.json", calls));
+    let returns = |call: &str| loaded.project.extensions.calls[call].mock_returns();
+    assert_eq!(returns("logic:a"), [false, true].map(Value::Bool));
+    assert_eq!(returns("logic:b"), [1.0, 2.0, 2.5].map(Value::Float));
+    assert_eq!(returns("logic:c"), []);
+}
+
+#[test]
 fn extensions_need_matching_mocks() {
     let with = |calls: &str| {
         findings(&source(SCENE).with(
@@ -209,6 +222,12 @@ fn extensions_need_matching_mocks() {
             r#""ui:A": {{ {base}, "returns_schema": {{ "type": "int" }}, "mock_return": "x" }}"#
         )),
         "KRK-E002 ui/extensions.json:1:14 `ui:A` returns int, but its `mock_return` is string",
+    );
+    assert_only(
+        &with(&format!(
+            r#""ui:A": {{ {base}, "returns_schema": {{ "type": "int" }}, "mock_return": 1, "other_mock_returns": [2, "x"] }}"#
+        )),
+        "KRK-E002 ui/extensions.json:1:14 `ui:A` returns int, but one of its `other_mock_returns` is string",
     );
     assert_only(
         &with(&format!(

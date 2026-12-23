@@ -43,6 +43,10 @@ const EXTENSIONS: &str = r#"{ "calls": {
       "returns_schema": { "type": "string" }, "mock_return": "Mock" },
     "logic:roll": { "kind": "logic", "module": "./logic.ts", "args_schema": { "dc": { "type": "int" } },
       "returns_schema": { "type": "bool" }, "mock_return": false },
+    "logic:duel": { "kind": "logic", "module": "./logic.ts", "returns_schema": { "type": "string" },
+      "mock_return": "lost", "other_mock_returns": ["won", "fled"] },
+    "logic:count": { "kind": "logic", "module": "./logic.ts",
+      "returns_schema": { "type": "int" }, "mock_return": 0 },
     "logic:log": { "kind": "logic", "module": "./logic.ts" }
 } }"#;
 

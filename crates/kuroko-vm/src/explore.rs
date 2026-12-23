@@ -13,7 +13,7 @@ use crate::{
     persistent::PersistentStore,
     reduce::{Reducer, Session, Staging, Stop, lookup},
     story::Story,
-    view::{Beat, EndedView},
+    view::{Beat, Decision, EndedView},
 };
 
 /// Beats without a decision after which a stretch counts as endless even
@@ -55,7 +55,8 @@ fn hash(value: &Value, hasher: &mut DefaultHasher) {
 /// Where a stretch of story without a decision led.
 #[derive(Debug)]
 pub(crate) enum Leg {
-    /// To a menu, with the options that can be chosen.
+    /// To a menu, with the options that can be chosen; or to a call that has
+    /// several results to try, by their numbers.
     Choice { op: usize, options: Vec<usize> },
     /// To the end; `op` is the last beat before it.
     Ended {
@@ -72,15 +73,31 @@ pub(crate) enum Leg {
     Exhausted,
 }
 
-/// Follows the story from `pc` to the next decision. Calls return their mocks.
+/// Follows the story from `pc` to the next decision. Calls that decide nothing,
+/// or have nothing else to return, return their mocks.
 pub(crate) struct Walker<'a> {
     pub(crate) story: &'a Story,
     pub(crate) session: Session,
     pub(crate) persistent: PersistentStore,
     pub(crate) notices: Vec<String>,
+    /// What the calls on the way returned, in turn, up to the last that did not
+    /// return its mock. The mocks after it are in `mocks`.
+    pub(crate) returned: Vec<Value>,
+    mocks: Vec<Value>,
 }
 
-impl Walker<'_> {
+impl<'a> Walker<'a> {
+    pub(crate) fn new(story: &'a Story, session: Session, persistent: PersistentStore) -> Self {
+        Self {
+            story,
+            session,
+            persistent,
+            notices: Vec::new(),
+            returned: Vec::new(),
+            mocks: Vec::new(),
+        }
+    }
+
     pub(crate) fn walk(&mut self, mut pc: usize, visit: &mut dyn FnMut(usize) -> bool) -> Leg {
         let story = self.story;
         let mut passed = HashSet::new();
@@ -111,6 +128,13 @@ impl Walker<'_> {
                     options: options.map(|option| option.index).collect(),
                 };
             }
+            if matches!(beat, Beat::Call(_)) {
+                let returns = story.returns_to_try(op).len();
+                if returns > 0 {
+                    let options = (0..returns).collect();
+                    return Leg::Choice { op, options };
+                }
+            }
             if !passed.insert(digest(story, op, &self.session, &self.persistent)) {
                 let at = story.location(op);
                 return if called {
@@ -119,37 +143,54 @@ impl Walker<'_> {
                     Leg::Loop(at)
                 };
             }
-            called |= matches!(beat, Beat::Call(_));
-            self.bind_mock(op);
+            if let Beat::Call(call) = beat {
+                called = true;
+                self.decide(op, &Decision::Call(story.mock_return(&call.target)));
+            }
             last = Some(op);
             pc = op + 1;
         }
         last.map_or(Leg::Exhausted, |op| Leg::Loop(story.location(op)))
     }
 
-    /// Stores the mocked result of the call at `op`, if it is one.
-    pub(crate) fn bind_mock(&mut self, op: usize) {
-        if let Op::Beat {
-            stop: StopOp::Call(call),
-            ..
-        } = &self.story.program.ops[op]
-            && let Some(var) = &call.bind
-            && let Some(value) = self.story.mock_return(&call.target)
-        {
-            Reducer::new(
-                self.story,
-                &mut self.session,
-                &mut self.persistent,
-                Staging::Ignore,
-            )
-            .assign(var, AssignOp::Set, value, op);
+    /// Does what the player does at `op`: where the story goes on. `None` when
+    /// that is not what `op` asks for.
+    pub(crate) fn decide(&mut self, op: usize, decision: &Decision) -> Option<usize> {
+        match decision {
+            Decision::Choice(option) => self.story.option_target(op, *option),
+            Decision::Call(result) => {
+                let Op::Beat {
+                    stop: StopOp::Call(call),
+                    ..
+                } = &self.story.program.ops[op]
+                else {
+                    return None;
+                };
+                let Some(value) = result else {
+                    return Some(op + 1);
+                };
+                self.mocks.push(value.clone());
+                if self.story.mock_return(&call.target).as_ref() != Some(value) {
+                    self.returned.append(&mut self.mocks);
+                }
+                if let Some(var) = &call.bind {
+                    Reducer::new(
+                        self.story,
+                        &mut self.session,
+                        &mut self.persistent,
+                        Staging::Ignore,
+                    )
+                    .assign(var, AssignOp::Set, value.clone(), op);
+                }
+                Some(op + 1)
+            }
         }
     }
 }
 
-/// A menu waiting to be tried out.
+/// A menu, or a call with several results, waiting to be tried out.
 struct Node {
-    /// The menu before it and the option chosen there.
+    /// The one before it and the option taken there.
     parent: Option<(usize, usize)>,
     op: usize,
     session: Session,
@@ -159,7 +200,9 @@ struct Node {
 /// Which menu is tried next.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Order {
-    /// The nearest one, so that the first route found is the shortest.
+    /// The nearest one, so that the first route found is the shortest. Calls
+    /// return something else than their mocks only when nothing is left to try
+    /// without that, so that a route has it only if it takes that.
     Nearest,
     /// For stories with more ways than can be tried: to the end first, then
     /// every option there was on the way, then on from each of those to the end,
@@ -167,11 +210,14 @@ pub(crate) enum Order {
     Farthest,
 }
 
-/// Tries every option of every menu, skipping points it has already been to.
+/// Tries every option of every menu and every result of every call, skipping
+/// points it has already been to.
 pub(crate) struct Explorer<'a> {
     story: &'a Story,
     nodes: Vec<Node>,
     queue: VecDeque<(usize, usize)>,
+    /// What is tried when the queue is empty.
+    later: VecDeque<(usize, usize)>,
     seen: HashSet<u64>,
     /// Beats seen on the way, by index.
     pub(crate) visited: Vec<bool>,
@@ -188,10 +234,10 @@ pub(crate) struct Explorer<'a> {
     persistent: PersistentStore,
 }
 
-/// A tried stretch: where it led, and the options chosen until then.
+/// A tried stretch: where it led, and what was decided until then.
 pub(crate) struct Trial {
     pub(crate) leg: Leg,
-    pub(crate) route: Vec<usize>,
+    pub(crate) route: Vec<Decision>,
 }
 
 impl<'a> Explorer<'a> {
@@ -207,6 +253,7 @@ impl<'a> Explorer<'a> {
             story,
             nodes: Vec::new(),
             queue: VecDeque::new(),
+            later: VecDeque::new(),
             seen: HashSet::new(),
             visited: vec![false; story.program.beats.len()],
             target,
@@ -220,7 +267,7 @@ impl<'a> Explorer<'a> {
         }
     }
 
-    /// How many different menus were met.
+    /// How many different menus, and calls with several results, were met.
     pub(crate) fn states(&self) -> usize {
         self.nodes.len()
     }
@@ -233,43 +280,38 @@ impl<'a> Explorer<'a> {
     /// Tries the next stretch; `None` once there is none left.
     pub(crate) fn next(&mut self) -> Option<Trial> {
         let mut first = true;
-        let (parent, session, persistent, pc) = match self.start.take() {
-            Some((session, pc)) => (None, session, self.persistent.clone(), pc),
+        let story = self.story;
+        let (parent, mut walker, pc) = match self.start.take() {
+            Some((session, pc)) => {
+                let walker = Walker::new(story, session, self.persistent.clone());
+                (None, walker, pc)
+            }
             None => {
-                let (node, option) = self.queue.pop_front()?;
+                let next = self.queue.pop_front();
+                let (node, option) = next.or_else(|| self.later.pop_front())?;
                 let Node {
                     op,
                     session,
                     persistent,
                     ..
                 } = &self.nodes[node];
-                let pc = self.story.option_target(*op, option)?;
                 let taken = self.taken.entry((*op, option)).or_default();
                 first = *taken == 0;
                 *taken += 1;
-                (
-                    Some((node, option)),
-                    session.clone(),
-                    persistent.clone(),
-                    pc,
-                )
+                let mut walker = Walker::new(story, session.clone(), persistent.clone());
+                let pc = walker.decide(*op, &self.decision(*op, option))?;
+                (Some((node, option)), walker, pc)
             }
         };
         let route = self.route(parent);
         if self.budget == 0 {
             self.queue.clear();
+            self.later.clear();
             return Some(Trial {
                 leg: Leg::Exhausted,
                 route,
             });
         }
-        let story = self.story;
-        let mut walker = Walker {
-            story,
-            session,
-            persistent,
-            notices: Vec::new(),
-        };
         let mut new = false;
         let leg = walker.walk(pc, &mut |op| {
             if let Op::Beat { beat, .. } = &story.program.ops[op] {
@@ -290,6 +332,10 @@ impl<'a> Explorer<'a> {
         {
             let node = self.nodes.len();
             let mut options = options.clone();
+            if self.order == Order::Nearest && !story.returns_to_try(*op).is_empty() {
+                let others = options.split_off(1).into_iter();
+                self.later.extend(others.map(|option| (node, option)));
+            }
             if self.order == Order::Farthest && (new || !first) {
                 let taken = |option: &usize| self.taken.get(&(*op, *option));
                 options.sort_by_key(|option| taken(option).copied().unwrap_or(0));
@@ -307,12 +353,22 @@ impl<'a> Explorer<'a> {
         Some(Trial { leg, route })
     }
 
-    /// The options chosen up to and including `last`.
-    fn route(&self, last: Option<(usize, usize)>) -> Vec<usize> {
+    /// What is done to take `option` at `op`.
+    fn decision(&self, op: usize, option: usize) -> Decision {
+        let mut returns = self.story.returns_to_try(op);
+        if returns.is_empty() {
+            Decision::Choice(option)
+        } else {
+            Decision::Call(Some(returns.swap_remove(option)))
+        }
+    }
+
+    /// What was decided up to and including `last`.
+    fn route(&self, last: Option<(usize, usize)>) -> Vec<Decision> {
         let mut route = Vec::new();
         let mut next = last;
         while let Some((node, option)) = next {
-            route.push(option);
+            route.push(self.decision(self.nodes[node].op, option));
             next = self.nodes[node].parent;
         }
         route.reverse();

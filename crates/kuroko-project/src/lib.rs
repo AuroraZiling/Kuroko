@@ -43,7 +43,10 @@ pub use crate::{
     },
     project::{LoadError, LoadedProject, MANIFEST_FILE, Project, Scene, THEME_FILE},
     source::{MemorySource, ProjectSource, SourceError},
-    theme::{Hud, HudItem, HudPosition, PRESETS, ResolvedTheme, Theme, ThemeTokens, Typography},
+    theme::{
+        BoxImage, Boxes, DialogueLayout, DialoguePosition, Hud, HudItem, HudPosition, MenuColors,
+        PRESETS, ResolvedTheme, Theme, ThemeTokens, Typography,
+    },
     translation::{
         BeatText, OptionText, Progress, TRANSLATION_VERSION, Translation, Unused, Words,
         is_language, language_name, translation_file,

@@ -64,7 +64,10 @@ fn first(paths: Option<Vec<PathBuf>>) -> Result<Option<String>, String> {
 
 fn known_as(kind: AssetKind) -> &'static str {
     match kind {
-        AssetKind::Bg | AssetKind::Cg | AssetKind::Sprite | AssetKind::Mask => "Pictures",
+        AssetKind::Bg | AssetKind::Cg | AssetKind::Sprite | AssetKind::Mask | AssetKind::Ui => {
+            "Pictures"
+        }
+        AssetKind::Font => "Fonts",
         AssetKind::Video => "Videos",
         _ => "Sounds",
     }

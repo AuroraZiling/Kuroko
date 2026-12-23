@@ -1,7 +1,14 @@
 import { expect, test } from "nsh/test";
 
 import { contrast, gameTheme, textOn } from "../src/theme";
+import { loadFonts } from "../src/fonts";
 import { timeline, units } from "../src/text";
+
+const info = {
+  preset: "noir-suspense", accent: "#dc2626", dialogue_bg: "rgba(8, 8, 10, 0.92)", dialogue_text: "#e7e5e4", nameplate_bg: "#292524",
+  radius_px: 2, backdrop_blur_px: 0, font_family: "serif", title_font_family: "serif", dialogue_font_size: 22, line_height: 1.6,
+  menu: {}, dialogue_position: "bottom", dialogue_width_px: 1160, dialogue_lines: 3, boxes: {},
+} as const;
 
 test("a line is cut into what a reader sees as characters", () => {
   const list = units([{ text: "e\u0301 👩‍👩‍👧!" }, { text: "漢字", ruby: "かんじ" }]);
@@ -27,11 +34,28 @@ test("text on a color can be read", () => {
 
 test("every token of theme.json is given at run time", async () => {
   const declared = await import("../theme.json");
-  const info = {
-    preset: "noir-suspense", accent: "#dc2626", dialogue_bg: "rgba(8, 8, 10, 0.92)", dialogue_text: "#e7e5e4", nameplate_bg: "#292524",
-    radius_px: 2, backdrop_blur_px: 0, font_family: "serif", dialogue_font_size: 22, line_height: 1.6,
-  };
   const given = gameTheme(info) as { cssVars: { theme: object; light: object } };
   const names = (vars: { theme: object; light: object }) => [...Object.keys(vars.theme), ...Object.keys(vars.light)].sort();
   expect(names(given.cssVars)).toEqual(names((declared.default as unknown as { cssVars: { theme: object; light: object } }).cssVars));
+});
+
+test("one color makes menus that can be read", () => {
+  for (const background of ["#102030", "#fff7ed", "#7c3aed", "#808080"]) {
+    const { cssVars } = gameTheme({ ...info, menu: { background } });
+    const color = (name: string) => (cssVars!.light as { [token: string]: string })[name]!;
+    expect(color("background")).toBe(background);
+    for (const [ground, words] of [["background", "foreground"], ["card", "card-foreground"], ["background", "muted-foreground"]] as const) {
+      expect(contrast(color(ground), color(words))).toBeGreaterThan(4.4);
+    }
+  }
+});
+
+test("a font of the game is known by its family once it was read", async () => {
+  const font = () => (gameTheme({ ...info, font_family: "assets/fonts/a.ttf" }).cssVars!.theme as { [token: string]: string })["font-sans"];
+  expect(font()).toBe("sans-serif");
+  await loadFonts(["assets/fonts/a.ttf", "assets/fonts/b.ttf"], async (file) => {
+    if (file.endsWith("b.ttf")) throw new Error("no font");
+    return "Lora";
+  });
+  expect(font()).toBe("'Lora', sans-serif");
 });

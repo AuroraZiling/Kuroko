@@ -1,6 +1,7 @@
 import { Text, View } from "nsh";
 import { t } from "nsh/i18n";
 
+import { headingFont } from "../fonts";
 import type { Player } from "../player";
 import { Button, Presence } from "../ui";
 
@@ -19,7 +20,7 @@ export function Ending(props: { player: Player }) {
             <Text class="text-base text-stage-foreground/70">{beat().ending === null ? t("story.end") : t("story.ending")}</Text>
             <If when={beat().title}>
               {(title) => (
-                <Text role="header" class="text-center text-5xl leading-tight font-bold text-stage-foreground">
+                <Text role="header" class="text-center text-5xl leading-tight font-bold text-stage-foreground" style={{ fontFamily: headingFont(player) }}>
                   {title()}
                 </Text>
               )}

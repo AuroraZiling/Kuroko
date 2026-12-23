@@ -3,7 +3,7 @@
 use kuroko_script::{Code, Diagnostic, Expr, diagnostic::did_you_mean, parse_expr};
 use serde::{Deserialize, Serialize};
 
-use crate::{character::is_hex_color, data::DataFile};
+use crate::{assets::AssetKind, character::is_hex_color, data::DataFile, project::Project};
 
 /// The theme file.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -16,6 +16,15 @@ pub struct Theme {
     pub tokens: ThemeTokens,
     /// Overridden typography.
     pub typography: Typography,
+    /// Overridden colors of the menus.
+    #[serde(skip_serializing_if = "is_default")]
+    pub menu: MenuColors,
+    /// Where the dialogue box stands.
+    #[serde(skip_serializing_if = "is_default")]
+    pub dialogue: DialogueLayout,
+    /// Pictures in place of the drawn boxes.
+    #[serde(skip_serializing_if = "is_default")]
+    pub boxes: Boxes,
     /// The built-in HUD.
     pub hud: Hud,
 }
@@ -44,12 +53,92 @@ pub struct ThemeTokens {
 #[serde(deny_unknown_fields, default)]
 #[allow(missing_docs)]
 pub struct Typography {
+    /// `sans`, `serif`, `mono`, a family the player's device has, or a font
+    /// file of the project, such as `assets/fonts/Lora.ttf`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub font_family: Option<String>,
+    /// The same for the game's title and the headings; without it they are in
+    /// `font_family`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title_font_family: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dialogue_font_size: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub line_height: Option<f64>,
+}
+
+/// The colors of the title screen's pages; an absent one comes from the preset.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+#[allow(missing_docs)]
+pub struct MenuColors {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub background: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub foreground: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub card: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub muted: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub muted_foreground: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub border: Option<String>,
+}
+
+/// Where the dialogue box stands and how large it is.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct DialogueLayout {
+    /// At the foot of the stage, in its middle or at its top.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub position: Option<DialoguePosition>,
+    /// How wide it is at most, in points of a window 1280 wide.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub width_px: Option<f64>,
+    /// How many lines of text it always has room for.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lines: Option<f64>,
+}
+
+/// A height of the stage.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+#[allow(missing_docs)]
+pub enum DialoguePosition {
+    #[default]
+    Bottom,
+    Center,
+    Top,
+}
+
+/// The boxes that can be a picture.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Boxes {
+    /// Under what is said.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub dialogue: Option<BoxImage>,
+    /// Under the speaker's name.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub nameplate: Option<BoxImage>,
+    /// Under each option of a menu.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub choice: Option<BoxImage>,
+}
+
+/// A picture that takes the size of its box.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BoxImage {
+    /// A picture of the project: `assets/ui/box.png`, or `box`.
+    pub image: String,
+    /// How much of each edge of the picture is not stretched, in its pixels.
+    #[serde(default)]
+    pub slice_px: f64,
+    /// How wide those edges are shown; `slice_px` when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub edge_px: Option<f64>,
 }
 
 /// The built-in heads-up display.
@@ -97,9 +186,18 @@ pub struct ResolvedTheme {
     pub nameplate_bg: String,
     pub radius_px: f64,
     pub backdrop_blur_px: f64,
+    /// A family, or the path of a font file of the project.
     pub font_family: String,
+    /// The same for headings.
+    pub title_font_family: String,
     pub dialogue_font_size: f64,
     pub line_height: f64,
+    /// What the menus have otherwise than the preset.
+    pub menu: MenuColors,
+    pub dialogue_position: DialoguePosition,
+    pub dialogue_width_px: f64,
+    pub dialogue_lines: f64,
+    pub boxes: Boxes,
 }
 
 /// A preset: name, accent, dialogue background and text, nameplate, radius, blur.
@@ -112,6 +210,9 @@ type Preset = (
     f64,
     f64,
 );
+
+/// The family that stands in for a font file which is not there.
+const PLAIN_FONT: &str = "sans";
 
 /// The names of the built-in presets; the first is the default.
 pub const PRESETS: [&str; 4] = ["glass-light", "noir-suspense", "paper-novel", "cyber-neon"];
@@ -167,6 +268,8 @@ impl Theme {
             value.clone().unwrap_or_else(|| default.to_owned())
         };
         let accent = or(&self.tokens.accent, accent);
+        let font_family = or(&self.typography.font_family, PLAIN_FONT);
+        let dialogue = &self.dialogue;
         ResolvedTheme {
             preset: name.to_owned(),
             dialogue_bg: or(&self.tokens.dialogue_bg, bg),
@@ -174,11 +277,37 @@ impl Theme {
             nameplate_bg: or(&self.tokens.nameplate_bg, nameplate),
             radius_px: self.tokens.radius_px.unwrap_or(radius),
             backdrop_blur_px: self.tokens.backdrop_blur_px.unwrap_or(blur),
-            font_family: or(&self.typography.font_family, "sans"),
+            title_font_family: or(&self.typography.title_font_family, &font_family),
+            font_family,
             dialogue_font_size: self.typography.dialogue_font_size.unwrap_or(22.0),
             line_height: self.typography.line_height.unwrap_or(1.6),
+            menu: self.menu.clone(),
+            dialogue_position: dialogue.position.unwrap_or_default(),
+            dialogue_width_px: dialogue.width_px.unwrap_or(1160.0),
+            dialogue_lines: dialogue.lines.unwrap_or(3.0),
+            boxes: self.boxes.clone(),
             accent,
         }
+    }
+
+    /// The files of the project the theme names: what each is for, as it is
+    /// written.
+    pub fn assets(&self) -> impl Iterator<Item = (AssetKind, &str)> {
+        let fonts = [
+            &self.typography.font_family,
+            &self.typography.title_font_family,
+        ];
+        let fonts = fonts.into_iter().flatten();
+        let boxes = [
+            &self.boxes.dialogue,
+            &self.boxes.nameplate,
+            &self.boxes.choice,
+        ];
+        let boxes = boxes.into_iter().flatten();
+        fonts
+            .filter(|name| is_font_file(name))
+            .map(|name| (AssetKind::Font, name.as_str()))
+            .chain(boxes.map(|shown| (AssetKind::Ui, shown.image.as_str())))
     }
 
     pub(crate) fn validate(&self, file: &DataFile, diagnostics: &mut Vec<Diagnostic>) {
@@ -200,6 +329,12 @@ impl Theme {
             ("dialogue_bg", &tokens.dialogue_bg),
             ("dialogue_text", &tokens.dialogue_text),
             ("nameplate_bg", &tokens.nameplate_bg),
+            ("background", &self.menu.background),
+            ("foreground", &self.menu.foreground),
+            ("card", &self.menu.card),
+            ("muted", &self.menu.muted),
+            ("muted_foreground", &self.menu.muted_foreground),
+            ("border", &self.menu.border),
         ] {
             if let Some(value) = value.as_ref().filter(|value| !is_color(value)) {
                 report(
@@ -218,12 +353,67 @@ impl Theme {
                 96.0,
             ),
             ("line_height", self.typography.line_height, 0.8, 4.0),
+            ("width_px", self.dialogue.width_px, 240.0, 2400.0),
+            ("lines", self.dialogue.lines, 1.0, 12.0),
         ] {
             if value.is_some_and(|value| !(min..=max).contains(&value)) {
                 report(key, format!("`{key}` is between {min} and {max}"));
             }
         }
+        let boxes = &self.boxes;
+        for shown in [&boxes.dialogue, &boxes.nameplate, &boxes.choice]
+            .into_iter()
+            .flatten()
+        {
+            for (key, value, max) in [
+                ("slice_px", Some(shown.slice_px), 2000.0),
+                ("edge_px", shown.edge_px, 400.0),
+            ] {
+                if value.is_some_and(|value| !(0.0..=max).contains(&value)) {
+                    report(key, format!("`{key}` is between 0 and {max}"));
+                }
+            }
+        }
     }
+}
+
+impl Project {
+    /// The game's look: its theme with every value filled in and every name
+    /// of a file replaced by its path. What is not there yet is left out, so
+    /// that the preset's own stands in.
+    pub fn look(&self) -> ResolvedTheme {
+        let mut look = self.theme.resolve();
+        for (family, instead) in [
+            (&mut look.title_font_family, None),
+            (&mut look.font_family, Some(PLAIN_FONT)),
+        ] {
+            if is_font_file(family) {
+                let file = self.asset(AssetKind::Font, family).or(instead);
+                *family = file.unwrap_or_default().to_owned();
+            }
+        }
+        if look.title_font_family.is_empty() {
+            look.title_font_family.clone_from(&look.font_family);
+        }
+        let boxes = &mut look.boxes;
+        for place in [&mut boxes.dialogue, &mut boxes.nameplate, &mut boxes.choice] {
+            *place = place.take().and_then(|shown| {
+                let image = self.asset(AssetKind::Ui, &shown.image)?.to_owned();
+                Some(BoxImage { image, ..shown })
+            });
+        }
+        look
+    }
+}
+
+/// Whether `family` names a file, not a family.
+fn is_font_file(family: &str) -> bool {
+    let extension = family.rsplit_once('.').map(|(_, extension)| extension);
+    extension.is_some_and(|extension| AssetKind::Font.extensions().contains(&extension))
+}
+
+fn is_default<T: Default + PartialEq>(value: &T) -> bool {
+    *value == T::default()
 }
 
 impl HudItem {

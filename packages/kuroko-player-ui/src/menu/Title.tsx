@@ -1,5 +1,6 @@
 import { type AnimatedNode, createMotion, Image, type JSX, reduceMotion, type Size, Text, View } from "nsh";
 
+import { headingFont } from "../fonts";
 import { OwnPart, partProps, titleActions } from "../parts";
 import type { Player } from "../player";
 import { motion } from "../theme";
@@ -112,7 +113,7 @@ export function Title(props: { player: Player }) {
       }}
     >
       <Rise order={0}>
-        <Text role="header" class={`text-pretty font-bold text-stage-foreground ${frame().compact ? "text-5xl leading-tight" : "text-6xl leading-tight"}`} style={{ maxWidth: 760 }}>
+        <Text role="header" class={`text-pretty font-bold text-stage-foreground ${frame().compact ? "text-5xl leading-tight" : "text-6xl leading-tight"}`} style={{ maxWidth: 760, fontFamily: headingFont(player) }}>
           {player.game().title}
         </Text>
       </Rise>

@@ -86,6 +86,11 @@ impl DataFile {
             });
         mapped
             .or_else(|| {
+                // As a whole value, before a part of another word.
+                let start = self.text.find(&quoted)? + 1;
+                Some(Span::new(start, start + key.len()))
+            })
+            .or_else(|| {
                 self.text
                     .find(key)
                     .map(|start| Span::new(start, start + key.len()))

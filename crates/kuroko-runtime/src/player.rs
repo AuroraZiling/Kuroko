@@ -162,6 +162,12 @@ impl Player {
         without_cues(self.vm.view().clone())
     }
 
+    /// The folder of the game, if it is in one.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn root(&self) -> Option<&std::path::Path> {
+        self.game.root.as_deref()
+    }
+
     /// Plays the game's sound on this device, if its folder is known.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn play_sound(&mut self) {

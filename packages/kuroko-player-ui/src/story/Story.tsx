@@ -3,12 +3,12 @@ import { type JSX, signal, View } from "nsh";
 import type { Player } from "../player";
 import { type Rect, stageRect } from "../stage/StageRenderer";
 import { motion } from "../theme";
-import { InterfaceFrame, Presence } from "../ui";
+import { FrameContext, InterfaceFrame, Presence } from "../ui";
 import { CallHost } from "./CallHost";
 import { Choices } from "./Choices";
-import { DialogueBox, DialoguePage, type Retouch } from "./Dialogue";
+import { DialogueBox, DialoguePage, placeOf, type Retouch } from "./Dialogue";
 import { Ending } from "./Ending";
-import { Hud } from "./Hud";
+import { Hud, type HudProps } from "./Hud";
 import { VideoScreen } from "./VideoScreen";
 
 export interface StoryProps {
@@ -27,6 +27,16 @@ export function storyRect(player: Player, width: number, height: number): Rect {
   if (height > width) return { x: 0, y: 0, width, height };
   const { stage } = player.game();
   return stageRect(width, height, stage.width / stage.height);
+}
+
+/** The values, clear of a dialogue box of this height. */
+function Values(props: { player: Player; height: number }) {
+  const frame = FrameContext();
+  const taken = (): HudProps["taken"] => {
+    const place = placeOf(props.player, frame().compact);
+    return { top: place === "top" ? props.height : 0, bottom: place === "bottom" ? props.height : 0 };
+  };
+  return <Hud player={props.player} taken={taken()} />;
 }
 
 /** What is read and chosen on the stage. It lies over a `StageView`. */
@@ -51,7 +61,7 @@ export function Story(props: StoryProps): JSX.Element {
       <VideoScreen player={player} rect={frame()} />
       <InterfaceFrame open picture={props.rehearsal} rect={frame()}>
         <Presence when={!player.hidden()} duration={motion.slow} class="absolute inset-0" open>
-          <Hud player={player} taken={taken()} />
+          <Values player={player} height={taken()} />
         </Presence>
         <Presence when={open() && nvl()} class="absolute inset-0" open>
           <DialoguePage player={player} rehearsal={props.rehearsal} retouch={props.retouch} />

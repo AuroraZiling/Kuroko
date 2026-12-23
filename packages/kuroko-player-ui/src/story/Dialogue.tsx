@@ -8,6 +8,7 @@ import { plain } from "../text";
 import { textOn } from "../theme";
 import type { Typewriter } from "../typewriter";
 import { FrameContext, Icon, useInsets } from "../ui";
+import { BoxPicture, edgeOf } from "./BoxPicture";
 import { Choices } from "./Choices";
 import { QuickBar } from "./QuickBar";
 import { RichText } from "./RichText";
@@ -19,13 +20,20 @@ export function blur(player: Player): string {
   return backdrop_blur_px > 0 ? `blur(${backdrop_blur_px}px)` : "none";
 }
 
-function Nameplate(props: { speaker: Speaker }) {
-  const color = () => props.speaker.color;
+/** The room between the edge of a picture and the words on it. */
+const CLEAR = 8;
+
+function Nameplate(props: { player: Player; speaker: Speaker }) {
+  const picture = () => props.player.game().theme.boxes.nameplate;
+  // On a picture of the game's own the name has the color that `nameplate_bg` asks for.
+  const color = () => (picture() ? null : props.speaker.color);
+  const across = () => Math.max(20, edgeOf(picture()) + CLEAR);
   return (
     <View
-      class="self-start rounded-(--radius) bg-nameplate px-5 py-1.5 shadow-md"
-      style={color() ? { backgroundColor: color()! } : {}}
+      class={`self-start py-1.5 ${picture() ? "" : "rounded-(--radius) bg-nameplate shadow-md"}`}
+      style={{ paddingHorizontal: across(), ...(color() ? { backgroundColor: color()! } : {}) }}
     >
+      <If when={picture()}>{(box) => <BoxPicture player={props.player} box={box()} />}</If>
       <Text class="text-xl font-semibold text-nameplate-foreground" style={color() ? { color: textOn(color()!) } : {}}>
         {props.speaker.name}
       </Text>
@@ -142,6 +150,25 @@ export interface DialogueBoxProps {
 
 /** The row of the nameplate, the edge of the box under it, and how far below that the words begin. */
 const [NAMEPLATE, BORDER, ABOVE] = [44, 1, 30];
+/** What is under the words: their distance from the row of actions, that row, and the edge of the stage. */
+const [BELOW, ACTIONS, APART] = [14, 44, 20];
+
+/** Where the box stands. In an upright window that is always the foot; one in the middle makes way for a menu. */
+export function placeOf(player: Player, compact: boolean): "bottom" | "center" | "top" {
+  if (compact) return "bottom";
+  const place = player.game().theme.dialogue_position;
+  return place === "center" && player.view()?.beat.type === "choice" ? "top" : place;
+}
+
+const wordsHeight = (player: Player, lines: number) => {
+  const { dialogue_font_size, line_height } = player.game().theme;
+  return dialogue_font_size * line_height * lines;
+};
+
+/** How much of the stage's height the box takes, before it is there to be measured. */
+export function boxHeight(player: Player): number {
+  return NAMEPLATE + BORDER + ABOVE + wordsHeight(player, player.game().theme.dialogue_lines) + BELOW + ACTIONS + APART;
+}
 
 /** What is said now, or was last: the words stay while their box goes away. */
 function useShown(player: Player): Accessor<Shown | null> {
@@ -181,33 +208,39 @@ function Box(props: DialogueBoxProps) {
   const frame = FrameContext();
   const insets = useInsets();
   const shown = useShown(player);
-  const lines = () => (frame().compact ? 5 : 3);
-  const inset = () => (frame().compact ? 24 : 44);
-  const words = () => ({ top: NAMEPLATE + BORDER + ABOVE, left: BORDER + inset(), right: BORDER + inset(), bottom: 0 });
-  const height = () => player.game().theme.dialogue_font_size * player.game().theme.line_height * lines();
+  const theme = () => player.game().theme;
+  const picture = () => theme().boxes.dialogue;
+  const edge = () => edgeOf(picture());
+  const lines = () => theme().dialogue_lines + (frame().compact ? 2 : 0);
+  const inset = () => Math.max(frame().compact ? 24 : 44, edge() + CLEAR);
+  const above = () => Math.max(ABOVE, edge() + CLEAR);
+  const words = () => ({ top: NAMEPLATE + BORDER + above(), left: BORDER + inset(), right: BORDER + inset(), bottom: 0 });
+  const place = () => placeOf(player, frame().compact);
+  const apart = () => (frame().compact ? Math.max(12, insets().bottom) : APART);
   return (
     <View
       onLayout={({ bounds }) => props.onHeight?.(bounds.size.height)}
-      class="absolute inset-x-0 bottom-0 items-center"
-      style={{ pointerEvents: "box-none", paddingHorizontal: frame().compact ? 12 : 60, paddingBottom: frame().compact ? Math.max(12, insets().bottom) : 20 }}
+      class={`absolute inset-x-0 items-center ${place() === "bottom" ? "bottom-0" : place() === "top" ? "top-0" : "inset-y-0 justify-center"}`}
+      style={{ pointerEvents: "box-none", paddingHorizontal: frame().compact ? 12 : 60, paddingBottom: apart() }}
     >
-      <View class="w-full max-w-290" style={{ pointerEvents: "box-none" }}>
+      <View class="w-full" style={{ pointerEvents: "box-none", maxWidth: theme().dialogue_width_px }}>
         <View class="pointer-events-none z-1 justify-end px-6" style={{ height: NAMEPLATE }}>
           <Each of={shown()?.speaker ? [shown()!.speaker!] : []} key={(speaker) => speaker.name}>
             {(speaker) => (
               <View class="translate-y-3.5">
-                <Nameplate speaker={speaker()} />
+                <Nameplate player={player} speaker={speaker()} />
               </View>
             )}
           </Each>
         </View>
         <View
-          class="rounded-(--radius-lg) border border-dialogue-border bg-dialogue shadow-lg"
-          style={{ pointerEvents: "box-none", backdropFilter: blur(player) }}
+          class={`border ${picture() ? "border-transparent" : "rounded-(--radius-lg) border-dialogue-border bg-dialogue shadow-lg"}`}
+          style={{ pointerEvents: "box-none", backdropFilter: picture() ? "none" : blur(player), paddingBottom: edge() }}
         >
+          <If when={picture()}>{(box) => <BoxPicture player={player} box={box()} />}</If>
           <View
             class="pointer-events-none"
-            style={{ minHeight: height() + 44, paddingTop: ABOVE, paddingBottom: 14, paddingHorizontal: inset() }}
+            style={{ minHeight: wordsHeight(player, lines()) + above() + BELOW, paddingTop: above(), paddingBottom: BELOW, paddingHorizontal: inset() }}
           >
             <If when={draftOf(props.retouch) === null} else={<Room player={player} draft={draftOf(props.retouch) ?? ""} />}>
               <Each of={shown() ? [shown()!] : []} key={(item) => item.key}>
@@ -215,7 +248,9 @@ function Box(props: DialogueBoxProps) {
               </Each>
             </If>
           </View>
-          <QuickBar player={player} drawn={props.rehearsal} />
+          <View style={{ pointerEvents: "box-none", paddingHorizontal: edge() / 2 }}>
+            <QuickBar player={player} drawn={props.rehearsal} />
+          </View>
         </View>
         <If when={props.retouch}>
           {(retouch) => (

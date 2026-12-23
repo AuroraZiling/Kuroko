@@ -1,5 +1,6 @@
 //! Finding and reading the game a player runs.
 
+use std::collections::BTreeSet;
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -72,6 +73,8 @@ pub struct GameInfo {
     pub stage: StageInfo,
     /// The look.
     pub theme: kuroko_project::ResolvedTheme,
+    /// The font files of the game, those its theme names first.
+    pub fonts: Vec<String>,
     /// The corner of the built-in HUD.
     pub hud: kuroko_project::HudPosition,
     /// Whether `ui/HudOverlay.tsx` takes the place of the built-in HUD.
@@ -235,7 +238,8 @@ impl Game {
                 height: manifest.stage.height,
                 fit_mode: manifest.stage.fit_mode,
             },
-            theme: project.theme.resolve(),
+            theme: project.look(),
+            fonts: fonts(project),
             hud: project.theme.hud.position,
             custom_hud: project.has_custom_hud(),
             custom_ui: project.has_custom_ui(),
@@ -264,6 +268,26 @@ impl Game {
     fn root_url(&self) -> Option<String> {
         self.root.as_deref().map(file_url)
     }
+}
+
+/// The font files of a game, those its theme names first: the rest are for its
+/// own screens, and for the other weights of a family.
+fn fonts(project: &Project) -> Vec<String> {
+    let look = project.look();
+    let named = [look.font_family, look.title_font_family];
+    let mut fonts: Vec<String> = named
+        .into_iter()
+        .filter(|family| project.asset(AssetKind::Font, family).is_some())
+        .collect();
+    let folder = AssetKind::Font.directories()[0];
+    let known = AssetKind::Font.extensions();
+    fonts.extend(project.asset_files().filter_map(|file| {
+        let (_, extension) = file.strip_prefix(folder)?.rsplit_once('.')?;
+        known.contains(&extension).then(|| file.to_owned())
+    }));
+    let mut seen = BTreeSet::new();
+    fonts.retain(|file| seen.insert(file.clone()));
+    fonts
 }
 
 /// The `file:` URL of a directory.

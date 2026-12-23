@@ -55,6 +55,7 @@ pub fn check(loaded: &LoadedProject) -> CheckReport {
     };
     checker.entry(&graph);
     checker.hud();
+    checker.look();
     checker.cards();
     checker.modules();
     for scene in project.scenes() {
@@ -90,9 +91,15 @@ pub fn check(loaded: &LoadedProject) -> CheckReport {
 
 /// The warning for an unresolved asset, at its first reference.
 fn missing(project: &Project, asset: &UnresolvedAsset) -> Diagnostic {
-    let (kind, key) = (asset.kind.as_str(), &asset.key);
+    let key = &asset.key;
+    let kind = match asset.kind {
+        AssetKind::Ui => "box picture",
+        kind => kind.as_str(),
+    };
     let instead = match asset.kind {
         AssetKind::Mask => "a dissolve",
+        AssetKind::Font => "the system's",
+        AssetKind::Ui => "the preset's box",
         _ => "a placeholder",
     };
     let mut message = format!("no file for the {kind} `{key}`; {instead} stands in");
@@ -188,6 +195,26 @@ impl Checker<'_> {
                 },
             };
             self.diagnostics.push(problem);
+        }
+    }
+
+    /// The fonts and pictures the theme names.
+    fn look(&mut self) {
+        let project = self.project;
+        let Some(file) = &project.data.theme else {
+            return;
+        };
+        for (kind, key) in project.theme.assets() {
+            if project.asset(kind, key).is_none() {
+                let (line, col) = file.line_col(file.find_key(key));
+                let at = AssetUse {
+                    file: file.path.clone(),
+                    line,
+                    col,
+                };
+                let expected = vec![Project::expected_path(kind, key)];
+                self.missing_asset(kind, key, None, expected, at);
+            }
         }
     }
 

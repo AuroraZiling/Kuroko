@@ -26,6 +26,10 @@ pub enum AssetKind {
     Video,
     /// A grayscale picture a transition follows.
     Mask,
+    /// A font the theme names.
+    Font,
+    /// A picture the theme draws a box with.
+    Ui,
     /// The TSX or TypeScript module of an `@call` target.
     Module,
 }
@@ -33,6 +37,7 @@ pub enum AssetKind {
 const IMAGES: &[&str] = &["png", "webp", "jpg", "jpeg"];
 const SOUNDS: &[&str] = &["ogg", "mp3", "wav", "flac"];
 const VIDEOS: &[&str] = &["mp4", "webm", "mov"];
+const FONTS: &[&str] = &["ttf", "otf", "woff2", "woff"];
 
 impl AssetKind {
     /// The name used in reports.
@@ -47,6 +52,8 @@ impl AssetKind {
             AssetKind::Voice => "voice",
             AssetKind::Video => "video",
             AssetKind::Mask => "mask",
+            AssetKind::Font => "font",
+            AssetKind::Ui => "ui",
             AssetKind::Module => "module",
         }
     }
@@ -54,7 +61,9 @@ impl AssetKind {
     /// The kind that reports call `name`.
     pub fn named(name: &str) -> Option<Self> {
         use AssetKind::*;
-        let kinds = [Bg, Cg, Sprite, Bgm, Bgs, Se, Voice, Video, Mask, Module];
+        let kinds = [
+            Bg, Cg, Sprite, Bgm, Bgs, Se, Voice, Video, Mask, Font, Ui, Module,
+        ];
         kinds.into_iter().find(|kind| kind.as_str() == name)
     }
 
@@ -70,6 +79,8 @@ impl AssetKind {
             AssetKind::Voice => &["assets/audio/voice/"],
             AssetKind::Video => &["assets/video/"],
             AssetKind::Mask => &["assets/masks/"],
+            AssetKind::Font => &["assets/fonts/"],
+            AssetKind::Ui => &["assets/ui/"],
             AssetKind::Module => &["ui/"],
         }
     }
@@ -89,9 +100,12 @@ impl AssetKind {
     /// The formats a file may have, the preferred one first.
     pub fn extensions(self) -> &'static [&'static str] {
         match self {
-            AssetKind::Bg | AssetKind::Cg | AssetKind::Sprite | AssetKind::Mask => IMAGES,
+            AssetKind::Bg | AssetKind::Cg | AssetKind::Sprite | AssetKind::Mask | AssetKind::Ui => {
+                IMAGES
+            }
             AssetKind::Bgm | AssetKind::Bgs | AssetKind::Se | AssetKind::Voice => SOUNDS,
             AssetKind::Video => VIDEOS,
+            AssetKind::Font => FONTS,
             AssetKind::Module => &["tsx", "ts"],
         }
     }
@@ -166,6 +180,10 @@ impl Project {
         let key = kind.key(key);
         if key.starts_with("assets/") {
             return key.to_owned();
+        }
+        let named = |extension: &&&str| key.ends_with(&format!(".{extension}"));
+        if kind.extensions().iter().any(|extension| named(&extension)) {
+            return format!("{}{key}", kind.directories()[0]);
         }
         format!("{}{key}.{}", kind.directories()[0], kind.extensions()[0])
     }

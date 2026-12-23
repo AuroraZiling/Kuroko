@@ -9,7 +9,8 @@ import type { ChoiceBeat, OptionView } from "../runtime/protocol";
 import { plain } from "../text";
 import { motion } from "../theme";
 import { FrameContext, Icon } from "../ui";
-import { blur } from "./Dialogue";
+import { BoxPicture, edgeOf } from "./BoxPicture";
+import { blur, boxHeight, placeOf } from "./Dialogue";
 import { RichText } from "./RichText";
 import { Subtitle } from "./Subtitle";
 
@@ -43,6 +44,11 @@ interface OptionProps {
 
 function Option(props: OptionProps) {
   const { player, option } = props;
+  const picture = () => player.game().theme.boxes.choice;
+  const look = () =>
+    picture()
+      ? "hover:scale-102 motion-reduce:hover:scale-100"
+      : "rounded-(--radius) border border-dialogue-border bg-dialogue shadow-md hover:border-primary focus-visible:border-primary";
   const moves = createMotion({
     enter: reduceMotion() ? "fadeIn" : { keyframes: { opacity: [0, 1], translateY: [16, 0] }, spring: motion.settle },
     delay: reduceMotion() ? 0 : props.position * motion.stagger,
@@ -55,9 +61,10 @@ function Option(props: OptionProps) {
         accessibilityLabel={option.hint ? `${plain(option.runs)}. ${option.hint}` : plain(option.runs)}
         disabled={!option.enabled}
         onPress={props.onChoose}
-        class={`group min-h-14 flex-row items-center gap-4 rounded-(--radius) border border-dialogue-border bg-dialogue px-5 py-3 shadow-md transition duration-200 hover:border-primary active:scale-98 focus-visible:border-primary focus-visible:outline-2 focus-visible:outline-ring motion-reduce:active:scale-100 ${props.passed ? "opacity-0" : ""}`}
-        style={{ backdropFilter: blur(player) }}
+        class={`group min-h-14 flex-row items-center gap-4 py-3 transition duration-200 active:scale-98 focus-visible:outline-2 focus-visible:outline-ring motion-reduce:active:scale-100 ${look()} ${props.passed ? "opacity-0" : ""}`}
+        style={{ backdropFilter: picture() ? "none" : blur(player), paddingHorizontal: Math.max(20, edgeOf(picture()) + 8) }}
       >
+        <If when={picture()}>{(box) => <BoxPicture player={player} box={box()} />}</If>
         <Text class="w-4 text-center text-sm text-dialogue-muted tabular-nums group-hover:text-primary">
           {platform.desktop && props.position < 9 ? props.position + 1 : ""}
         </Text>
@@ -133,7 +140,13 @@ export function Choices(props: ChoicesProps) {
 /** The player's own list of options. */
 function Options(props: ChoicesProps) {
   const { player } = props;
+  const frame = FrameContext();
   const beat = () => menuOf(player);
+  // The room of what the menu answers stays free.
+  const room = () => {
+    const taken = beat()?.prompt ? boxHeight(player) : 0;
+    return placeOf(player, frame().compact) === "bottom" ? { top: 0, bottom: taken } : { top: taken, bottom: 0 };
+  };
   const menu = (choice: ChoiceBeat) => {
     const chosen = signal<number | null>(null);
     const choose = (option: OptionView) => {
@@ -182,8 +195,8 @@ function Options(props: ChoicesProps) {
   };
   return (
     <View
-      class={props.inline ? "" : "absolute inset-x-0 top-0 justify-center px-6"}
-      style={props.inline ? { pointerEvents: "box-none" } : { pointerEvents: "box-none", bottom: beat()?.prompt ? 260 : 0 }}
+      class={props.inline ? "" : "absolute inset-x-0 justify-center px-6"}
+      style={props.inline ? { pointerEvents: "box-none" } : { pointerEvents: "box-none", ...room() }}
     >
       <Each of={beat() ? [beat()!] : []} key={(choice) => choice}>
         {(choice) => menu(choice())}

@@ -2,6 +2,7 @@ import { computed, type JSX, type Size, Text, View } from "nsh";
 import { Dialog } from "nsh/base";
 import { t } from "nsh/i18n";
 
+import { headingFont } from "../fonts";
 import { menuPages, OwnPart, partProps } from "../parts";
 import type { PageName, Player } from "../player";
 import type { GalleryView, MenuProps as OwnMenuProps, PastLine, SavedGame } from "../runtime/game-ui";
@@ -202,7 +203,7 @@ function MenuLayout(props: { player: Player; title: string; rail: JSX.Element; c
         </If>
         <View class="flex-1 gap-4">
           <View class="h-11 flex-row items-center justify-between">
-            <Text role="header" class="text-2xl font-semibold text-foreground">
+            <Text role="header" class="text-2xl font-semibold text-foreground" style={{ fontFamily: headingFont(player) }}>
               {props.title}
             </Text>
             <View class="flex-row gap-2">

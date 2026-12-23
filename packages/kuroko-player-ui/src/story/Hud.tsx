@@ -16,19 +16,19 @@ export function display(value: Json): string {
 }
 
 const CORNERS = {
-  "top-left": "left-6 top-5",
-  "top-right": "right-6 top-5",
+  "top-left": "left-6",
+  "top-right": "right-6",
   "bottom-left": "left-6",
   "bottom-right": "right-6",
 } as const;
 
-/** The space under values at the foot of the stage. */
-const FOOT = 24;
+/** The space over values at the top of the stage, and under those at its foot. */
+const [HEAD, FOOT] = [20, 24];
 
 export interface HudProps {
   player: Player;
-  /** How much of the foot of the stage the dialogue box takes: the values stand above it. */
-  taken: number;
+  /** How much of the stage's top and of its foot the dialogue box takes: the values stand clear of it. */
+  taken: { top: number; bottom: number };
 }
 
 /** The story's values over the stage, in the game's own way if it has one. They only show: they change in the script. */
@@ -56,7 +56,7 @@ function Values(props: HudProps) {
     <If when={values().length > 0}>
       <View
         class={`pointer-events-none absolute flex-row flex-wrap gap-2 ${CORNERS[player.game().hud]}`}
-        style={{ maxWidth: frame().width * 0.6, bottom: low() ? Math.max(FOOT, props.taken) : undefined }}
+        style={{ maxWidth: frame().width * 0.6, ...(low() ? { bottom: Math.max(FOOT, props.taken.bottom) } : { top: Math.max(HEAD, props.taken.top) }) }}
       >
         <Each of={values()} key="index">
           {(item) => (

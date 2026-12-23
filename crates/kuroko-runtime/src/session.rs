@@ -199,6 +199,12 @@ impl KurokoSession {
         self.player.mock_return(&target)
     }
 
+    /// Makes a font file of the game known to this device's text; the name of
+    /// its family. Throws on the web, where the page loads its fonts itself.
+    pub async fn register_font(this: Instance<Self>, file: String) -> Result<String, String> {
+        register_font(this.with(|session| read(&session.player, &file)).await?).await
+    }
+
     // Storage
 
     /// Takes the player's profile from the device. Await it before the first
@@ -296,6 +302,22 @@ fn open(folder: Option<String>) -> Result<KurokoSession, String> {
     let mut player = Player::new(Game::from_folder(&folder).map_err(message)?);
     player.play_sound();
     Ok(KurokoSession { player })
+}
+
+#[cfg(target_arch = "wasm32")]
+fn read(_: &Player, _: &str) -> impl Future<Output = Result<Vec<u8>, String>> + use<> {
+    std::future::ready(Err("a browser cannot read files of a folder".to_owned()))
+}
+
+/// The bytes of a file of the game.
+#[cfg(not(target_arch = "wasm32"))]
+fn read(player: &Player, file: &str) -> impl Future<Output = Result<Vec<u8>, String>> + use<> {
+    let path = player.root().map(|root| root.join(file));
+    async move {
+        let path = path.ok_or("the game is not in a folder")?;
+        let data = blocking(move || std::fs::read(path));
+        data.await.map_err(message)?.map_err(message)
+    }
 }
 
 /// The types here always have a JSON form.

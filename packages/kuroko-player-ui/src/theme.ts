@@ -3,6 +3,7 @@
 
 import type { Theme } from "nsh";
 
+import { familyOf } from "./fonts";
 import type { ThemeInfo } from "./runtime/protocol";
 
 /** Durations in milliseconds, and distances. */
@@ -123,20 +124,54 @@ export function textOn(color: string): string {
   return contrast(color, LIGHT_TEXT) >= contrast(color, DARK_TEXT) ? LIGHT_TEXT : DARK_TEXT;
 }
 
-const FAMILIES: Record<string, string> = {
-  sans: "sans-serif",
-  serif: "Georgia, 'Songti SC', 'Noto Serif CJK SC', 'Yu Mincho', serif",
-  mono: "ui-monospace, monospace",
-};
+/** What lies between two colors, `amount` of the way from `a` to `b`, opaque, as `#rrggbb`. */
+function between(a: string, b: string, amount: number): string {
+  const [from, to] = [parseColor(a) ?? [128, 128, 128], parseColor(b) ?? [128, 128, 128]];
+  const digits = (at: 0 | 1 | 2) => Math.round(from[at] + (to[at] - from[at]) * amount).toString(16).padStart(2, "0");
+  return `#${digits(0)}${digits(1)}${digits(2)}`;
+}
 
-/** The app theme of a game. */
+/** The first of `colors` that can be read on `ground`, or black or white. */
+const readable = (ground: string, ...colors: (string | undefined)[]) =>
+  colors.find((color) => color !== undefined && contrast(ground, color) >= 4.5) ?? textOn(ground);
+
+/** The menus of a theme. What it does not give follows from the ground it gives, or else from its preset. */
+function paletteOf(theme: ThemeInfo): Palette {
+  const preset = PALETTES[theme.preset] ?? PALETTES["glass-light"]!;
+  const { menu } = theme;
+  const background = menu.background ?? preset.background;
+  const foreground = menu.foreground ?? readable(background, preset.foreground);
+  const made: Palette =
+    menu.background === undefined && menu.foreground === undefined
+      ? preset
+      : {
+          background,
+          foreground,
+          // A light ground carries lighter cards, a dark one too: away from dark words, or a little towards light ones.
+          card: textOn(background) === DARK_TEXT ? between(background, LIGHT_TEXT, 0.5) : between(background, LIGHT_TEXT, 0.06),
+          muted: between(background, foreground, 0.12),
+          mutedForeground: readable(background, between(foreground, background, 0.3), foreground),
+          border: between(background, foreground, 0.2),
+          destructive: readable(background, preset.destructive, "#be123c", "#fb7185"),
+          stage: preset.stage,
+        };
+  return {
+    ...made,
+    card: menu.card ?? made.card,
+    muted: menu.muted ?? made.muted,
+    mutedForeground: menu.muted_foreground ?? made.mutedForeground,
+    border: menu.border ?? made.border,
+  };
+}
+
+/** The app theme of a game. It follows the game's fonts as they are read. */
 export function gameTheme(theme: ThemeInfo): Theme {
-  const palette = PALETTES[theme.preset] ?? PALETTES["glass-light"]!;
+  const palette = paletteOf(theme);
   const colors = {
     background: palette.background,
     foreground: palette.foreground,
     card: palette.card,
-    "card-foreground": palette.foreground,
+    "card-foreground": readable(palette.card, palette.foreground),
     muted: palette.muted,
     "muted-foreground": palette.mutedForeground,
     border: palette.border,
@@ -157,7 +192,7 @@ export function gameTheme(theme: ThemeInfo): Theme {
   return {
     cssVars: {
       theme: {
-        "font-sans": FAMILIES[theme.font_family] ?? theme.font_family,
+        "font-sans": familyOf(theme.font_family),
         radius: `${theme.radius_px}px`,
         "radius-lg": `${Math.min(theme.radius_px * 1.5, 28)}px`,
       },

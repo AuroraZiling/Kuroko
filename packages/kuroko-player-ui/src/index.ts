@@ -2,6 +2,7 @@
 // over a `Player`, or its `StageView` and `Story` with controls of their own.
 
 export { follow } from "./follow";
+export { loadFonts } from "./fonts";
 export { DEVICE_LANGUAGES, speak } from "./language";
 export { TitlePicture, type TitlePictureProps } from "./menu/Title";
 export { Player, type PageName, type PlayerOptions, QUICK_SLOT, type Question } from "./player";

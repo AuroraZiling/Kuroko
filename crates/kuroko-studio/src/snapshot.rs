@@ -174,7 +174,7 @@ pub fn of(workspace: &Workspace) -> Snapshot<'_> {
         broken: broken.map(|broken| broken.message.as_str()),
         manifest: &project.manifest,
         theme: &project.theme,
-        look: project.theme.resolve(),
+        look: project.look(),
         characters: characters.collect(),
         scenes: scenes.collect(),
         lore: lore.collect(),
@@ -251,8 +251,8 @@ fn missing(asset: &UnresolvedAsset) -> Missing<'_> {
 }
 
 fn asset(file: &str) -> AssetFile<'_> {
-    use AssetKind::{Bg, Bgm, Bgs, Cg, Mask, Se, Sprite, Video, Voice};
-    let found = [Bg, Cg, Mask, Sprite, Bgm, Bgs, Se, Voice, Video]
+    use AssetKind::{Bg, Bgm, Bgs, Cg, Font, Mask, Se, Sprite, Ui, Video, Voice};
+    let found = [Bg, Cg, Mask, Sprite, Bgm, Bgs, Se, Voice, Video, Font, Ui]
         .into_iter()
         .find_map(|kind| {
             let key = file.strip_prefix(kind.directories()[0])?;

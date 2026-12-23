@@ -28,6 +28,8 @@ export interface GameInfo {
   custom_ui: boolean;
   /** The background of the title screen. */
   title_image: string | null;
+  /** The font files of the game, those its theme names first. */
+  fonts: string[];
   cast: { id: string; name: string; color: string }[];
   voiced: boolean;
   gallery: boolean;
@@ -46,9 +48,44 @@ export interface ThemeInfo {
   nameplate_bg: string;
   radius_px: number;
   backdrop_blur_px: number;
+  /** A family, or a font file of the game. */
   font_family: string;
+  /** The same for headings. */
+  title_font_family: string;
   dialogue_font_size: number;
   line_height: number;
+  /** What the menus have otherwise than the preset. */
+  menu: MenuColors;
+  dialogue_position: "bottom" | "center" | "top";
+  dialogue_width_px: number;
+  /** How many lines of text the box always has room for. */
+  dialogue_lines: number;
+  boxes: Boxes;
+}
+
+export interface MenuColors {
+  background?: string;
+  foreground?: string;
+  card?: string;
+  muted?: string;
+  muted_foreground?: string;
+  border?: string;
+}
+
+/** Pictures in place of the drawn boxes. */
+export interface Boxes {
+  dialogue?: BoxImage;
+  nameplate?: BoxImage;
+  choice?: BoxImage;
+}
+
+export interface BoxImage {
+  /** A file of the game. */
+  image: string;
+  /** How much of each edge of the picture is not stretched, in its pixels. */
+  slice_px: number;
+  /** How wide those edges are shown; as they are when absent. */
+  edge_px?: number;
 }
 
 // The stage
@@ -305,6 +342,8 @@ export interface Session {
   upcoming(): string[];
   variables(): { [name: string]: Json };
   mockReturn(target: string): Json;
+  /** Makes a font file of the game known to this device's text; the name of its family. Not on the web. */
+  registerFont(file: string): Promise<string>;
   /** Whether the player's profile was whole; of a damaged one they keep what could be read. */
   restore(): Promise<boolean>;
   flush(): Promise<void>;

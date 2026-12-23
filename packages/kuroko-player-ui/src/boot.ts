@@ -1,9 +1,10 @@
 // Finding the game: next to the page on the web, next to the program (or in
 // `KUROKO_GAME`) elsewhere.
 
-import { platform, setTheme } from "nsh";
+import { platform, registerFont, setTheme } from "nsh";
 import { KurokoSession } from "kuroko/runtime";
 
+import { loadFonts } from "./fonts";
 import { DEVICE_LANGUAGES, speak } from "./language";
 import { Player } from "./player";
 import { studio } from "./remote";
@@ -15,6 +16,9 @@ import { gameTheme } from "./theme";
 /** The folder of an exported game with its bundle, its assets and its compiled UI. */
 const GAME = "game";
 
+/** How long the first screen waits for the game's fonts. After that they come in when they are there. */
+const FONTS_MS = 2500;
+
 type Register = (api: CustomUiApi) => void;
 
 /** Opens the game, its sound and its own UI. */
@@ -24,8 +28,13 @@ export async function openGame(): Promise<Player> {
   const root = web ? `${GAME}/` : session.game.root_url!;
   const url = (path: string) => root + path.split("/").map(encodeURIComponent).join("/");
   const custom = session.game.custom_ui ? await loadUi(web) : NO_CUSTOM_UI;
+  const { fonts, theme } = session.game;
+  const register = async (file: string) => (web ? (await registerFont(url(file))).family : session.registerFont(file));
+  const read = loadFonts(fonts, register);
+  await Promise.race([read, new Promise((resolve) => setTimeout(resolve, FONTS_MS))]);
   // Last: a compiled module brings the theme it was built with, and sets it.
-  setTheme(gameTheme(session.game.theme));
+  setTheme(gameTheme(theme));
+  void read.then(() => setTheme(gameTheme(theme)));
   const remote = studio(session);
   const player = new Player({
     session,

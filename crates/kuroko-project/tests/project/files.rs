@@ -1,6 +1,6 @@
 use kuroko_project::{
-    CallKind, ExpressionSource, FitMode, HudPosition, LoadError, MemorySource, Project,
-    ProjectBundle, ProjectSource,
+    CallKind, DialoguePosition, ExpressionSource, FitMode, HudPosition, LoadError, MemorySource,
+    Project, ProjectBundle, ProjectSource,
 };
 use kuroko_script::{Value, ValueType};
 
@@ -192,6 +192,60 @@ fn themes_are_validated_and_resolved() {
     assert_eq!(
         (resolved.accent.as_str(), resolved.radius_px),
         ("#123456", 6.0)
+    );
+}
+
+#[test]
+fn a_theme_names_fonts_and_pictures_of_the_game() {
+    let theme = r##"{
+      "typography": { "font_family": "assets/fonts/Lora.ttf", "title_font_family": "Display.woff2" },
+      "menu": { "background": "#102030" },
+      "dialogue": { "position": "top", "lines": 4 },
+      "boxes": {
+        "dialogue": { "image": "box", "slice_px": 24 },
+        "choice": { "image": "assets/ui/choice.png" } } }"##;
+    let game = source(SCENE).with("theme.json", theme);
+    assert_eq!(
+        findings(&game),
+        [
+            "KRK-W001 theme.json:2:39 no file for the font `assets/fonts/Lora.ttf`; the system's stands in",
+            "KRK-W001 theme.json:2:85 no file for the font `Display.woff2`; the system's stands in",
+            "KRK-W001 theme.json:6:33 no file for the box picture `box`; the preset's box stands in",
+            "KRK-W001 theme.json:7:31 no file for the box picture `assets/ui/choice.png`; the preset's box stands in",
+        ]
+    );
+    // What is not there gives way to what the preset has.
+    let look = load(&game).project.look();
+    assert_eq!(
+        (look.font_family.as_str(), look.title_font_family.as_str()),
+        ("sans", "sans")
+    );
+    assert_eq!((look.boxes.dialogue, look.boxes.choice), (None, None));
+    assert_eq!(look.dialogue_position, DialoguePosition::Top);
+
+    let game = game
+        .with_asset("assets/fonts/Lora.ttf")
+        .with_asset("assets/fonts/Display.woff2")
+        .with_asset("assets/ui/box.png")
+        .with_asset("assets/ui/choice.png");
+    assert_eq!(findings(&game), Vec::<String>::new());
+    let look = load(&game).project.look();
+    assert_eq!(look.font_family, "assets/fonts/Lora.ttf");
+    assert_eq!(look.title_font_family, "assets/fonts/Display.woff2");
+    let shown = look.boxes.dialogue.expect("a box");
+    assert_eq!(
+        (shown.image.as_str(), shown.slice_px),
+        ("assets/ui/box.png", 24.0)
+    );
+
+    let with = |theme: &str| findings(&source(SCENE).with("theme.json", theme));
+    assert_only(
+        &with(r#"{ "menu": { "card": "pink" } }"#),
+        "KRK-E001 theme.json:1:13 `pink`",
+    );
+    assert_only(
+        &with(r#"{ "dialogue": { "lines": 40 } }"#),
+        "KRK-E001 theme.json:1:17 `lines` is between 1 and 12",
     );
 }
 

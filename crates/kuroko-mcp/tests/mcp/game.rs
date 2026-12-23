@@ -116,6 +116,10 @@ fn a_scene_is_read_and_checked() {
     assert_eq!(new["file"], "scenes/ch03.scene.md");
     assert_eq!(new["ok"], true, "{new}");
     assert!(!game.path().join("scenes/ch03.scene.md").exists());
+    // A comment as it is while it is being written.
+    let comment =
+        json!({ "scene": "ch03", "source": "## start\n\n<!-->\n\nHello.\n\n@ending x \"X\"\n" });
+    assert_eq!(client.call("scene_validate", comment)["ok"], true);
     client.refused("scene_validate", json!({ "scene": "../x", "source": "" }));
     // Without a scene it is `kuroko check`.
     assert_eq!(

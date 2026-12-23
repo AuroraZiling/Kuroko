@@ -9,6 +9,7 @@
 pub mod cache;
 pub mod change;
 pub mod export;
+pub mod fault;
 pub mod files;
 mod finding;
 mod game;

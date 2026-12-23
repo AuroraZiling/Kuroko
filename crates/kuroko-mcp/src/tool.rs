@@ -3,6 +3,7 @@
 use std::path::Path;
 
 use base64::{Engine as _, engine::general_purpose::STANDARD};
+use kuroko_tools::fault;
 use schemars::{JsonSchema, SchemaGenerator, generate::SchemaSettings};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::{Value, json};
@@ -115,9 +116,12 @@ impl Tool {
         })
     }
 
-    /// Does its work on the game in the folder `game`.
+    /// Does its work on the game in the folder `game`. A fault of Kuroko's own
+    /// is an answer as well: the client waits for one.
     pub(crate) fn call(&self, game: &Path, arguments: Value) -> anyhow::Result<Answer> {
-        (self.run)(game, arguments)
+        fault::caught(|| (self.run)(game, arguments)).unwrap_or_else(|said| {
+            anyhow::bail!("{} failed, by a fault of Kuroko itself: {said}", self.name)
+        })
     }
 }
 
@@ -167,5 +171,23 @@ fn plain(schema: &mut Value) {
         }
         Value::Array(items) => items.iter_mut().for_each(plain),
         _ => {}
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[derive(serde::Deserialize, JsonSchema)]
+    struct Nothing {}
+
+    #[test]
+    fn a_fault_is_an_answer() {
+        let tool = Tool::new("luck", "Luck", "", |_, _: Nothing| panic!("there is none"));
+        let error = tool.call(Path::new("."), json!({})).expect_err("a fault");
+        assert_eq!(
+            error.to_string(),
+            "luck failed, by a fault of Kuroko itself: there is none"
+        );
     }
 }

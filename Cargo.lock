@@ -1571,9 +1571,11 @@ version = "0.1.0"
 dependencies = [
  "kuroko-audio",
  "kuroko-project",
+ "kuroko-stage-gpu",
  "kuroko-vm",
  "log",
  "nsh-core",
+ "nsh-gpu",
  "serde",
  "serde_json",
  "thiserror 2.0.21",

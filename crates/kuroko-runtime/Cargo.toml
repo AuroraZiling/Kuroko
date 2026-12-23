@@ -20,6 +20,11 @@ serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 
+# The web draws its stage with views.
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+kuroko-stage-gpu.workspace = true
+nsh-gpu.workspace = true
+
 [[test]]
 name = "runtime"
 path = "tests/runtime/main.rs"

@@ -7,7 +7,9 @@
 //! `packages/kuroko-player-ui/src/runtime/protocol.ts`.
 //!
 //! On the web the sound commands of each step go to
-//! `packages/kuroko-web-audio`; elsewhere they are played here.
+//! `packages/kuroko-web-audio`; elsewhere they are played here. Elsewhere the
+//! module also has the stage that is drawn on the graphics card,
+//! [`kuroko_stage_gpu`].
 
 mod game;
 mod language;
@@ -36,4 +38,11 @@ pub use crate::{
 fn native(registry: &mut Registry) {
     registry.class::<KurokoSession>();
     registry.class::<KurokoLink>();
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        use kuroko_stage_gpu::{STAGE_VIEW, StageView};
+        use nsh_gpu::GpuRegistry as _;
+
+        registry.gpu_renderer(STAGE_VIEW, StageView::new);
+    }
 }

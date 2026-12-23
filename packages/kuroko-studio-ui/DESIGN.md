@@ -321,5 +321,5 @@ Buttons say what they do ("Export for Web"), and a message says what happened an
 itself, unless it offers something or says what still goes on: then it stays until it is answered or no longer true. The
 files' own words (`@show`, `label`) are used where the writer will meet them in the source, and plain ones elsewhere.
 
-An empty page says what belongs there, and has the button that makes the first one. Where nothing is wrong, the next thing
-to do is offered instead.
+An empty page says what belongs there, and has the button that makes the first one. A list beside such a page only says in
+a line what it will be for: one screen asks for one thing. Where nothing is wrong, the next thing to do is offered instead.

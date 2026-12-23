@@ -6,7 +6,7 @@ import { FileDrop } from "../library/Files";
 import type { LorePage } from "../native/types";
 import { ListHeading } from "../shell/ListHeading";
 import type { Studio } from "../studio";
-import { ContextMenu, Empty, IconButton, RING, TextInput } from "../ui";
+import { ContextMenu, IconButton, RING, TextInput } from "../ui";
 
 /** The writer's notes: pages in Markdown. */
 export function NoteList(props: { studio: Studio }): JSX.Element {
@@ -29,7 +29,7 @@ export function NoteList(props: { studio: Studio }): JSX.Element {
       </ListHeading>
       <If
         when={pages().length > 0}
-        else={<Empty icon="book" title="No notes yet" hint="Start a page, or drop your text files here: .md and .txt." />}
+        else={<Text class="px-4 text-note text-pretty text-faint">Pages are here. Texts you have already can be dropped on this list: .md and .txt.</Text>}
       >
         <View class="gap-2 px-3 pb-2">
           <TextInput label="Find a page" icon="search" placeholder="Find" value={query()} onInput={query.set} />

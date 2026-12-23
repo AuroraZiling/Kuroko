@@ -183,8 +183,8 @@ test("files become part of the game where they are dropped", async () => {
   await mkdir(elsewhere, { recursive: true });
   await writeFile(`${elsewhere}/Lamp history.txt`, "It was lit in 1911.\n");
   await app.press("Notes");
-  await app.waitFor("No notes yet");
-  await app.dropFiles("text:No notes yet", [`file:///${elsewhere}/Lamp%20history.txt`]);
+  await app.waitFor("text:/^Pages are here/");
+  await app.dropFiles("text:/^Pages are here/", [`file:///${elsewhere}/Lamp%20history.txt`]);
   await app.waitFor("text:It was lit in 1911.");
   await picture(app, "notes");
 });

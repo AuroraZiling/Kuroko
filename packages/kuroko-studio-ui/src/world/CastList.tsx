@@ -7,7 +7,7 @@ import { Lift, Picture } from "../library/Lift";
 import type { CharacterCard } from "../native/types";
 import { ListHeading } from "../shell/ListHeading";
 import type { Studio } from "../studio";
-import { ContextMenu, counted, Empty, IconButton, RING, Tooltip } from "../ui";
+import { ContextMenu, counted, IconButton, RING, Tooltip } from "../ui";
 
 /** The cast: who they are, how they look, and their faces to put into the script. */
 export function CastList(props: { studio: Studio }): JSX.Element {
@@ -24,7 +24,7 @@ export function CastList(props: { studio: Studio }): JSX.Element {
       </ListHeading>
       <If
         when={cast().length > 0}
-        else={<Empty icon="person" title="Nobody yet" hint="Whoever you add can be dragged from here onto the stage." />}
+        else={<Text class="px-4 text-note text-pretty text-faint">Whoever you add is here, to be dragged into the script or onto the stage.</Text>}
       >
         <Text class="px-4 pb-2 text-note text-faint">Drag one to the script or the stage.</Text>
         <Scroll class="flex-1">

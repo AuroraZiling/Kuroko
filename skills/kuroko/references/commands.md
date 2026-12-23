@@ -51,9 +51,10 @@ rather than calling the screens checked.
 
 A sweep has `endings` (each with `reached`, a `route` to replay it, and `playthrough`: more than 1 when it needs what an
 earlier playthrough left in `persistent.`), `unreached` labels, `silent_ends`, and `complete`: false when the story was
-too large to try everything. It stops once every ending is reached: `beats_reached` below `beats` can be a line that only
-a later playthrough shows. A route has its `steps`, line by line with the options that were open, and the `vars` at the
-end: read it to judge pacing and continuity. Calls return their `mock_return`.
+too large to try everything. Then what was not reached is no proof of a mistake: check it with a `--route`. A sweep
+stops once every ending is reached: `beats_reached` below `beats` can be a line that only a later playthrough shows. A
+route has its `steps`, line by line with the options that were open, and the `vars` at the end: read it to judge pacing
+and continuity. Calls return their `mock_return`.
 
 ## `render`
 

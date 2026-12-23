@@ -74,18 +74,19 @@ fn describe_sweep(sweep: &Sweep) -> String {
         };
         text.push_str(&format!("{} \"{title}\": {how}\n", ending.ending.id));
     }
+    let unreached = match report.complete {
+        true => "some of it is never shown",
+        false => "some of it was not reached",
+    };
     for label in &report.unreached {
-        text.push_str(&format!(
-            "{}#{}: some of it is never shown\n",
-            label.scene, label.label
-        ));
+        text.push_str(&format!("{}#{}: {unreached}\n", label.scene, label.label));
     }
     for end in &report.silent_ends {
         text.push_str(&format!("{end}: the story stops without an ending\n"));
     }
     problems(&mut text, &report.notices, &report.diagnostics);
     if !report.complete {
-        text.push_str("The story is too large to try everything\n");
+        text.push_str("The story is too large to try everything: what was not reached may still be reachable\n");
     }
     text.push_str(&format!(
         "{} of {} endings, {} of {} beats",

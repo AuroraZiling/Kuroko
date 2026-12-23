@@ -129,12 +129,48 @@ fn the_profile_survives_a_restart() {
     assert_eq!(player.take_profile(), None);
 
     let mut later = crate::player();
-    later.restore(&profile);
+    assert!(later.restore(&profile));
     assert_eq!(later.preferences().text_speed, 60.0);
     assert!(later.start().unwrap().view.seen);
-    // A profile that cannot be read costs the settings, not the game.
-    later.restore("not json");
+}
+
+#[test]
+fn a_damaged_profile_keeps_what_can_be_read() {
+    let mut player = player();
+    player.start().unwrap();
+    player.advance().unwrap();
+    player.advance().unwrap();
+    player.choose(0).unwrap();
+    player.advance().unwrap();
+    let whole = player.take_profile().unwrap();
+    let mut stored: serde_json::Value = serde_json::from_str(&whole).unwrap();
+    stored["heard_bgm"] = json!("calm");
+    stored["seen_beats"][0] = json!(7);
+    stored["vars"]["cups"] = json!({ "of": "tea" });
+    stored["vars"]["gone"] = json!(1);
+    stored["preferences"]["bgm_volume"] = json!("loud");
+    stored["preferences"]["text_speed"] = json!(60.0);
+
+    let mut later = crate::player();
+    assert!(!later.restore(&stored.to_string()));
     assert_eq!(later.preferences().text_speed, 60.0);
+    assert_eq!(
+        later.preferences().bgm_volume,
+        Preferences::default().bgm_volume
+    );
+    let gallery = later.gallery();
+    assert!(gallery.images[0].unlocked && gallery.endings.iter().any(|ending| ending.reached));
+    let kept = &later.vm().persistent();
+    assert!(!kept.seen_beats.is_empty() && kept.heard_bgm.is_empty());
+    // It is whole again from here on.
+    let mended = later.take_profile().expect("it is to be stored");
+    assert!(crate::player().restore(&mended));
+
+    // Of one that is not even JSON there is nothing left but the game.
+    let mut fresh = crate::player();
+    assert!(!fresh.restore(&whole[..whole.len() / 2]));
+    assert_eq!(fresh.preferences(), &Preferences::default());
+    fresh.start().unwrap();
 }
 
 #[test]

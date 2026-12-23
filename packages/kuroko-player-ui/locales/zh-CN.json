@@ -63,6 +63,7 @@
   "notice.notLoaded": "读取失败：%{reason}",
   "notice.changed": "故事在那之后有改动：这里是本章开头",
   "notice.unread": "遇到未读内容，已停止快进",
+  "notice.damaged": "部分进度和设置无法读取，其余内容仍然保留",
   "settings.reading": "阅读",
   "settings.speed": "文字速度",
   "settings.atOnce": "立即",

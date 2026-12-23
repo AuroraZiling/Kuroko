@@ -198,7 +198,7 @@ export class Player {
 
   /** Takes up the player's profile and saves, and shows the title screen. */
   async open(): Promise<void> {
-    await this.#session.restore();
+    const whole = await this.#session.restore();
     this.#session.greet([...this.#languages]);
     this.#preferences.set(this.#session.preferences());
     this.#game.set(this.#session.game);
@@ -206,6 +206,7 @@ export class Player {
     this.#sound.configure(this.#session.audioConfig());
     await this.#loadSaves();
     if (this.#step === null) this.toTitle();
+    if (!whole) this.#say(t("notice.damaged"));
   }
 
   dispose(): void {

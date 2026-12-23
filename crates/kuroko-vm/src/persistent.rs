@@ -5,6 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use kuroko_project::{Manifest, VariableDecl};
 use kuroko_script::Value;
 use serde::{Deserialize, Serialize};
+use serde_json::Value as Json;
 
 /// The profile of a player: it never rolls back and belongs to no save.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -97,7 +98,51 @@ impl Default for Preferences {
     }
 }
 
+impl Preferences {
+    /// The settings in `stored` that can be read, and the default for others.
+    fn salvaged(stored: &Json) -> Self {
+        let mut kept = Self::default();
+        let mut fields = serde_json::Map::new();
+        for (key, value) in stored.as_object().into_iter().flatten() {
+            fields.insert(key.clone(), value.clone());
+            match serde_json::from_value(Json::Object(fields.clone())) {
+                Ok(preferences) => kept = preferences,
+                Err(_) => _ = fields.remove(key),
+            }
+        }
+        kept
+    }
+}
+
 impl PersistentStore {
+    /// The store in `text`, as `serde_json` wrote it, and whether all of it could
+    /// be read. Of a damaged one it is every part that still can.
+    pub fn read(text: &str) -> (Self, bool) {
+        if let Ok(whole) = serde_json::from_str(text) {
+            return (whole, true);
+        }
+        let stored: Json = serde_json::from_str(text).unwrap_or_default();
+        let names = |key: &str| {
+            let names = stored[key].as_array().into_iter().flatten();
+            names.filter_map(Json::as_str).map(str::to_owned).collect()
+        };
+        let vars = stored["vars"].as_object().into_iter().flatten();
+        let vars = vars.filter_map(|(name, value)| {
+            let value = serde_json::from_value(value.clone()).ok()?;
+            Some((name.clone(), value))
+        });
+        let salvaged = Self {
+            vars: vars.collect(),
+            seen_beats: names("seen_beats"),
+            unlocked_cgs: names("unlocked_cgs"),
+            heard_bgm: names("heard_bgm"),
+            endings: names("endings"),
+            preferences: Preferences::salvaged(&stored["preferences"]),
+            counted: BTreeMap::new(),
+        };
+        (salvaged, false)
+    }
+
     /// Gives every declared variable a value of its declared type, and forgets
     /// variables the game no longer has.
     pub(crate) fn conform(&mut self, manifest: &Manifest) {

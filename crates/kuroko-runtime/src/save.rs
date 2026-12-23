@@ -69,6 +69,11 @@ impl Keys {
         format!("{}:profile", self.game)
     }
 
+    /// Where a profile that is damaged is put away.
+    pub(crate) fn damaged_profile(&self) -> String {
+        format!("{}:profile:damaged", self.game)
+    }
+
     pub(crate) fn save(&self, slot: &str) -> String {
         format!("{}:save:{slot}", self.game)
     }
@@ -88,6 +93,7 @@ mod tests {
         let keys = Keys::new("com.example.a");
         assert_eq!(keys.slot(&keys.save("3")), Some("3"));
         assert_eq!(keys.slot(&keys.profile()), None);
+        assert_eq!(keys.slot(&keys.damaged_profile()), None);
         assert_eq!(keys.slot(&Keys::new("com.example.ab").save("3")), None);
     }
 }

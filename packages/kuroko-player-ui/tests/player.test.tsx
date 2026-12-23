@@ -307,6 +307,21 @@ test("settings are kept", async () => {
   await again.waitFor("label:The fourth line.", { timeout: 3000 });
 });
 
+test("a damaged profile is put away, and the player keeps the rest", async () => {
+  const key = "com.example.test:profile";
+  const damaged = JSON.stringify({ endings: 7, preferences: { text_speed: 0, bgm_volume: "loud" } });
+  const app = await play(LINES, { storage: { [key]: damaged } });
+  await app.waitFor("Some of your progress and settings could not be read. The rest is still here.");
+  expect(app.storage()[`${key}:damaged`]).toBe(damaged);
+  await app.press("New game");
+  await app.waitFor("label:The first line.");
+  await app.clock!.runFor(3000);
+  expect(JSON.parse(app.storage()[key]!).preferences.text_speed).toBe(0);
+  // It is told once.
+  const again = await play(LINES, { storage: app.storage() });
+  expect(again.shows("Some of your progress and settings could not be read. The rest is still here.")).toBe(false);
+});
+
 test("escape opens the menu, and closes what is open", async () => {
   const app = await play(LINES);
   await app.press("Settings");

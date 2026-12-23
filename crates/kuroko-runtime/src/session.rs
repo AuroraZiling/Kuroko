@@ -205,12 +205,22 @@ impl KurokoSession {
     // Storage
 
     /// Takes the player's profile from the device. Await it before the first
-    /// command.
-    pub async fn restore(this: Instance<Self>) {
-        let key = this.with(|session| session.player.keys().profile());
-        if let Some(profile) = Storage::get_item(&key) {
-            this.with_mut(|session| session.player.restore(&profile));
+    /// command. `false` when it was damaged: what could be read of it is
+    /// taken, and the profile as it was is put away.
+    pub async fn restore(this: Instance<Self>) -> bool {
+        let keys = this.with(|session| session.player.keys().clone());
+        let Some(profile) = Storage::get_item(&keys.profile()) else {
+            return true;
+        };
+        let whole = this.with_mut(|session| session.player.restore(&profile));
+        if !whole {
+            let key = keys.damaged_profile();
+            log::warn!("the player's profile is damaged; it is kept as `{key}`");
+            if let Err(error) = Storage::set_item(key, profile) {
+                log::error!("the damaged profile was not kept: {error}");
+            }
         }
+        whole
     }
 
     /// Keeps the player's profile on the device, if it changed.

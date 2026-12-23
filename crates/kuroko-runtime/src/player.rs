@@ -488,17 +488,15 @@ impl Player {
 
     // Storage
 
-    /// Takes a stored profile. One that cannot be read is given up.
-    pub fn restore(&mut self, profile: &str) {
-        let stored: PersistentStore = match serde_json::from_str(profile) {
-            Ok(stored) => stored,
-            Err(error) => {
-                log::warn!("the player's profile cannot be read and starts over: {error}");
-                return;
-            }
-        };
+    /// Takes a stored profile, and says whether it was whole. Of a damaged one
+    /// the player keeps what can be read, and [`take_profile`](Self::take_profile)
+    /// gives that: put the damaged one away before.
+    pub fn restore(&mut self, profile: &str) -> bool {
+        let (stored, whole) = PersistentStore::read(profile);
         self.vm = Vm::new(Arc::clone(&self.game.story), stored);
+        self.dirty |= !whole;
         self.sound.configure(self.audio_config());
+        whole
     }
 
     /// The profile, if it changed since the last time.

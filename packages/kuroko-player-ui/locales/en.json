@@ -63,6 +63,7 @@
   "notice.notLoaded": "Not loaded: %{reason}",
   "notice.changed": "The story has changed since: this is the start of the chapter",
   "notice.unread": "New text: skipping stopped",
+  "notice.damaged": "Some of your progress and settings could not be read. The rest is still here.",
   "settings.reading": "Reading",
   "settings.speed": "Text speed",
   "settings.atOnce": "At once",

@@ -63,6 +63,7 @@
   "notice.notLoaded": "ロードできませんでした：%{reason}",
   "notice.changed": "その後、物語が変わりました。ここは章の始めです",
   "notice.unread": "未読のためスキップを止めました",
+  "notice.damaged": "進行状況や設定の一部を読み込めませんでした。残りはそのまま使えます",
   "settings.reading": "テキスト",
   "settings.speed": "文字の速さ",
   "settings.atOnce": "一括",

@@ -332,7 +332,8 @@ export interface Session {
   upcoming(): string[];
   variables(): { [name: string]: Json };
   mockReturn(target: string): Json;
-  restore(): Promise<void>;
+  /** Whether the player's profile was whole; of a damaged one they keep what could be read. */
+  restore(): Promise<boolean>;
   flush(): Promise<void>;
   save(slot: string): Promise<SaveInfo>;
   load(slot: string): Promise<Step>;

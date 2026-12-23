@@ -79,7 +79,7 @@ export function TextInput(props: TextInputProps) {
           draft.set(props.value);
         }}
         onSubmit={() => props.rows === undefined && commit()}
-        onKeyDown={({ key }) => {
+        onKeyPress={({ key }) => {
           if (key !== "Escape") return;
           dropped = true;
           draft.set(props.value);

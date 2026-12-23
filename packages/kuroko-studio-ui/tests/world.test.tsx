@@ -87,3 +87,13 @@ test("a variable is made, sorted and removed", async () => {
   await app.press("label:Remove this variable");
   await app.waitUntil(() => !app.texts().includes("letters"));
 });
+
+test("Escape leaves a field as it was", async () => {
+  const { app } = studio;
+  const name = app.value("label:Name");
+  await app.type("label:Name", "X");
+  await app.keyboard.press("escape");
+  await app.wait(300);
+  expect(app.value("label:Name")).toBe(name);
+  expect(app.count("label:unsaved changes")).toBe(0);
+});

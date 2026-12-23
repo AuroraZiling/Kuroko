@@ -13,6 +13,7 @@ mod i18n;
 mod init;
 mod output;
 mod playtest;
+mod render;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -25,7 +26,7 @@ use crate::output::{Outcome, Output};
 #[command(
     name = "kuroko",
     version,
-    about = "Makes visual novels: check, graph, playtest, export"
+    about = "Makes visual novels: check, graph, playtest, render, export"
 )]
 struct Cli {
     /// Print one JSON document on stdout
@@ -71,6 +72,25 @@ enum Command {
         /// Try every option and see which endings can be reached (the default)
         #[arg(long)]
         sweep: bool,
+    },
+    /// Take a picture of the stage at a beat, without a window
+    Render {
+        /// The game's folder
+        #[arg(default_value = ".")]
+        dir: PathBuf,
+        /// The scene's id
+        #[arg(long)]
+        scene: String,
+        /// The beat: its frozen id, a label, or a line of the scene's file
+        /// (default: the scene's first beat)
+        #[arg(long)]
+        beat: Option<String>,
+        /// The PNG file to write
+        #[arg(long)]
+        out: PathBuf,
+        /// The picture's width in pixels (default: the stage's)
+        #[arg(long, value_parser = clap::value_parser!(u32).range(16..=8192))]
+        width: Option<u32>,
     },
     /// Give every beat an id that saves and translations hold on to
     FreezeIds {
@@ -124,6 +144,13 @@ fn main() -> ExitCode {
             route,
             sweep: _,
         } => playtest::run(&output, &dir, route),
+        Command::Render {
+            dir,
+            scene,
+            beat,
+            out,
+            width,
+        } => render::run(&output, &dir, scene, beat, &out, width),
         Command::FreezeIds { dir } => freeze::run(&output, &dir),
         Command::I18n {
             command: I18n::Extract { dir, lang },

@@ -2,6 +2,7 @@
 
 mod export;
 mod i18n;
+mod render;
 mod skill;
 
 use std::fs;

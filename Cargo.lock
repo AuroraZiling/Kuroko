@@ -1525,8 +1525,10 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "clap",
+ "image",
  "kuroko-project",
  "kuroko-script",
+ "kuroko-stage-gpu",
  "kuroko-tools",
  "kuroko-vm",
  "serde",

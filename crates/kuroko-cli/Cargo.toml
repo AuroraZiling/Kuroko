@@ -14,8 +14,10 @@ path = "src/main.rs"
 [dependencies]
 anyhow.workspace = true
 clap.workspace = true
+image.workspace = true
 kuroko-project.workspace = true
 kuroko-script.workspace = true
+kuroko-stage-gpu.workspace = true
 kuroko-tools.workspace = true
 kuroko-vm.workspace = true
 serde.workspace = true

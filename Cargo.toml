@@ -15,6 +15,7 @@ kuroko-audio = { path = "crates/kuroko-audio" }
 kuroko-project = { path = "crates/kuroko-project" }
 kuroko-runtime = { path = "crates/kuroko-runtime" }
 kuroko-script = { path = "crates/kuroko-script" }
+kuroko-stage-gpu = { path = "crates/kuroko-stage-gpu" }
 kuroko-tools = { path = "crates/kuroko-tools" }
 kuroko-vm = { path = "crates/kuroko-vm" }
 

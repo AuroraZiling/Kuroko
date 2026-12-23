@@ -118,6 +118,16 @@ It has three pages, and each shows what it changes as players see it.
   on it or chosen, or it is a copy of a picture that is in the game.
 - **Values on screen** take their corner on a small stage, where they will stand.
 
+## Sharing
+
+Share is a popover, from top to bottom in the order of the questions: what is it (cover, title, version), is it ready, and
+for whom.
+
+- **Ready** is said before anything is exported: problems that keep it from being exported, what is worth a look, files that
+  are still to be made. Each leads to its list. Only problems of the first kind disable the export.
+- **An export** says what it is for, and into which folder it goes. When it is done it says what is left to do until
+  somebody else can play it, and shows the folder.
+
 ## The story map
 
 A card is a part of the story (a label), 232 × 236. On top, as wide as the stage, is what is behind everyone when the

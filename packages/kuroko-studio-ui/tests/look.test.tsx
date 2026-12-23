@@ -152,6 +152,31 @@ test("values on screen are named, added and moved", async () => {
   await app.waitFor("Keep something in sight");
 });
 
+test("sharing says what players would come across", async () => {
+  const { app, read, write } = studio;
+  await app.press("Share");
+  await app.waitFor("text:/^11 files are still to be made/");
+  await picture(app, "share");
+  expect(app.accessibility("role:button[Export for Web]")!.disabled).toBe(false);
+  await app.press("See which");
+  const missing = () => app.accessibility("role:tab[Missing files 11]")?.selected;
+  await app.waitUntil(() => missing() === true);
+  // A game that is broken is not exported.
+  const scene = "scenes/ch01_post_office.scene.md";
+  await write(scene, `${(await read(scene)).trimEnd()}\n\n@jump nowhere_at_all\n`);
+  await app.press("Share");
+  await app.waitFor("text:/to solve before it can be exported/");
+  expect(app.accessibility("role:button[Export for Web]")!.disabled).toBe(true);
+  await picture(app, "share-broken");
+  await app.press("See it");
+  await app.waitUntil(() => missing() === false);
+  // From the cover it is one step to the title screen.
+  await app.press("Share");
+  await app.press("label:Change the title screen");
+  await app.waitFor("label:/^Title screen: /");
+  expect(app.shows("label:Title of the game")).toBe(false);
+});
+
 test("the title of the game", async () => {
   const { app } = studio;
   await app.press("Share");

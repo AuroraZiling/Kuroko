@@ -6,10 +6,10 @@ import type { Studio } from "../studio";
 import { complain, counted, type IconName, say } from "../ui";
 
 export const TARGETS: { readonly [target: string]: { title: string; hint: string; icon: IconName } } = {
-  web: { title: "Web", hint: "A folder for any web server, or a page on itch.io.", icon: "globe" },
-  windows: { title: "Windows", hint: "A folder with the game's program in it.", icon: "screen" },
+  web: { title: "Web", hint: "To play in a browser: on itch.io, or any web server.", icon: "globe" },
+  windows: { title: "Windows", hint: "A program that needs nothing to be installed.", icon: "screen" },
   macos: { title: "macOS", hint: "An application.", icon: "screen" },
-  linux: { title: "Linux", hint: "A folder with the game's program in it.", icon: "screen" },
+  linux: { title: "Linux", hint: "A program that needs nothing to be installed.", icon: "screen" },
 };
 
 /** `Report` of `kuroko-tools`. */
@@ -29,6 +29,12 @@ export function outcome(report: Report): string {
   if (report.ok) return `Exported: ${counted(report.files, "file")}, ${size(report.bytes)}`;
   const problems = report.diagnostics ?? [];
   return `${counted(problems.length, "problem")} to solve first: ${problems[0]?.message ?? ""}`;
+}
+
+/** What is left to do with an export until others can play it. */
+export function nextStep(target: string, { entry }: Report): string {
+  if (target === "web") return "Zip what is in the folder and put it online. From the disk, browsers do not play it.";
+  return `Zip the folder and hand it on. Players start “${entry}” in it.`;
 }
 
 export function showFolder(folder: string): void {

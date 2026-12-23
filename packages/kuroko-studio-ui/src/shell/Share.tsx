@@ -20,8 +20,8 @@ export function Share(props: { studio: Studio }): JSX.Element {
       trigger={<ButtonFace icon="export" size="sm">{exports.doing() === null ? "Share" : "Exporting…"}</ButtonFace>}
     >
       <Scroll class="max-h-140">
-        <View class="w-115 p-2">
-          <ExportPanel studio={studio} exports={exports} />
+        <View class="w-120 p-1.5">
+          <ExportPanel studio={studio} exports={exports} onLeave={() => open.set(false)} />
         </View>
       </Scroll>
     </Popover>

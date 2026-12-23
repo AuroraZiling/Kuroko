@@ -81,8 +81,8 @@ pub(crate) fn tools() -> Vec<Tool> {
         Tool::new(
             "asset_register",
             "Add an asset",
-            "Copies a picture or sound into the game under the key that scripts use, so that it \
-             replaces the placeholder. A sprite also gets into its character's card. A file that \
+            "Copies a picture, a sound, a font or an effect into the game under the key that \
+             scripts and the theme use, so that it replaces the placeholder. A sprite also gets into its character's card. A file that \
              was there before is kept in `.cache/recovered`.",
             register,
         )
@@ -147,10 +147,13 @@ struct PlaytestRun {
 #[serde(deny_unknown_fields)]
 struct AssetRegister {
     /// What the file is. A `mask` is a grayscale picture that a `rule`
-    /// transition follows.
+    /// transition follows, `ui` is a picture for the theme's boxes or the
+    /// icon, an `effect` is a WGSL shader for `@fx`.
     kind: Kind,
     /// The key scripts use, such as `post_office`. For a sprite it is
-    /// `character/expression`, such as `rin/smile`.
+    /// `character/expression`, such as `rin/smile`; where a character has
+    /// outfits or poses it is the file's place, such as
+    /// `assets/chars/rin/uniform/smile.png`.
     key: String,
     /// The file to copy: an absolute path, or one relative to the game's
     /// folder.
@@ -165,11 +168,15 @@ enum Kind {
     Cg,
     Mask,
     Sprite,
+    Prop,
     Bgm,
     Bgs,
     Se,
     Voice,
     Video,
+    Font,
+    Ui,
+    Effect,
 }
 
 impl From<Kind> for AssetKind {
@@ -179,11 +186,15 @@ impl From<Kind> for AssetKind {
             Kind::Cg => Self::Cg,
             Kind::Mask => Self::Mask,
             Kind::Sprite => Self::Sprite,
+            Kind::Prop => Self::Prop,
             Kind::Bgm => Self::Bgm,
             Kind::Bgs => Self::Bgs,
             Kind::Se => Self::Se,
             Kind::Voice => Self::Voice,
             Kind::Video => Self::Video,
+            Kind::Font => Self::Font,
+            Kind::Ui => Self::Ui,
+            Kind::Effect => Self::Effect,
         }
     }
 }

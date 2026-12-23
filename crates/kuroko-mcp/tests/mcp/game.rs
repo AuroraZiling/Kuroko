@@ -182,6 +182,9 @@ fn a_picture_takes_the_place_of_its_placeholder() {
     assert_eq!(added["resolved"], true, "{added}");
     assert!(count(&mut client) < before);
     assert_eq!(client.call("scene_validate", json!({}))["errors"], 0);
+    let prop = json!({ "kind": "prop", "key": "lantern", "file": hill });
+    let added = client.call("asset_register", prop);
+    assert_eq!(added["changed"], json!(["assets/props/lantern.png"]));
     let sound = json!({ "kind": "bgm", "key": "x", "file": hill });
     assert!(client.refused("asset_register", sound).contains("ogg"));
     let outside = json!({ "kind": "bg", "key": "../../x", "file": hill });

@@ -12,14 +12,14 @@ tools: the server changes nothing but assets and what Studio shows.
 
 | Tool | Does |
 |---|---|
-| `project_overview` | Scenes, labels, characters, variables, calls, lore pages, how many problems. Start here |
+| `project_overview` | Scenes, labels, characters with their expressions, outfits and poses, variables, calls, lore pages, how many problems. Start here |
 | `lore_search` | What `world/*.md` and the cards say about something |
 | `story_graph` | Labels, the ways between them, endings, dead ends: `kuroko graph` |
 | `assets_unresolved` | Missing art and sound, each with its description and the files that would provide it |
 | `scene_read` | A script with the line, speaker and frozen id of each beat |
 | `scene_validate` | Checks a scene, a version of it you have not written yet, or the whole game |
 | `playtest_run` | One route as the player reads it, or every way: `kuroko playtest` |
-| `asset_register` | Copies a picture or sound into the game under its key, and into the character's card |
+| `asset_register` | Copies a picture, sound, font or effect into the game under its key, and a sprite into the character's card |
 
 ## Looking at the stage
 

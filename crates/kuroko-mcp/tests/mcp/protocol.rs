@@ -111,7 +111,7 @@ fn every_argument_is_described() {
         }
     }
     let kinds = &answer["result"]["tools"][7]["inputSchema"]["properties"]["kind"]["enum"];
-    assert_eq!(kinds.as_array().map(Vec::len), Some(9), "{answer}");
+    assert_eq!(kinds.as_array().map(Vec::len), Some(13), "{answer}");
 }
 
 #[test]

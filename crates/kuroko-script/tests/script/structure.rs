@@ -205,3 +205,23 @@ fn labels_must_be_ids_and_unique() {
     assert!(problem("Text.\n\n## start\n\nText.").contains("duplicate label `start`"));
     assert!(problem("# Title\n\nText.").contains("only `## label` headings"));
 }
+
+#[test]
+fn a_comment_can_be_empty() {
+    // As in Markdown: https://spec.commonmark.org/0.31.2/#html-comment
+    for empty in ["<!-->", "<!--->", "<!---->", "<!-- -->"] {
+        let comment = BlockKind::Comment(String::new());
+        assert_eq!(blocks(&format!("## start\n\n{empty}\n"))[0].kind, comment);
+
+        let source = format!(
+            "## start\n\n@bg hill {empty}\n\n@choice\n{empty}\n- Go -> @jump #start {empty}\n"
+        );
+        let blocks = blocks(&source);
+        assert_eq!(blocks[0].trailing_comment.as_deref(), Some(""), "{source}");
+        let BlockKind::Choice(choice) = &blocks[1].kind else {
+            panic!("{source}")
+        };
+        assert_eq!(choice.options[0].leading_comments, [""]);
+        assert_eq!(choice.options[0].trailing_comment.as_deref(), Some(""));
+    }
+}

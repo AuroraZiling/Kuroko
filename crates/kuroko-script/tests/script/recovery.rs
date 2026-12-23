@@ -110,3 +110,37 @@ fn long_beats_are_linted_by_display_width() {
     assert!(lint(&"{w=0.5}".repeat(200), "adv").is_empty());
     assert_eq!(display_width("abc字。"), 7);
 }
+
+/// A comment that is being written, or taken away, goes through every one of
+/// these.
+#[test]
+fn no_text_is_too_broken_to_read() {
+    const PIECES: [&str; 14] = [
+        "<!--",
+        "-->",
+        "<!-->",
+        "->",
+        "-",
+        ">",
+        "\"",
+        "\n",
+        "\n\n",
+        "@choice\n",
+        "- A ",
+        "[if: ",
+        "{",
+        "a",
+    ];
+    let mut texts = vec![String::new()];
+    for _ in 0..4 {
+        let longer = texts
+            .iter()
+            .flat_map(|text| PIECES.map(|piece| format!("{text}{piece}")));
+        texts = longer.collect();
+        for text in &texts {
+            let source = format!("## start\n\n{text}");
+            let formatted = format_scene(&parse(&source).ast);
+            assert_eq!(format_scene(&parse(&formatted).ast), formatted, "{source}");
+        }
+    }
+}

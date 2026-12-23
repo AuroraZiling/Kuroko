@@ -416,7 +416,7 @@ impl<'a> Parser<'a> {
         while self.peek().is_some_and(|line| line.start < after) {
             self.next += 1;
         }
-        let content = rest[4..end].replace("\r\n", "\n").trim().to_owned();
+        let content = commented(&rest[..end + 3]).replace("\r\n", "\n");
         let Some(id) = content
             .strip_prefix("@id")
             .filter(|id| !id.starts_with(is_id))
@@ -570,7 +570,7 @@ impl<'a> Parser<'a> {
                 if line.text.is_empty() {
                     self.next += 1;
                 } else if line.text.starts_with("<!--") && line.text.ends_with("-->") {
-                    leading_comments.push(line.text[4..line.text.len() - 3].trim().to_owned());
+                    leading_comments.push(commented(line.text).to_owned());
                     self.next += 1;
                 } else {
                     break;
@@ -646,6 +646,13 @@ fn is_option(text: &str) -> bool {
         .is_some_and(|rest| rest.starts_with([' ', '\t']))
 }
 
+/// What a comment says, given with its marks. As in Markdown, the marks of an
+/// empty one may overlap: `<!-->` and `<!--->` are comments too.
+pub(crate) fn commented(comment: &str) -> &str {
+    let end = comment.len() - "-->".len();
+    comment.get("<!--".len()..end).unwrap_or_default().trim()
+}
+
 /// Takes a comment off the end of a directive's or an option's line.
 fn split_trailing_comment(text: &str) -> (&str, Option<String>) {
     if !text.ends_with("-->") {
@@ -657,8 +664,8 @@ fn split_trailing_comment(text: &str) -> (&str, Option<String>) {
             _ if escaped => escaped = false,
             '\\' => escaped = true,
             '"' => quoted = !quoted,
-            '<' if !quoted && text[i..].starts_with("<!--") && text[i..].len() >= 7 => {
-                let comment = text[i + 4..text.len() - 3].trim();
+            '<' if !quoted && text[i..].starts_with("<!--") => {
+                let comment = commented(&text[i..]);
                 return (text[..i].trim_end(), Some(comment.to_owned()));
             }
             _ => {}

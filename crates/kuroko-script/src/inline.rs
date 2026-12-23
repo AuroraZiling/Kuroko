@@ -4,6 +4,7 @@ use crate::{
     ast::{Inline, InlineKind},
     diagnostic::Problem,
     directive::{parse_actions, parse_duration, signed_decimal},
+    parser::commented,
     scan::{Cursor, is_ident, is_var_path},
     span::{Span, Trivia},
 };
@@ -89,7 +90,7 @@ impl InlineParser {
                 }
                 '<' if cursor.rest().starts_with("<!--") => match cursor.rest().find("-->") {
                     Some(end) => {
-                        let comment = cursor.rest()[4..end].trim().to_owned();
+                        let comment = commented(&cursor.rest()[..end + 3]).to_owned();
                         cursor.advance(end + 3);
                         self.push(InlineKind::Comment(comment), cursor.span_from(start));
                     }

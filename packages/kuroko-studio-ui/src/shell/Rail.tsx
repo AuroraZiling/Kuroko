@@ -2,9 +2,10 @@ import { type JSX, Text, View } from "nsh";
 import { Button as Base } from "nsh/base";
 
 import { problemsOf } from "../script/Problems";
-import { remember, settings } from "../settings";
+import { settings } from "../settings";
 import type { Section, Studio } from "../studio";
 import { counted, Icon, type IconName, RING, Tooltip } from "../ui";
+import { toggleChecks } from "./drawer";
 import { toggleList } from "./lists";
 
 /** What the rail leads to, in the order of its keys. */
@@ -46,7 +47,7 @@ export function Rail(props: { studio: Studio }): JSX.Element {
         label={problems().length > 0 ? undefined : "Problems and missing files"}
         keys="mod+shift+m"
         selected={settings().problems}
-        onPress={() => remember({ problems: !settings().problems })}
+        onPress={() => toggleChecks(studio)}
       />
     </View>
   );

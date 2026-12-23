@@ -11,6 +11,8 @@ import { complain, focusNext, say } from "./ui";
 export type View = "write" | "map";
 /** What the rail leads to. */
 export type Section = "scenes" | "cast" | "pictures" | "sound" | "notes" | "variables" | "look";
+/** What is wrong with the game, and the files it lacks. */
+export type ChecksPart = "problems" | "missing";
 /** What is made in a dialog of its own. */
 export type Made = "scene" | "character" | "page";
 export type ScriptMode = "visual" | "source";
@@ -76,6 +78,8 @@ export class Studio {
   readonly carded = signal(true);
   /** The page of the notes that is open, by file. */
   readonly page: Signal<string | null>;
+  /** The part of the checks that is open. */
+  readonly checks = signal<ChecksPart>("problems");
   /** What the writer is asked about, to make one. */
   readonly making = signal<Made | null>(null);
   /** Counts how often the keyboard went to the details of the caret. */

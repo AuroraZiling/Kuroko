@@ -2,8 +2,10 @@ import { cleanup, effect, type JSX, signal, View } from "nsh";
 import { type Player, stageRect, StageView, Story } from "kuroko-player-ui";
 
 import { remember, settings } from "../settings";
+import { openChecks } from "../shell/drawer";
+import type { Studio } from "../studio";
 import { storyFont } from "../theme";
-import { Empty, IconButton, RING } from "../ui";
+import { Button, Empty, IconButton, RING } from "../ui";
 import { Handles } from "./Handles";
 import { stagePlace } from "./landing";
 import type { Rehearsal } from "./rehearsal";
@@ -38,14 +40,7 @@ export function Stage(props: { rehearsal: Rehearsal }): JSX.Element {
       />
       <View class="px-4 pt-4">
         <View style={{ height: height() }}>
-          <If
-            when={rehearsal.player()}
-            else={
-              <View class="flex-1 rounded-(--radius-card) bg-muted">
-                <Empty icon="play" title="The stage is dark" hint="It lights up once the game can be read. The problems say what is in the way." />
-              </View>
-            }
-          >
+          <If when={rehearsal.player()} else={<Dark studio={rehearsal.studio} />}>
             {(player) => <Scene rehearsal={rehearsal} player={player()} />}
           </If>
         </View>
@@ -92,6 +87,17 @@ export function Stage(props: { rehearsal: Rehearsal }): JSX.Element {
         </View>
       </View>
     </>
+  );
+}
+
+/** What stands in for the stage while the files are no game. */
+export function Dark(props: { studio: Studio }): JSX.Element {
+  return (
+    <View class="flex-1 rounded-(--radius-card) bg-muted">
+      <Empty icon="play" title="The stage is dark" hint="It lights up once the game can be read.">
+        <Button icon="warning" onPress={() => openChecks(props.studio, "problems")}>See what is in the way</Button>
+      </Empty>
+    </View>
   );
 }
 

@@ -1,4 +1,4 @@
-import { cleanup, computed, effect, keymap, type JSX, signal, Text, View } from "nsh";
+import { cleanup, computed, effect, keymap, type JSX, signal, Text, untracked, View } from "nsh";
 import { ResizablePanel, TitleBar } from "nsh/base";
 import { currentWindow, revealPath } from "nsh/desktop";
 import { follow, PlayerView } from "kuroko-player-ui";
@@ -16,6 +16,7 @@ import { Playtest } from "../stage/playtest";
 import { Rehearsal } from "../stage/rehearsal";
 import { wear } from "../theme";
 import { Checks } from "./Checks";
+import { openChecks, toggleChecks } from "./drawer";
 import { Conflicts } from "./Conflicts";
 import { Finder } from "./Finder";
 import { toggleList } from "./lists";
@@ -45,6 +46,8 @@ export interface ShellProps {
 export function Shell(props: ShellProps): JSX.Element {
   const { studio } = props;
   const finding = signal(false);
+  // Left open the last time, it shows what there is in this game.
+  if (untracked(settings).problems) openChecks(studio);
   const rehearsal = new Rehearsal(studio);
   const play = new Play(studio);
   const playtest = new Playtest(studio);
@@ -96,7 +99,7 @@ export function Shell(props: ShellProps): JSX.Element {
     "mod+8": () => studio.view.set("map"),
     "mod+b": () => toggleList(studio),
     "mod+shift+b": toggleStage,
-    "mod+shift+m": () => remember({ problems: !settings().problems }),
+    "mod+shift+m": () => toggleChecks(studio),
     f5: () => start(),
     "shift+f5": () => start(true),
   };

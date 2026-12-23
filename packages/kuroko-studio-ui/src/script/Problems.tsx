@@ -4,7 +4,7 @@ import { Button as Base } from "nsh/base";
 import { pickAsset } from "../files";
 import type { Problem } from "../native/types";
 import type { Studio } from "../studio";
-import { Empty, Icon, IconButton, RING } from "../ui";
+import { Button, Empty, Icon, IconButton, RING } from "../ui";
 
 const ROW = `h-9 flex-1 flex-row items-center gap-2.5 rounded-(--radius-control) px-2 transition-colors duration-120 hover:bg-hover active:bg-press ${RING}`;
 
@@ -47,7 +47,11 @@ export function Problems(props: { studio: Studio }): JSX.Element {
         )}
       </If>
       <If when={problems().length === 0}>
-        <Empty icon="check" title="Nothing is wrong" hint="Broken jumps, unknown names and mistakes in the script would be here." />
+        <Empty icon="check" title="Nothing is wrong" hint="Broken jumps, unknown names and mistakes in the script would be here.">
+          <If when={studio.snapshot().unresolved.length > 0}>
+            <Button size="sm" onPress={() => studio.checks.set("missing")}>See the files that are missing</Button>
+          </If>
+        </Empty>
       </If>
       <List
         class={problems().length === 0 ? "hidden" : "flex-1"}

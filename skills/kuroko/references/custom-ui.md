@@ -66,6 +66,8 @@ export default function NameInput(props: CallProps) {
 - The screen stands over the dimmed stage. Lay it out for 1280 × 720; the player scales it.
 - Colors come from the game's theme: `bg-card`, `text-card-foreground`, `bg-muted`, `text-muted-foreground`,
   `border-border`, `bg-primary`, `text-primary-foreground`, `outline-ring`, `rounded-(--radius)`.
+- Pictures and fonts of a screen's own are files in `ui/` that it imports: `import map from "./map.png"` for
+  `<Image src={map} />`, `import brush from "./Brush.ttf"` for `style={{ fontFamily: brush }}`. Every export has them.
 - Every screen has a way out by keyboard and by touch.
 
 ## A function

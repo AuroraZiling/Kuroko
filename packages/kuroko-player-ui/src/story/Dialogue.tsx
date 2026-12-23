@@ -1,4 +1,4 @@
-import { computed, type JSX, Text, View } from "nsh";
+import { type Accessor, computed, type Edges, type JSX, Text, View } from "nsh";
 
 import type { Player } from "../player";
 import type { PageLine, Speaker, TextRun } from "../runtime/protocol";
@@ -73,6 +73,34 @@ function Line(props: LineProps) {
   );
 }
 
+/** Lets who writes the game change the words of the beat where they stand. */
+export interface Retouch {
+  /**
+   * Lies over what is said, for as long as that is there. `words` is how far in the words are, in interface points:
+   * what is left above them, or else below them, is free while they are typed.
+   */
+  over: (words: Accessor<Edges>) => JSX.Element;
+  /** The words as they are being typed in `over`; `null` while nobody types. */
+  draft: () => string | null;
+}
+
+const draftOf = (retouch: Retouch | undefined) => retouch?.draft() ?? null;
+
+/** The room that words take which are typed over it: whoever types them sees them, and their box grows with them. */
+function Room(props: { player: Player; draft: string; below?: number }) {
+  const theme = () => props.player.game().theme;
+  const size = () => theme().dialogue_font_size;
+  return (
+    <Text
+      accessibilityElementsHidden
+      style={{ visibility: "hidden", fontSize: size(), lineHeight: size() * theme().line_height, marginBottom: props.below ?? 0 }}
+    >
+      {/* An empty last line counts too. */}
+      {`${props.draft}\u200b`}
+    </Text>
+  );
+}
+
 interface Shown {
   key: unknown;
   speaker: Speaker | null;
@@ -98,9 +126,13 @@ function current(player: Player): Shown | null {
 export interface DialogueBoxProps {
   player: Player;
   rehearsal?: boolean;
+  retouch?: Retouch;
   /** Hears how much of the foot of the stage it takes. */
   onHeight?: (height: number) => void;
 }
+
+/** The row of the nameplate, the edge of the box under it, and how far below that the words begin. */
+const [NAMEPLATE, BORDER, ABOVE] = [44, 1, 30];
 
 /** The dialogue box at the foot of the stage. */
 export function DialogueBox(props: DialogueBoxProps) {
@@ -111,6 +143,8 @@ export function DialogueBox(props: DialogueBoxProps) {
   let last: Shown | null = null;
   const shown = computed(() => (last = current(player) ?? last));
   const lines = () => (frame().compact ? 5 : 3);
+  const inset = () => (frame().compact ? 24 : 44);
+  const words = () => ({ top: NAMEPLATE + BORDER + ABOVE, left: BORDER + inset(), right: BORDER + inset(), bottom: 0 });
   const height = () => player.game().theme.dialogue_font_size * player.game().theme.line_height * lines();
   return (
     <View
@@ -119,7 +153,7 @@ export function DialogueBox(props: DialogueBoxProps) {
       style={{ pointerEvents: "box-none", paddingHorizontal: frame().compact ? 12 : 60, paddingBottom: frame().compact ? Math.max(12, insets().bottom) : 20 }}
     >
       <View class="w-full max-w-290" style={{ pointerEvents: "box-none" }}>
-        <View class="pointer-events-none z-1 h-11 justify-end px-6">
+        <View class="pointer-events-none z-1 justify-end px-6" style={{ height: NAMEPLATE }}>
           <Each of={shown()?.speaker ? [shown()!.speaker!] : []} key={(speaker) => speaker.name}>
             {(speaker) => (
               <View class="translate-y-3.5">
@@ -134,30 +168,44 @@ export function DialogueBox(props: DialogueBoxProps) {
         >
           <View
             class="pointer-events-none"
-            style={{ minHeight: height() + 44, paddingTop: 30, paddingBottom: 14, paddingHorizontal: frame().compact ? 24 : 44 }}
+            style={{ minHeight: height() + 44, paddingTop: ABOVE, paddingBottom: 14, paddingHorizontal: inset() }}
           >
-            <Each of={shown() ? [shown()!] : []} key={(item) => item.key}>
-              {(item) => item().line()}
-            </Each>
+            <If when={draftOf(props.retouch) === null} else={<Room player={player} draft={draftOf(props.retouch) ?? ""} />}>
+              <Each of={shown() ? [shown()!] : []} key={(item) => item.key}>
+                {(item) => item().line()}
+              </Each>
+            </If>
           </View>
           <QuickBar player={player} drawn={props.rehearsal} />
         </View>
+        <If when={props.retouch}>
+          {(retouch) => (
+            <View class="absolute inset-0 z-1" style={{ pointerEvents: "box-none" }}>
+              {retouch().over(words)}
+            </View>
+          )}
+        </If>
       </View>
     </View>
   );
 }
 
+/** How high a note under the newest line of a page is, in the window's own points. */
+const NOTE = 28;
+
 /** The full-screen page of `@mode nvl`: earlier lines stay above the current one. */
-export function DialoguePage(props: { player: Player; rehearsal?: boolean }) {
+export function DialoguePage(props: { player: Player; rehearsal?: boolean; retouch?: Retouch }) {
   const { player } = props;
   const frame = FrameContext();
   const page = () => player.view()?.page ?? [];
   const typewriter = () => player.line();
   // The page ends with the current line, which the typewriter writes.
-  const settled = () => (typewriter() ? page().slice(0, -1) : page());
+  const newest = (): PageLine => page().at(-1) ?? { speaker: null, runs: [] };
   const beat = () => player.view()?.beat;
-  const speaker = (line: PageLine) => (
-    <If when={line.speaker}>{(who) => <Text class="pb-0.5 text-base font-semibold text-dialogue-muted">{who().name}</Text>}</If>
+  const below = () => NOTE / frame().scale;
+  const words = () => ({ top: 0, left: 12, right: 12, bottom: below() });
+  const speaker = (line: () => PageLine) => (
+    <If when={line().speaker}>{(who) => <Text class="pb-0.5 text-base font-semibold text-dialogue-muted">{who().name}</Text>}</If>
   );
   return (
     <View
@@ -165,24 +213,43 @@ export function DialoguePage(props: { player: Player; rehearsal?: boolean }) {
       style={{ pointerEvents: "box-none", backdropFilter: blur(player), paddingHorizontal: frame().compact ? 24 : 120, paddingTop: 48, paddingBottom: 16 }}
     >
       {/* The newest line is always in sight; what no longer fits leaves at the top. */}
-      <View class="flex-1 justify-end overflow-hidden" style={{ pointerEvents: "box-none" }}>
+      <View class="-mx-3 flex-1 justify-end overflow-hidden px-3" style={{ pointerEvents: "box-none" }}>
         <View class="gap-4 pb-6" style={{ pointerEvents: "box-none", minHeight: "100%" }}>
-          <Each of={settled()} key="index">
+          <Each of={page().slice(0, -1)} key="index">
             {(line) => (
               <View class="pointer-events-none">
-                {speaker(line())}
+                {speaker(line)}
                 <Line player={player} settled={line()} />
               </View>
             )}
           </Each>
-          <Each of={typewriter() ? [typewriter()!] : []} key={(item) => item}>
-            {(item) => (
-              <View class="pointer-events-none">
-                {speaker(page().at(-1) ?? { speaker: null, runs: [] })}
-                <Line player={player} typewriter={item()} subtitle={page().at(-1)?.subtitle} />
+          <If when={page().length > 0}>
+            <View style={{ pointerEvents: "box-none" }}>
+              {speaker(newest)}
+              <View style={{ pointerEvents: "box-none" }}>
+                <View class="pointer-events-none">
+                  <If
+                    when={draftOf(props.retouch) === null}
+                    else={<Room player={player} draft={draftOf(props.retouch) ?? ""} below={below()} />}
+                  >
+                    <If when={typewriter() === null}>
+                      <Line player={player} settled={newest()} />
+                    </If>
+                    <Each of={typewriter() ? [typewriter()!] : []} key={(item) => item}>
+                      {(item) => <Line player={player} typewriter={item()} subtitle={newest().subtitle} />}
+                    </Each>
+                  </If>
+                </View>
+                <If when={props.retouch}>
+                  {(retouch) => (
+                    <View class="absolute -inset-x-3 inset-y-0" style={{ pointerEvents: "box-none" }}>
+                      {retouch().over(words)}
+                    </View>
+                  )}
+                </If>
               </View>
-            )}
-          </Each>
+            </View>
+          </If>
           <If when={beat()?.type === "choice"}>
             <Choices player={player} inline rehearsal={props.rehearsal} />
           </If>

@@ -6,7 +6,7 @@ import { motion } from "../theme";
 import { InterfaceFrame, Presence } from "../ui";
 import { CallHost } from "./CallHost";
 import { Choices } from "./Choices";
-import { DialogueBox, DialoguePage } from "./Dialogue";
+import { DialogueBox, DialoguePage, type Retouch } from "./Dialogue";
 import { Ending } from "./Ending";
 import { Hud } from "./Hud";
 import { VideoScreen } from "./VideoScreen";
@@ -18,6 +18,8 @@ export interface StoryProps {
   height: number;
   /** A picture of the game beside its script: there are no saves and no menus, and what opens them is only drawn. */
   rehearsal?: boolean;
+  /** Lets the words be changed where they stand. */
+  retouch?: Retouch;
 }
 
 /** Where the story's interface goes: on the stage, or over an upright window. */
@@ -52,10 +54,10 @@ export function Story(props: StoryProps): JSX.Element {
           <Hud player={player} taken={taken()} />
         </Presence>
         <Presence when={open() && nvl()} class="absolute inset-0" open>
-          <DialoguePage player={player} rehearsal={props.rehearsal} />
+          <DialoguePage player={player} rehearsal={props.rehearsal} retouch={props.retouch} />
         </Presence>
         <Presence when={open() && adv()} motion="rise" class="absolute inset-0" open>
-          <DialogueBox player={player} rehearsal={props.rehearsal} onHeight={taken.set} />
+          <DialogueBox player={player} rehearsal={props.rehearsal} retouch={props.retouch} onHeight={taken.set} />
         </Presence>
         <If when={open() && beat()?.type === "choice" && !nvl()}>
           <Choices player={player} rehearsal={props.rehearsal} />

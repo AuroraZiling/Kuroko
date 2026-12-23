@@ -770,23 +770,27 @@ fn parse_option(
     line: Line<'_>,
     leading_comments: Vec<String>,
 ) -> Result<ChoiceOption, Vec<Problem>> {
-    let (text, trailing_comment) = split_trailing_comment(line.text);
-    let mut cursor = Cursor::new(text, line.start);
+    let mut cursor = Cursor::new(line.text, line.start);
     cursor.eat("-");
     cursor.skip_spaces();
     let label_start = cursor.offset();
 
-    // The label ends at the first condition or arrow outside escapes and tags.
+    // The label ends at the first condition or arrow outside escapes, tags and
+    // comments.
     let rest = cursor.rest();
     let mut end = None;
-    let (mut skip, mut depth) = (false, 0_i32);
+    let (mut skip, mut depth, mut comment_end) = (false, 0_i32, 0);
     for (i, c) in rest.char_indices() {
         match c {
+            _ if i < comment_end => {}
             _ if skip => skip = false,
             '\\' => skip = true,
             '{' => depth += 1,
             '}' => depth -= 1,
             _ if depth > 0 => {}
+            '<' if rest[i..].starts_with("<!--") => {
+                comment_end = rest[i..].find("-->").map_or(rest.len(), |end| i + end + 3);
+            }
             '[' if ["[if:", "[disabled_if:"]
                 .iter()
                 .any(|s| rest[i..].starts_with(s)) =>
@@ -819,7 +823,9 @@ fn parse_option(
         let problem = Problem::new(*cue.span, "option labels take no pacing or staging tags");
         return Err(vec![problem]);
     }
-    cursor.advance(end);
+    // From here on a quotation mark opens a string; in the label it is text.
+    let (rest, trailing_comment) = split_trailing_comment(&rest[end..]);
+    let mut cursor = Cursor::new(rest, label_start + end);
 
     let mut option = ChoiceOption {
         leading_comments,

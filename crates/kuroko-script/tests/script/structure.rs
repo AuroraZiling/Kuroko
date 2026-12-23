@@ -214,7 +214,7 @@ fn a_comment_can_be_empty() {
         assert_eq!(blocks(&format!("## start\n\n{empty}\n"))[0].kind, comment);
 
         let source = format!(
-            "## start\n\n@bg hill {empty}\n\n@choice\n{empty}\n- Go -> @jump #start {empty}\n"
+            "## start\n\n@bg hill {empty}\n\n@choice\n{empty}\n- Go {empty} -> @jump #start {empty}\n"
         );
         let blocks = blocks(&source);
         assert_eq!(blocks[0].trailing_comment.as_deref(), Some(""), "{source}");
@@ -224,4 +224,23 @@ fn a_comment_can_be_empty() {
         assert_eq!(choice.options[0].leading_comments, [""]);
         assert_eq!(choice.options[0].trailing_comment.as_deref(), Some(""));
     }
+}
+
+#[test]
+fn a_quotation_mark_in_a_label_is_only_text() {
+    let source = "## start\n\n@choice\n- He is 6\" tall [if: tall] -> @jump #start <!-- a \" b -->\n- \"Hi\" <!-- x -> y --> -> @set a = \"<!-- c -->\" <!-- d -->\n";
+    let BlockKind::Choice(choice) = &blocks(source)[0].kind else {
+        panic!("a menu")
+    };
+    let [tall, hi] = &choice.options[..] else {
+        panic!("two options")
+    };
+    assert_eq!(format_inlines(&tall.label), "He is 6\" tall");
+    assert_eq!(tall.trailing_comment.as_deref(), Some("a \" b"));
+    assert_eq!(format_inlines(&hi.label), "\"Hi\" <!-- x -> y -->");
+    assert_eq!(hi.actions.len(), 1);
+    assert_eq!(hi.trailing_comment.as_deref(), Some("d"));
+
+    let missing = problem("## start\n\n@choice\n- Go \"on <!-- note -->\n");
+    assert!(missing.contains("the option has no `->`"), "{missing}");
 }

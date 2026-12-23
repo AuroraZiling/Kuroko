@@ -19,7 +19,7 @@ use kuroko_project::{
 use kuroko_script::Diagnostic;
 use kuroko_tools::{
     cache::{self, CACHE},
-    files,
+    fault, files,
 };
 use serde::Serialize;
 use thiserror::Error;
@@ -573,14 +573,31 @@ impl Workspace {
             texts: &self.texts,
             others: &self.others,
         };
-        match Project::load(&files) {
-            Ok(loaded) => {
-                self.report = check(&loaded);
+        let read = fault::caught(|| {
+            Project::load(&files).map(|loaded| {
+                let report = check(&loaded);
+                (loaded, report)
+            })
+        });
+        self.take(read);
+    }
+
+    fn take(&mut self, read: Result<Result<(LoadedProject, CheckReport), LoadError>, String>) {
+        // Unless it could be read, the last game that could stays on screen.
+        match read {
+            Ok(Ok((loaded, report))) => {
+                self.report = report;
                 self.loaded = loaded;
                 self.broken = None;
             }
-            // The last game that could be read stays on screen.
-            Err(error) => self.broken = Some(error.into()),
+            Ok(Err(error)) => self.broken = Some(error.into()),
+            // The edits are fine, and can be saved.
+            Err(said) => {
+                self.broken = Some(Broken {
+                    message: format!("reading them met a fault of Kuroko itself ({said})"),
+                    diagnostic: None,
+                });
+            }
         }
     }
 }
@@ -786,6 +803,35 @@ pub(crate) mod tests {
         game.edit(MANIFEST_FILE, MANIFEST).expect("edited");
         assert!(game.broken().is_none());
         assert_eq!(game.unsaved().count(), 0, "it is as on disk");
+    }
+
+    #[test]
+    fn a_fault_in_reading_the_game_costs_no_edit() {
+        let (folder, mut game) = game("fault");
+        let text = game.text(SCENE).expect("a scene").replace("One", "Two");
+        assert!(game.edit(SCENE, &text).expect("edited"));
+        game.take(fault::caught(|| panic!("no luck")));
+        let broken = game.broken().expect("broken");
+        assert!(broken.message.contains("no luck"));
+        assert_eq!(game.project().manifest.title, "T");
+        assert_eq!(game.unsaved().collect::<Vec<_>>(), [SCENE]);
+        game.save(SCENE).expect("saved");
+        assert!(folder.read(SCENE).contains("Two."));
+        assert!(game.edit(SCENE, &format!("{text}\n")).expect("edited"));
+        assert!(game.broken().is_none(), "it can be read again");
+    }
+
+    #[test]
+    fn a_comment_that_is_being_written_is_kept() {
+        let (folder, mut game) = game("comment");
+        let text = game.text(SCENE).expect("a scene").to_owned();
+        for comment in ["<!--", "<!-->", "<!--->", "<!---->"] {
+            let text = text.replace("One.", &format!("One.\n\n{comment}"));
+            assert!(game.edit(SCENE, &text).expect("edited"), "{comment}");
+            assert!(game.broken().is_none(), "{comment}");
+            game.save(SCENE).expect("saved");
+            assert!(folder.read(SCENE).contains(comment));
+        }
     }
 
     #[test]

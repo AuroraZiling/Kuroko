@@ -35,7 +35,7 @@ Everything has one place, and stays there. The window is 1480 × 920 at first an
 | Sound | Music, ambience, sounds, voices | The script, to put them in |
 | Notes | The pages | One page |
 | Variables | Those of one game, those across games | The script, to put them in |
-| Look | | The theme, the values on screen |
+| Look | | The theme, the title screen, the values on screen |
 
 The stage stays beside every page, at the line of the caret. Beside the script it has the details of that line below
 it. The story map has the panel to itself. Problems open as a drawer under either, on what there is to look at: what is
@@ -103,6 +103,20 @@ and settings are kept with Studio's own, apart from those of the exported game.
 
 What a game's own TSX does is stood in for there. That runs only in a window of its own, a program that Studio packages
 first and that cannot take Studio down with it. The game is played in one place at a time.
+
+## The look
+
+It has three pages, and each shows what it changes as players see it.
+
+- **Theme.** A preset is a tile with the game's own picture, its own line in the box, and a small menu, since the colors of
+  the menus come with it. What a game has of its own stays whichever is taken. It is named under the tiles, and one button
+  leaves it for the preset's; the notice of that has the way back. A value of its own has a way back beside it, too.
+- **Colors** offer those the game has already: the cast's and the theme's. Text that cannot be read on its box, before a
+  bright picture or a dark one, is told where it is chosen. It is a hint and stops nothing.
+- **Title screen.** The player's own title screen, drawn small. Its picture is `assets/bg/title`, its music
+  `assets/audio/bgm/title`: that they have to be called so is for Studio to know and not for the writer. A file is dropped
+  on it or chosen, or it is a copy of a picture that is in the game.
+- **Values on screen** take their corner on a small stage, where they will stand.
 
 ## The story map
 
@@ -183,14 +197,15 @@ game has: `popover`, `popover-foreground`, `faint`, `accent` and `accent-foregro
 ## Controls (`src/ui`)
 
 Screens are composed from these only: `Button`, `IconButton`, `ButtonFace`, `TextInput`, `NumberInput`, `Slider`,
-`Switch`, `Select`, `Suggest` (one of a list, or what is typed), `ColorInput`, `Tabs`, `Menu`, `ContextMenu`, `Popover`,
-`Dialog`, `Tooltip`, `Toaster`, and for panels `Heading`, `Section`, `Sheet`, `Field`, `Row`, `Empty`. Each wraps its
-counterpart in `nsh/base`. Icons are one family, drawn on 24 points with a stroke of 1.8 and round ends.
+`Switch`, `Select`, `Suggest` (one of a list, or what is typed), `ColorInput` (with the colors the game has), `Choose` and
+`Choice` (cards, one of which is taken by how it looks), `Tabs`, `Menu`, `ContextMenu`, `Popover`, `Dialog`, `Tooltip`,
+`Toaster`, and for panels `Heading`, `Section`, `Sheet`, `Field`, `Row`, `Empty`. Each wraps its counterpart in `nsh/base`.
+Icons are one family, drawn on 24 points with a stroke of 1.8 and round ends.
+
+A field shows what changes elsewhere at once, also while the caret is in it. Only what was typed there is not overwritten.
 
 An icon alone always has a tooltip, with its keys where it has some. What takes something away is red and last, and the
 file's last version stays in `.cache/recovered`.
-
-A field shows what changes elsewhere at once, also while the caret is in it. Only what was typed there is not overwritten.
 
 ## Motion
 
@@ -222,6 +237,9 @@ A field shows what changes elsewhere at once, also while the caret is in it. Onl
 | A chip is dragged | Its words at the pointer, a bar where it lands among the others | Same |
 | A chip is chosen | Its edge takes the accent, fast; its form is there at once | Same |
 | Files are dragged over a card | The card takes the accent, fast | Same |
+| A preset, a corner, a beginning is chosen | Its edge and its wash, fast; the stage has it at once | Same |
+| A color of the game is pressed | It gives a little, fast | Stays as it is |
+| A page of the look, the start screen, a game opens | None: it is there at once | |
 | Something of a list is dragged | Its picture and what it will do at the pointer; the bar, the frame or the stage shows it at once | Same |
 | It is held at the edge of the script | The script scrolls, faster nearer to the edge | Same |
 | Somebody's page steps aside | None: the script is there at once | |
@@ -269,6 +287,7 @@ A field shows what changes elsewhere at once, also while the caret is in it. Onl
 | Enter on somebody, on the picture or on the words | Changes them |
 | Arrows on somebody on the stage | Move them by a hundredth, with Shift by five |
 | Enter, Escape in the words on the stage | Keeps them, leaves them as they were. Shift+Enter breaks the line |
+| Arrows on presets, corners, beginnings | Take the next one; together they are one stop of Tab |
 | Ctrl+Z, Ctrl+Shift+Z outside of a field | Takes the last change to the script back, does it again |
 
 Ctrl is Command on a Mac. Everything else is also a stop of Tab, and says its name and state to a screen reader.
@@ -279,4 +298,5 @@ Buttons say what they do ("Export for Web"), and a message says what happened an
 itself, unless it offers something or says what still goes on: then it stays until it is answered or no longer true. The
 files' own words (`@show`, `label`) are used where the writer will meet them in the source, and plain ones elsewhere.
 
-An empty page says what belongs there, and has the button that makes the first one.
+An empty page says what belongs there, and has the button that makes the first one. Where nothing is wrong, the next thing
+to do is offered instead.

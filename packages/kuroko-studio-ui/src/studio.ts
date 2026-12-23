@@ -11,6 +11,8 @@ import { complain, focusNext, say } from "./ui";
 export type View = "write" | "map";
 /** What the rail leads to. */
 export type Section = "scenes" | "cast" | "pictures" | "sound" | "notes" | "variables" | "look";
+/** The parts of the look. */
+export type LookPart = "theme" | "title" | "screen";
 /** What is wrong with the game, and the files it lacks. */
 export type ChecksPart = "problems" | "missing";
 /** What is made in a dialog of its own. */
@@ -78,6 +80,8 @@ export class Studio {
   readonly carded = signal(true);
   /** The page of the notes that is open, by file. */
   readonly page: Signal<string | null>;
+  /** The part of the look that is open. */
+  readonly lookPart = signal<LookPart>("theme");
   /** The part of the checks that is open. */
   readonly checks = signal<ChecksPart>("problems");
   /** What the writer is asked about, to make one. */
@@ -363,6 +367,17 @@ export class Studio {
     return file;
   }
 
+  /** Takes the file of an asset out of the game, with a way back. */
+  removeAsset(kind: AssetKind, key: string, name: string): void {
+    let kept: string | null = null;
+    this.#do(`${name} was not removed`, () => {
+      kept = this.project.removeAsset(kind, key);
+    });
+    const from = kept as string | null;
+    if (from === null) return;
+    say({ title: `${name} was removed`, action: { label: "Put it back", run: () => void this.importAsset(kind, key, from) } });
+  }
+
   importExpression(id: string, expression: string, from: string): void {
     this.#do("The picture was not imported", () => this.project.importExpression(id, expression, from));
     this.#reread([`characters/${id}.yaml`]);
@@ -414,6 +429,12 @@ export class Studio {
       this.view.set("write");
       this.section.set(section);
     });
+  }
+
+  /** Opens a part of the look. */
+  openLook(part: LookPart): void {
+    this.lookPart.set(part);
+    this.open("look");
   }
 
   /** Brings the script to the writer, beside the list they have open when that goes with it. */

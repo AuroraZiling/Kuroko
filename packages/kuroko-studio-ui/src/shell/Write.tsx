@@ -37,7 +37,7 @@ export function Write(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Elem
           {() => <CastPage studio={studio} />}
         </Kept>
         <Kept shown={at("notes")}>{() => <NotesPage studio={studio} />}</Kept>
-        <Kept shown={at("look")}>{() => <Look studio={studio} />}</Kept>
+        <Kept shown={at("look")}>{() => <Look studio={studio} rehearsal={rehearsal} />}</Kept>
       </Pane>
       <Pane name="stage" visible={settings().stage}>
         <Stage rehearsal={rehearsal} />

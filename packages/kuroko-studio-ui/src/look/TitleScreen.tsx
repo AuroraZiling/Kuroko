@@ -1,0 +1,115 @@
+import { type JSX, signal, Text, View } from "nsh";
+import { Button as Base } from "nsh/base";
+import { type Player, TitlePicture } from "kuroko-player-ui";
+
+import { split } from "../files";
+import { bring, FileDrop } from "../library/Files";
+import { spaced } from "../library/items";
+import { Picture } from "../library/Lift";
+import type { AssetKind } from "../native/types";
+import type { Rehearsal } from "../stage/rehearsal";
+import { Dark } from "../stage/Stage";
+import type { Studio } from "../studio";
+import { storyFont } from "../theme";
+import { Button, Field, RING, Section, Sheet, TextInput, Tooltip } from "../ui";
+
+/** What the files of the title screen are called, whatever their kind. */
+const TITLE = "title";
+
+/** The first thing a player sees: the game's title, its picture, its music. */
+export function TitleScreen(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Element {
+  const { studio, rehearsal } = props;
+  const assets = () => studio.snapshot().assets;
+  const own = (kind: AssetKind) => assets().find((asset) => asset.kind === kind && asset.key === TITLE)?.file ?? null;
+  const others = () => assets().filter(({ kind, key }) => (kind === "bg" && key !== TITLE) || kind === "cg");
+  const take = (from: string | undefined) => from !== undefined && studio.importAsset("bg", TITLE, from);
+  return (
+    <Sheet>
+      <View class="gap-3">
+        <FileDrop
+          class="aspect-video overflow-hidden rounded-(--radius-card) outline-offset-2"
+          over="outline-3 outline-accent"
+          onFiles={([file]) => take(file)}
+        >
+          <If when={rehearsal.player()} else={<Dark studio={studio} />}>{(player) => <Screen player={player()} />}</If>
+        </FileDrop>
+        <Text class="text-note text-muted-foreground">
+          {own("bg") === null
+            ? "What a player sees first. It has no picture yet: drop one on it, or choose one."
+            : "What a player sees first. Drop another picture on it to change it."}
+        </Text>
+      </View>
+      <Section title="Picture" hint="It fills the window. The title and the menu stand on its left side.">
+        <View class="flex-row items-center gap-2">
+          <Button icon="image" onPress={() => void bring(studio, "bg", TITLE)}>
+            {own("bg") === null ? "Choose a picture…" : "Choose another…"}
+          </Button>
+          <If when={own("bg") !== null}>
+            <Button variant="ghost" onPress={() => studio.removeAsset("bg", TITLE, "The title picture")}>Take it away</Button>
+          </If>
+        </View>
+        <If when={others().length > 0}>
+          <View class="gap-1.5">
+            <Text class="text-note text-faint">Or a copy of one that is in the game</Text>
+            <View class="flex-row flex-wrap gap-1.5">
+              <Each of={others()} key={({ file }) => file}>
+                {(asset) => (
+                  <Base
+                    accessibilityLabel={`${spaced(asset().key)} as the title picture`}
+                    onPress={() => take(`${studio.snapshot().folder}/${asset().file}`)}
+                    class={`rounded-(--radius-control) p-0.5 transition-colors duration-120 hover:bg-hover active:bg-press ${RING}`}
+                  >
+                    <Picture layers={[studio.url(asset().file)]} icon="image" class="h-15 w-27 rounded-(--radius-control)" />
+                    <Tooltip label={spaced(asset().key)} />
+                  </Base>
+                )}
+              </Each>
+            </View>
+          </View>
+        </If>
+      </Section>
+      <Section title="Title and music">
+        <View class="gap-2.5">
+          <Field layout="row" label="Title">
+            <TextInput
+              label="Title"
+              value={studio.snapshot().manifest.title}
+              onChange={(title) => title.trim() !== "" && studio.setManifest(["title"], title.trim())}
+            />
+          </Field>
+          <Field layout="row" label="Music" hint={own("bgm") === null ? "Without any, the title screen is silent." : undefined}>
+            <View class="flex-row items-center gap-2">
+              <Button icon="music" onPress={() => void bring(studio, "bgm", TITLE)}>
+                {own("bgm") === null ? "Choose music…" : "Choose another…"}
+              </Button>
+              <If when={own("bgm")}>
+                {(file) => (
+                  <>
+                    <Text class="truncate shrink text-note text-muted-foreground">{split(file()).name}</Text>
+                    <Button variant="ghost" onPress={() => studio.removeAsset("bgm", TITLE, "The title music")}>Take it away</Button>
+                  </>
+                )}
+              </If>
+            </View>
+          </Field>
+        </View>
+      </Section>
+    </Sheet>
+  );
+}
+
+function Screen(props: { player: Player }): JSX.Element {
+  const room = signal({ width: 0, height: 0 });
+  return (
+    <View
+      role="image"
+      accessibilityLabel={`Title screen: ${props.player.game().title}`}
+      class={`flex-1 bg-stage ${storyFont(props.player.game().theme)}`}
+      onLayout={({ bounds }) => room.set({ width: bounds.size.width, height: bounds.size.height })}
+    >
+      <If when={room().width > 0}>
+        <TitlePicture player={props.player} width={room().width} height={room().height} />
+      </If>
+    </View>
+  );
+}

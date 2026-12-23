@@ -1,15 +1,17 @@
-import { type JSX, View } from "nsh";
+import { Image, type JSX, Text, View } from "nsh";
+import { Radio, RadioGroup } from "nsh/base";
 
 import type { HudItem, HudPosition } from "../native/types";
 import { variableOptions } from "../script/variables";
 import type { Studio } from "../studio";
-import { Button, Empty, Field, IconButton, Section, Select, Sheet, Suggest, Switch, TextInput } from "../ui";
+import { Button, Empty, Field, IconButton, RING, Section, Sheet, Suggest, Switch, TextInput } from "../ui";
+import { pictureOf } from "./Theme";
 
-const CORNERS: { value: HudPosition; title: string }[] = [
-  { value: "top-left", title: "Top left" },
-  { value: "top-right", title: "Top right" },
-  { value: "bottom-left", title: "Bottom left" },
-  { value: "bottom-right", title: "Bottom right" },
+const CORNERS: { value: HudPosition; title: string; at: string }[] = [
+  { value: "top-left", title: "Top left", at: "left-2.5 top-2.5" },
+  { value: "top-right", title: "Top right", at: "right-2.5 top-2.5" },
+  { value: "bottom-left", title: "Bottom left", at: "left-2.5 bottom-11" },
+  { value: "bottom-right", title: "Bottom right", at: "right-2.5 bottom-11" },
 ];
 
 /** The values that stay in a corner of the screen while the story goes on. */
@@ -17,73 +19,117 @@ export function HudPanel(props: { studio: Studio }): JSX.Element {
   const { studio } = props;
   const hud = () => studio.snapshot().theme.hud;
   const items = () => hud().items;
+  const known = () => variableOptions(studio.snapshot());
   const write = (next: readonly HudItem[]) => studio.setTheme(["hud", "items"], next.map((item) => ({ ...item })));
   const change = (at: number, part: Partial<HudItem>) =>
     write(items().map((item, index) => (index === at ? { ...item, ...part } : item)));
   const add = () => {
-    const known = variableOptions(studio.snapshot());
-    const next = known.find(({ value }) => !items().some((item) => item.expr === value)) ?? known[0];
+    const next = known().find(({ value }) => !items().some((item) => item.expr === value)) ?? known()[0];
     if (!next) return;
     const label = next.value.split(".").at(-1)!.replaceAll("_", " ");
+    // The first one is meant to be seen.
+    if (items().length === 0) studio.setTheme(["hud", "enabled"], true);
     write([...items(), { label: label.charAt(0).toUpperCase() + label.slice(1), expr: next.value }]);
   };
   return (
     <Sheet>
-      <Section title="Values on screen">
-        <View class="gap-2.5">
-          <Switch
-            label="Show them"
-            hint="They stand in a corner while the story goes on."
-            checked={hud().enabled}
-            onChange={(enabled) => studio.setTheme(["hud", "enabled"], enabled)}
-          />
-          <Field layout="row" label="Corner">
-            <Select
-              label="Corner"
-              options={CORNERS}
-              value={hud().position}
-              onChange={(position) => position && studio.setTheme(["hud", "position"], position)}
-            />
-          </Field>
-        </View>
-      </Section>
-      <Section
-        title="What they show"
-        hint="A name, and a variable or a calculation with some."
-        actions={
-          <Button size="sm" icon="plus" disabled={variableOptions(studio.snapshot()).length === 0} onPress={add}>
-            Add a value
-          </Button>
+      <If
+        when={items().length > 0}
+        else={
+          <Empty
+            icon="variable"
+            title="Keep something in sight"
+            hint="Affection, money, the day: a variable can stand in a corner while the story goes on."
+          >
+            <If
+              when={known().length > 0}
+              else={<Button variant="primary" icon="plus" onPress={() => studio.open("variables")}>Make a variable first</Button>}
+            >
+              <Button variant="primary" icon="plus" onPress={add}>Add a value</Button>
+            </If>
+          </Empty>
         }
       >
-        <If when={items().length === 0}>
-          <Empty icon="variable" title="Nothing is shown" hint="Add a variable the reader should keep an eye on." />
-        </If>
-        <View class="gap-2">
-          <Each of={items()} key="index">
-            {(item, index) => (
-              <View class="flex-row items-center gap-1.5">
-                <View class="w-28">
-                  <TextInput label={`Name of value ${index() + 1}`} value={item().label} onChange={(label) => change(index(), { label })} />
+        <Section
+          title="Values on screen"
+          hint="A name, and a variable or a calculation with some."
+          actions={<Button size="sm" icon="plus" onPress={add}>Add a value</Button>}
+        >
+          <View class="gap-2">
+            <Each of={items()} key="index">
+              {(item, index) => (
+                <View class="flex-row items-center gap-1.5">
+                  <View class="w-32">
+                    <TextInput label={`Name of value ${index() + 1}`} value={item().label} onChange={(label) => change(index(), { label })} />
+                  </View>
+                  <Suggest
+                    class="flex-1"
+                    label={`Value ${index() + 1}`}
+                    options={known()}
+                    value={item().expr}
+                    onChange={(expr) => expr && change(index(), { expr })}
+                  />
+                  <IconButton
+                    size="sm"
+                    icon="close"
+                    label={`Take ${item().label} away`}
+                    onPress={() => write(items().filter((_, other) => other !== index()))}
+                  />
                 </View>
-                <Suggest
-                  class="flex-1"
-                  label={`Value ${index() + 1}`}
-                  options={variableOptions(studio.snapshot())}
-                  value={item().expr}
-                  onChange={(expr) => expr && change(index(), { expr })}
-                />
-                <IconButton
-                  size="sm"
-                  icon="close"
-                  label={`Take ${item().label} away`}
-                  onPress={() => write(items().filter((_, other) => other !== index()))}
-                />
-              </View>
-            )}
-          </Each>
-        </View>
-      </Section>
+              )}
+            </Each>
+          </View>
+        </Section>
+        <Section title="Where they stand">
+          <View class="gap-4">
+            <Switch
+              label="Show them"
+              hint="Off, the game keeps them to itself."
+              checked={hud().enabled}
+              onChange={(enabled) => studio.setTheme(["hud", "enabled"], enabled)}
+            />
+            <Field layout="row" label="Corner">
+              <Corners studio={studio} />
+            </Field>
+          </View>
+        </Section>
+      </If>
     </Sheet>
+  );
+}
+
+/** The four corners on a small stage. The values stand in the one that is chosen. */
+function Corners(props: { studio: Studio }): JSX.Element {
+  const { studio } = props;
+  const hud = () => studio.snapshot().theme.hud;
+  const look = () => studio.snapshot().look;
+  return (
+    <RadioGroup accessibilityLabel="Corner" class="aspect-video w-80 overflow-hidden rounded-(--radius-card) bg-stage">
+      <If when={pictureOf(studio)}>{(picture) => <Image src={picture()} class="absolute inset-0 object-cover" />}</If>
+      <View
+        class="absolute inset-x-3 bottom-2 h-7"
+        style={{ backgroundColor: look().dialogue_bg, borderRadius: Math.min(look().radius_px / 2, 8) }}
+      />
+      <Each of={CORNERS} key={({ value }) => value}>
+        {(corner) => {
+          const chosen = () => hud().position === corner().value;
+          return (
+            <Radio
+              accessibilityLabel={corner().title}
+              checked={chosen()}
+              onChange={() => studio.setTheme(["hud", "position"], corner().value)}
+              class={`absolute h-7 min-w-16 flex-row items-center justify-center rounded-(--radius-control) transition-colors duration-120 ${corner().at} ${chosen() ? "" : "border border-dashed border-stage-foreground/70 bg-stage/40 hover:bg-stage/70"} ${RING}`}
+              style={chosen() ? { backgroundColor: look().dialogue_bg } : {}}
+            >
+              <If when={chosen()}>
+                <Text class="max-w-28 truncate px-2.5 text-note font-semibold" style={{ color: look().dialogue_text }}>
+                  {hud().items[0]?.label ?? ""}
+                </Text>
+              </If>
+            </Radio>
+          );
+        }}
+      </Each>
+    </RadioGroup>
   );
 }

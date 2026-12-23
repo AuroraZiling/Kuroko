@@ -1,3 +1,4 @@
+import { lstat } from "fs/promises";
 import { afterEach, beforeEach, expect, test } from "nsh/test";
 
 import { type Opened, openStudio, picture, until } from "./game";
@@ -11,18 +12,35 @@ beforeEach(async () => {
 afterEach(() => studio.end());
 
 const theme = async () => JSON.parse(await studio.read("theme.json"));
+const there = (file: string) => lstat(`${studio.folder}/${file}`).then(() => true, () => false);
+const size = async (file: string) => (await lstat(`${studio.folder}/${file}`)).size;
 
 test("a preset dresses the game", async () => {
   const { app } = studio;
   await app.press("label:Paper");
   await app.wait(200);
   expect((await theme()).preset).toBe("paper-novel");
-  // Values of its own stay until they are dropped.
+  expect(app.accessibility("label:Paper")!.checked).toBe("true");
+  // Values of its own stay until they are dropped, and come back as they were.
   expect((await theme()).tokens.accent).toBe("#f59e0b");
-  await app.press("Drop my own values");
+  await app.waitFor("Your own, whichever you take: accent, nameplate.");
+  await app.press("Use the preset's");
   await app.wait(200);
   expect((await theme()).tokens?.accent).toBe(undefined);
+  expect(app.shows("Use the preset's")).toBe(false);
   await picture(app, "theme-paper");
+  await app.press("Put mine back");
+  await app.wait(200);
+  expect((await theme()).tokens.accent).toBe("#f59e0b");
+  // The presets are one stop of the keyboard, and the arrow keys lead from one to the next.
+  await app.press("label:Font");
+  await app.press("Serif");
+  for (let tab = 0; tab < 20 && (await theme()).preset === "paper-novel"; tab++) {
+    await app.keyboard.press("shift+tab");
+    await app.keyboard.press("ArrowRight");
+    await app.wait(50);
+  }
+  expect((await theme()).preset).toBe("cyber-neon");
 });
 
 test("a color is picked and taken back", async () => {
@@ -36,9 +54,53 @@ test("a color is picked and taken back", async () => {
   await picture(app, "color");
   expect((await theme()).tokens.accent).toBe("#3366cc");
   await app.keyboard.press("Escape");
-  await app.press("label:Back to the preset's >> nth=0");
+  await app.press("label:Accent: as the preset has it");
   await app.wait(300);
   expect((await theme()).tokens.accent).toBe(undefined);
+});
+
+test("the colors of the cast are at hand, and bad ones are told", async () => {
+  const { app } = studio;
+  expect(app.shows("role:alert")).toBe(false);
+  await app.press("label:/^Dialogue text: /");
+  await app.waitFor("In this game");
+  await app.press("label:Rin: #f472b6");
+  await app.wait(300);
+  expect((await theme()).tokens.dialogue_text).toBe("#f472b6");
+  await app.clear("label:Dialogue text as text");
+  await app.type("label:Dialogue text as text", "#222222");
+  await app.submit("label:Dialogue text as text");
+  await app.waitFor("text:/hard to read on this box/");
+  await picture(app, "hard-to-read");
+});
+
+test("the title screen has a picture of its own", async () => {
+  const { app } = studio;
+  const file = "assets/bg/title.png";
+  const [title, hill] = [await size(file), await size("assets/bg/hill.png")];
+  await app.press("Title screen");
+  await app.waitFor("label:Title screen: The Last Lamp on Lantern Hill");
+  await app.press("Take it away");
+  await until(app, async () => !(await there(file)));
+  await app.waitFor("Choose a picture…");
+  await app.press("Put it back");
+  await until(app, () => there(file));
+  expect(await size(file)).toBe(title);
+  await app.waitFor("Choose another…");
+  // One that is in the game already is copied: the scenes keep theirs.
+  await app.press("label:hill as the title picture");
+  await until(app, async () => (await size(file)) === hill);
+  expect(await there("assets/bg/hill.png")).toBe(true);
+  await app.clear("label:Title");
+  await app.type("label:Title", "The First Lamp");
+  await app.submit("label:Title");
+  await app.waitFor("label:Title screen: The First Lamp");
+  await picture(app, "title-screen");
+  // Past the copies and the two buttons the keyboard is at the tabs: nothing on the picture is a stop.
+  await app.type("label:Title", "");
+  for (const _ of ["hill", "Take it away", "Choose another…", "the tabs"]) await app.keyboard.press("shift+tab");
+  await app.keyboard.press("ArrowLeft");
+  await app.waitFor("Preset");
 });
 
 test("the font and the size of the text", async () => {
@@ -59,10 +121,20 @@ test("the font and the size of the text", async () => {
 
 test("values on screen are named, added and moved", async () => {
   const { app } = studio;
-  await app.press("On screen");
-  await app.press("label:Corner");
-  await app.waitFor("Bottom left");
-  await app.press("Bottom left");
+  await app.press("Values on screen");
+  await app.press("label:Top left");
+  await app.wait(200);
+  expect((await theme()).hud.position).toBe("top-left");
+  // The arrow keys lead through the corners.
+  const corner = async () => (await theme()).hud.position;
+  await app.type("label:Name of value 1", "");
+  for (let tab = 0; tab < 6 && (await corner()) === "top-left"; tab++) {
+    await app.keyboard.press("tab");
+    await app.keyboard.press("ArrowRight");
+    await app.wait(50);
+  }
+  expect(await corner()).toBe("top-right");
+  await app.keyboard.press("ArrowRight");
   await app.press("Add a value");
   await app.wait(300);
   await picture(app, "hud");
@@ -75,6 +147,9 @@ test("values on screen are named, added and moved", async () => {
   await app.press("label:Show them");
   await app.wait(200);
   expect((await theme()).hud.enabled).toBe(false);
+  // Without any, the page says what they are for.
+  await app.press("label:/^Take .* away$/");
+  await app.waitFor("Keep something in sight");
 });
 
 test("the title of the game", async () => {

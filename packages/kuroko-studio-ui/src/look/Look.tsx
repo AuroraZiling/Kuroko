@@ -1,14 +1,16 @@
-import { type JSX, signal, View } from "nsh";
+import { type JSX, View } from "nsh";
 
+import type { Rehearsal } from "../stage/rehearsal";
 import type { Studio } from "../studio";
 import { Tabs } from "../ui";
 import { HudPanel } from "./Hud";
 import { Theme } from "./Theme";
+import { TitleScreen } from "./TitleScreen";
 
 /** How the game looks to its players. The stage beside it shows every change. */
-export function Look(props: { studio: Studio }): JSX.Element {
-  const { studio } = props;
-  const part = signal<"theme" | "screen">("theme");
+export function Look(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Element {
+  const { studio, rehearsal } = props;
+  const { lookPart: part } = studio;
   return (
     <View class="flex-1">
       <View class="h-12 flex-row items-center border-b border-border px-3">
@@ -18,12 +20,19 @@ export function Look(props: { studio: Studio }): JSX.Element {
           onChange={part.set}
           items={[
             { value: "theme", label: "Theme" },
-            { value: "screen", label: "On screen" },
+            { value: "title", label: "Title screen" },
+            { value: "screen", label: "Values on screen" },
           ]}
         />
       </View>
-      <If when={part() === "theme"} else={<HudPanel studio={studio} />}>
-        <Theme studio={studio} />
+      <If when={part() === "theme"}>
+        <Theme studio={studio} rehearsal={rehearsal} />
+      </If>
+      <If when={part() === "title"}>
+        <TitleScreen studio={studio} rehearsal={rehearsal} />
+      </If>
+      <If when={part() === "screen"}>
+        <HudPanel studio={studio} />
       </If>
     </View>
   );

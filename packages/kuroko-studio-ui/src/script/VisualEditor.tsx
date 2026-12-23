@@ -81,6 +81,9 @@ export function VisualEditor(props: VisualEditorProps): JSX.Element {
       requestAnimationFrame(() => ref?.scrollToPosition(start, { block: "center", animated: false }));
     });
   });
+  effect(() => {
+    if (props.shown()) cleanup(studio.retraceable((again) => visual.retrace(again)));
+  });
   let visited = 0;
   effect(() => {
     const visit = studio.visit();

@@ -48,6 +48,7 @@ export class Studio {
   readonly #visit = signal<Visit | null>(null);
   #rest: number | undefined;
   #closed = false;
+  #retrace: ((again: boolean) => void) | null = null;
 
   // Where the writer is
 
@@ -187,6 +188,19 @@ export class Studio {
    * these on.
    */
   shortcuts: { readonly [keystroke: string]: () => void } = {};
+
+  /** Takes the last change to the script in view back, or does it `again`, wherever the keyboard is. */
+  retrace(again: boolean): void {
+    this.#retrace?.(again);
+  }
+
+  /** The editor in view knows what was changed. Returns what forgets it. */
+  retraceable(retrace: (again: boolean) => void): () => void {
+    this.#retrace = retrace;
+    return () => {
+      if (this.#retrace === retrace) this.#retrace = null;
+    };
+  }
 
   /** Calls `heard` with the files other programs changed, once they are taken in. */
   onDisk: (files: readonly string[]) => void = () => {};

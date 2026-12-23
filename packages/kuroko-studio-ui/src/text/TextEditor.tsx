@@ -61,6 +61,11 @@ export function TextEditor(props: TextEditorProps): JSX.Element {
     });
   });
 
+  // A page beside the script keeps its keys to itself.
+  effect(() => {
+    if (props.shown?.()) cleanup(studio.retraceable((again) => editor.run(again ? "redo" : "undo")));
+  });
+
   const complete = ({ id, position }: EditorCompletionRequest) => {
     const items = props.complete?.(untracked(buffer.text), position) ?? [];
     editor.presentCompletions(id, items as Parameters<EditorRef["presentCompletions"]>[1]);

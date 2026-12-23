@@ -5,6 +5,7 @@ import {
   defineExtension,
   deleteRange,
   History,
+  redo,
   richExtension,
   RichEditorPlugin,
   type RichEditorSession,
@@ -14,6 +15,7 @@ import {
   setTextSelection,
   suggestion,
   TrailingNode,
+  undo,
 } from "nsh/base";
 import { StudioScript } from "kuroko/studio";
 
@@ -330,6 +332,13 @@ export class Visual {
     const steps = difference(doc.content ?? [], blocksOf(readScene(this.buffer.text()).doc));
     if (steps.length > 0) this.#replay(steps);
     this.#settle();
+  }
+
+  /** Takes the last change back, or does it again, and writes that at once. */
+  retrace(again: boolean): void {
+    this.catchUp();
+    this.editor.run(again ? redo() : undo());
+    this.write();
   }
 
   /** Does what others did. The caret stays in its block, also when another one is in its place. */

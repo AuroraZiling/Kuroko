@@ -226,6 +226,7 @@ file's last version stays in `.cache/recovered`.
 | Enter on somebody, on the picture or on the words | Changes them |
 | Arrows on somebody on the stage | Move them by a hundredth, with Shift by five |
 | Enter, Escape in the words on the stage | Keeps them, leaves them as they were. Shift+Enter breaks the line |
+| Ctrl+Z, Ctrl+Shift+Z outside of a field | Takes the last change to the script back, does it again |
 
 Ctrl is Command on a Mac. Everything else is also a stop of Tab, and says its name and state to a screen reader.
 

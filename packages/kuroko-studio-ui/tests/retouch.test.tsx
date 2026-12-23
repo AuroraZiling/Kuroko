@@ -119,6 +119,28 @@ test("the newest line of a page is typed over as well", async () => {
   expect(await saved()).toContain("On it stood a lamp. It was lit.\n");
 });
 
+test("what was changed on the stage is taken back from there", async () => {
+  const { app } = studio;
+  await leadTo(app, "I had you down");
+  for (const editor of ["Visual", "Source"]) {
+    await app.press(`text:${editor}`);
+    await app.wait(300);
+    await app.press("label:Rin, normal");
+    await app.waitFor("id:person");
+    await app.press("id:person >> label:/^smile/");
+    await app.waitFor("label:Rin, smile");
+    await app.keyboard.press("escape");
+    await app.waitUntil(() => app.count("id:person") === 0);
+    await app.keyboard.press("mod+z");
+    await app.waitFor("label:Rin, normal");
+    await app.keyboard.press("mod+shift+z");
+    await app.waitFor("label:Rin, smile");
+    await app.keyboard.press("mod+z");
+    await app.waitFor("label:Rin, normal");
+    expect(await written("**Rin** (normal): You came.")).toContain("I had you down");
+  }
+});
+
 test("the stage is changed beside a page that is not the script", async () => {
   const { app } = studio;
   await leadTo(app, "I had you down");

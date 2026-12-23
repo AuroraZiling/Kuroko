@@ -92,6 +92,14 @@ export function Shell(props: ShellProps): JSX.Element {
     const keys = playing() ? { "shift+f5": () => play.stop() } : studio.shortcuts;
     cleanup(keymap.bind(keys, { scope: "window" }));
   });
+  // A field takes back what was typed in it; from anywhere else it is the script that is meant.
+  effect(() => {
+    if (playing()) return;
+    const redo = () => studio.retrace(true);
+    cleanup(
+      keymap.bind({ "mod+z": () => studio.retrace(false), "mod+shift+z": redo, "mod+y": redo }, { scope: "window", when: "notEditing" }),
+    );
+  });
   const game = (): Commands => [
     { label: "Save everything", icon: "save", keys: "mod+s", run: () => studio.save() },
     {

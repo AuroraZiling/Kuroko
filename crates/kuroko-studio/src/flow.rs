@@ -187,7 +187,7 @@ pub fn keep(folder: &Path, parts: Moved) -> io::Result<()> {
         version: VERSION,
         parts,
     };
-    fs::write(file, serde_json::to_vec_pretty(&kept)?)
+    kuroko_tools::files::replace(&file, &serde_json::to_vec_pretty(&kept)?)
 }
 
 /// Where everything is by itself.

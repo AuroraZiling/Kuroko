@@ -3,10 +3,7 @@
 
 use std::ffi::OsString;
 use std::fs;
-use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
-use std::thread;
-use std::time::Duration;
 
 use anyhow::Context as _;
 use kuroko_project::{Manifest, ProjectBundle};
@@ -172,14 +169,14 @@ impl<'a> Draft<'a> {
             .map(|name| (made.join(name), self.out.join(name)));
         let moves: Vec<_> = leaving.chain(coming).collect();
         for (done, (from, to)) in moves.iter().enumerate() {
-            let Err(error) = rename(from, to) else {
+            let Err(error) = files::rename(from, to) else {
                 continue;
             };
             let failure = anyhow::Error::new(error).context(format!(
                 "cannot replace `{}`; is a file in it open?",
                 self.out.display()
             ));
-            let back = |(from, to): &(PathBuf, PathBuf)| rename(to, from);
+            let back = |(from, to): &(PathBuf, PathBuf)| files::rename(to, from);
             if moves[..done].iter().rev().try_for_each(back).is_err() {
                 let kept = old.display().to_string();
                 // Nothing may remove what could not be put back.
@@ -220,20 +217,6 @@ fn entries(folder: &Path) -> anyhow::Result<Vec<OsString>> {
             .collect()
     };
     names().with_context(|| format!("cannot read `{}`", folder.display()))
-}
-
-/// Renames a file or a folder. On Windows neither can be renamed while another
-/// program reads it, as virus scanners do for a moment with files that are new.
-fn rename(from: &Path, to: &Path) -> std::io::Result<()> {
-    for _ in 0..10 {
-        match fs::rename(from, to) {
-            Err(error) if error.kind() == ErrorKind::PermissionDenied => {
-                thread::sleep(Duration::from_millis(100));
-            }
-            result => return result,
-        }
-    }
-    fs::rename(from, to)
 }
 
 /// What browsers install a page by.

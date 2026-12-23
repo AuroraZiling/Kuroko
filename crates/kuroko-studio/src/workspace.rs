@@ -560,7 +560,7 @@ impl Workspace {
             error,
         };
         let kept = cache::recovered(&self.root, file).map_err(error)?;
-        fs::write(kept, text).map_err(error)
+        files::replace(&kept, text.as_bytes()).map_err(error)
     }
 
     fn entry(&mut self, file: &str) -> Result<&mut TextFile, WorkspaceError> {
@@ -611,7 +611,7 @@ fn read(path: &Path) -> Option<(Encoding, String)> {
 fn write(path: &Path, file: &str, text: &str) -> Result<(), WorkspaceError> {
     let folder = path.parent().map_or(Ok(()), fs::create_dir_all);
     folder
-        .and_then(|()| fs::write(path, text))
+        .and_then(|()| files::replace(path, text.as_bytes()))
         .map_err(|error| WorkspaceError::Io {
             path: file.to_owned(),
             error,

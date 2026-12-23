@@ -25,7 +25,7 @@ mod native;
 pub use kuroko_vm::AudioCommand;
 
 #[cfg(not(target_arch = "wasm32"))]
-pub use crate::native::{NativeOutput, SoundFile, SoundSource, folder};
+pub use crate::native::{NativeOutput, SoundFile, SoundSource, folder, length};
 pub use crate::{
     config::AudioBusConfig,
     engine::{Audio, Output, OutputError, SilentOutput},

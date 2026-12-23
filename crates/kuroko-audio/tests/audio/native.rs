@@ -358,3 +358,16 @@ fn the_real_device_or_none() {
     }
     assert_eq!(events, [ended]);
 }
+
+#[test]
+fn a_file_says_how_long_it_is() {
+    let sounds = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../templates/starter-game/assets"
+    );
+    let file = |name: &str| std::path::Path::new(sounds).join(name);
+    let door = kuroko_audio::length(&file("audio/se/door.ogg")).expect("a sound");
+    assert!(door > Duration::from_millis(50) && door < Duration::from_secs(10));
+    assert_eq!(kuroko_audio::length(&file("bg/hill.png")), None);
+    assert_eq!(kuroko_audio::length(&file("audio/se/gone.ogg")), None);
+}

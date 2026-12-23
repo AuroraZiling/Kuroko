@@ -3,7 +3,7 @@
 use std::{
     collections::HashMap,
     io::Cursor,
-    path::PathBuf,
+    path::{Path, PathBuf},
     sync::{
         Arc,
         atomic::{AtomicU64, Ordering},
@@ -40,6 +40,14 @@ pub enum SoundFile {
     Path(PathBuf),
     /// A file already in memory.
     Bytes(Arc<[u8]>),
+}
+
+/// How long the sound in the file `path` is; `None` for what is no sound, or
+/// does not say.
+pub fn length(path: &Path) -> Option<Duration> {
+    let data = StreamingSoundData::from_file(path).ok()?;
+    let length = data.duration();
+    (!length.is_zero()).then_some(length)
 }
 
 /// Finds the sound at a project-relative path, from any thread.

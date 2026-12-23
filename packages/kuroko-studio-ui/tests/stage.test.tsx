@@ -6,7 +6,6 @@ const FILE = "scenes/ch01_post_office.scene.md";
 let studio: Opened;
 beforeEach(async () => {
   studio = await openStudio({ reducedMotion: true });
-  await studio.app.press("Stage and script");
   await studio.app.waitFor("id:stage");
 });
 afterEach(() => studio.end());

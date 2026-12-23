@@ -1,8 +1,9 @@
-import { type JSX, Scroll, signal, View } from "nsh";
+import { type JSX, Scroll, View } from "nsh";
 
 import type { LabelInfo, SceneInfo } from "../native/types";
+import { ListHeading } from "../shell/ListHeading";
 import type { Studio } from "../studio";
-import { ContextMenu, counted, Dialog, Empty, Field, Heading, IconButton, Row, TextInput } from "../ui";
+import { ContextMenu, counted, IconButton, Row } from "../ui";
 
 const lines = (count: number) => counted(count, "line");
 
@@ -16,8 +17,6 @@ export function labelMark(label: LabelInfo): string | undefined {
 export function Outline(props: { studio: Studio }): JSX.Element {
   const { studio } = props;
   const scenes = () => studio.snapshot().scenes;
-  const making = signal(false);
-  const title = signal("");
   const open = (scene: SceneInfo) => studio.scene() === scene.file;
   const problems = (scene: SceneInfo) =>
     studio.snapshot().problems.filter((problem) => problem.file === scene.file && problem.severity === "error").length;
@@ -29,25 +28,14 @@ export function Outline(props: { studio: Studio }): JSX.Element {
   };
   return (
     <View class="flex-1">
-      <Heading title={counted(scenes().length, "scene")}>
-        <IconButton
-          icon="plus"
-          size="sm"
-          label="New scene"
-          onPress={() => {
-            title.set("");
-            making.set(true);
-          }}
-        />
-      </Heading>
-      <If when={scenes().length === 0}>
-        <Empty icon="scene" title="There is no scene yet" hint="A scene is one file of the script." />
-      </If>
-      <Scroll class={scenes().length === 0 ? "hidden" : "flex-1"}>
-        <View class="gap-px px-1.5 pb-3">
+      <ListHeading studio={studio} title="Scenes" count={scenes().length}>
+        <IconButton icon="plus" size="sm" label="New scene" onPress={() => studio.making.set("scene")} />
+      </ListHeading>
+      <Scroll class="flex-1">
+        <View class="gap-0.5 px-2 pb-3">
           <Each of={scenes()} key={(scene) => scene.file}>
             {(scene) => (
-              <View class="gap-px">
+              <View class="gap-0.5">
                 <ContextMenu
                   commands={[
                     { label: "Open", icon: "scene", run: () => studio.openScene(scene().file) },
@@ -63,9 +51,10 @@ export function Outline(props: { studio: Studio }): JSX.Element {
                 >
                   <Row
                     title={scene().title}
-                    detail={lines(scene().beats)}
+                    detail={`${scene().beats}`}
+                    detailLabel={lines(scene().beats)}
                     icon={scene().entry ? "play" : "scene"}
-                    selected={open(scene())}
+                    selected={open(scene()) && !scene().labels.some((label) => here(label, scene()))}
                     mark={
                       problems(scene()) > 0
                         ? "error"
@@ -82,10 +71,12 @@ export function Outline(props: { studio: Studio }): JSX.Element {
                     <Row
                       depth={1}
                       title={label().title ?? label().id}
-                      detail={labelMark(label()) ?? lines(label().beats)}
+                      detail={`${label().beats}`}
+                      detailLabel={[lines(label().beats), labelMark(label())].filter(Boolean).join(", ")}
                       icon={label().endings.length > 0 ? "flag" : "label"}
                       selected={here(label(), scene())}
                       mark={labelMark(label()) === undefined ? undefined : "warning"}
+                      hint={labelMark(label())}
                       onPress={() => studio.go(scene().file, { line: label().line, column: 0 })}
                     />
                   )}
@@ -95,21 +86,6 @@ export function Outline(props: { studio: Studio }): JSX.Element {
           </Each>
         </View>
       </Scroll>
-      <Dialog
-        open={making()}
-        title="New scene"
-        action="Create"
-        disabled={title().trim() === ""}
-        onClose={() => making.set(false)}
-        onConfirm={() => {
-          making.set(false);
-          studio.addScene(title().trim());
-        }}
-      >
-        <Field label="Title">
-          <TextInput label="Title" autoFocus value={title()} placeholder="The last train" onInput={title.set} />
-        </Field>
-      </Dialog>
     </View>
   );
 }

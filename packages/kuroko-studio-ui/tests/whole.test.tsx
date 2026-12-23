@@ -29,7 +29,7 @@ test("a game from nothing to its exports", async () => {
   console.log("made", folder);
 
   // Somebody new, with a face.
-  await app.press("Bible and cast");
+  await app.press("Cast");
   await app.press("label:New character");
   await app.type("role:dialog >> label:Name", "Mio");
   await app.press("Create");
@@ -43,8 +43,9 @@ test("a game from nothing to its exports", async () => {
   await shot("2-cast");
 
   // Written as it looks, then as it is written.
-  await app.press("Stage and script");
-  await app.press("label:New scene");
+  await app.press("Scenes");
+  await app.press("label:/^Scene: .* Open another/");
+  await app.press("New scene…");
   await app.type("role:dialog >> label:Title", "Platform nine");
   await app.press("Create");
   const scene = "scenes/platform_nine.scene.md";
@@ -107,8 +108,9 @@ test("a game from nothing to its exports", async () => {
   console.log("stopped");
 
   // And out.
-  await app.press("Theme and export");
+  await app.press("Look");
   await app.press("label:Paper");
+  await app.press("Share");
   await app.press("Export for Web");
   await app.waitUntil(() => app.texts().some((line) => /^(Exported:|\d+ problems? to solve)/.test(line)), { timeout: 600000 });
   await shot("8-exported");

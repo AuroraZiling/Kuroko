@@ -1,4 +1,4 @@
-//! The storyboard: where each part of the story is drawn, and what connects
+//! The story map: where each part of the story is drawn, and what connects
 //! them.
 //!
 //! Parts stand in columns from the start of the story to its endings, in an
@@ -35,7 +35,7 @@ const APART: f64 = 96.0;
 /// Moved parts, by `scene#label`: the left and top edge of the card.
 pub type Moved = BTreeMap<String, (f64, f64)>;
 
-/// The storyboard.
+/// The story map.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Flow {
     /// Every part, by scene and then in the order of the script.
@@ -99,7 +99,7 @@ pub struct Way {
 }
 
 impl Flow {
-    /// The storyboard of `graph`; `title` names a scene by its file.
+    /// The story map of `graph`; `title` names a scene by its file.
     pub fn new(graph: &StoryGraph, title: impl Fn(&str) -> Option<String>, moved: Moved) -> Self {
         let index: HashMap<_, _> = graph.nodes.iter().map(|node| &node.id).zip(0..).collect();
         let ways: Vec<Way> = graph

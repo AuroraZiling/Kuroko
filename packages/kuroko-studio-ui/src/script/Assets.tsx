@@ -3,6 +3,7 @@ import { Button as Base } from "nsh/base";
 
 import { droppedFiles, pickAsset } from "../files";
 import type { AssetFile, AssetKind, MissingAsset } from "../native/types";
+import { ListHeading } from "../shell/ListHeading";
 import type { Studio } from "../studio";
 import { type Commands, ContextMenu, Icon, IconButton, type IconName, RING, TextInput } from "../ui";
 import { writeBelow } from "./passage";
@@ -15,20 +16,33 @@ interface Kind {
   write: (key: string) => string;
 }
 
-export const KINDS: readonly Kind[] = [
+const PICTURES: readonly Kind[] = [
   { kind: "bg", title: "Backgrounds", icon: "image", write: (key) => `@bg ${key}` },
   { kind: "cg", title: "Event pictures", icon: "image", write: (key) => `@cg ${key}` },
   // The background is a storyboard until one is chosen.
   { kind: "mask", title: "Transition masks", icon: "image", write: (key) => `@bg next_place transition=rule("${key}", 1s)` },
+  { kind: "video", title: "Videos", icon: "film", write: (key) => `@video ${key}` },
+];
+
+const SOUNDS: readonly Kind[] = [
   { kind: "bgm", title: "Music", icon: "music", write: (key) => `@bgm ${key}` },
   { kind: "bgs", title: "Ambience", icon: "music", write: (key) => `@bgs ${key} ${key}` },
   { kind: "se", title: "Sounds", icon: "sound", write: (key) => `@se ${key}` },
   { kind: "voice", title: "Voices", icon: "speech", write: (key) => `@voice ${key}` },
-  { kind: "video", title: "Videos", icon: "film", write: (key) => `@video ${key}` },
 ];
 
-/** Everything the script shows and plays: what is there, and what is still to be made. */
-export function Assets(props: { studio: Studio }): JSX.Element {
+/** Everything the script shows. */
+export function Pictures(props: { studio: Studio }): JSX.Element {
+  return <Assets studio={props.studio} title="Pictures" kinds={PICTURES} />;
+}
+
+/** Everything the script plays. */
+export function Sounds(props: { studio: Studio }): JSX.Element {
+  return <Assets studio={props.studio} title="Sound" kinds={SOUNDS} />;
+}
+
+/** Files of a few kinds: what is there, and what is still to be made. */
+function Assets(props: { studio: Studio; title: string; kinds: readonly Kind[] }): JSX.Element {
   const { studio } = props;
   const query = signal("");
   const over = signal<string | null>(null);
@@ -46,12 +60,13 @@ export function Assets(props: { studio: Studio }): JSX.Element {
   };
   return (
     <View class="flex-1">
-      <View class="px-2.5 py-2">
-        <TextInput label="Find an asset" icon="search" placeholder="Find" value={query()} onInput={query.set} />
+      <ListHeading studio={studio} title={props.title} />
+      <View class="px-3 pb-2">
+        <TextInput label="Find a file" icon="search" placeholder="Find" value={query()} onInput={query.set} />
       </View>
       <Scroll class="flex-1">
-        <View class="gap-2 px-1.5 pb-4">
-          <Each of={KINDS as Kind[]} key={({ kind }) => kind}>
+        <View class="gap-3 px-2 pb-4">
+          <Each of={props.kinds as Kind[]} key={({ kind }) => kind}>
             {(kind) => (
               <View
                 onFileDragEnter={() => over.set(kind().kind)}
@@ -59,9 +74,9 @@ export function Assets(props: { studio: Studio }): JSX.Element {
                 onFileDrop={({ uris }) => take(kind().kind, null, droppedFiles(uris))}
                 class={`rounded-(--radius-card) border border-dashed transition-colors duration-120 ${over() === kind().kind ? "border-accent bg-chosen" : "border-transparent"}`}
               >
-                <View class="group h-7 flex-row items-center gap-1.5 pr-0.5 pl-2">
-                  <Text class="text-xs font-medium text-foreground">{kind().title}</Text>
-                  <Text class="flex-1 text-xs text-faint tabular-nums">
+                <View class="h-8 flex-row items-center gap-2 pr-0.5 pl-2">
+                  <Text class="text-note font-semibold text-muted-foreground">{kind().title}</Text>
+                  <Text class="flex-1 text-note text-faint tabular-nums">
                     {there(kind().kind).length + missing(kind().kind).length || ""}
                   </Text>
                   <IconButton
@@ -103,7 +118,7 @@ export function Assets(props: { studio: Studio }): JSX.Element {
   );
 }
 
-const ROW = `h-8 flex-row items-center gap-2 rounded-(--radius-control) px-2 transition-colors duration-120 hover:bg-hover active:bg-press ${RING}`;
+const ROW = `h-10 flex-row items-center gap-2.5 rounded-(--radius-control) px-2 transition-colors duration-120 hover:bg-hover active:bg-press ${RING}`;
 
 function Present(props: { studio: Studio; kind: Kind; asset: AssetFile; onReplace: () => void }): JSX.Element {
   const { studio } = props;
@@ -121,10 +136,17 @@ function Present(props: { studio: Studio; kind: Kind; asset: AssetFile; onReplac
         onPress={write}
         class={ROW}
       >
-        <If when={pictured()} else={<Icon name={props.kind.icon} size="sm" class="tint-faint" />}>
-          <Image src={studio.url(props.asset.file)} class="h-5 w-8 rounded-sm object-cover" />
+        <If
+          when={pictured()}
+          else={
+            <View class="h-6.5 w-11 items-center justify-center rounded-sm bg-muted">
+              <Icon name={props.kind.icon} size="sm" class="tint-muted-foreground" />
+            </View>
+          }
+        >
+          <Image src={studio.url(props.asset.file)} class="h-6.5 w-11 rounded-sm object-cover" />
         </If>
-        <Text class="truncate flex-1 text-sm text-foreground">{props.asset.key}</Text>
+        <Text class="truncate flex-1 text-body text-foreground">{props.asset.key}</Text>
       </Base>
     </ContextMenu>
   );
@@ -158,11 +180,11 @@ function Missing(props: MissingProps): JSX.Element {
           onPress={show}
           class={`${ROW} ${props.over ? "bg-chosen" : ""}`}
         >
-          <View class="h-5 w-8 items-center justify-center rounded-sm border border-dashed border-warning/60">
+          <View class="h-6.5 w-11 items-center justify-center rounded-sm border border-dashed border-warning/60">
             <Icon name={props.kind.icon} size="sm" class="tint-warning" />
           </View>
-          <Text class="truncate shrink text-sm text-foreground">{props.asset.key}</Text>
-          <Text class="truncate flex-1 text-xs text-faint">{props.asset.description ?? "still to be made"}</Text>
+          <Text class="truncate shrink text-body text-foreground">{props.asset.key}</Text>
+          <Text class="truncate flex-1 text-note text-faint">{props.asset.description ?? "still to be made"}</Text>
         </Base>
       </View>
     </ContextMenu>

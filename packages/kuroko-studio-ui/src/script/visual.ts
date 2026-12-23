@@ -95,7 +95,8 @@ export class Visual {
     const window = new Map(
       Object.entries(studio.shortcuts)
         .filter(([keystroke]) => keystroke.startsWith("mod+"))
-        .map(([keystroke, run]) => [keystroke.replace("mod+", "Mod-"), run]),
+        // As ProseMirror writes them: `Mod-Shift-m`.
+        .map(([keystroke, run]) => [keystroke.replace("mod+", "Mod-").replace("shift+", "Shift-"), run]),
     );
     this.#keys
       .captureKeys(["Mod-Enter", ...window.keys()], (key) => (window.get(key) ?? (() => this.openCurrent()))())

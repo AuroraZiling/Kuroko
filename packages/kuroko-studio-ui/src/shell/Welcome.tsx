@@ -19,7 +19,7 @@ export function Welcome(props: WelcomeProps) {
   };
   return (
     <View class="flex-1 bg-panel">
-      <TitleBar class="h-11" />
+      <TitleBar class="h-12" />
       <View class="flex-1 items-center justify-center px-8 pb-16">
         <View class="w-full max-w-140 gap-8">
           <View class="gap-2">
@@ -28,8 +28,8 @@ export function Welcome(props: WelcomeProps) {
               <View class="flex-1 bg-success" />
               <View class="flex-1 bg-accent" />
             </View>
-            <Text role="header" class="text-3xl leading-tight font-semibold text-foreground">Kuroko Studio</Text>
-            <Text class="text-base text-muted-foreground">Write, stage and rehearse visual novels.</Text>
+            <Text role="header" class="text-title font-semibold text-foreground">Kuroko Studio</Text>
+            <Text class="text-lead text-muted-foreground">Write, stage and rehearse visual novels.</Text>
           </View>
           <View class="flex-row gap-3">
             <Button size="lg" variant="primary" icon="plus" onPress={() => making.set(true)}>New game</Button>
@@ -37,7 +37,7 @@ export function Welcome(props: WelcomeProps) {
           </View>
           <If when={settings().recents.length > 0}>
             <View class="gap-1">
-              <Text role="header" class="px-3 pb-1 text-xs font-semibold text-muted-foreground">Recent games</Text>
+              <Text role="header" class="px-3 pb-1 text-note font-semibold text-muted-foreground">Recent games</Text>
               <Scroll class="max-h-96">
                 <Each of={settings().recents} key={(recent) => recent.folder}>
                   {(recent) => <Game recent={recent()} onOpen={() => props.onOpen(recent().folder)} />}
@@ -67,8 +67,8 @@ function Game(props: { recent: Recent; onOpen: () => void }): JSX.Element {
       >
         <Icon name="book" class="tint-accent" />
         <View class="flex-1 gap-0.5">
-          <Text class="truncate text-sm font-medium text-foreground">{props.recent.title}</Text>
-          <Text class="truncate text-xs text-faint">{props.recent.folder}</Text>
+          <Text class="truncate text-body font-medium text-foreground">{props.recent.title}</Text>
+          <Text class="truncate text-note text-faint">{props.recent.folder}</Text>
         </View>
       </Base>
       <View class="opacity-0 transition-opacity duration-120 group-hover:opacity-100 group-focus-within:opacity-100">

@@ -7,7 +7,6 @@ const FIRST = "The post office on Lantern Hill closes today. Not for the night. 
 let studio: Opened;
 beforeEach(async () => {
   studio = await openStudio({ reducedMotion: true });
-  await studio.app.press("Stage and script");
   await studio.app.waitFor("label:Scene");
   await studio.app.waitFor("id:stage");
 });
@@ -20,11 +19,19 @@ async function saved() {
   return studio.read(FILE);
 }
 
+/** Puts the caret at the end of a line. With the stage away it fits in one row, and that is where End goes. */
+async function toEnd(line: string) {
+  const { app } = studio;
+  await app.keyboard.press("mod+shift+b");
+  await app.waitUntil(() => !app.shows("id:stage"));
+  await app.press(`text:${line}`);
+  await app.keyboard.press("End");
+}
+
 test("words written in the visual editor are in the source, and nothing else changes", async () => {
   const { app } = studio;
   const before = await studio.read(FILE);
-  await app.press(`text:${FIRST}`);
-  await app.keyboard.press("End");
+  await toEnd(FIRST);
   await app.type("label:Scene", " So they say.");
   expect(await saved()).toBe(before.replace(FIRST, `${FIRST} So they say.`));
   await app.press("Source");
@@ -39,8 +46,7 @@ test("words written in the visual editor are in the source, and nothing else cha
 
 test("the slash menu writes a card, and its form changes it", async () => {
   const { app } = studio;
-  await app.press(`text:${FIRST}`);
-  await app.keyboard.press("End");
+  await toEnd(FIRST);
   await app.keyboard.press("Enter");
   await app.type("label:Scene", "/sou");
   await app.waitFor("label:What to write");
@@ -89,8 +95,7 @@ test("a transition follows a mask that is chosen with it", async () => {
 
 test("a character is called with @", async () => {
   const { app } = studio;
-  await app.press(`text:${FIRST}`);
-  await app.keyboard.press("End");
+  await toEnd(FIRST);
   await app.keyboard.press("Enter");
   await app.type("label:Scene", "@har");
   await app.waitFor("label:What to write");
@@ -113,26 +118,26 @@ test("a mistake in the source is a problem that leads to its line", async () => 
   await app.press("Source");
   await app.waitFor("label:Script");
   await studio.write(FILE, (await studio.read(FILE)).replace("@jump #sealed", "@jump #nowhere"));
-  await app.waitFor("label:1 problem");
-  await app.press("label:1 problem");
-  await app.waitUntil(() => app.texts().some((line) => line.includes("nowhere")));
+  await app.waitFor("label:2 problems");
+  await app.press("label:2 problems");
+  await app.waitFor("text:KRK-E003");
   await picture(app, "problems");
   await app.press("text:KRK-E003");
 });
 
 test("a scene is made and opened", async () => {
   const { app } = studio;
-  await app.press("label:New scene");
+  await app.press("label:/^Scene: The Last Day of the Post Office\\./");
+  await app.press("New scene…");
   await app.type("label:Title", "The last train");
   await app.press("Create");
-  await app.waitUntil(() => app.texts().includes("3 scenes"));
+  await app.waitFor("label:/^Scene: The last train\\./");
   expect(await studio.read("scenes/the_last_train.scene.md")).toContain('title: "The last train"');
 });
 
 test("an edit from another program shows in both editors", async () => {
   const { app } = studio;
-  await app.press("text:The register needs a name for today's helper. Write it properly; it's the last page.");
-  await app.keyboard.press("End");
+  await toEnd("The register needs a name for today's helper. Write it properly; it's the last page.");
   await studio.write(
     FILE,
     (await studio.read(FILE)).replace("closes today", "closes tomorrow").replace("The register needs a name", "This register needs a name"),
@@ -163,8 +168,7 @@ test("the source takes back what it began with", async () => {
 
 test("changes on both sides ask which to keep", async () => {
   const { app } = studio;
-  await app.press(`text:${FIRST}`);
-  await app.keyboard.press("End");
+  await toEnd(FIRST);
   await app.type("label:Scene", " Mine.");
   await studio.write(FILE, (await studio.read(FILE)).replace("closes today", "closes tomorrow"));
   await app.waitFor("Keep mine");

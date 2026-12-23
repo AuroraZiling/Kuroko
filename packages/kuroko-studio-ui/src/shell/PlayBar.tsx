@@ -15,14 +15,14 @@ export interface PlayBarProps {
  */
 export function PlayBar(props: PlayBarProps): JSX.Element {
   return (
-    <TitleBar class="h-10 flex-row items-center gap-3 bg-popover font-[family-name:sans-serif]">
+    <TitleBar class="h-12 flex-row items-center gap-3 bg-popover font-[family-name:sans-serif]">
       <View class="flex-1 flex-row items-center gap-2 pl-2">
         <Button variant="primary" size="sm" icon="previous" onPress={props.onStop}>
           Back to Studio
         </Button>
-        <Text class="text-xs text-faint">{keymap.label("shift+f5")}</Text>
+        <Text class="text-note text-faint">{keymap.label("shift+f5")}</Text>
       </View>
-      <Text class="max-w-120 truncate text-sm font-semibold text-popover-foreground">{props.title}</Text>
+      <Text class="max-w-120 truncate text-body font-semibold text-popover-foreground">{props.title}</Text>
       <View class="flex-1" />
     </TitleBar>
   );

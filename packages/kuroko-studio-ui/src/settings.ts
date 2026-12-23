@@ -1,5 +1,6 @@
 import { setColorScheme, signal, Storage } from "nsh";
-import type { DockAreaLayout } from "nsh/base";
+
+import type { Section } from "./studio";
 
 /** A game that was open before. */
 export interface Recent {
@@ -7,13 +8,22 @@ export interface Recent {
   title: string;
 }
 
+/** The panes whose size the writer sets: widths, and the height of the problems. */
+export type Pane = "list" | "page" | "stage" | "problems";
+
 /** What Studio remembers on this computer; a game's own files hold none of it. */
 export interface Settings {
   recents: Recent[];
   /** The look, or the system's. */
   scheme: "light" | "dark" | "system";
-  /** The arranged panels of each workspace. */
-  layouts: { [workspace: string]: DockAreaLayout };
+  /** Whether the list of a section is open, where the writer chose. */
+  lists: { [section in Section]?: boolean };
+  /** The stage stands beside the page. */
+  stage: boolean;
+  /** The problems are open below. */
+  problems: boolean;
+  /** In points, where the writer changed them. */
+  sizes: { [pane in Pane]?: number };
   /** The rehearsal is heard. */
   sound: boolean;
   safeArea: boolean;
@@ -23,7 +33,17 @@ export interface Settings {
 
 const KEY = "studio";
 const RECENTS = 8;
-const NONE: Settings = { recents: [], scheme: "system", layouts: {}, sound: false, safeArea: false, exports: {} };
+const NONE: Settings = {
+  recents: [],
+  scheme: "system",
+  lists: {},
+  stage: true,
+  problems: false,
+  sizes: {},
+  sound: false,
+  safeArea: false,
+  exports: {},
+};
 
 const state = signal<Settings>(NONE);
 

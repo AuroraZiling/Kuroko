@@ -10,38 +10,41 @@ function body(text: string): string {
   return text.replace(/^---\n[\s\S]*?\n---\n/, "");
 }
 
-/** A page of the lorebook: written in Markdown on one side, read on the other. */
+/** A page of the writer's notes: written in Markdown on one side, read on the other. */
 export function Page(props: { studio: Studio; file: string }): JSX.Element {
   const { studio, file } = props;
-  const view = signal<"write" | "both" | "read">("both");
+  const view = signal<"edit" | "both" | "read">("both");
   const buffer = studio.buffer(file);
   if (buffer === null) return <View />;
   return (
     <View class="flex-1">
-      <View class="h-11 flex-row items-center px-3">
+      <View class="h-12 flex-row items-center px-3">
         <Tabs
-          label="View"
+          label="How the page is shown"
           value={view()}
           onChange={view.set}
           items={[
-            { value: "write", label: "Write" },
+            { value: "edit", label: "Edit" },
             { value: "both", label: "Side by side" },
             { value: "read", label: "Read" },
           ]}
         />
       </View>
-      <View class="flex-1 flex-row border-t border-border">
-        <View class={view() === "read" ? "hidden" : "flex-1"}>
-          <TextEditor studio={studio} buffer={buffer} label="Page" language="markdown" shown={() => view() !== "read"} />
-        </View>
-        <View class={view() === "write" ? "hidden" : `flex-1 ${view() === "both" ? "border-l border-border" : ""}`}>
-          <Scroll class="flex-1">
-            <TextView
-              markdown={body(buffer.text())}
-              class="w-full max-w-180 self-center px-8 py-6"
-              classes={{ root: "text-base text-foreground" }}
-            />
-          </Scroll>
+      {/* In a narrow pane the two sides stand one above the other. */}
+      <View class="@container flex-1 border-t border-border">
+        <View class="flex-1 flex-row @max-[560px]:flex-col">
+          <View class={view() === "read" ? "hidden" : "flex-1"}>
+            <TextEditor studio={studio} buffer={buffer} label="Page" language="markdown" shown={() => view() !== "read"} />
+          </View>
+          <View class={view() === "edit" ? "hidden" : `flex-1 ${view() === "both" ? "border-border @max-[560px]:border-t @min-[560px]:border-l" : ""}`}>
+            <Scroll class="flex-1">
+              <TextView
+                markdown={body(buffer.text())}
+                class="w-full max-w-180 self-center px-8 py-6"
+                classes={{ root: "text-lead text-foreground" }}
+              />
+            </Scroll>
+          </View>
         </View>
       </View>
     </View>

@@ -12,7 +12,6 @@ const RED = "iVBORw0KGgoAAAANSUhEUgAAABAAAAAJCAIAAAC0SDtlAAAAFElEQVR4nGM4IadBEmI
 let studio: Opened;
 beforeEach(async () => {
   studio = await openStudio({ reducedMotion: true });
-  await studio.app.press("Stage and script");
   await studio.app.waitFor("label:Scene");
   await studio.app.waitFor("id:stage");
 });
@@ -28,7 +27,10 @@ async function saved() {
 test("a picture dropped on a missing one takes its place", async () => {
   const { app } = studio;
   const described = "id:stage >> Small hilltop post office, late afternoon light through tall windows, half-packed crates";
-  await app.waitFor(described);
+  await app.waitFor("id:stage");
+  // In a window the graphics card draws these words, and nobody can ask for them.
+  if (!(await picture(app, "to-draw"))) await app.waitFor(described);
+  await app.press("Pictures");
   await app.dropFiles("label:post_office, still to be made", [PICTURE]);
   await app.waitFor("label:post_office, write into the script");
   // On the stage as well, and again when somebody draws it anew.
@@ -42,14 +44,16 @@ test("a picture dropped on a missing one takes its place", async () => {
 
 test("what is missing leads to its line", async () => {
   const { app } = studio;
-  await app.press("label:Problems and unresolved assets");
-  await app.press("Unresolved assets");
-  await app.waitFor("label:Unresolved assets");
-  await picture(app, "unresolved");
-  await app.press("label:cg last_train, used 1 times");
+  await app.press("Cast");
+  // Nothing else is wrong: they are in view at once.
+  await app.press("label:Problems and missing files");
+  await app.waitFor("label:Missing files");
+  await picture(app, "missing");
+  await app.press("label:Event picture last_train, used once");
   // The caret is there, and the stage with it: at the line the picture is shown for.
   await app.waitUntil(() => said(studio.app).includes("The carriage shrinks to one lit window"));
-  await picture(app, "unresolved-gone");
+  await app.waitFor("label:Scene");
+  await picture(app, "missing-gone");
 });
 
 test("a name is completed in the source", async () => {
@@ -76,6 +80,7 @@ test("a name is completed in the source", async () => {
 
 test("a choice is made on the stage", async () => {
   const { app } = studio;
+  await app.keyboard.press("mod+b");
   await app.press("text:Some Things Stay Sealed >> nth=0");
   await app.wait(300);
   await app.press("text:To Whoever Stays Last >> nth=0");
@@ -93,16 +98,33 @@ test("a choice is made on the stage", async () => {
   await app.waitUntil(() => !said(studio.app).includes("Read it together"));
 });
 
-test("panels stay where they are put", async () => {
+test("the panes keep the size they are given, and stay hidden", async () => {
   const { app } = studio;
-  await app.dragAndHold("text:Details", { x: 0, y: -260 });
-  await app.wait(200);
-  await picture(app, "dock-drag");
-  await app.drop();
+  const kept = () =>
+    JSON.parse(app.storage().studio as string) as { sizes: { stage?: number }; stage: boolean; lists: { scenes?: boolean } };
+  const before = app.layout("id:stage")!.width;
+  await app.drag("label:Resize the panes", { x: 120, y: 0 });
   await app.wait(300);
-  await picture(app, "docked");
-  const kept = JSON.parse(app.storage().studio as string) as { layouts: { script?: unknown } };
-  expect(JSON.stringify(kept.layouts.script)).toContain("inspector");
+  const narrow = app.layout("id:stage")!.width;
+  expect(Math.abs(before - 120 - narrow) < 4).toBe(true);
+  await picture(app, "narrow-stage");
+  // It is as narrow when it comes back, with the list open as well.
+  await app.keyboard.press("mod+shift+b");
+  await app.waitUntil(() => !app.shows("id:stage"));
+  await app.wait(200);
+  await picture(app, "no-stage");
+  await app.press("label:Show the stage");
+  await app.waitFor("id:stage");
+  await app.wait(200);
+  expect(Math.abs(app.layout("id:stage")!.width - narrow) < 4).toBe(true);
+  await app.press("Scenes");
+  await app.waitFor("label:Hide the list");
+  expect(kept().lists.scenes).toBe(true);
+  expect(kept().stage).toBe(true);
+  expect(Math.abs((kept().sizes.stage ?? 0) - narrow) < 80).toBe(true);
+  await app.press("label:Hide the list");
+  await app.waitUntil(() => !app.shows("label:Hide the list"));
+  expect(kept().lists.scenes).toBe(false);
 });
 
 test("menus and tooltips open above the stage", async () => {
@@ -126,8 +148,9 @@ test("a problem in a translation says where it is", async () => {
   const { app, folder } = studio;
   await mkdir(`${folder}/locales`, { recursive: true });
   await writeFile(`${folder}/locales/ja.json`, "{");
-  await app.press("label:Problems and unresolved assets");
-  await app.waitFor("text:KRK-E001", { timeout: 15000 });
+  await app.waitFor("label:1 problem", { timeout: 15000 });
+  await app.press("label:1 problem");
+  await app.waitFor("text:KRK-E001");
   await app.press("text:KRK-E001");
   await app.waitFor("Translations are edited outside Studio");
 });

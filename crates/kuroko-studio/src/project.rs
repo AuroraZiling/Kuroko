@@ -186,9 +186,9 @@ impl StudioProject {
         self.stale = true;
     }
 
-    // The storyboard
+    // The story map
 
-    /// The storyboard: `Flow` of `flow.rs`.
+    /// The story map: `Flow` of `flow.rs`.
     pub fn flow(&self) -> JsonValue {
         let workspace = &self.workspace;
         let title = |file: &str| {
@@ -200,7 +200,7 @@ impl StudioProject {
         json(&Flow::new(graph, title, moved.unwrap_or_default()))
     }
 
-    /// Keeps where the author put parts of the storyboard: `moved` of
+    /// Keeps where the author put parts of the story map: `moved` of
     /// `flow`, with what changed.
     pub fn arrange(&self, moved: JsonValue) -> Result<(), String> {
         let moved: Moved = parse(moved)?;

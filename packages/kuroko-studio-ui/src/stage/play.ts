@@ -10,7 +10,7 @@ import { type Anchor, type Native, sessionOf } from "./session";
 export const STUDIO_LANGUAGE = "en";
 
 /**
- * The whole game in Studio's window, in place of its workspaces: at once, from the edits as they are, and with every
+ * The whole game in Studio's window, in place of everything else: at once, from the edits as they are, and with every
  * later one. It has saves and a profile of its own, which Studio keeps. What a game's own TSX does is stood in for:
  * that runs in a program of its own only (`Playtest`).
  */
@@ -26,7 +26,7 @@ export class Play {
     this.#studio = studio;
   }
 
-  /** The game that is played; `null` while Studio shows its workspaces. */
+  /** The game that is played; `null` while Studio shows itself. */
   get player(): Accessor<Player | null> {
     return this.#player;
   }
@@ -79,7 +79,7 @@ export class Play {
     if (this.#studio.snapshot().broken === null) this.#player()?.remote({ op: "reload" });
   }
 
-  /** Back to the workspaces, with the caret at the line the story was at. */
+  /** Back to Studio, with the caret at the line the story was at. */
   stop(): void {
     const [player, native, studio] = [this.#player(), this.#native, this.#studio];
     if (player === null || native === null) return;
@@ -89,7 +89,7 @@ export class Play {
     void this.#leave(player, native);
     const back = place ? { file: place.file, at: place.range.start } : this.#from;
     // The keyboard was the game's: the script takes it again.
-    if (studio.workspace() === "script") back && studio.go(back.file, back.at);
+    if (studio.scripting()) back && studio.go(back.file, back.at);
     else if (place) studio.follow(place.file, place.range.start);
   }
 

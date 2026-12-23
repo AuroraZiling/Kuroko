@@ -1,30 +1,32 @@
 import { cleanup, computed, effect, keymap, type JSX, signal, Text, View } from "nsh";
-import { Button as Base, TitleBar } from "nsh/base";
+import { ResizablePanel, TitleBar } from "nsh/base";
 import { currentWindow, revealPath } from "nsh/desktop";
 import { follow, PlayerView } from "kuroko-player-ui";
 
 import { Agents } from "../agents";
 import { remember, settings } from "../settings";
-import type { Studio, WorkspaceName } from "../studio";
-import { type Commands, complain, Icon, Menu, RING, Tabs, type TabItem } from "../ui";
+import type { Studio, View as StudioView } from "../studio";
+import { type Commands, complain, Icon, IconButton, Menu, RING, Tabs, type TabItem } from "../ui";
 import { Board } from "../board/Board";
-import { Look } from "../look/Look";
-import { Script } from "../script/Script";
 import { Play } from "../stage/play";
 import { Playtest } from "../stage/playtest";
 import { Rehearsal } from "../stage/rehearsal";
 import { wear } from "../theme";
-import { World } from "../world/World";
+import { Checks } from "./Checks";
 import { Conflicts } from "./Conflicts";
 import { Finder } from "./Finder";
+import { toggleList } from "./lists";
+import { Making } from "./Making";
+import { Pane, Panes } from "./Panes";
 import { PlayBar } from "./PlayBar";
 import { PlayButton } from "./PlayButton";
+import { Rail, SECTIONS } from "./Rail";
+import { Share } from "./Share";
+import { Kept, Write } from "./Write";
 
-const WORKSPACES: readonly TabItem<WorkspaceName>[] = [
-  { value: "world", label: "Bible and cast", icon: "book" },
-  { value: "board", label: "Storyboard", icon: "board" },
-  { value: "script", label: "Stage and script", icon: "speech" },
-  { value: "look", label: "Theme and export", icon: "palette" },
+const VIEWS: readonly TabItem<StudioView>[] = [
+  { value: "write", label: "Write" },
+  { value: "map", label: "Story map" },
 ];
 
 /** Shorter than anybody notices, and longer than a key repeats. */
@@ -73,13 +75,15 @@ export function Shell(props: ShellProps): JSX.Element {
   });
   const look = computed(() => JSON.stringify([studio.snapshot().look, playing()]));
   follow(look, () => wear(studio.snapshot().look, playing()));
+  const toggleStage = () => studio.view() === "write" && remember({ stage: !settings().stage });
   studio.shortcuts = {
     "mod+s": () => void studio.save(),
     "mod+k": () => finding.set(true),
-    "mod+1": () => studio.workspace.set("world"),
-    "mod+2": () => studio.workspace.set("board"),
-    "mod+3": () => studio.workspace.set("script"),
-    "mod+4": () => studio.workspace.set("look"),
+    ...Object.fromEntries(SECTIONS.map(({ section }, index) => [`mod+${index + 1}`, () => studio.open(section)])),
+    "mod+8": () => studio.view.set("map"),
+    "mod+b": () => toggleList(studio),
+    "mod+shift+b": toggleStage,
+    "mod+shift+m": () => remember({ problems: !settings().problems }),
     f5: () => start(),
     "shift+f5": () => start(true),
   };
@@ -109,43 +113,55 @@ export function Shell(props: ShellProps): JSX.Element {
   return (
     <>
       <View class={playing() ? "hidden" : "flex-1 bg-background"}>
-        <TitleBar class="h-10 flex-row items-center gap-3 border-b border-border bg-background">
-          <View class="flex-1 flex-row items-center pl-2">
+        <TitleBar class="h-12 flex-row items-center gap-3 bg-background">
+          <View class="flex-1 flex-row items-center gap-2 pl-2">
             <Menu
               commands={game()}
               trigger={
-                <View class={`h-8 max-w-72 flex-row items-center gap-2 rounded-(--radius-control) px-2.5 hover:bg-hover active:bg-press ${RING}`}>
-                  <Text class="truncate text-sm font-semibold text-foreground">{studio.snapshot().manifest.title}</Text>
-                  <If when={unsaved() > 0}>
-                    <View accessibilityLabel="unsaved changes" class="size-1.5 rounded-full bg-accent" />
-                  </If>
+                <View class={`h-9 max-w-80 shrink flex-row items-center gap-1.5 rounded-(--radius-control) px-3 transition-colors duration-120 hover:bg-hover active:bg-press ${RING}`}>
+                  <Text class="truncate shrink text-body font-semibold text-foreground">{studio.snapshot().manifest.title}</Text>
                   <Icon name="chevronDown" size="sm" class="tint-faint" />
                 </View>
               }
             />
+            <If when={unsaved() > 0} else={<Text class="text-note text-faint">Saved</Text>}>
+              <View accessibilityLabel="unsaved changes" class="flex-row items-center gap-1.5">
+                <View class="size-2 rounded-full bg-accent" />
+                <Text class="text-note text-muted-foreground">Not saved yet</Text>
+              </View>
+            </If>
           </View>
-          <Tabs label="Workspace" items={WORKSPACES} value={studio.workspace()} onChange={studio.workspace.set} />
-          <View class="flex-1 flex-row items-center justify-end gap-2 pr-2">
-            <Base
-              accessibilityLabel="Find anything"
-              onPress={() => finding.set(true)}
-              class={`h-7 w-44 flex-row items-center gap-2 rounded-(--radius-control) border border-input bg-field px-2 transition-colors duration-120 hover:bg-muted ${RING}`}
-            >
-              <Icon name="search" size="sm" class="tint-faint" />
-              <Text class="flex-1 text-xs text-faint">Find</Text>
-              <Text class="text-xs text-faint">{keymap.label("mod+k")}</Text>
-            </Base>
+          <Tabs label="View" items={VIEWS} value={studio.view()} onChange={studio.view.set} />
+          <View class="flex-1 flex-row items-center justify-end gap-2 pr-3">
+            <IconButton
+              icon="panelRight"
+              label={settings().stage ? "Hide the stage" : "Show the stage"}
+              keys="mod+shift+b"
+              disabled={studio.view() !== "write"}
+              onPress={toggleStage}
+            />
+            <IconButton icon="search" label="Find anything" keys="mod+k" onPress={() => finding.set(true)} />
+            <Share studio={studio} />
             <PlayButton playtest={playtest} onPlay={start} />
           </View>
         </TitleBar>
-        <Conflicts studio={studio} />
-        <View class="flex-1">
-          <Workspace studio={studio} name="world">{() => <World studio={studio} />}</Workspace>
-          <Workspace studio={studio} name="board">{() => <Board studio={studio} />}</Workspace>
-          <Workspace studio={studio} name="script">{() => <Script studio={studio} rehearsal={rehearsal} />}</Workspace>
-          <Workspace studio={studio} name="look">{() => <Look studio={studio} rehearsal={rehearsal} />}</Workspace>
+        <View class="flex-1 flex-row">
+          <Rail studio={studio} />
+          <View class="flex-1 overflow-hidden rounded-tl-(--radius-popup) border-t border-l border-border bg-panel">
+            <Conflicts studio={studio} />
+            <Panes axis="vertical" label="Resize the problems">
+              <ResizablePanel minSize={320}>
+                <Kept shown={studio.view() === "write"}>{() => <Write studio={studio} rehearsal={rehearsal} />}</Kept>
+                <Kept shown={studio.view() === "map"}>{() => <Board studio={studio} />}</Kept>
+              </ResizablePanel>
+              <Pane name="problems" fixed visible={settings().problems}>
+                <Checks studio={studio} />
+              </Pane>
+            </Panes>
+          </View>
         </View>
         <Finder studio={studio} open={finding()} onClose={() => finding.set(false)} />
+        <Making studio={studio} />
       </View>
       <If when={play.player()}>
         {(player) => {
@@ -159,19 +175,5 @@ export function Shell(props: ShellProps): JSX.Element {
         }}
       </If>
     </>
-  );
-}
-
-/** Keeps every workspace that was looked at as it was left. */
-function Workspace(props: { studio: Studio; name: WorkspaceName; children: () => JSX.Element }): JSX.Element {
-  const seen = signal(false);
-  const shown = () => props.studio.workspace() === props.name;
-  return (
-    <If when={shown() || seen()}>
-      {() => {
-        queueMicrotask(() => seen.set(true));
-        return <View class={shown() ? "flex-1" : "hidden"}>{props.children()}</View>;
-      }}
-    </If>
   );
 }

@@ -2,9 +2,10 @@ import type { ViewRef } from "nsh";
 import type { WindowRef } from "nsh/desktop";
 
 import type { Position } from "./native/types";
+import { remember, settings } from "./settings";
 import type { Play } from "./stage/play";
 import type { Rehearsal } from "./stage/rehearsal";
-import type { Studio, WorkspaceName } from "./studio";
+import type { Studio } from "./studio";
 import { say } from "./ui";
 
 /** A place as agents name it: `Place` of `kuroko_tools::live`. */
@@ -18,12 +19,6 @@ interface Place {
 /** What an agent's tool asks: `Ask` of `kuroko_tools::live`, with what its answer is given with. */
 type Question = { id: number } & ({ ask: "focus" } | ({ ask: "jump" } & Place) | { ask: "capture" } | { ask: "reload" });
 
-const NAMES: { [workspace in WorkspaceName]: string } = {
-  world: "bible_and_cast",
-  board: "storyboard",
-  script: "stage_and_script",
-  look: "theme_and_export",
-};
 
 /**
  * Answers what agents ask about this window through `kuroko-mcp`. They edit the game's files by themselves; here they
@@ -81,15 +76,16 @@ export class Agents {
     const studio = this.#studio;
     studio.settle();
     const { unsaved, conflicts, manifest } = studio.snapshot();
-    const [caret, scene, topic] = [studio.caret(), studio.scene(), studio.topic()];
+    const [caret, scene, view, section] = [studio.caret(), studio.scene(), studio.view(), studio.section()];
+    const opened = (other: typeof section) => view === "write" && section === other;
     const at: Position = caret !== null && caret.file === scene ? caret.at : { line: 0, column: 0 };
     return {
       game: manifest.title,
-      workspace: NAMES[studio.workspace()],
+      view: view === "map" ? "story_map" : section,
       playing: this.#play.player() !== null,
       place: scene === null ? null : studio.project.describePlace(scene, at.line, at.column),
-      character: topic.kind === "character" ? topic.id : null,
-      page: topic.kind === "page" ? topic.id : null,
+      character: opened("cast") ? studio.person() : null,
+      page: opened("notes") ? studio.page() : null,
       unsaved,
       conflicts,
       window: { focused: this.#window.state()?.focused ?? false, minimized: this.#window.state()?.minimized ?? false },
@@ -114,6 +110,7 @@ export class Agents {
       this.#introduced = true;
       say({ title: "An agent opened a place in the script", detail: "It does so to look at the stage with you." });
     }
+    if (!settings().stage) remember({ stage: true });
     studio.lead(file, at);
     const shown = this.#rehearsal.show(file, at);
     if (!shown) throw new Error("the stage does not show this place: the problems of `scene_validate` say why");
@@ -124,7 +121,7 @@ export class Agents {
     this.#undisturbed();
     const studio = this.#studio;
     const stage: ViewRef | null = this.#rehearsal.view;
-    if (studio.workspace() !== "script" || stage === null) {
+    if (!this.#rehearsal.inView() || stage === null) {
       throw new Error("the stage is not on the screen: go to a place with `studio_jump_to` first");
     }
     const [measured, state] = [await stage.measure(), this.#window.state()];

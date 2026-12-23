@@ -1,4 +1,4 @@
-import { type JSX, Scroll, Text, View } from "nsh";
+import { type JSX, Text, View } from "nsh";
 import { Button as Base } from "nsh/base";
 import { StudioProject } from "kuroko/studio";
 import { textOn } from "kuroko-player-ui";
@@ -6,7 +6,7 @@ import { textOn } from "kuroko-player-ui";
 import type { GameTheme, ThemeInfo } from "../native/types";
 import type { Studio } from "../studio";
 import { wear } from "../theme";
-import { Button, ColorInput, Field, IconButton, RING, Section, Slider, Suggest } from "../ui";
+import { Button, ColorInput, Field, IconButton, RING, Section, Sheet, Slider, Suggest } from "../ui";
 
 const PRESETS = StudioProject.presets() as ThemeInfo[];
 const TITLES: { [preset: string]: string } = {
@@ -54,101 +54,99 @@ export function Theme(props: { studio: Studio }): JSX.Element {
     </Field>
   );
   return (
-    <Scroll class="flex-1">
-      <View class="gap-7 px-4 py-4">
-        <Section
-          title="Preset"
-          hint="Everything below starts from it."
-          actions={
-            own() > 0 ? (
-              <Button
-                size="sm"
-                variant="ghost"
-                onPress={() => {
-                  studio.setTheme(["tokens"], null);
-                  studio.setTheme(["typography"], null);
-                }}
-              >
-                Drop my own values
-              </Button>
-            ) : undefined
-          }
-        >
-          <View role="radiogroup" accessibilityLabel="Preset" class="flex-row flex-wrap gap-2">
-            <Each of={PRESETS} key={(preset) => preset.preset}>
-              {(preset) => (
-                <Preset
-                  look={preset()}
-                  chosen={look().preset === preset().preset}
-                  onPress={() => studio.setTheme(["preset"], preset().preset)}
-                />
-              )}
-            </Each>
-          </View>
-        </Section>
-        <Section title="Colors">
-          <View class="gap-2.5">
-            {color("Accent", "accent")}
-            {color("Dialogue box", "dialogue_bg", true)}
-            {color("Dialogue text", "dialogue_text")}
-            {color("Nameplate", "nameplate_bg")}
-          </View>
-        </Section>
-        <Section title="Shape">
-          <View class="gap-1.5">
-            <Field layout="row" label="Corners">
-              <Slider
-                label="Corners"
-                min={0}
-                max={32}
-                format={(value) => `${value} px`}
-                value={look().radius_px}
-                onInput={(radius_px) => trial({ radius_px })}
-                onChange={(value) => token("radius_px", value)}
+    <Sheet>
+      <Section
+        title="Preset"
+        hint="Everything below starts from it."
+        actions={
+          own() > 0 ? (
+            <Button
+              size="sm"
+              variant="ghost"
+              onPress={() => {
+                studio.setTheme(["tokens"], null);
+                studio.setTheme(["typography"], null);
+              }}
+            >
+              Drop my own values
+            </Button>
+          ) : undefined
+        }
+      >
+        <View role="radiogroup" accessibilityLabel="Preset" class="@container flex-row flex-wrap gap-2.5">
+          <Each of={PRESETS} key={(preset) => preset.preset}>
+            {(preset) => (
+              <Preset
+                look={preset()}
+                chosen={look().preset === preset().preset}
+                onPress={() => studio.setTheme(["preset"], preset().preset)}
               />
-            </Field>
-            <Field layout="row" label="Blur behind">
-              <Slider
-                label="Blur behind"
-                min={0}
-                max={40}
-                format={(value) => `${value} px`}
-                value={look().backdrop_blur_px}
-                onChange={(value) => token("backdrop_blur_px", value)}
-              />
-            </Field>
-          </View>
-        </Section>
-        <Section title="Text">
-          <View class="gap-2.5">
-            <Field layout="row" label="Font" hint="A family the player's computer has, or one of the three.">
-              <Suggest label="Font" options={FONTS} value={look().font_family} onChange={(value) => type("font_family", value || null)} />
-            </Field>
-            <Field layout="row" label="Size">
-              <Slider
-                label="Text size"
-                min={14}
-                max={40}
-                format={(value) => `${value} pt`}
-                value={look().dialogue_font_size}
-                onChange={(value) => type("dialogue_font_size", value)}
-              />
-            </Field>
-            <Field layout="row" label="Line height">
-              <Slider
-                label="Line height"
-                min={1}
-                max={2.4}
-                step={0.05}
-                format={(value) => `×${value.toFixed(2)}`}
-                value={look().line_height}
-                onChange={(value) => type("line_height", Math.round(value * 100) / 100)}
-              />
-            </Field>
-          </View>
-        </Section>
-      </View>
-    </Scroll>
+            )}
+          </Each>
+        </View>
+      </Section>
+      <Section title="Colors">
+        <View class="gap-2.5">
+          {color("Accent", "accent")}
+          {color("Dialogue box", "dialogue_bg", true)}
+          {color("Dialogue text", "dialogue_text")}
+          {color("Nameplate", "nameplate_bg")}
+        </View>
+      </Section>
+      <Section title="Shape">
+        <View class="gap-1.5">
+          <Field layout="row" label="Corners">
+            <Slider
+              label="Corners"
+              min={0}
+              max={32}
+              format={(value) => `${value} px`}
+              value={look().radius_px}
+              onInput={(radius_px) => trial({ radius_px })}
+              onChange={(value) => token("radius_px", value)}
+            />
+          </Field>
+          <Field layout="row" label="Blur behind">
+            <Slider
+              label="Blur behind"
+              min={0}
+              max={40}
+              format={(value) => `${value} px`}
+              value={look().backdrop_blur_px}
+              onChange={(value) => token("backdrop_blur_px", value)}
+            />
+          </Field>
+        </View>
+      </Section>
+      <Section title="Text">
+        <View class="gap-2.5">
+          <Field layout="row" label="Font" hint="A family the player's computer has, or one of the three.">
+            <Suggest label="Font" options={FONTS} value={look().font_family} onChange={(value) => type("font_family", value || null)} />
+          </Field>
+          <Field layout="row" label="Size">
+            <Slider
+              label="Text size"
+              min={14}
+              max={40}
+              format={(value) => `${value} pt`}
+              value={look().dialogue_font_size}
+              onChange={(value) => type("dialogue_font_size", value)}
+            />
+          </Field>
+          <Field layout="row" label="Line height">
+            <Slider
+              label="Line height"
+              min={1}
+              max={2.4}
+              step={0.05}
+              format={(value) => `×${value.toFixed(2)}`}
+              value={look().line_height}
+              onChange={(value) => type("line_height", Math.round(value * 100) / 100)}
+            />
+          </Field>
+        </View>
+      </Section>
+    </Sheet>
   );
 }
 
@@ -160,7 +158,7 @@ function Preset(props: { look: ThemeInfo; chosen: boolean; onPress: () => void }
       accessibilityLabel={TITLES[props.look.preset] ?? props.look.preset}
       accessibilityState={{ checked: props.chosen }}
       onPress={props.onPress}
-      class={`w-38 grow gap-2 rounded-(--radius-card) border p-2 transition-colors duration-120 ${props.chosen ? "border-accent bg-chosen" : "border-border bg-card hover:bg-muted active:bg-press"} ${RING}`}
+      class={`grow basis-[46%] @2xl:basis-[22%] gap-2 rounded-(--radius-card) border p-2 transition-colors duration-120 ${props.chosen ? "border-accent bg-chosen" : "border-border bg-card hover:bg-muted active:bg-press"} ${RING}`}
     >
       <View class="h-18 justify-end rounded-(--radius-control) bg-stage p-1.5">
         <View
@@ -177,7 +175,7 @@ function Preset(props: { look: ThemeInfo; chosen: boolean; onPress: () => void }
           <View class="h-1 w-1/2 rounded-full opacity-80" style={{ backgroundColor: props.look.dialogue_text }} />
         </View>
       </View>
-      <Text class={`px-0.5 text-xs text-foreground ${props.chosen ? "font-semibold" : "font-medium"}`}>
+      <Text class={`px-0.5 text-note text-foreground ${props.chosen ? "font-semibold" : "font-medium"}`}>
         {TITLES[props.look.preset] ?? props.look.preset}
       </Text>
     </Base>

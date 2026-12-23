@@ -1,30 +1,30 @@
-import type { JSX } from "nsh";
+import { type JSX, signal, View } from "nsh";
 
-import { Workbench } from "../shell/Workbench";
-import { Preview } from "../stage/Stage";
-import type { Rehearsal } from "../stage/rehearsal";
 import type { Studio } from "../studio";
-import { ExportPanel } from "./Export";
+import { Tabs } from "../ui";
 import { HudPanel } from "./Hud";
 import { Theme } from "./Theme";
 
-/** How the game looks to its players, and how it gets to them. */
-export function Look(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Element {
-  const { studio, rehearsal } = props;
+/** How the game looks to its players. The stage beside it shows every change. */
+export function Look(props: { studio: Studio }): JSX.Element {
+  const { studio } = props;
+  const part = signal<"theme" | "screen">("theme");
   return (
-    <Workbench
-      name="look"
-      panels={{
-        theme: { title: "Theme", icon: "palette", render: () => <Theme studio={studio} /> },
-        preview: { title: "Preview", icon: "play", render: () => <Preview rehearsal={rehearsal} /> },
-        export: { title: "Export", icon: "export", render: () => <ExportPanel studio={studio} /> },
-        hud: { title: "On screen", icon: "variable", render: () => <HudPanel studio={studio} /> },
-      }}
-      layout={{
-        left: { size: 380, layout: { type: "tabs", panels: ["theme", "hud"] } },
-        center: { type: "tabs", panels: ["preview"] },
-        right: { size: 380, layout: { type: "tabs", panels: ["export"] } },
-      }}
-    />
+    <View class="flex-1">
+      <View class="h-12 flex-row items-center border-b border-border px-3">
+        <Tabs
+          label="Part of the look"
+          value={part()}
+          onChange={part.set}
+          items={[
+            { value: "theme", label: "Theme" },
+            { value: "screen", label: "On screen" },
+          ]}
+        />
+      </View>
+      <If when={part() === "theme"} else={<HudPanel studio={studio} />}>
+        <Theme studio={studio} />
+      </If>
+    </View>
   );
 }

@@ -3,7 +3,7 @@ import { DataTable, type DataTableColumn, type DataTableSort } from "nsh/base";
 
 import type { Json, VariableDecl, VariableType } from "../native/types";
 import type { Studio } from "../studio";
-import { Button, Dialog, Empty, Field, IconButton, Select, Switch, TextInput } from "../ui";
+import { Button, Dialog, Empty, Field, Heading, IconButton, Select, Switch, TextInput } from "../ui";
 
 interface Variable {
   /** As scripts write it. */
@@ -17,11 +17,11 @@ interface Variable {
 }
 
 const COLUMNS: DataTableColumn[] = [
-  { key: "path", title: "Name", width: 240, sortable: true, grow: 1 },
-  { key: "type", title: "Type", width: 140, sortable: true },
-  { key: "start", title: "Starts as", width: 200 },
-  { key: "scope", title: "Lasts", width: 150, sortable: true },
-  { key: "uses", title: "Used", width: 90, align: "end", sortable: true },
+  { key: "path", title: "Name", width: 170, sortable: true, grow: 2 },
+  { key: "type", title: "Type", width: 144, sortable: true },
+  { key: "start", title: "Starts as", width: 96, grow: 1 },
+  { key: "scope", title: "Lasts", width: 124, sortable: true },
+  { key: "uses", title: "Used", width: 96, align: "end", sortable: true },
 ];
 
 const TYPES: { value: VariableType; title: string; first: Json }[] = [
@@ -88,26 +88,30 @@ export function Variables(props: { studio: Studio }): JSX.Element {
 
   return (
     <View class="flex-1">
-      <View class="h-11 flex-row items-center gap-3 border-b border-border px-4">
-        <Text class="flex-1 text-xs text-muted-foreground">Rollback and saves put these back, except the ones that last across games.</Text>
+      <Heading title="Variables" count={variables().length}>
         <Button size="sm" icon="plus" onPress={() => asked.set({ was: null })}>New variable</Button>
-      </View>
+      </Heading>
       <If
         when={variables().length > 0}
         else={
           <Empty
             icon="variable"
-            title="No variables yet"
+            title="Remember what the reader did"
             hint="Count affection, keep promises, remember endings: scenes change variables with @set and ask them with @if."
-          />
+          >
+            <Button variant="primary" icon="plus" onPress={() => asked.set({ was: null })}>New variable</Button>
+          </Empty>
         }
       >
+        <Text class="px-4 pb-3 text-note text-muted-foreground">
+          Rollback and saves put these back, except the ones that last across games.
+        </Text>
         <DataTable
           accessibilityLabel="Variables"
           columns={COLUMNS}
           data={rows()}
-          rowHeight={34}
-          headerHeight={32}
+          rowHeight={40}
+          headerHeight={36}
           sort={sort()}
           onSortChange={(event) => sort.set(event.sort)}
           rowSelectable
@@ -117,12 +121,12 @@ export function Variables(props: { studio: Studio }): JSX.Element {
           onRowPress={({ row }) => edit(row)}
           class="flex-1"
           classes={{
-            header: "border-b border-border",
-            headerCell: "px-4 text-xs font-medium text-muted-foreground",
+            header: "border-y border-border",
+            headerCell: "px-4 text-note font-medium text-muted-foreground",
             row: "border-b border-border/60",
             rowHover: "bg-hover",
             rowSelected: "bg-chosen",
-            cell: "px-4 text-sm text-foreground",
+            cell: "px-4 text-body text-foreground",
             sortIndicator: "tint-accent",
           }}
         />

@@ -39,7 +39,11 @@ export class Rehearsal {
   #closed = false;
   /** Whether something else is to be heard now. */
   hushed: () => boolean = () => false;
-  /** The stage beside the script, while it is there. */
+  /** Whether the stage is on the screen. */
+  inView(): boolean {
+    return this.#studio.view() === "write" && settings().stage;
+  }
+  /** The stage beside the page, while it is there. */
   view: ViewRef | null = null;
   readonly #draft = signal<StageState | null>(null);
   readonly #ended = signal(false);

@@ -26,7 +26,7 @@ async function until(app: App, selector: string): Promise<void> {
 test("the game opens at its title, and is left at the line the script then shows", async () => {
   studio = await openStudio({ storage: PROFILE });
   const { app } = studio;
-  await app.press("Bible and cast");
+  await app.press("Cast");
   await app.press("label:Play the game");
   await app.waitFor("New game");
   await app.wait(300);
@@ -52,7 +52,7 @@ test("the game opens at its title, and is left at the line the script then shows
 
   // The writer is where they were, and the script is where the story was.
   await app.waitFor("label:New character");
-  await app.press("Stage and script");
+  await app.press("Scenes");
   await app.waitUntil(() => said(app).includes("Forty years"));
   await app.wait(300);
   await picture(app, "play-back");

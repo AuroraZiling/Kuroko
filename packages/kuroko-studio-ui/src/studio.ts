@@ -5,8 +5,16 @@ import { Buffer, type Origin } from "./buffer";
 import type { AssetKind, Changes, CharacterCard, Flow, Found, Json, Position, Saved, SceneInfo, Snapshot } from "./native/types";
 import { complain, say } from "./ui";
 
-export type WorkspaceName = "world" | "board" | "script" | "look";
+/** The two ways to look at the story: line by line beside the stage, or as a map. */
+export type View = "write" | "map";
+/** What the rail leads to. */
+export type Section = "scenes" | "cast" | "pictures" | "sound" | "notes" | "variables" | "look";
+/** What is made in a dialog of its own. */
+export type Made = "scene" | "character" | "page";
 export type ScriptMode = "visual" | "source";
+
+/** The sections that are used with the script: it stays beside their lists. */
+const WITH_SCRIPT: readonly Section[] = ["scenes", "pictures", "sound"];
 
 /** A place in a file to look at. `id` tells two visits of one place apart. */
 export interface Visit {
@@ -35,7 +43,7 @@ export class Studio {
   readonly #snapshot: Signal<Snapshot>;
   readonly #revision = signal(0);
   readonly #buffers = new Map<string, Buffer>();
-  /** Counts how often parts of the storyboard were moved. */
+  /** Counts how often parts of the story map were moved. */
   readonly #arranged = signal(0);
   readonly #visit = signal<Visit | null>(null);
   #rest: number | undefined;
@@ -43,20 +51,26 @@ export class Studio {
 
   // Where the writer is
 
-  readonly workspace = signal<WorkspaceName>("script");
+  readonly view = signal<View>("write");
+  readonly section = signal<Section>("scenes");
   readonly mode = signal<ScriptMode>("visual");
   readonly scene: Signal<string | null>;
   readonly caret = signal<Caret | null>(null);
-  /** What the world workspace shows: a character's id, a page's file, or the variables. */
-  readonly topic = signal<{ kind: "character" | "page"; id: string } | { kind: "variables" }>({ kind: "variables" });
+  /** The character whose card is open, by id. */
+  readonly person: Signal<string | null>;
+  /** The page of the notes that is open, by file. */
+  readonly page: Signal<string | null>;
+  /** What the writer is asked about, to make one. */
+  readonly making = signal<Made | null>(null);
 
   constructor(project: StudioProject) {
     this.project = project;
     const snapshot = project.snapshot() as unknown as Snapshot;
     this.#snapshot = signal(snapshot);
-    const { scenes, characters } = snapshot;
+    const { scenes, characters, lore } = snapshot;
     this.scene = signal((scenes.find((scene) => scene.entry) ?? scenes[0])?.file ?? null);
-    if (characters[0]) this.topic.set({ kind: "character", id: characters[0].id });
+    this.person = signal(characters[0]?.id ?? null);
+    this.page = signal(lore[0]?.file ?? null);
     const restored = project.restored();
     if (restored.length > 0) {
       say({ title: "Unsaved edits are back", detail: `Studio ended before they were saved: ${restored.join(", ")}` });
@@ -76,6 +90,11 @@ export class Studio {
   /** The place to show, for the panel that has its file. */
   get visit(): Accessor<Visit | null> {
     return this.#visit;
+  }
+
+  /** Whether the script is in front of the writer. */
+  scripting(): boolean {
+    return this.view() === "write" && WITH_SCRIPT.includes(this.section());
   }
 
   /** The scene that is open. */
@@ -207,16 +226,10 @@ export class Studio {
     batch(() => {
       this.#snapshot.set(snapshot);
       this.#revision.update((revision) => revision + 1);
-      const { scenes } = snapshot;
+      const { scenes, characters, lore } = snapshot;
       if (!scenes.some((scene) => scene.file === this.scene())) this.scene.set(scenes[0]?.file ?? null);
-      const topic = this.topic();
-      const gone =
-        (topic.kind === "character" && !snapshot.characters.some((character) => character.id === topic.id)) ||
-        (topic.kind === "page" && !snapshot.lore.some((page) => page.file === topic.id));
-      if (gone) {
-        const first = snapshot.characters[0];
-        this.topic.set(first ? { kind: "character", id: first.id } : { kind: "variables" });
-      }
+      if (!characters.some((character) => character.id === this.person())) this.person.set(characters[0]?.id ?? null);
+      if (!lore.some((page) => page.file === this.page())) this.page.set(lore[0]?.file ?? null);
     });
   }
 
@@ -257,16 +270,16 @@ export class Studio {
   addCharacter(name: string, color: string): void {
     this.#do("The character was not made", () => {
       const id = this.project.addCharacter(name, color);
-      this.workspace.set("world");
-      this.topic.set({ kind: "character", id });
+      this.open("cast");
+      this.person.set(id);
     });
   }
 
   addPage(title: string): void {
     this.#do("The page was not made", () => {
       const id = this.project.addPage(title);
-      this.workspace.set("world");
-      this.topic.set({ kind: "page", id });
+      this.open("notes");
+      this.page.set(id);
       // Writing goes on below the title.
       const lines = (this.project.text(id) ?? "").split("\n");
       this.#turnTo(id, { line: lines.length - 1, column: lines.at(-1)!.length }, true);
@@ -300,7 +313,7 @@ export class Studio {
     this.#reread([`characters/${id}.yaml`]);
   }
 
-  // The storyboard
+  // The story map
 
   /** Every part of the story and how they connect, as the script is now. */
   flow(): Flow {
@@ -309,7 +322,7 @@ export class Studio {
     return this.project.flow() as unknown as Flow;
   }
 
-  /** Keeps where parts of the storyboard were put: `moved` of `flow`, changed. */
+  /** Keeps where parts of the map were put: `moved` of `flow`, changed. */
   arrange(moved: Flow["moved"]): void {
     try {
       this.project.arrange(moved as unknown as Json);
@@ -328,10 +341,24 @@ export class Studio {
     this.caret.set({ file, at });
   }
 
+  /** Goes where an item of the rail leads. */
+  open(section: Section): void {
+    batch(() => {
+      this.view.set("write");
+      this.section.set(section);
+    });
+  }
+
+  /** Brings the script to the writer, beside the list they have open when that goes with it. */
+  toScript(): void {
+    this.view.set("write");
+    if (!this.scripting()) this.section.set("scenes");
+  }
+
   openScene(file: string): void {
     batch(() => {
       this.scene.set(file);
-      this.workspace.set("script");
+      this.toScript();
     });
   }
 
@@ -351,18 +378,15 @@ export class Studio {
     const page = lore.find((page) => page.file === file);
     batch(() => {
       if (character) {
-        this.topic.set({ kind: "character", id: character.id });
-        this.workspace.set("world");
+        this.person.set(character.id);
+        this.open("cast");
       } else if (page) {
-        this.topic.set({ kind: "page", id: page.file });
-        this.workspace.set("world");
+        this.page.set(page.file);
+        this.open("notes");
       } else if (file.endsWith(".scene.md")) {
         this.openScene(file);
-      } else if (file === "theme.json") {
-        this.workspace.set("look");
       } else {
-        this.topic.set({ kind: "variables" });
-        this.workspace.set("world");
+        this.open(file === "theme.json" ? "look" : "variables");
       }
       this.#turnTo(file, at, true);
     });
@@ -371,7 +395,7 @@ export class Studio {
   /** Opens a line of a scene for somebody else than the writer. The keyboard stays where it is. */
   lead(file: string, at: Position): void {
     batch(() => {
-      this.workspace.set("script");
+      this.toScript();
       this.follow(file, at);
       this.look(file, at);
     });

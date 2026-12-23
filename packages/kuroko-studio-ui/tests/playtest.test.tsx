@@ -7,7 +7,6 @@ import { gameThere, openStudio, ownWindow, picture } from "./game";
 test("a running game is told of changes, and starts anew for a changed screen", async () => {
   const studio = await openStudio();
   const { app } = studio;
-  await app.press("Stage and script");
   await app.waitFor("id:stage");
   await ownWindow(app, "line");
 

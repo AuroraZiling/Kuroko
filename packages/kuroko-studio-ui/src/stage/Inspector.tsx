@@ -6,7 +6,7 @@ import { directiveIcon, directiveName, directiveTitle } from "../script/directiv
 import { change, type Passage, passage } from "../script/passage";
 import type { DocNode } from "../native/types";
 import type { Studio } from "../studio";
-import { Empty, Icon, type IconName } from "../ui";
+import { Icon, type IconName } from "../ui";
 
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
 const child = (block: DocNode, type: string) => block.content?.find((node) => node.type === type);
@@ -23,13 +23,15 @@ export function Inspector(props: { studio: Studio }): JSX.Element {
     return "none";
   };
   return (
-    <View class="flex-1">
+    <View class="mx-4 flex-1 border-t border-border">
       <If when={kind() === "none"}>
-        <Empty icon="panel" title="Nothing to set here" hint="Put the caret in a line somebody says, or on a card of the staging." />
+        <Text class="pt-4 text-center text-note text-pretty text-faint">
+          Put the caret in a line somebody says, or on a card of the staging, to change how it is done.
+        </Text>
       </If>
       <If when={kind() !== "none"}>
         <Scroll class="flex-1">
-          <View class="gap-3 px-4 py-3.5">
+          <View class="gap-3 py-4">
             <If when={kind() === "line"} else={<CardAt studio={studio} at={at()!} />}>
               <LineAt studio={studio} at={at()!} />
             </If>
@@ -44,7 +46,7 @@ function Title(props: { icon: IconName; title: string }): JSX.Element {
   return (
     <View class="flex-row items-center gap-2 pb-0.5">
       <Icon name={props.icon} size="sm" class="tint-muted-foreground" />
-      <Text role="header" class="text-sm font-semibold text-foreground">{props.title}</Text>
+      <Text role="header" class="text-body font-semibold text-foreground">{props.title}</Text>
     </View>
   );
 }

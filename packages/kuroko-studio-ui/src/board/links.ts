@@ -1,4 +1,4 @@
-// How the ways between the parts of the storyboard are drawn.
+// How the ways between the parts of the story map are drawn.
 
 import type { CanvasNumber, Path2D } from "nsh";
 

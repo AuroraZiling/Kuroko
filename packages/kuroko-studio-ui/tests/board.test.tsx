@@ -53,12 +53,14 @@ async function openBoard(options = {}) {
   studio = await openStudio({ reducedMotion: true, ...options });
   await studio.write("scenes/ch03_letters.scene.md", LETTERS);
   const { app } = studio;
-  await app.press("Storyboard");
+  // So wide that the whole map fits as large as it is.
+  await app.setViewport(1640, 920);
+  await app.press("Story map");
   await app.waitFor(card("What the letters say"));
   return app;
 }
 
-test("the storyboard shows how the story branches", async () => {
+test("the story map shows how the story branches", async () => {
   const app = await openBoard();
   await app.waitFor("3 endings");
   await app.wait(200);
@@ -77,11 +79,13 @@ test("a part is opened where it is written", async () => {
   await app.press(card("Until It Goes Out"));
   // Chosen, and nothing else.
   expect(app.count("label:Scene")).toBe(0);
+  // So long that the next press is not the second of a double click.
+  await app.wait(600);
   await twice(app, card("Until It Goes Out"));
   await app.waitFor("label:Scene");
   await app.waitUntil(() => app.texts().includes("You'd miss it on purpose?"));
-  // Back on the board, it is where the caret is.
-  await app.press("Storyboard");
+  // Back on the map, it is where the caret is.
+  await app.press("Story map");
   await app.press(card("Yours"));
   await app.keyboard.press("Enter");
   await app.waitUntil(() => app.texts().includes("Nothing more."));
@@ -105,7 +109,7 @@ test("a part stays where it is put", async () => {
   expect(await put()).toEqual([x, y + nudge]);
 });
 
-test("the keys lead around the storyboard", async () => {
+test("the keys lead around the story map", async () => {
   const app = await openBoard();
   if (await windowed(app, "the arrow keys")) {
     await app.press(card("Closing Time"));
@@ -113,7 +117,7 @@ test("the keys lead around the storyboard", async () => {
     await app.keyboard.press("ArrowRight");
     await app.keyboard.press("Enter");
     await app.waitUntil(() => app.texts().includes("Outside, the wind has the hill to itself."));
-    await app.press("Storyboard");
+    await app.press("Story map");
   }
   await app.press("label:Zoom out");
   await app.waitFor("80%");
@@ -132,7 +136,7 @@ test("the keys lead around the storyboard", async () => {
   await app.waitUntil(() => app.texts().some((line) => line.includes("Morning.")));
 });
 
-test("the wheel moves the storyboard, and zooms with Ctrl", async () => {
+test("the wheel moves the story map, and zooms with Ctrl", async () => {
   const app = await openBoard();
   if (await windowed(app, "the wheel")) return;
   await app.waitFor("100%");

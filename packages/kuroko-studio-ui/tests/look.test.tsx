@@ -5,7 +5,7 @@ import { type Opened, openStudio, picture } from "./game";
 let studio: Opened;
 beforeEach(async () => {
   studio = await openStudio({ reducedMotion: true });
-  await studio.app.press("Theme and export");
+  await studio.app.press("Look");
   await studio.app.waitFor("label:Noir");
 });
 afterEach(() => studio.end());
@@ -79,6 +79,8 @@ test("values on screen are named, added and moved", async () => {
 
 test("the title of the game", async () => {
   const { app } = studio;
+  await app.press("Share");
+  await app.waitFor("label:Title of the game");
   await app.clear("label:Title of the game");
   await app.type("label:Title of the game", "The First Lamp");
   await app.submit("label:Title of the game");

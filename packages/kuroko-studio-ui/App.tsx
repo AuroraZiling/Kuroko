@@ -112,7 +112,7 @@ mount(() => (
   <Window
     id="main"
     title={studio() ? `${studio()!.snapshot().manifest.title} — Kuroko Studio` : "Kuroko Studio"}
-    titleBar={{ style: "hidden" }}
+    titleBar={{ style: "hidden", height: 48 }}
     defaultSize={{ width: 1480, height: 920 }}
     minSize={{ width: 1024, height: 640 }}
     restoreBounds

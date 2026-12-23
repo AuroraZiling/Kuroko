@@ -6,23 +6,36 @@ import { type Opened, openStudio, picture, twice, until } from "./game";
 let studio: Opened;
 afterEach(() => studio.end());
 
-test("the keys lead through the workspaces", async () => {
+test("the keys lead to every part of the game", async () => {
   studio = await openStudio({ reducedMotion: true });
   const { app } = studio;
-  await app.keyboard.press("mod+1");
-  await app.waitFor("label:New character");
-  await app.keyboard.press("mod+2");
+  const parts = ["label:New character", "Backgrounds", "Ambience", "label:New page", "New variable", "label:Noir"];
+  for (const [index, shows] of parts.entries()) {
+    await app.keyboard.press(`mod+${index + 2}`);
+    await app.waitFor(shows);
+    // The stage stays beside them.
+    expect(app.shows("id:stage")).toBe(true);
+  }
+  await app.keyboard.press("mod+8");
   await app.waitFor("2 endings");
-  await app.keyboard.press("mod+4");
-  await app.waitFor("label:Noir");
-  await app.keyboard.press("mod+3");
+  await app.keyboard.press("mod+1");
   await app.waitFor("label:Scene");
+  // The list of the scenes comes and goes; the keys work from within the script as well.
+  await app.press("text:/^Forty years/");
+  await app.keyboard.press("mod+b");
+  await app.waitFor("label:Hide the list");
+  await app.keyboard.press("mod+b");
+  await app.waitUntil(() => !app.shows("label:Hide the list"));
+  await app.keyboard.press("mod+shift+m");
+  await app.waitFor("label:Missing files");
+  await app.keyboard.press("mod+shift+m");
+  await app.waitUntil(() => !app.shows("label:Missing files"));
 });
 
-test("a part on the storyboard opens in the script", async () => {
+test("a part on the story map opens in the script", async () => {
   studio = await openStudio({ reducedMotion: true });
   const { app } = studio;
-  await app.press("Storyboard");
+  await app.press("Story map");
   await twice(app, "label:/^Until It Goes Out/");
   await app.waitFor("label:Scene");
   await app.waitUntil(() => app.texts().includes("Until It Goes Out"));
@@ -49,16 +62,17 @@ test("the menu of the game sets the look and closes the game", async () => {
   studio = await openStudio({ reducedMotion: true });
   const { app } = studio;
   await app.press("The Last Lamp on Lantern Hill");
+  await app.waitFor("Dark");
   await app.press("Dark");
   await app.wait(200);
   await picture(app, "script-dark");
-  await app.press("Bible and cast");
+  await app.press("Cast");
   await app.wait(300);
   await picture(app, "world-dark");
-  await app.press("Storyboard");
+  await app.press("Story map");
   await app.wait(200);
   await picture(app, "board-dark");
-  await app.press("Theme and export");
+  await app.press("Look");
   await app.wait(400);
   await picture(app, "look-dark");
   await app.press("label:Ways to play");
@@ -66,6 +80,7 @@ test("the menu of the game sets the look and closes the game", async () => {
   await picture(app, "play-menu-dark");
   await app.keyboard.press("Escape");
   await app.press("The Last Lamp on Lantern Hill");
+  await app.waitFor("Close the game");
   await app.press("Close the game");
   await app.waitFor("New game");
   await picture(app, "welcome-dark");
@@ -98,11 +113,11 @@ test("edits are back when Studio ended before they were saved", async () => {
 test("a file that is no text is a problem of its own", async () => {
   studio = await openStudio({ reducedMotion: true });
   const { app, folder, write } = studio;
-  await app.keyboard.press("mod+3");
   // Two characters as GBK has them, which many editors in China save.
   await writeFile(`${folder}/scenes/ch03.scene.md`, new Uint8Array([0x23, 0x23, 0x20, 0x61, 0x0a, 0xcf, 0xc8, 0xdd, 0x85, 0x0a]));
   const problem = "label:/^error: the file is not UTF-8 text, scenes.ch03.scene.md line 2/";
-  await app.press("label:Problems and unresolved assets");
+  await app.waitFor("label:1 problem");
+  await app.press("label:1 problem");
   await app.waitFor(problem);
   await app.press(problem);
   await app.waitFor("scenes/ch03.scene.md cannot be shown");

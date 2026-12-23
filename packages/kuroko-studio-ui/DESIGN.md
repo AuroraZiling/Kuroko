@@ -18,28 +18,43 @@ it is not needed.
 
 ## Layout
 
-A bar of 40 points holds the game's menu, the four workspaces, the search and the play button. Below it each workspace
-is a set of docks the writer arranges; their arrangement is kept per workspace. The window is 1480 × 920 at first and
-not smaller than 1024 × 640.
+Everything has one place, and stays there. The window is 1480 × 920 at first and not smaller than 1024 × 640.
 
-| Workspace | Left | Middle | Right | Bottom |
-|---|---|---|---|---|
-| Bible and cast | Cast, lorebook | A card or page, variables | | |
-| Storyboard | | The parts of the story and the ways between them | | |
-| Stage and script | Scenes, assets | The script | Stage, details | Problems, unresolved assets (closed) |
-| Theme and export | Theme, values on screen | Preview | Export | |
+- **The bar**, 48 points: the game's menu and whether it is saved; the two views, Write and Story map; the stage's
+  switch, the search, Share and Play.
+- **The rail**, 80 points at the left: the parts a game is made of, and at its foot what is wrong with it. An item of
+  the rail has its name under its icon. Pressing the one that is open shows or hides its list.
+- **The panel**, all the rest: a list, a page and the stage, side by side. The page and the stage share the room, about
+  half each. The lines between them can be dragged; list and stage can be hidden. Sizes and what is hidden are kept.
+
+| Part | List | Page |
+|---|---|---|
+| Scenes | The scenes and their labels (closed at first) | The script |
+| Cast | The characters | One character |
+| Pictures | Backgrounds, event pictures, masks, videos | The script, to put them in |
+| Sound | Music, ambience, sounds, voices | The script, to put them in |
+| Notes | The pages | One page |
+| Variables | | The table |
+| Look | | The theme, the values on screen |
+
+The stage stays beside every page, at the line of the caret. Beside the script it has the details of that line below
+it. The story map has the panel to itself. Problems open as a drawer under either, on what there is to look at: what is
+wrong, or else the files that are missing. Missing files are no problem and are not counted as one.
+
+A page fits its room. The script is never wider than 960 points, so that its lines stay readable without the stage;
+below 460 its speakers stand over their lines. Below 560 the two sides of a page of notes stand one above the other.
 
 ## Playing
 
-Play is at once: the game opens in Studio's window, over the workspaces, which wait as they were left. A bar of the same
-40 points stays, with the way back at its left. Under it everything is the game's: its theme, its font, its menus, its
+Play is at once: the game opens in Studio's window, over everything else, which waits as it was left. A bar of the same
+48 points stays, with the way back at its left. Under it everything is the game's: its theme, its font, its menus, its
 keys. It takes in every edit while it is played, and when it is left the caret is at the line the story was at. Its saves
 and settings are kept with Studio's own, apart from those of the exported game.
 
 What a game's own TSX does is stood in for there. That runs only in a window of its own, a program that Studio packages
 first and that cannot take Studio down with it. The game is played in one place at a time.
 
-## The storyboard
+## The story map
 
 A card is a part of the story (a label), 216 × 60. Its first line has its title and how many lines are in it, its second
 what is odd about it, else its ending, else its scene. A line is every way from one card to another, and the words on it
@@ -59,12 +74,18 @@ Where cards were put by hand is kept in `.cache/flow-layout.json`. The script kn
 
 | Step | Points | Use |
 |---|---|---|
-| `text-xs` | 12 | Labels, tabs, hints, details |
-| `text-sm` | 14 | Controls, rows, forms |
-| `text-base` | 16 | The script, pages, titles of dialogs |
-| `text-xl` and up | 20 | Titles of scenes and cards |
+| `text-note` | 13 | Names on the rail, labels, hints, details |
+| `text-body` | 15 | Controls, rows, forms, the source |
+| `text-lead` | 17 | Titles of sections and dialogs, pages of notes |
+| `text-script` | 17 on 28 | The script |
+| `text-heading` | 20 | Titles in the script |
+| `text-title` | 26 | The name of a character, the start screen |
 
-Controls are 28 (`sm`) or 32 (`md`) points high, rows 28, tabs 32, headings of panels 36. Space is 4, 6, 8, 12, 16, 24.
+They are defined in `nsh.json` and are the only ones. The stage is no part of this: there the player's own scale holds.
+
+Buttons are 32 (`sm`), 36 (`md`) or 44 (`lg`) points high, fields and rows of lists 36, rows of menus 32, headings of
+panels 48, items of the rail 56. Icon buttons are 28 or 32. Space is 4, 6, 8, 12, 16, 24. One button of a screen is
+`primary`; beside the bar's Play that is what an empty page asks for.
 
 ## Tokens
 
@@ -73,13 +94,16 @@ swatches) are data and come through `style`.
 
 | Token | Role |
 |---|---|
-| `background` | The bar, tab strips, around the stage |
-| `panel` | Panels |
+| `background` | The bar and the rail |
+| `panel` | The panel, with list, page and stage |
 | `card`, `popover`, `field` | Cards, what floats, what is typed in |
-| `muted` | Tracks, quiet cards in the script |
+| `muted` | Quiet cards in the script |
+| `track`, `raised` | What tabs lie on, and the one that is open |
 | `foreground`, `muted-foreground`, `faint` | Text, its labels, its details |
 | `border`, `input` | Hairlines, edges of controls |
-| `hover`, `press`, `chosen` | Washes over any surface |
+| `hover`, `press` | Washes over any surface |
+| `selected` | The wash of what is open: on the rail, in a list |
+| `chosen` | The wash, of the accent, of what is chosen among cards, or where a file would land |
 | `accent` | The main action, what is chosen, the caret. Persimmon |
 | `success`, `warning`, `destructive` | Done and endings, missing and to look at, broken and taking away |
 | `ring` | The keyboard's focus |
@@ -118,15 +142,16 @@ file's last version stays in `.cache/recovered`.
 | Menu, select, popover opens | Down 4 points and in, fast; out, it fades | At once |
 | Dialog and search open | Fade with their veil | Same |
 | Tooltip | Fades, fast, after a rest of the pointer | Same |
-| Workspace, editor mode, view changes | The mark slides to the new one | At once |
+| View, editor mode, a tab changes | The mark slides to the new one | At once |
+| Part of the game, list, stage, drawer changes | None: it is there at once | |
 | Switch turns | Thumb slides, base | At once |
-| The storyboard is dragged, a card on it | Follows the pointer, and the lines follow the card | Same |
-| The storyboard scrolls, zooms by a notch | Glides there around the pointer, fast; a touchpad moves it directly | At once |
-| The storyboard goes to a part, shows everything | Travels there, base | At once |
+| The story map is dragged, a card on it | Follows the pointer, and the lines follow the card | Same |
+| The story map scrolls, zooms by a notch | Glides there around the pointer, fast; a touchpad moves it directly | At once |
+| The story map goes to a part, shows everything | Travels there, base | At once |
 | Cards find new places | Slide there with their lines, base | At once |
 | A card or a line is chosen | Its edge and its lines take the accent, fast | Same |
 | Notice comes, goes | Up 12 points and in, base; out, it fades | At once |
-| Panels are resized, tabs dragged | Follow the pointer; the place to drop is outlined | Same |
+| Panes are resized | Follow the pointer | Same |
 | A block of the script is dragged | A copy of its words at the pointer, a line where it lands | Same |
 | Files are dragged over a card | The card takes the accent, fast | Same |
 | Somebody is dragged on the stage | They follow the pointer, and hold on to the script's named places | Same |
@@ -140,7 +165,11 @@ file's last version stays in `.cache/recovered`.
 
 | Keys | Do |
 |---|---|
-| Ctrl+1 to Ctrl+4 | The workspaces |
+| Ctrl+1 to Ctrl+7 | The parts of the game, as the rail has them |
+| Ctrl+8 | The story map |
+| Ctrl+B | Shows or hides the list |
+| Ctrl+Shift+B | Shows or hides the stage |
+| Ctrl+Shift+M | Problems and missing files |
 | Ctrl+K | Find a line, a label, a character, a page |
 | Ctrl+S | Save everything |
 | F5, Shift+F5 | Play from the title, from the line at the caret |
@@ -148,9 +177,9 @@ file's last version stays in `.cache/recovered`.
 | `/`, `@`, `{` in the script | Staging and story, a character's line, a tag inside a line |
 | Ctrl+Enter in the script | The form of the card or line at the caret |
 | Alt+Up, Alt+Down in the script | Move the block |
-| Arrows on the storyboard | To the part in that direction; with Alt they move the card |
+| Arrows on the story map | To the part in that direction; with Alt they move the card |
 | Enter on a card or on the words of a line | Opens where it is written |
-| Plus, minus, 0 on the storyboard | Nearer, farther, the whole story |
+| Plus, minus, 0 on the story map | Nearer, farther, the whole story |
 | Space, Page Up on the stage | On, and back |
 | Arrows on somebody on the stage | Move them by a hundredth, with Shift by five |
 
@@ -161,3 +190,5 @@ Ctrl is Command on a Mac. Everything is also a stop of Tab, and says its name an
 Buttons say what they do ("Export for Web"), and a message says what happened and what is left to do. A notice goes by
 itself, unless it offers something or says what still goes on: then it stays until it is answered or no longer true. The
 files' own words (`@show`, `label`) are used where the writer will meet them in the source, and plain ones elsewhere.
+
+An empty page says what belongs there, and has the button that makes the first one.

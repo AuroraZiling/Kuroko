@@ -8,7 +8,6 @@ const LETTER = "A single envelope. No stamp, no sender. The address is one line,
 let studio: Opened;
 beforeEach(async () => {
   studio = await openStudio({ reducedMotion: true });
-  await studio.app.press("Stage and script");
   await studio.app.waitFor("label:Scene");
   await studio.app.waitFor("id:stage");
 });

@@ -119,7 +119,7 @@ export interface SceneInfo {
 
 // `flow.rs`
 
-/** The storyboard. */
+/** The story map. */
 export interface Flow {
   parts: Part[];
   ways: Way[];
@@ -129,7 +129,7 @@ export interface Flow {
   card: [number, number];
 }
 
-/** A label, as a card of the storyboard. */
+/** A label, as a card of the story map. */
 export interface Part {
   id: string;
   title: string;

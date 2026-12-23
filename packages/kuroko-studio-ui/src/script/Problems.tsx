@@ -2,23 +2,47 @@ import { type JSX, List, Text, View } from "nsh";
 import { Button as Base } from "nsh/base";
 
 import { pickAsset } from "../files";
+import type { Problem } from "../native/types";
 import type { Studio } from "../studio";
 import { Empty, Icon, IconButton, RING } from "../ui";
 
-const ROW = `h-8 flex-1 flex-row items-center gap-2.5 rounded-(--radius-control) px-2 transition-colors duration-120 hover:bg-hover active:bg-press ${RING}`;
+const ROW = `h-9 flex-1 flex-row items-center gap-2.5 rounded-(--radius-control) px-2 transition-colors duration-120 hover:bg-hover active:bg-press ${RING}`;
 
-/** What the checks found, everywhere in the game. */
+/** What the kinds of files are called. */
+const KINDS: Record<string, string> = {
+  bg: "Background",
+  cg: "Event picture",
+  sprite: "Character",
+  mask: "Mask",
+  video: "Video",
+  bgm: "Music",
+  bgs: "Ambience",
+  se: "Sound",
+  voice: "Voice",
+};
+
+/** The code of a file that is not there: those have a list of their own. */
+const MISSING = "KRK-W001";
+
+/** What the checks found, everywhere in the game, but for the files still to be made. The worst come first. */
+export function problemsOf(studio: Studio): Problem[] {
+  return studio
+    .snapshot()
+    .problems.filter((problem) => problem.code !== MISSING)
+    .toSorted((a, b) => Number(a.severity !== "error") - Number(b.severity !== "error"));
+}
+
+/** What is wrong with the game. */
 export function Problems(props: { studio: Studio }): JSX.Element {
   const { studio } = props;
-  const problems = () =>
-    studio.snapshot().problems.toSorted((a, b) => Number(a.severity !== "error") - Number(b.severity !== "error"));
+  const problems = () => problemsOf(studio);
   return (
     <View class="flex-1">
       <If when={studio.snapshot().broken}>
         {(why) => (
           <View class="flex-row items-center gap-2 border-b border-border bg-destructive/10 px-3 py-2">
             <Icon name="error" size="sm" class="tint-destructive" />
-            <Text class="flex-1 text-sm text-foreground">{why()}</Text>
+            <Text class="flex-1 text-body text-foreground">{why()}</Text>
           </View>
         )}
       </If>
@@ -31,7 +55,7 @@ export function Problems(props: { studio: Studio }): JSX.Element {
         accessibilityLabel="Problems"
         each={problems()}
         keyExtractor={(problem, index) => `${problem.file}:${problem.range.start.line}:${problem.code}:${index}`}
-        estimatedItemSize={32}
+        estimatedItemSize={36}
       >
         {(problem) => (
           <Base
@@ -44,10 +68,10 @@ export function Problems(props: { studio: Studio }): JSX.Element {
               size="sm"
               class={problem().severity === "error" ? "tint-destructive" : "tint-warning"}
             />
-            <Text class="truncate shrink text-sm text-foreground">{problem().message}</Text>
-            <Text class="truncate flex-1 text-xs text-muted-foreground">{problem().help ?? ""}</Text>
-            <Text class="font-mono text-xs text-faint">{problem().code}</Text>
-            <Text class="text-xs text-faint tabular-nums">{`${problem().file}:${problem().range.start.line + 1}`}</Text>
+            <Text class="truncate shrink text-body text-foreground">{problem().message}</Text>
+            <Text class="truncate flex-1 text-note text-muted-foreground">{problem().help ?? ""}</Text>
+            <Text class="font-mono text-note text-faint">{problem().code}</Text>
+            <Text class="text-note text-faint tabular-nums">{`${problem().file}:${problem().range.start.line + 1}`}</Text>
           </Base>
         )}
       </List>
@@ -67,25 +91,27 @@ export function Unresolved(props: { studio: Studio }): JSX.Element {
       <List
         class={missing().length === 0 ? "hidden" : "flex-1"}
         contentClass="px-1.5 py-1.5"
-        accessibilityLabel="Unresolved assets"
+        accessibilityLabel="Missing files"
         each={missing()}
         keyExtractor={(asset) => `${asset.kind}:${asset.key}`}
-        estimatedItemSize={32}
+        estimatedItemSize={36}
       >
         {(asset) => (
           <View class="flex-row items-center gap-1">
             <Base
-              accessibilityLabel={`${asset().kind} ${asset().key}, used ${asset().uses} times`}
+              accessibilityLabel={`${KINDS[asset().kind] ?? asset().kind} ${asset().key}, used ${asset().uses === 1 ? "once" : `${asset().uses} times`}`}
               onPress={() => asset().file !== null && studio.go(asset().file!, { line: asset().line, column: 0 })}
               class={ROW}
             >
-              <Text class="w-12 font-mono text-xs text-faint">{asset().kind}</Text>
-              <Text class="truncate shrink-0 text-sm text-foreground">{asset().key}</Text>
-              <Text class="truncate flex-1 text-xs text-muted-foreground">{asset().description ?? ""}</Text>
-              <Text class="truncate max-w-80 font-mono text-xs text-faint">{asset().expected[0] ?? ""}</Text>
-              <Text class="text-xs text-faint tabular-nums">{asset().uses === 1 ? "once" : `${asset().uses} times`}</Text>
+              <Text class="w-24 text-note text-muted-foreground">{KINDS[asset().kind] ?? asset().kind}</Text>
+              <Text class="truncate shrink-0 text-body text-foreground">{asset().key}</Text>
+              <Text class="truncate flex-1 text-note text-muted-foreground">{asset().description ?? ""}</Text>
+              <Text class="truncate max-w-80 font-mono text-note text-faint">{asset().expected[0] ?? ""}</Text>
+              <Text class="w-14 text-right text-note text-faint tabular-nums">
+                {asset().uses === 1 ? "once" : `${asset().uses} times`}
+              </Text>
             </Base>
-            <If when={asset().kind !== "sprite"}>
+            <If when={asset().kind !== "sprite"} else={<View class="w-7" />}>
               <IconButton
                 size="sm"
                 icon="export"

@@ -21,6 +21,7 @@ kuroko-vm = { path = "crates/kuroko-vm" }
 # Native Shell
 nsh-base = "0.10.1"
 nsh-core = "0.10.1"
+nsh-gpu = "0.10.1"
 
 # Studio: watching, searching and playing a game
 notify = "9.0.1"
@@ -33,7 +34,15 @@ interprocess = "2.4"
 png = "0.18"
 schemars = "1"
 
-# Pictures of the stage
+# The stage on the graphics card: its pictures, and the cards that stand in for
+# missing ones
+bytemuck = { version = "1.25", features = ["derive"] }
+cosmic-text = "0.19"
+image = { version = "0.25", default-features = false, features = ["jpeg", "png", "webp"] }
+pollster = "0.4"
+tiny-skia = "0.12"
+
+# Pictures of Studio's window
 windows = "0.62"
 
 # Data formats

@@ -1,0 +1,33 @@
+[package]
+name = "kuroko-stage-gpu"
+description = "Draws Kuroko's stage on the graphics card: as an NSH view, and as a picture without a window."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+bytemuck.workspace = true
+cosmic-text.workspace = true
+image.workspace = true
+kuroko-project.workspace = true
+kuroko-vm.workspace = true
+log.workspace = true
+nsh-core.workspace = true
+nsh-gpu.workspace = true
+pollster.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tiny-skia.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[[test]]
+name = "stage"
+path = "tests/stage/main.rs"

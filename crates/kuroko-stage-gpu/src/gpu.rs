@@ -1,0 +1,492 @@
+//! The programs of the stage on one device, and drawing with them.
+
+use std::{collections::HashMap, num::NonZeroU64, sync::Arc};
+
+use bytemuck::{Pod, Zeroable};
+use nsh_gpu::wgpu;
+
+use crate::shelf::{Pixels, Texture};
+
+/// The format of pictures, and of what is put together from them.
+pub(crate) const PICTURE: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+/// The parameters of a program take less than this, and every device can bind
+/// a buffer at its multiples.
+const STRIDE: u64 = 256;
+
+/// What draws.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum Program {
+    Backdrop,
+    Sprite,
+    Layer,
+    Veil,
+    Bend,
+    Grade,
+    Rain,
+    Snow,
+    Sakura,
+    Dust,
+}
+
+impl Program {
+    /// Those that draw on the view.
+    const STAGE: [Program; 9] = {
+        use Program::*;
+        [
+            Backdrop, Sprite, Veil, Bend, Grade, Rain, Snow, Sakura, Dust,
+        ]
+    };
+
+    /// Its source, vertex and fragment functions, and whether it draws over
+    /// what is there.
+    fn parts(self) -> (&'static str, &'static str, &'static str, bool) {
+        const WEATHER: &str = include_str!("shaders/weather.wgsl");
+        const FILM: &str = include_str!("shaders/film.wgsl");
+        match self {
+            Program::Backdrop => {
+                let source = include_str!("shaders/backdrop.wgsl");
+                (source, "vertex", "fragment", true)
+            }
+            Program::Sprite => {
+                let source = include_str!("shaders/sprite.wgsl");
+                (source, "vertex", "fragment", true)
+            }
+            Program::Layer => {
+                let source = include_str!("shaders/layer.wgsl");
+                (source, "vertex", "fragment", true)
+            }
+            Program::Veil => {
+                let source = include_str!("shaders/veil.wgsl");
+                (source, "vertex", "fragment", true)
+            }
+            Program::Bend => (FILM, "vertex", "bend", false),
+            Program::Grade => (FILM, "vertex", "grade", false),
+            Program::Rain => (WEATHER, "rain", "rain_color", true),
+            Program::Snow => (WEATHER, "snow", "snow_color", true),
+            Program::Sakura => (WEATHER, "sakura", "sakura_color", true),
+            Program::Dust => (WEATHER, "dust", "dust_color", true),
+        }
+    }
+}
+
+/// The parameters of [`Program::Backdrop`].
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Pod, Zeroable)]
+pub(crate) struct BackdropParams {
+    pub(crate) place: [f32; 4],
+    pub(crate) from_fit: [f32; 4],
+    pub(crate) to_fit: [f32; 4],
+    pub(crate) mask_fit: [f32; 4],
+    pub(crate) progress: f32,
+    pub(crate) passage: u32,
+    pub(crate) rest: [f32; 2],
+}
+
+/// The parameters of [`Program::Sprite`].
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Pod, Zeroable)]
+pub(crate) struct SpriteParams {
+    pub(crate) place: [f32; 4],
+    pub(crate) from_fit: [f32; 4],
+    pub(crate) to_fit: [f32; 4],
+    pub(crate) mix: f32,
+    pub(crate) opacity: f32,
+    pub(crate) light: f32,
+    pub(crate) flip: f32,
+}
+
+/// The parameters of [`Program::Bend`] and [`Program::Grade`].
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Pod, Zeroable)]
+pub(crate) struct FilmParams {
+    pub(crate) sepia: f32,
+    pub(crate) blur: f32,
+    pub(crate) vignette: f32,
+    pub(crate) flash: f32,
+    pub(crate) glitch: f32,
+    pub(crate) time: f32,
+    pub(crate) size: [f32; 2],
+}
+
+/// The parameters of the weather.
+#[repr(C)]
+#[derive(Debug, Clone, Copy, Pod, Zeroable)]
+pub(crate) struct WeatherParams {
+    pub(crate) zoom: f32,
+    pub(crate) rest: f32,
+    pub(crate) pan: [f32; 2],
+    pub(crate) aspect: f32,
+    pub(crate) more: f32,
+    pub(crate) stage: [f32; 2],
+    pub(crate) shake: [f32; 2],
+    pub(crate) time: f32,
+    pub(crate) pieces: f32,
+}
+
+/// One use of a program: its parameters are already noted.
+#[derive(Debug, Clone)]
+pub(crate) struct Draw {
+    pub(crate) program: Program,
+    /// Where its parameters are.
+    pub(crate) params: u32,
+    pub(crate) pictures: [Option<Arc<Texture>>; 3],
+    pub(crate) instances: u32,
+}
+
+/// The programs and what they share.
+pub(crate) struct Gpu {
+    pub(crate) device: wgpu::Device,
+    pub(crate) queue: wgpu::Queue,
+    layout: wgpu::BindGroupLayout,
+    pipeline_layout: wgpu::PipelineLayout,
+    sampler: wgpu::Sampler,
+    pipelines: HashMap<(Program, wgpu::TextureFormat), wgpu::RenderPipeline>,
+    /// Stands in where there is no picture: a clear one.
+    blank: Texture,
+    params: wgpu::Buffer,
+    noted: Vec<u8>,
+}
+
+impl Gpu {
+    pub(crate) fn new(device: wgpu::Device, queue: wgpu::Queue) -> Self {
+        let picture = |binding| wgpu::BindGroupLayoutEntry {
+            binding,
+            visibility: wgpu::ShaderStages::FRAGMENT,
+            ty: wgpu::BindingType::Texture {
+                sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                view_dimension: wgpu::TextureViewDimension::D2,
+                multisampled: false,
+            },
+            count: None,
+        };
+        let layout = device.create_bind_group_layout(&wgpu::BindGroupLayoutDescriptor {
+            label: Some("kuroko stage"),
+            entries: &[
+                wgpu::BindGroupLayoutEntry {
+                    binding: 0,
+                    visibility: wgpu::ShaderStages::VERTEX_FRAGMENT,
+                    ty: wgpu::BindingType::Buffer {
+                        ty: wgpu::BufferBindingType::Uniform,
+                        has_dynamic_offset: true,
+                        min_binding_size: None,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 1,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
+                    count: None,
+                },
+                picture(2),
+                picture(3),
+                picture(4),
+            ],
+        });
+        let pipeline_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
+            label: Some("kuroko stage"),
+            bind_group_layouts: &[Some(&layout)],
+            immediate_size: 0,
+        });
+        let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
+            label: Some("kuroko stage"),
+            mag_filter: wgpu::FilterMode::Linear,
+            min_filter: wgpu::FilterMode::Linear,
+            mipmap_filter: wgpu::MipmapFilterMode::Linear,
+            ..Default::default()
+        });
+        let blank = texture(&device, 1, 1, 1, PICTURE).0;
+        let params = params_buffer(&device, 64 * STRIDE);
+        Self {
+            device,
+            queue,
+            layout,
+            pipeline_layout,
+            sampler,
+            pipelines: HashMap::new(),
+            blank,
+            params,
+            noted: Vec::new(),
+        }
+    }
+
+    /// Makes every program ready that draws into `format`, so that none is
+    /// compiled in the middle of a scene.
+    pub(crate) fn warm_up(&mut self, format: wgpu::TextureFormat) {
+        self.pipeline(Program::Layer, PICTURE);
+        for program in Program::STAGE {
+            self.pipeline(program, format);
+        }
+    }
+
+    fn pipeline(&mut self, program: Program, format: wgpu::TextureFormat) {
+        if self.pipelines.contains_key(&(program, format)) {
+            return;
+        }
+        let (source, vertex, fragment, over) = program.parts();
+        let source = format!("{}{source}", include_str!("shaders/common.wgsl"));
+        let label = format!("kuroko {program:?}");
+        let module = self
+            .device
+            .create_shader_module(wgpu::ShaderModuleDescriptor {
+                label: Some(&label),
+                source: wgpu::ShaderSource::Wgsl(source.into()),
+            });
+        let target = wgpu::ColorTargetState {
+            format,
+            blend: over.then_some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+            write_mask: wgpu::ColorWrites::ALL,
+        };
+        let pipeline = self
+            .device
+            .create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+                label: Some(&label),
+                layout: Some(&self.pipeline_layout),
+                vertex: wgpu::VertexState {
+                    module: &module,
+                    entry_point: Some(vertex),
+                    compilation_options: Default::default(),
+                    buffers: &[],
+                },
+                primitive: wgpu::PrimitiveState {
+                    topology: wgpu::PrimitiveTopology::TriangleStrip,
+                    ..Default::default()
+                },
+                depth_stencil: None,
+                multisample: Default::default(),
+                fragment: Some(wgpu::FragmentState {
+                    module: &module,
+                    entry_point: Some(fragment),
+                    compilation_options: Default::default(),
+                    targets: &[Some(target)],
+                }),
+                multiview_mask: None,
+                cache: None,
+            });
+        self.pipelines.insert((program, format), pipeline);
+    }
+
+    /// Notes the parameters of a draw and returns where they are.
+    pub(crate) fn note(&mut self, params: &impl Pod) -> u32 {
+        let at = self.noted.len();
+        self.noted.extend_from_slice(bytemuck::bytes_of(params));
+        self.noted.resize(at + STRIDE as usize, 0);
+        at as u32
+    }
+
+    /// Hands over what was noted. Nothing drawn since the last time may be
+    /// unsubmitted, or it reads these.
+    pub(crate) fn hand_over(&mut self) {
+        if self.noted.len() as u64 > self.params.size() {
+            let size = (self.noted.len() as u64).next_power_of_two();
+            self.params = params_buffer(&self.device, size);
+        }
+        self.queue.write_buffer(&self.params, 0, &self.noted);
+        self.noted.clear();
+    }
+
+    /// Draws `draws` into `target`, over `ground` or over what is there.
+    pub(crate) fn pass(
+        &mut self,
+        encoder: &mut wgpu::CommandEncoder,
+        (target, format): (&wgpu::TextureView, wgpu::TextureFormat),
+        ground: Option<wgpu::Color>,
+        draws: &[Draw],
+    ) {
+        for draw in draws {
+            self.pipeline(draw.program, format);
+        }
+        let groups: Vec<_> = draws.iter().map(|draw| self.group(draw)).collect();
+        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+            label: Some("kuroko stage"),
+            color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                view: target,
+                depth_slice: None,
+                resolve_target: None,
+                ops: wgpu::Operations {
+                    load: ground.map_or(wgpu::LoadOp::Load, wgpu::LoadOp::Clear),
+                    store: wgpu::StoreOp::Store,
+                },
+            })],
+            depth_stencil_attachment: None,
+            timestamp_writes: None,
+            occlusion_query_set: None,
+            multiview_mask: None,
+        });
+        for (draw, group) in draws.iter().zip(&groups) {
+            pass.set_pipeline(&self.pipelines[&(draw.program, format)]);
+            pass.set_bind_group(0, group, &[draw.params]);
+            pass.draw(0..4, 0..draw.instances);
+        }
+    }
+
+    fn group(&self, draw: &Draw) -> wgpu::BindGroup {
+        let view = |i: usize| {
+            let picture = draw.pictures[i].as_deref().unwrap_or(&self.blank);
+            wgpu::BindingResource::TextureView(&picture.view)
+        };
+        let params = wgpu::BufferBinding {
+            buffer: &self.params,
+            offset: 0,
+            size: NonZeroU64::new(STRIDE),
+        };
+        let resources = [
+            wgpu::BindingResource::Buffer(params),
+            wgpu::BindingResource::Sampler(&self.sampler),
+            view(0),
+            view(1),
+            view(2),
+        ];
+        let entries: Vec<_> = resources
+            .into_iter()
+            .zip(0..)
+            .map(|(resource, binding)| wgpu::BindGroupEntry { binding, resource })
+            .collect();
+        self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: None,
+            layout: &self.layout,
+            entries: &entries,
+        })
+    }
+
+    /// Something to draw into and then to draw with.
+    pub(crate) fn canvas(&self, width: u32, height: u32, format: wgpu::TextureFormat) -> Texture {
+        texture(&self.device, width, height, 1, format).0
+    }
+
+    /// Brings a picture to the graphics card, with the smaller ones it is
+    /// drawn from when it is far away.
+    pub(crate) fn upload(&mut self, pixels: &Pixels) -> Texture {
+        let (width, height) = (pixels.width, pixels.height);
+        let (picture, whole) = self.halved(width, height);
+        self.queue.write_texture(
+            whole.as_image_copy(),
+            &pixels.rgba,
+            wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(width * 4),
+                rows_per_image: None,
+            },
+            wgpu::Extent3d {
+                width,
+                height,
+                depth_or_array_layers: 1,
+            },
+        );
+        self.halve(&whole);
+        picture
+    }
+
+    /// Puts pictures over each other into one, from the bottom up, each as
+    /// large as it fits with its foot on the lower edge.
+    pub(crate) fn stack(&mut self, layers: &[Arc<Texture>]) -> Option<Texture> {
+        debug_assert!(self.noted.is_empty(), "a picture is being noted");
+        let (width, height) = layers.first().map(|base| (base.width, base.height))?;
+        let (picture, whole) = self.halved(width, height);
+        let shape = width as f32 / height as f32;
+        let draws: Vec<_> = layers
+            .iter()
+            .map(|layer| {
+                let wide = (layer.aspect() / shape).min(1.0);
+                let high = (shape / layer.aspect()).min(1.0);
+                let place = [(1.0 - wide) / 2.0, 1.0 - high, wide, high];
+                Draw {
+                    program: Program::Layer,
+                    params: self.note(&place),
+                    pictures: [Some(Arc::clone(layer)), None, None],
+                    instances: 1,
+                }
+            })
+            .collect();
+        self.hand_over();
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        let view = level(&whole, 0);
+        let clear = Some(wgpu::Color::TRANSPARENT);
+        self.pass(&mut encoder, (&view, PICTURE), clear, &draws);
+        self.queue.submit([encoder.finish()]);
+        self.halve(&whole);
+        Some(picture)
+    }
+
+    fn halved(&self, width: u32, height: u32) -> (Texture, wgpu::Texture) {
+        let levels = width.max(height).max(1).ilog2() + 1;
+        texture(&self.device, width, height, levels, PICTURE)
+    }
+
+    /// Fills the smaller ones of `whole`, each from the one before.
+    fn halve(&mut self, whole: &wgpu::Texture) {
+        let params = self.note(&[0.0_f32, 0.0, 1.0, 1.0]);
+        self.hand_over();
+        let mut encoder = self.device.create_command_encoder(&Default::default());
+        for small in 1..whole.mip_level_count() {
+            let larger = Texture {
+                view: level(whole, small - 1),
+                width: 1,
+                height: 1,
+                bytes: 0,
+            };
+            let draw = Draw {
+                program: Program::Layer,
+                params,
+                pictures: [Some(Arc::new(larger)), None, None],
+                instances: 1,
+            };
+            let target = level(whole, small);
+            let clear = Some(wgpu::Color::TRANSPARENT);
+            self.pass(&mut encoder, (&target, PICTURE), clear, &[draw]);
+        }
+        self.queue.submit([encoder.finish()]);
+    }
+}
+
+fn level(texture: &wgpu::Texture, level: u32) -> wgpu::TextureView {
+    texture.create_view(&wgpu::TextureViewDescriptor {
+        base_mip_level: level,
+        mip_level_count: Some(1),
+        ..Default::default()
+    })
+}
+
+fn params_buffer(device: &wgpu::Device, size: u64) -> wgpu::Buffer {
+    device.create_buffer(&wgpu::BufferDescriptor {
+        label: Some("kuroko stage"),
+        size,
+        usage: wgpu::BufferUsages::UNIFORM | wgpu::BufferUsages::COPY_DST,
+        mapped_at_creation: false,
+    })
+}
+
+fn texture(
+    device: &wgpu::Device,
+    width: u32,
+    height: u32,
+    levels: u32,
+    format: wgpu::TextureFormat,
+) -> (Texture, wgpu::Texture) {
+    let (width, height) = (width.max(1), height.max(1));
+    let texture = device.create_texture(&wgpu::TextureDescriptor {
+        label: Some("kuroko picture"),
+        size: wgpu::Extent3d {
+            width,
+            height,
+            depth_or_array_layers: 1,
+        },
+        mip_level_count: levels,
+        sample_count: 1,
+        dimension: wgpu::TextureDimension::D2,
+        format,
+        usage: wgpu::TextureUsages::TEXTURE_BINDING
+            | wgpu::TextureUsages::RENDER_ATTACHMENT
+            | wgpu::TextureUsages::COPY_DST,
+        view_formats: &[],
+    });
+    let bytes = u64::from(width) * u64::from(height) * 4;
+    let picture = Texture {
+        view: texture.create_view(&Default::default()),
+        width,
+        height,
+        // The smaller ones take a third of the whole.
+        bytes: if levels > 1 { bytes * 4 / 3 } else { bytes },
+    };
+    (picture, texture)
+}

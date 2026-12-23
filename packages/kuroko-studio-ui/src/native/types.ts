@@ -138,12 +138,33 @@ export interface Part {
   file: string;
   line: number;
   beats: number;
+  /** What is behind everyone as it begins. */
+  picture: Picture | null;
+  /** The first thing that is said. */
+  said: Opening | null;
   endings: string[];
   entry: boolean;
   reachable: boolean;
   dead_end: boolean;
   x: number;
   y: number;
+}
+
+/** What is behind everyone. */
+export interface Picture {
+  kind: "bg" | "cg";
+  key: string;
+  /** `null` while it is still to be made. */
+  file: string | null;
+  /** What it should show. */
+  description: string | null;
+}
+
+/** The line a part begins with. */
+export interface Opening {
+  /** The name of who says it; `null` where nobody speaks. */
+  name: string | null;
+  words: string;
 }
 
 /** A way from one part to another. */

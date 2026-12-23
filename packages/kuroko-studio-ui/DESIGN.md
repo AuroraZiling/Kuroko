@@ -106,19 +106,29 @@ first and that cannot take Studio down with it. The game is played in one place 
 
 ## The story map
 
-A card is a part of the story (a label), 216 × 60. Its first line has its title and how many lines are in it, its second
-what is odd about it, else its ending, else its scene. A line is every way from one card to another, and the words on it
-are what the reader chooses. Cards stand in columns from the start to the endings; what nothing leads to stands below.
+A card is a part of the story (a label), 232 × 236. On top, as wide as the stage, is what is behind everyone when the
+part begins: its own background or event picture, else the one it is reached with, on the shortest way from the start. A
+picture still to be made says what it will show, as on the stage. On the picture stand the signs below, each with its
+words. Under it are the title, the first thing that is said, with who says it, and the scene with how many lines there are.
+
+A line is every way from one card to another, and the words on it are what the reader chooses, on two lines at most. Cards
+stand in columns from the start to the endings; what nothing leads to stands below, and lines between the two pass in the
+room between them, not behind cards.
+
+Below a zoom of 70 % small text cannot be read. A card is then its picture, the signs without words and its title in
+`text-title`, and the lines have no words. The map opens with the whole story in view, as long as such a title can be
+read (45 %). What a card is called for a screen reader is the same at every zoom.
 
 | Sign | Says |
 |---|---|
 | Play, in the accent | The story starts here |
 | Flag, green | An ending |
 | Triangle in `warning` | Nothing leads here (then the edge is dashed too), or the story just stops |
-| Triangle in `destructive` | It leads to a label that is not there |
+| Triangle in `destructive` | A label it leads to is missing |
 | Braces before the words | Only if something is true; a line that needs it always is dashed |
 
-Where cards were put by hand is kept in `.cache/flow-layout.json`. The script knows nothing of it.
+A double click or Enter opens a part in the script. Its menu does too, and leads on to the parts after it. Where cards
+were put by hand is kept in `.cache/flow-layout.json`. The script knows nothing of it.
 
 ## Scale
 
@@ -129,7 +139,7 @@ Where cards were put by hand is kept in `.cache/flow-layout.json`. The script kn
 | `text-lead` | 17 | Titles of sections and dialogs, pages of notes |
 | `text-script` | 17 on 28 | The script |
 | `text-heading` | 20 | Titles in the script |
-| `text-title` | 26 | The name of a character, the start screen |
+| `text-title` | 26 | The name of a character, the start screen, parts of the story map from afar |
 
 They are defined in `nsh.json` and are the only ones. The stage is no part of this: there the player's own scale holds.
 
@@ -201,6 +211,7 @@ file's last version stays in `.cache/recovered`.
 | The story map is dragged, a card on it | Follows the pointer, and the lines follow the card | Same |
 | The story map scrolls, zooms by a notch | Glides there around the pointer, fast; a touchpad moves it directly | At once |
 | The story map goes to a part, shows everything | Travels there, base | At once |
+| Cards change between near and far | None: they are there at once | |
 | Cards find new places | Slide there with their lines, base | At once |
 | A card or a line is chosen | Its edge and its lines take the accent, fast | Same |
 | Notice comes, goes | Up 12 points and in, base; out, it fades | At once |

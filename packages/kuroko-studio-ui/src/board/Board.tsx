@@ -4,7 +4,8 @@ import { Button as Base } from "nsh/base";
 import type { Flow } from "../native/types";
 import type { Studio } from "../studio";
 import { Button, counted, Empty, IconButton, RING, say } from "../ui";
-import { Graph, type GraphRef, missingFrom, partMark } from "./Graph";
+import { missingFrom, partMark } from "./Card";
+import { Graph, type GraphRef } from "./Graph";
 
 const NEARER = 1.25;
 

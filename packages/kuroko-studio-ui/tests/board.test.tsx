@@ -1,6 +1,7 @@
-import { afterEach, expect, test } from "nsh/test";
+import { mkdir, readFile, writeFile } from "fs/promises";
+import { type App, afterEach, expect, test } from "nsh/test";
 
-import { type Opened, openStudio, picture, twice, until, windowed } from "./game";
+import { type Opened, openStudio, picture, STARTER, twice, until, windowed } from "./game";
 
 let studio: Opened;
 afterEach(() => studio.end());
@@ -49,22 +50,74 @@ A thought for later.
 const card = (title: string) => `label:/^${title}, /`;
 const KEPT = ".cache/flow-layout.json";
 
-async function openBoard(options = {}) {
+/** The map of the starter game; with `letters`, of one with parts that something is wrong with. */
+async function openBoard({ letters = false, ...options }: { letters?: boolean; colorScheme?: "light" | "dark" } = {}): Promise<App> {
   studio = await openStudio({ reducedMotion: true, ...options });
-  await studio.write("scenes/ch03_letters.scene.md", LETTERS);
+  if (letters) await studio.write("scenes/ch03_letters.scene.md", LETTERS);
   const { app } = studio;
-  // So wide that the whole map fits as large as it is.
-  await app.setViewport(1640, 920);
+  // So large that the whole map fits as large as it is: what is showing is told without the zoom.
+  await app.setViewport(1640, letters ? 1500 : 920);
   await app.press("Story map");
-  await app.waitFor(card("What the letters say"));
+  await app.waitFor(card(letters ? "What the letters say" : "The Seven O'Clock"));
   return app;
 }
 
-test("the story map shows how the story branches", async () => {
+const POST_OFFICE = "Small hilltop post office, late afternoon light through tall windows, half-packed crates";
+const count = (app: App, text: string) => app.texts().filter((shown) => shown === text).length;
+
+test("a part is shown with its background and how it begins", async () => {
   const app = await openBoard();
-  await app.waitFor("3 endings");
+  await app.waitFor("2 endings");
+  // Still to be drawn: what it will show. Two parts begin with what the part before left there.
+  await app.waitUntil(() => count(app, POST_OFFICE) === 3);
+  expect(app.shows("Country railway platform at night, a single carriage with its windows lit, light rain")).toBe(true);
+  // Who says it, and what they say.
+  expect(app.shows("Rin  You'd miss it on purpose?")).toBe(true);
+  expect(app.shows("Outside, the wind has the hill to itself.")).toBe(true);
+  expect(app.count("label:/^Until It Goes Out, .*, begins: Rin: You'd miss it on purpose\\?$/")).toBe(1);
   await app.wait(200);
   await picture(app, "board");
+
+  // Drawn by now.
+  await mkdir(`${studio.folder}/assets/bg`, { recursive: true });
+  await writeFile(`${studio.folder}/assets/bg/post_office.png`, await readFile(`${STARTER}/assets/bg/title.png`));
+  await app.waitUntil(() => count(app, POST_OFFICE) === 0);
+  // The scene goes on somewhere else.
+  const script = await studio.read("scenes/ch01_post_office.scene.md");
+  await studio.write("scenes/ch01_post_office.scene.md", script.replace("@se paper\n@mode nvl", '@bg attic "The attic"\n@mode nvl').replace("Dear whoever stays last,", "To you,"));
+  await app.waitFor("The attic");
+  await app.waitFor("To you,");
+  await app.wait(300);
+  await picture(app, "board-drawn");
+});
+
+test("from afar, a part is told by its picture and its title", async () => {
+  const app = await openBoard();
+  await app.waitFor("100%");
+  await app.waitFor("Read it together");
+  await app.press("label:Zoom out");
+  await app.waitFor("80%");
+  expect(app.shows("Rin  You'd miss it on purpose?")).toBe(true);
+  await app.press("label:Zoom out");
+  await app.waitFor("64%");
+  await app.waitUntil(() => !app.shows("Rin  You'd miss it on purpose?"));
+  expect(app.shows("Read it together")).toBe(false);
+  expect(app.shows("Until It Goes Out")).toBe(true);
+  // Whoever hears it is told the same.
+  expect(app.count("label:/^Until It Goes Out, .*, begins: Rin: You'd miss it on purpose\\?$/")).toBe(1);
+});
+
+test("the story map shows how the story branches", async () => {
+  const app = await openBoard({ letters: true });
+  await app.waitFor("3 endings");
+  await app.wait(200);
+  await picture(app, "board-letters");
+  await app.press("label:Zoom in");
+  await app.waitFor("Nothing leads here");
+  await app.waitFor("#somewhere is missing");
+  await app.waitFor("No background yet");
+  await app.wait(200);
+  await picture(app, "board-letters-near");
 });
 
 /** Where the first part was put; `null` when nothing was moved. */
@@ -75,7 +128,7 @@ async function put(): Promise<[number, number] | null> {
 }
 
 test("a part is opened where it is written", async () => {
-  const app = await openBoard();
+  const app = await openBoard({ letters: true });
   await app.press(card("Until It Goes Out"));
   // Chosen, and nothing else.
   expect(app.count("label:Scene")).toBe(0);
@@ -110,7 +163,7 @@ test("a part stays where it is put", async () => {
 });
 
 test("the keys lead around the story map", async () => {
-  const app = await openBoard();
+  const app = await openBoard({ letters: true });
   if (await windowed(app, "the arrow keys")) {
     await app.press(card("Closing Time"));
     await app.keyboard.press("ArrowRight");
@@ -119,10 +172,12 @@ test("the keys lead around the story map", async () => {
     await app.waitUntil(() => app.texts().includes("Outside, the wind has the hill to itself."));
     await app.press("Story map");
   }
+  const level = () => app.texts().find((shown) => shown.endsWith("%"));
+  const whole = level();
   await app.press("label:Zoom out");
-  await app.waitFor("80%");
+  await app.waitUntil(() => level() !== whole);
   await app.keyboard.press("0");
-  await app.waitUntil(() => !app.texts().includes("80%"));
+  await app.waitUntil(() => level() === whole);
   await app.press("label:Zoom in");
   await app.press("label:Zoom in");
   await app.wait(300);
@@ -149,7 +204,8 @@ test("the wheel moves the story map, and zooms with Ctrl", async () => {
 });
 
 test("what the reader chooses leads to its line", async () => {
-  const app = await openBoard({ colorScheme: "dark" });
+  const app = await openBoard({ letters: true, colorScheme: "dark" });
+  await app.press("label:Zoom in");
   await app.press("label:/^Open the one with your name, if read_letter/");
   // So long that the next press is not the second of a double click.
   await app.wait(600);

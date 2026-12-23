@@ -192,13 +192,9 @@ impl StudioProject {
     /// The story map: `Flow` of `flow.rs`.
     pub fn flow(&self) -> JsonValue {
         let workspace = &self.workspace;
-        let title = |file: &str| {
-            let scene = workspace.project().scene_in(file)?;
-            Some(scene.title().to_owned())
-        };
         let moved = workspace.cache().map(|folder| flow::moved(&folder));
-        let graph = &workspace.report().graph;
-        json(&Flow::new(graph, title, moved.unwrap_or_default()))
+        let moved = moved.unwrap_or_default();
+        json(&Flow::new(workspace.project(), workspace.report(), moved))
     }
 
     /// Keeps where the author put parts of the story map: `moved` of

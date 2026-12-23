@@ -23,7 +23,7 @@ export interface Link {
 /** Room for the tip of the arrow. */
 const TIP = 7;
 /** How far apart lines are that share a side of a card, at most. */
-const SPREAD = 12;
+const SPREAD = 18;
 
 /** Whether a line goes from the right side of a card to the left one of the other. */
 const leadsOn = (from: Part, to: Part, width: number) => to.x >= from.x + width + 24;

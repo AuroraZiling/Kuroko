@@ -21,8 +21,9 @@ import { follow } from "kuroko-player-ui";
 
 import type { Flow, Part, Way } from "../native/types";
 import type { Studio } from "../studio";
-import { type Commands, ContextMenu, counted, Icon, type IconName, RING, Tooltip } from "../ui";
+import { Icon, RING, Tooltip } from "../ui";
 import { type Box, Camera } from "./camera";
+import { Card, missingFrom } from "./Card";
 import { head, lineOf, type Line, type Link, linksOf, type Point, type Shift, trace, wordsAt } from "./links";
 
 /** A wheel's line, in points. */
@@ -31,25 +32,11 @@ const WHEEL_LINE = 32;
 const DOTS = 24;
 /** How near to a line the pointer has to be. */
 const REACH = 14;
-/** The zoom at which cards can still be read. */
-const READABLE = 0.6;
+/** The zoom below which small text cannot be read: cards show their picture and a large title then. */
+const FAR = 0.7;
+/** The zoom at which the large title can still be read. */
+const READABLE = 0.45;
 const NUDGE = 8;
-
-/** What is wrong with a part, or how the story ends there. */
-export function partMark(part: Part, missing: readonly string[]): { words: string; tone: "bad" | "odd" | "end" } | null {
-  if (missing.length > 0) return { words: `leads to ${missing[0]}, which is missing`, tone: "bad" };
-  if (!part.reachable) return { words: "nothing leads here", tone: "odd" };
-  if (part.dead_end) return { words: "the story stops here", tone: "odd" };
-  if (part.endings.length === 0) return null;
-  return { words: part.endings.length === 1 ? part.endings[0]! : counted(part.endings.length, "ending"), tone: "end" };
-}
-
-/** What a part leads to that is not there. */
-export function missingFrom(flow: Flow, part: number): string[] {
-  const [scene] = flow.parts[part]!.id.split("#");
-  const gone = flow.ways.filter((way) => way.from === part && way.to === null);
-  return gone.map(({ target }) => (target.startsWith(`${scene}#`) ? target.slice(scene!.length) : target));
-}
 
 /** What a way says: the words of its option, else what has to be true. */
 function wordsOf(way: Way): string | null {
@@ -71,6 +58,7 @@ export interface GraphProps {
   flow: Flow;
   /** Somebody looks at it. */
   shown: boolean;
+
   ref: (graph: GraphRef) => void;
 }
 
@@ -78,6 +66,7 @@ export interface GraphProps {
 export function Graph(props: GraphProps): JSX.Element {
   const { studio } = props;
   const camera = new Camera();
+  const far = computed(() => camera.level() < FAR);
   const links = computed(() => linksOf(props.flow));
   const lines = computed(() => new Map(links().map((link) => [link.key, lineOf(link, props.flow.card)])));
   const paths = computed(
@@ -317,7 +306,7 @@ export function Graph(props: GraphProps): JSX.Element {
           ],
         }}
       >
-        <Each of={links().filter((link) => link.ways.some(wordsOf))} key={(link) => link.key}>
+        <Each of={far() ? [] : links().filter((link) => link.ways.some(wordsOf))} key={(link) => link.key}>
           {(link) => (
             <Words
               link={link()}
@@ -333,10 +322,12 @@ export function Graph(props: GraphProps): JSX.Element {
         <Each of={props.flow.parts} key={(part) => part.id}>
           {(part, index) => (
             <Card
+              studio={studio}
               part={part()}
               flow={props.flow}
               missing={missingFrom(props.flow, index())}
               origin={bounds()}
+              far={far()}
               chosen={chosen() === part().id}
               held={held() === part().id}
               shift={shift(part().id)}
@@ -361,106 +352,13 @@ export function Graph(props: GraphProps): JSX.Element {
                 choose(part());
               }}
               onOpen={() => open(part().file, part().line)}
+
               onGo={(id) => cards.get(id)?.focus()}
               onKey={(event) => keys(part(), event)}
             />
           )}
         </Each>
       </View>
-    </View>
-  );
-}
-
-const TONES = {
-  bad: { text: "text-destructive", border: "border-destructive/60" },
-  odd: { text: "text-warning", border: "border-warning/60" },
-  end: { text: "text-muted-foreground", border: "border-border" },
-} as const;
-
-interface CardProps {
-  part: Part;
-  flow: Flow;
-  missing: readonly string[];
-  origin: Point;
-  chosen: boolean;
-  held: boolean;
-  shift: Shift | undefined;
-  drag: { x: AnimatedValue; y: AnimatedValue };
-  ref: (card: ViewRef) => void;
-  onHold: () => void;
-  onPut: (by: Point) => void;
-  onChoose: () => void;
-  onPress: () => void;
-  onOpen: () => void;
-  onGo: (part: string) => void;
-  onKey: (event: KeyEvent) => void;
-}
-
-function Card(props: CardProps): JSX.Element {
-  const mark = () => partMark(props.part, props.missing);
-  const next = () => {
-    const from = props.flow.parts.indexOf(props.part);
-    const to = props.flow.ways.filter((way) => way.from === from && way.to !== null).map((way) => props.flow.parts[way.to!]!);
-    return [...new Set(to)];
-  };
-  const icon = (): { name: IconName; class: string } => {
-    if (props.part.entry) return { name: "play", class: "tint-accent" };
-    if (mark()?.tone === "bad" || mark()?.tone === "odd") return { name: "warning", class: mark()!.tone === "bad" ? "tint-destructive" : "tint-warning" };
-    return props.part.endings.length > 0 ? { name: "flag", class: "tint-success" } : { name: "label", class: "tint-faint" };
-  };
-  const label = () =>
-    [
-      props.part.title,
-      props.part.scene,
-      counted(props.part.beats, "line"),
-      props.part.entry && "the story starts here",
-      mark()?.words,
-      next().length > 0 && `leads to ${next().map((part) => part.title).join(", ")}`,
-    ]
-      .filter(Boolean)
-      .join(", ");
-  const commands = (): Commands => [
-    { label: "Open in the script", icon: "speech", keys: "Enter", run: props.onOpen },
-    ...(next().length > 0 ? [null] : []),
-    ...next().map((part) => ({ label: `Go on to ${part.title}`, icon: "jump" as const, run: () => props.onGo(part.id) })),
-  ];
-  const by = (shift: Shift | undefined, axis: "x" | "y"): AnimatedNode | number => shift?.[axis] ?? 0;
-  return (
-    <View
-      class={`absolute ${props.held ? "z-10" : ""}`}
-      style={{
-        left: props.part.x - props.origin.x,
-        top: props.part.y - props.origin.y,
-        width: props.flow.card[0],
-        height: props.flow.card[1],
-        translate: [by(props.shift, "x"), by(props.shift, "y")],
-      }}
-    >
-      <ContextMenu commands={commands()} class="flex-1">
-        <View
-          focusable
-          role="button"
-          ref={props.ref}
-          accessibilityLabel={label()}
-          accessibilityHint="Enter opens it in the script, the arrow keys go to its neighbours, with Alt they move it"
-          pan={props.drag}
-          onPanStart={props.onHold}
-          onPanEnd={({ value }) => props.onPut({ x: value?.x ?? 0, y: value?.y ?? 0 })}
-          onFocus={props.onChoose}
-          onPress={({ clickCount }) => (clickCount === 1 ? props.onPress() : props.onOpen())}
-          onKeyDown={props.onKey}
-          class={`flex-1 justify-center gap-1 rounded-(--radius-card) border bg-card px-3 transition-[background-color,border-color,box-shadow] duration-120 hover:bg-muted ${
-            props.chosen ? "border-accent" : (TONES[mark()?.tone ?? "end"].border)
-          } ${props.held ? "cursor-grabbing shadow-lg" : "cursor-pointer shadow-xs"} ${props.part.reachable ? "" : "border-dashed"} ${RING}`}
-        >
-          <View class="flex-row items-center gap-2">
-            <Icon name={icon().name} size="sm" class={icon().class} />
-            <Text class="truncate flex-1 text-body font-medium text-foreground">{props.part.title}</Text>
-            <Text class="text-note text-faint tabular-nums">{props.part.beats}</Text>
-          </View>
-          <Text class={`truncate text-note ${mark() ? TONES[mark()!.tone].text : "text-faint"}`}>{mark()?.words ?? props.part.scene}</Text>
-        </View>
-      </ContextMenu>
     </View>
   );
 }
@@ -476,8 +374,9 @@ interface WordsProps {
   onOpen: (way: Way) => void;
 }
 
-const WORDS_WIDTH = 144;
-const WORDS_ROW = 20;
+const WORDS_WIDTH = 152;
+/** Two lines of text. */
+const WORDS_ROW = 42;
 
 /** What the reader chooses, or what has to be true, on the line it leads along. */
 function Words(props: WordsProps): JSX.Element {
@@ -515,12 +414,12 @@ function Words(props: WordsProps): JSX.Element {
                 accessibilityHint="Enter opens its line in the script"
                 onFocus={props.onChoose}
                 onPress={({ clickCount }) => (clickCount === 1 ? props.onChoose() : props.onOpen(way()))}
-                class={`h-4.5 flex-row items-center gap-1 px-1.5 transition-colors duration-120 hover:bg-hover ${RING}`}
+                class={`flex-row items-center gap-1 px-2 py-0.5 transition-colors duration-120 hover:bg-hover ${RING}`}
               >
                 <If when={conditions() !== ""}>
                   <Icon name="variable" size="sm" class="tint-accent" />
                 </If>
-                <Text class="truncate shrink text-note text-muted-foreground">{wordsOf(way())}</Text>
+                <Text class="line-clamp-2 shrink text-note text-muted-foreground">{wordsOf(way())}</Text>
                 <Tooltip label={way().option !== null && conditions() ? `${way().option}, only if ${conditions()}` : (wordsOf(way()) ?? "")} />
               </View>
             );

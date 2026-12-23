@@ -16,7 +16,7 @@ type Result<T> = std::result::Result<T, Problem>;
 /// The usage line of every directive, shown as help for a malformed one.
 /// `@if`, `@elif`, `@else`, `@endif` and `@choice` are read by the block
 /// parser but listed here for suggestions.
-const USAGE: [(&str, &str); 26] = [
+const USAGE: [(&str, &str); 27] = [
     (
         "bg",
         r#"@bg <key> ["description"] [transition=<name>(<dur>)|rule("<mask>", <dur>)] [wait]"#,
@@ -27,13 +27,17 @@ const USAGE: [(&str, &str); 26] = [
     ),
     (
         "show",
-        "@show <char>[/<expr>] [at=<slot|(x,y)>] [scale=<f>] [flip=true|false] [z=<int>] [enter=<anim>(<dur>)] [wait]",
+        "@show <char>[/<expr>] [outfit=<name>] [pose=<name>] [at=<slot|(x,y)>] [scale=<f>] [flip=true|false] [z=<int>] [enter=<anim>(<dur>)] [wait]",
     ),
     (
         "move",
         "@move <char> [at=<slot|(x,y)>] [scale=<f>] [duration=<dur>] [ease=<curve>] [wait]",
     ),
     ("hide", "@hide <char|all> [exit=<anim>(<dur>)] [wait]"),
+    (
+        "prop",
+        r#"@prop <key> ["description"] [at=<slot|(x,y)>] [size=<f>] [flip=true|false] [z=<int>] [enter=<anim>(<dur>)] [duration=<dur>] [ease=<curve>] [wait] or @prop <key|all> clear [exit=<anim>(<dur>)] [wait]"#,
+    ),
     (
         "camera",
         "@camera [zoom=<f>] [pan=(x,y)] [shake=<intensity>(<dur>)] [duration=<dur>] [reset] [wait]",
@@ -207,6 +211,8 @@ fn parse_named(name: &str, name_span: Span, rest: &str, base: usize) -> Result<D
             Directive::Show {
                 character: character.to_owned(),
                 expression: expression.map(str::to_owned),
+                outfit: args.named_id("outfit")?,
+                pose: args.named_id("pose")?,
                 at: args.placement()?,
                 scale: args.number("scale", 0.01, 10.0)?,
                 flip: args.bool("flip")?,
@@ -231,6 +237,7 @@ fn parse_named(name: &str, name_span: Span, rest: &str, base: usize) -> Result<D
                 wait: args.flag("wait"),
             }
         }
+        "prop" => parse_prop(name_span, &mut args)?,
         "camera" => {
             let camera = Directive::Camera {
                 zoom: args.number("zoom", 0.1, 10.0)?,
@@ -306,12 +313,9 @@ fn parse_named(name: &str, name_span: Span, rest: &str, base: usize) -> Result<D
         },
         "voice" => {
             let key = args.key("a voice key")?;
-            let character = args.take_named("char").map(|word| {
-                check_id(word.text, word.span, "character").map(|()| word.text.to_owned())
-            });
             Directive::Voice {
                 key,
-                character: character.transpose()?,
+                character: args.named_id("char")?,
             }
         }
         "stop" => {
@@ -379,6 +383,48 @@ fn parse_named(name: &str, name_span: Span, rest: &str, base: usize) -> Result<D
     };
     args.finish()?;
     Ok(directive)
+}
+
+/// A prop is placed, or leaves: neither takes the options of the other.
+fn parse_prop(name: Span, args: &mut Args<'_>) -> Result<Directive> {
+    let clear = args.flag("clear");
+    let key = args.key("a prop's key")?;
+    let key = (key != "all").then_some(key);
+    let wait = args.flag("wait");
+    if clear {
+        return Ok(Directive::Prop {
+            key,
+            description: None,
+            at: None,
+            size: None,
+            flip: None,
+            z: None,
+            enter: None,
+            duration_ms: None,
+            ease: None,
+            clear,
+            exit: args.animation("exit", &SPRITE_ANIMATIONS)?,
+            wait,
+        });
+    }
+    if key.is_none() {
+        let problem = Problem::new(name, "all props together can only be cleared");
+        return Err(problem.help("write `@prop all clear`"));
+    }
+    Ok(Directive::Prop {
+        key,
+        description: args.string(),
+        at: args.placement()?,
+        size: args.number("size", 0.01, 3.0)?,
+        flip: args.bool("flip")?,
+        z: args.integer("z")?,
+        enter: args.animation("enter", &SPRITE_ANIMATIONS)?,
+        duration_ms: args.duration("duration")?,
+        ease: args.one_of("ease", &EASINGS)?,
+        clear,
+        exit: None,
+        wait,
+    })
 }
 
 fn expr_problem(error: ExprError) -> Problem {
@@ -752,6 +798,13 @@ impl<'a> Args<'a> {
             .iter()
             .position(|(known, _)| known.text == name)?;
         Some(self.named.remove(index).1)
+    }
+
+    /// The id given as `name=`.
+    fn named_id(&mut self, name: &'static str) -> Result<Option<String>> {
+        self.take_named(name)
+            .map(|word| check_id(word.text, word.span, name).map(|()| word.text.to_owned()))
+            .transpose()
     }
 
     fn span_of(&self, name: &str) -> Option<Span> {

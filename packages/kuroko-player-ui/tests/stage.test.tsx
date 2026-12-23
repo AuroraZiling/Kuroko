@@ -67,6 +67,19 @@ const STAGES: [name: string, state: StageState, mean: number, visible: number][]
     2,
     0.03,
   ],
+  ["props", stage({ characters: two, props: [person("prop:card", { prop: true, layers: ["face.png"], y: 0.4, anchor_y: 0.5, scale: 0.4, z: 2 })] }), 1, 0.01],
+  [
+    "storyboard-props",
+    stage({
+      characters: [person("Rin", { x: 0.2, layers: [], outfit: "uniform", pose: "lean" })],
+      props: [
+        person("prop:lantern", { prop: true, name: "lantern", expression: "", layers: [], placeholder: "A paper lantern, still lit", x: 0.45, y: 0.4, anchor_y: 0.5, scale: 0.45, z: 1 }),
+        person("prop:letter", { prop: true, name: "letter", expression: "", layers: [], x: 0.8, y: 0.5, anchor_y: 0.5, scale: 0.6, z: 2 }),
+      ],
+    }),
+    2,
+    0.03,
+  ],
   ["film", stage({ characters: two, effects: [{ name: "sepia", intensity: 0.8 }, { name: "vignette", intensity: 1 }] }), 1.5, 0.01],
   ["blur", stage({ characters: two, effects: [{ name: "blur", intensity: 0.6 }] }), 3, 0.05],
   ["cover", stage({ width: 1440, height: 1080, fit_mode: "cover_safe", characters: two }), 1, 0.01],

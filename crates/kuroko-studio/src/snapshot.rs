@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use kuroko_project::{
-    AssetKind, AssetUse, Character, LoreEntry, Manifest, Node, ResolvedTheme, Theme,
+    AssetKind, AssetUse, Character, Dress, LoreEntry, Manifest, Node, ResolvedTheme, Theme,
     UnresolvedAsset,
 };
 use kuroko_script::Diagnostic;
@@ -132,7 +132,8 @@ pub fn of(workspace: &Workspace) -> Snapshot<'_> {
     let report = workspace.report();
     let characters = project.cast.iter().map(|character| {
         let sprites = character.expressions.keys().map(|key| {
-            let sprite = project.sprite(&character.id, key).unwrap_or_default();
+            let sprite = project.sprite(&character.id, key, Dress::default());
+            let sprite = sprite.unwrap_or_default();
             let files = SpriteFiles {
                 layers: sprite.layers,
                 missing: sprite.missing,

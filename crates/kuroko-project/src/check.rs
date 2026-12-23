@@ -14,6 +14,7 @@ use serde::Serialize;
 
 use crate::{
     assets::{AssetKind, AssetUse, UnresolvedAsset},
+    character::Character,
     graph::StoryGraph,
     manifest::PERSISTENT_PREFIX,
     project::{LoadedProject, Project, Scene},
@@ -407,14 +408,23 @@ impl Checker<'_> {
                     self.character(scene, character, span);
                 }
             }
+            Directive::Prop {
+                key: Some(key),
+                description,
+                clear: false,
+                ..
+            } => asset(AssetKind::Prop, key, description),
             Directive::Show {
                 character,
                 expression,
+                outfit,
+                pose,
                 ..
             } => {
                 let Some(id) = self.character(scene, character, span) else {
                     return;
                 };
+                self.dress(scene, &id, outfit.as_deref(), pose.as_deref(), span);
                 let card = self.project.cast.get(&id);
                 let default = card.and_then(|card| card.default_expression());
                 match expression.as_deref().or(default) {
@@ -463,6 +473,7 @@ impl Checker<'_> {
             Directive::Hide {
                 character: None, ..
             }
+            | Directive::Prop { .. }
             | Directive::Camera { .. }
             | Directive::Fx { .. }
             | Directive::Stop { .. }
@@ -490,6 +501,38 @@ impl Checker<'_> {
             );
         }
         found
+    }
+
+    /// Reports an outfit or a pose that the card does not list.
+    fn dress(
+        &mut self,
+        scene: &Scene,
+        id: &str,
+        outfit: Option<&str>,
+        pose: Option<&str>,
+        span: Span,
+    ) {
+        let project = self.project;
+        let Some(card) = project.cast.get(id) else {
+            return;
+        };
+        let given = [
+            ("outfit", outfit, &card.outfits),
+            ("pose", pose, &card.poses),
+        ];
+        for (what, name, known) in given {
+            let Some(name) = name.filter(|name| known.iter().all(|known| known != name)) else {
+                continue;
+            };
+            let known = known.iter().map(String::as_str);
+            let message = format!("`{id}` has no {what}");
+            self.unknown(scene, Code::UnknownReference, span, &message, name, known);
+            if let Some(diagnostic) = self.diagnostics.last_mut()
+                && diagnostic.help.is_none()
+            {
+                diagnostic.help = Some(format!("list it under `{what}s` in characters/{id}.yaml"));
+            }
+        }
     }
 
     /// Notes that a line has to do with a variable.
@@ -632,11 +675,27 @@ impl Checker<'_> {
 
     fn sprite(&mut self, id: &str, expression: &str, at: AssetUse) {
         let key = format!("{id}/{expression}");
-        let (description, expected) = match self.project.sprite(id, expression) {
-            Some(sprite) if sprite.missing.is_empty() && sprite.description.is_none() => return,
-            Some(sprite) => (sprite.description, sprite.missing),
-            None => (None, Vec::new()),
-        };
+        let project = self.project;
+        let dresses = project
+            .cast
+            .get(id)
+            .into_iter()
+            .flat_map(Character::dresses);
+        let sprites: Vec<_> = dresses
+            .filter_map(|dress| project.sprite(id, expression, dress))
+            .collect();
+        let mut expected = Vec::new();
+        for path in sprites.iter().flat_map(|sprite| &sprite.missing) {
+            if !expected.contains(path) {
+                expected.push(path.clone());
+            }
+        }
+        let description = sprites
+            .first()
+            .and_then(|sprite| sprite.description.clone());
+        if !sprites.is_empty() && expected.is_empty() && description.is_none() {
+            return;
+        }
         let expected = match expected.is_empty() {
             true => vec![format!("assets/chars/{id}_{expression}.png")],
             false => expected,

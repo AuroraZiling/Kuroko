@@ -414,6 +414,10 @@ pub enum Directive {
     Show {
         character: String,
         expression: Option<String>,
+        /// What they wear from now on.
+        outfit: Option<String>,
+        /// How they stand, for as long as they are on stage.
+        pose: Option<String>,
         at: Option<Placement>,
         scale: Option<f64>,
         flip: Option<bool>,
@@ -432,6 +436,25 @@ pub enum Directive {
     Hide {
         /// `None` hides everyone.
         character: Option<String>,
+        exit: Option<Animation>,
+        wait: bool,
+    },
+    /// A thing on stage: it comes on, or is placed anew.
+    Prop {
+        /// `None` is every prop, with `clear` only.
+        key: Option<String>,
+        description: Option<String>,
+        /// Where its middle is.
+        at: Option<Placement>,
+        /// Its height, against the stage's.
+        size: Option<f64>,
+        flip: Option<bool>,
+        z: Option<i32>,
+        enter: Option<Animation>,
+        duration_ms: Option<u32>,
+        ease: Option<String>,
+        /// It leaves.
+        clear: bool,
         exit: Option<Animation>,
         wait: bool,
     },
@@ -518,6 +541,7 @@ impl Directive {
             Directive::Show { .. } => "show",
             Directive::Move { .. } => "move",
             Directive::Hide { .. } => "hide",
+            Directive::Prop { .. } => "prop",
             Directive::Camera { .. } => "camera",
             Directive::Fx { .. } => "fx",
             Directive::Video { .. } => "video",
@@ -556,6 +580,7 @@ impl Directive {
             | Directive::Show { .. }
             | Directive::Move { .. }
             | Directive::Hide { .. }
+            | Directive::Prop { .. }
             | Directive::Camera { .. }
             | Directive::Fx { .. }
             | Directive::Bgm { .. }
@@ -589,7 +614,7 @@ pub const TRANSITIONS: [&str; 7] = [
     "blinds",
     RULE,
 ];
-/// Names of `@show` and `@hide` animations.
+/// Names of the animations things and characters come and go with.
 pub const SPRITE_ANIMATIONS: [&str; 7] = [
     "none",
     "fade",

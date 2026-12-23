@@ -1,4 +1,4 @@
-use kuroko_project::{AssetKind, Sprite};
+use kuroko_project::{AssetKind, Dress, Sprite};
 
 use crate::{RIN, load, source};
 
@@ -73,7 +73,7 @@ fn sprites_resolve_to_what_can_be_drawn() {
         .with("characters/rin.yaml", card)
         .with_asset("assets/chars/body.png");
     let project = load(&source).project;
-    let sprite = |expression| project.sprite("rin", expression);
+    let sprite = |expression| project.sprite("rin", expression, Dress::default());
     let layers = |layers: &[&str]| {
         layers
             .iter()

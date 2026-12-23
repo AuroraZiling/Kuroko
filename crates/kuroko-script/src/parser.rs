@@ -627,6 +627,8 @@ impl<'a> Parser<'a> {
     }
 }
 
+// It is large enough for the lint only where pointers have 64 bits.
+#[allow(clippy::large_enum_variant, reason = "it is taken apart at once")]
 enum Parsed {
     Block(BlockKind, Option<String>),
     Id(BeatId),

@@ -11,6 +11,10 @@ import { Icon } from "../ui/Icon";
 import { darken, fade } from "../theme";
 import type { Backdrop, CharacterSnapshot } from "../runtime/protocol";
 
+/** What a placeholder calls the picture that is missing: the expression, the outfit and the pose. */
+export const lookOf = ({ expression, outfit, pose }: CharacterSnapshot): string =>
+  [expression, outfit, pose].filter((part) => part !== undefined).join(" · ");
+
 /** Colors of its own for each key, so that places tell apart. */
 function shades(key: string): { top: string; middle: string; bottom: string } {
   let hash = 0;
@@ -64,7 +68,48 @@ export interface SpritePlaceholderProps {
 /** Width over height of a character without a picture. */
 export const FIGURE_ASPECT = 0.52;
 
+/** Width over height of a prop without a picture. */
+export const THING_ASPECT = 1;
+
+function ThingPlaceholder(props: SpritePlaceholderProps) {
+  const unit = () => props.height / 100;
+  const { top, middle, bottom } = shades(props.character.name);
+  return (
+    <View
+      class="flex-1 items-center justify-center border-stage-foreground/35"
+      style={{
+        gap: unit() * 3,
+        paddingHorizontal: unit() * 8,
+        borderRadius: unit() * 8,
+        borderWidth: Math.max(1, unit() * 0.8),
+        backgroundColor: middle,
+        backgroundImage: `linear-gradient(180deg, ${top}, ${bottom})`,
+      }}
+    >
+      <Icon name="gallery" size={unit() * 16} class="tint-stage-foreground opacity-60" />
+      <Text class="text-center font-semibold text-stage-foreground" style={{ fontSize: unit() * 9, numberOfLines: 2 }}>
+        {props.character.name}
+      </Text>
+      <If when={props.character.placeholder}>
+        {(note) => (
+          <Text class="text-center text-stage-foreground/75" style={{ fontSize: unit() * 6.5, numberOfLines: 3 }}>
+            {note()}
+          </Text>
+        )}
+      </If>
+    </View>
+  );
+}
+
 export function SpritePlaceholder(props: SpritePlaceholderProps) {
+  return (
+    <If when={props.character.prop ?? false} else={<FigurePlaceholder {...props} />}>
+      <ThingPlaceholder {...props} />
+    </If>
+  );
+}
+
+function FigurePlaceholder(props: SpritePlaceholderProps) {
   const unit = () => props.height / 100;
   const color = () => props.character.color;
   const line = () => Math.max(1, unit() * 0.3);
@@ -103,7 +148,7 @@ export function SpritePlaceholder(props: SpritePlaceholderProps) {
         </Text>
         <View style={{ borderRadius: unit() * 2, backgroundColor: fade(color(), 0.35), paddingHorizontal: unit() * 2, paddingVertical: unit() * 0.6 }}>
           <Text class="text-stage-foreground" style={{ fontSize: unit() * 2.4 }}>
-            {props.character.expression}
+            {lookOf(props.character)}
           </Text>
         </View>
         <If when={props.character.placeholder}>

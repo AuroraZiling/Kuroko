@@ -98,9 +98,15 @@ export interface StageSnapshot {
   /** A looping video over the background. */
   video: { key: string; path: string | null } | null;
   characters: CharacterSnapshot[];
+  /** Drawn as characters are; `z` counts both. Absent when there are none. */
+  props?: CharacterSnapshot[];
   camera: { zoom: number; x: number; y: number };
   effects: { name: string; intensity: number }[];
 }
+
+/** The characters and the props of a stage. */
+export const spritesOf = (stage: StageSnapshot): readonly CharacterSnapshot[] =>
+  stage.props === undefined ? stage.characters : [...stage.characters, ...stage.props];
 
 export interface Backdrop {
   kind: "bg" | "cg";
@@ -110,10 +116,16 @@ export interface Backdrop {
 }
 
 export interface CharacterSnapshot {
+  /** The character's id, or `prop:` and the key. */
   id: string;
+  /** A thing on stage: its name is its key, and it has no expression. */
+  prop?: boolean;
   name: string;
   color: string;
   expression: string;
+  /** What they wear and how they stand, when their card has more than one way. */
+  outfit?: string;
+  pose?: string;
   /** From bottom to top; none means a placeholder. */
   layers: string[];
   placeholder: string | null;

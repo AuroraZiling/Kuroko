@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 
-use kuroko_project::{AssetKind, CheckReport, Project, Scene};
+use kuroko_project::{AssetKind, CheckReport, Dress, Project, Scene};
 use kuroko_script::ast::Slot;
 use serde::Serialize;
 
@@ -60,6 +60,7 @@ pub const DIRECTIVES: &[(&str, &str, &str)] = &[
     ),
     ("move", "@move x", "Move a character"),
     ("hide", "@hide x", "Hide a character"),
+    ("prop", "@prop x", "Put a thing on stage, or clear it"),
     ("camera", "@camera reset", "Zoom, pan or shake the view"),
     ("fx", "@fx rain", "Add or clear an effect"),
     ("video", "@video x", "Play a video"),
@@ -361,6 +362,15 @@ impl Finder<'_> {
                 let character = arguments.split(['/', ' ']).next().unwrap_or_default();
                 self.expressions(character)
             }
+            FieldKind::Outfit | FieldKind::Pose => {
+                let character = arguments.split(['/', ' ']).next().unwrap_or_default();
+                let card = self.project.cast.resolve(character);
+                let known = card.map(|card| match kind {
+                    FieldKind::Outfit => &card.outfits,
+                    _ => &card.poses,
+                });
+                known.into_iter().flatten().map(Item::new).collect()
+            }
             FieldKind::Choice { options } | FieldKind::Animation { options } => names(options),
             FieldKind::Bool => names(&["true", "false"]),
             FieldKind::Placement => names(&Slot::ALL.map(Slot::name)),
@@ -412,7 +422,8 @@ impl Finder<'_> {
             return Vec::new();
         };
         let keys = character.expressions.keys().map(|key| {
-            let sprite = self.project.sprite(&character.id, key).unwrap_or_default();
+            let sprite = self.project.sprite(&character.id, key, Dress::default());
+            let sprite = sprite.unwrap_or_default();
             let detail = sprite.layers.first().cloned().or(sprite.description);
             Item::new(key).detail(detail.unwrap_or_default())
         });

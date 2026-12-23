@@ -80,14 +80,32 @@ pub fn register(
     key: &str,
     from: &Path,
 ) -> anyhow::Result<Vec<String>> {
-    if kind != AssetKind::Sprite {
+    if kind != AssetKind::Sprite || key.starts_with("assets/") {
         return Ok(vec![import(root, kind, key, from)?]);
     }
     let Some((id, expression)) = key.split_once('/') else {
         bail!("the key of a sprite is `character/expression`, such as `rin/smile`, not `{key}`");
     };
-    if project.cast.get(id).is_none() {
+    let Some(character) = project.cast.get(id) else {
         bail!("the game has no character `{id}`");
+    };
+    let paths = character
+        .expressions
+        .get(expression)
+        .map(|known| known.paths());
+    if paths
+        .unwrap_or_default()
+        .iter()
+        .any(|path| path.contains('{'))
+    {
+        let dresses = character.dresses();
+        let sprites: Vec<_> = dresses
+            .filter_map(|dress| project.sprite(id, expression, dress))
+            .collect();
+        let missing = sprites.iter().flat_map(|sprite| &sprite.missing);
+        let there = sprites.iter().flat_map(|sprite| &sprite.layers);
+        let file = missing.chain(there).next().map_or("", String::as_str);
+        bail!("`{key}` has a picture for each outfit or pose: name the file, such as `{file}`");
     }
     let card = format!("characters/{id}.yaml");
     let path = files::inside(root, &card).context("the card is not a file of the game")?;
@@ -235,6 +253,26 @@ mod tests {
         );
         assert!(register("haru/smile").is_err());
         assert!(register("smile").is_err());
+    }
+
+    #[test]
+    fn a_sprite_with_outfits_is_registered_by_its_file() {
+        let game = tempfile::tempdir().expect("a folder");
+        let game = game.path();
+        write(game, "kuroko.json", MANIFEST);
+        write(game, "scenes/a.scene.md", "## start\n@ending done\n");
+        let card = "id: rin\nname: Rin\noutfits: [casual, uniform]\nexpressions:\n  smile: assets/chars/rin/{outfit}/smile.png\n";
+        write(game, "characters/rin.yaml", card);
+        write(game, "assets/chars/rin/casual/smile.png", "a picture");
+        write(game, "new.png", "a picture");
+        let from = game.join("new.png");
+        let project = crate::Game::open(game).expect("a game").loaded.project;
+        let register = |key: &str| register(game, &project, AssetKind::Sprite, key, &from);
+        let refused = register("rin/smile").expect_err("there are two of them");
+        let file = "assets/chars/rin/uniform/smile.png";
+        assert!(refused.to_string().contains(file), "{refused}");
+        assert_eq!(register(file).expect("registered"), [file]);
+        assert_eq!(read(game, "characters/rin.yaml"), card);
     }
 
     #[test]

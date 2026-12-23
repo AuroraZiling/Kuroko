@@ -57,7 +57,7 @@ pub use crate::{
         Backdrop, CharacterSnapshot, EffectSnapshot, StageCue, StageFrame, StageSnapshot,
         VideoSnapshot,
     },
-    stage::{Bgm, Bgs, Camera, CharacterState, ImageState, StageState, VideoState},
+    stage::{Bgm, Bgs, Camera, CharacterState, ImageState, PropState, StageState, VideoState},
     story::{EndingInfo, GalleryImage, Story},
     text::{TextMark, TextMarkKind, TextRun},
     vars::StoryVars,

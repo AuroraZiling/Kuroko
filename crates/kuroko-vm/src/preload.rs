@@ -2,7 +2,7 @@
 
 use std::collections::{HashMap, VecDeque};
 
-use kuroko_project::AssetKind;
+use kuroko_project::{AssetKind, Dress};
 use kuroko_script::ast::{Animation, Directive};
 
 use crate::{
@@ -33,9 +33,19 @@ impl Vm {
                     .label(&manifest.entry_scene, &manifest.entry_label)
             }
         };
+        let stage = &self.session.stage;
+        let mut worn: HashMap<_, _> = stage
+            .outfits
+            .iter()
+            .map(|(id, outfit)| (id.as_str(), (Some(outfit.as_str()), None)))
+            .collect();
+        for character in &stage.characters {
+            worn.entry(&character.id).or_default().1 = character.pose.as_deref();
+        }
         let mut found = Files {
             story,
             teller: self.teller(),
+            worn,
             paths: Vec::new(),
         };
         // The beats nearer than any other come first, so an op is seen at the
@@ -78,11 +88,13 @@ impl Vm {
 struct Files<'a> {
     story: &'a Story,
     teller: Teller<'a>,
+    /// The outfit and the pose of characters, by id, as far as they are seen.
+    worn: HashMap<&'a str, (Option<&'a str>, Option<&'a str>)>,
     paths: Vec<String>,
 }
 
-impl Files<'_> {
-    fn add(&mut self, at: usize, op: &Op) {
+impl<'a> Files<'a> {
+    fn add(&mut self, at: usize, op: &'a Op) {
         match op {
             Op::Stage(directive) => match directive {
                 Directive::Bg {
@@ -100,8 +112,22 @@ impl Files<'_> {
                 Directive::Show {
                     character,
                     expression,
+                    outfit,
+                    pose,
                     ..
-                } => self.sprite(character, expression.as_deref()),
+                } => {
+                    if let Some(card) = self.story.project.cast.resolve(character) {
+                        let worn = self.worn.entry(&card.id).or_default();
+                        worn.0 = outfit.as_deref().or(worn.0);
+                        worn.1 = pose.as_deref().or(worn.1);
+                    }
+                    self.sprite(character, expression.as_deref());
+                }
+                Directive::Prop {
+                    key: Some(key),
+                    clear: false,
+                    ..
+                } => self.asset(AssetKind::Prop, key),
                 Directive::Bgm { key, .. } => self.asset(AssetKind::Bgm, key),
                 Directive::Bgs { key, .. } => self.asset(AssetKind::Bgs, key),
                 Directive::Se { key, .. } => self.asset(AssetKind::Se, key),
@@ -153,7 +179,9 @@ impl Files<'_> {
             return;
         };
         let expression = expression.or(card.default_expression());
-        let sprite = expression.and_then(|expression| project.sprite(&card.id, expression));
+        let (outfit, pose) = self.worn.get(card.id.as_str()).copied().unwrap_or_default();
+        let dress = Dress { outfit, pose };
+        let sprite = expression.and_then(|expression| project.sprite(&card.id, expression, dress));
         for path in sprite.unwrap_or_default().layers {
             self.push(path);
         }

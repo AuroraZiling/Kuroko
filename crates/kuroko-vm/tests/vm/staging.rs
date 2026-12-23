@@ -157,6 +157,154 @@ fn leaving_characters_are_part_of_the_cue() {
     assert!(vm.snapshot().characters.is_empty());
 }
 
+/// Rin with two outfits and two poses, and a file for some of them.
+fn dressed(scene: &str) -> Vm {
+    let card = "id: rin\nname: Rin\noutfits: [casual, uniform]\nposes: [stand, lean]\nexpressions:\n  \
+        normal: \"assets/chars/{outfit}_{pose}.png\"\n  smile: \"assets/chars/{outfit}_{pose}_smile.png\"\n";
+    let source = [
+        "casual_stand",
+        "uniform_stand",
+        "uniform_lean",
+        "uniform_lean_smile",
+    ]
+    .into_iter()
+    .fold(crate::source(scene), |source, file| {
+        source.with_asset(format!("assets/chars/{file}.png"))
+    });
+    let story = crate::story_of(&source.with("characters/rin.yaml", card));
+    Vm::new(story, PersistentStore::default())
+}
+
+#[test]
+fn an_outfit_stays_on_and_a_pose_goes_with_them() {
+    let mut vm = dressed(
+        "@show rin\nOne.\n\n@show rin outfit=uniform pose=lean\n**Rin** (smile): Two.\n\n@hide rin\nThree.\n\n@show rin\nFour.\n\n@show rin/smile outfit=casual\nFive.\n",
+    );
+    vm.start().unwrap();
+    let mut looks = Vec::new();
+    for beat in 0..5 {
+        if beat > 0 {
+            vm.step_advance().unwrap();
+        }
+        for rin in vm.snapshot().characters {
+            looks.push((rin.outfit, rin.pose, rin.layers.join(" ")));
+        }
+    }
+    let look = |outfit: &str, pose: &str, layers: &str| {
+        (
+            Some(outfit.to_owned()),
+            Some(pose.to_owned()),
+            layers.to_owned(),
+        )
+    };
+    assert_eq!(
+        looks,
+        [
+            look("casual", "stand", "assets/chars/casual_stand.png"),
+            look("uniform", "lean", "assets/chars/uniform_lean_smile.png"),
+            look("uniform", "stand", "assets/chars/uniform_stand.png"),
+            // There is no such picture: a placeholder stands in.
+            look("casual", "stand", ""),
+        ]
+    );
+}
+
+#[test]
+fn pictures_are_loaded_ahead_for_what_a_character_will_wear() {
+    let vm = dressed(
+        "@show rin outfit=uniform pose=lean\n**Rin** (smile): Hi.\n\n@prop letter\nThere.\n",
+    );
+    assert_eq!(
+        vm.upcoming_assets(),
+        [
+            "assets/chars/uniform_lean.png",
+            "assets/chars/uniform_lean_smile.png"
+        ]
+    );
+}
+
+#[test]
+fn a_card_without_outfits_tells_of_none() {
+    let (vm, _) = started("@show rin outfit=uniform\nHi.\n");
+    let rin = &vm.snapshot().characters[0];
+    assert_eq!((rin.outfit.as_ref(), rin.pose.as_ref()), (None, None));
+    assert_eq!(rin.layers, ["assets/chars/rin_normal.png"]);
+    let json = serde_json::to_string(&vm.snapshot()).unwrap();
+    for word in ["outfit", "pose", "prop"] {
+        assert!(!json.contains(word), "{word} in {json}");
+    }
+}
+
+#[test]
+fn props_come_on_move_and_leave() {
+    let (mut vm, first) = started(
+        "@show rin\n@prop lantern \"A paper lantern\" at=(0.4, 0.7) size=0.45\n@prop letter z=-1\nOne.\n\n\
+         @prop lantern at=left duration=1s ease=spring wait\n@prop letter flip=true\nTwo.\n\n\
+         @cg kiss\nThree.\n\n@bg roof\nFour.\n\n@prop letter clear exit=slide_up(0.2s)\nFive.\n\n@prop all clear\nSix.\n",
+    );
+    let props = |vm: &Vm| {
+        let prop = |p: &kuroko_vm::CharacterSnapshot| (p.id.clone(), p.x, p.y, p.scale, p.z);
+        vm.snapshot().props.iter().map(prop).collect::<Vec<_>>()
+    };
+    let enter = |id: &str| StageCue::Enter {
+        character: id.to_owned(),
+        animation: "fade".to_owned(),
+        duration_ms: 300,
+    };
+    assert_eq!(
+        first.frames[0].cues,
+        [enter("rin"), enter("prop:lantern"), enter("prop:letter")]
+    );
+    assert_eq!(
+        props(&vm),
+        [
+            ("prop:lantern".to_owned(), 0.4, 0.7, 0.5, 2),
+            ("prop:letter".to_owned(), 0.5, 0.4, 0.3 / 0.9, 0),
+        ]
+    );
+    let scene = vm.snapshot();
+    assert_eq!(scene.characters[0].z, 1);
+    let lantern = &scene.props[0];
+    assert!(lantern.prop && lantern.layers.is_empty());
+    assert_eq!(lantern.placeholder.as_deref(), Some("A paper lantern"));
+
+    let moved = vm.step_advance().unwrap();
+    assert_eq!(
+        moved.frames[0].cues,
+        [StageCue::Move {
+            character: "prop:lantern".to_owned(),
+            duration_ms: 1000,
+            ease: "spring".to_owned()
+        }]
+    );
+    assert_eq!(moved.frames[0].hold_ms, 1000);
+    assert_eq!((props(&vm)[0].1, props(&vm)[0].2), (0.25, 0.4));
+    assert!(vm.snapshot().props[1].flip);
+
+    vm.step_advance().unwrap();
+    assert!(props(&vm).is_empty(), "a CG covers them");
+    vm.step_advance().unwrap();
+    assert_eq!(props(&vm).len(), 2);
+
+    let left = vm.step_advance().unwrap();
+    let [
+        StageCue::Exit {
+            character,
+            animation,
+            duration_ms,
+        },
+    ] = &left.frames[0].cues[..]
+    else {
+        panic!("{:?}", left.frames[0].cues)
+    };
+    assert_eq!(
+        (character.id.as_str(), animation.as_str(), *duration_ms),
+        ("prop:letter", "slide_up", 200)
+    );
+    vm.step_advance().unwrap();
+    assert!(props(&vm).is_empty());
+}
+
 #[test]
 fn a_cg_covers_the_characters_until_the_next_background() {
     let (mut vm, _) = started(

@@ -18,8 +18,8 @@ use crate::{
     error::VmError,
     language::{Teller, spoken_after},
     persistent::PersistentStore,
-    snapshot::{StageCue, StageFrame, snapshot},
-    stage::{Bgm, Bgs, Camera, CharacterState, ImageState, StageState, VideoState},
+    snapshot::{PROP_PLACE, PROP_SIZE, StageCue, StageFrame, prop_id, snapshot},
+    stage::{Bgm, Bgs, Camera, CharacterState, ImageState, PropState, StageState, VideoState},
     story::Story,
     text::{TextRun, flatten},
     vars::StoryVars,
@@ -600,6 +600,9 @@ impl<'a> Reducer<'a> {
                 for character in &mut stage.characters {
                     character.behind_cg = false;
                 }
+                for prop in &mut stage.props {
+                    prop.behind_cg = false;
+                }
                 self.backdrop(transition.as_ref(), *wait);
             }
             Directive::Cg {
@@ -617,6 +620,9 @@ impl<'a> Reducer<'a> {
                 stage.video = None;
                 for character in &mut stage.characters {
                     character.behind_cg = true;
+                }
+                for prop in &mut stage.props {
+                    prop.behind_cg = true;
                 }
                 if *unlock != Some(false) {
                     self.persistent.unlocked_cgs.insert(key.clone());
@@ -675,6 +681,15 @@ impl<'a> Reducer<'a> {
                     Some(name) => self.known(name, op).into_iter().collect::<Vec<_>>(),
                 };
                 let duration = self.hide(&leaving, exit.as_ref());
+                self.wait(*wait, duration);
+            }
+            Directive::Prop {
+                key, clear, wait, ..
+            } => {
+                let duration = match key {
+                    Some(key) if !clear => self.prop(key, directive),
+                    key => self.clear_props(key.as_deref(), directive, op),
+                };
                 self.wait(*wait, duration);
             }
             Directive::Camera {
@@ -750,6 +765,8 @@ impl<'a> Reducer<'a> {
     fn show(&mut self, id: String, directive: &Directive) -> u32 {
         let Directive::Show {
             expression,
+            outfit,
+            pose,
             at,
             scale,
             flip,
@@ -770,6 +787,7 @@ impl<'a> Reducer<'a> {
             stage.characters.push(CharacterState {
                 id: id.clone(),
                 expression: expression.to_owned(),
+                pose: None,
                 at: None,
                 scale: 1.0,
                 flip: false,
@@ -777,8 +795,12 @@ impl<'a> Reducer<'a> {
                 behind_cg: false,
             });
         }
+        if let Some(outfit) = outfit {
+            stage.outfits.insert(id.clone(), outfit.clone());
+        }
         if let Some(character) = on_stage(stage, &id) {
             character.behind_cg = false;
+            character.pose = pose.clone().or(character.pose.take());
             if let Some(expression) = expression {
                 character.expression.clone_from(expression);
             }
@@ -824,6 +846,105 @@ impl<'a> Reducer<'a> {
             let character = Box::new(character);
             self.cue(|| StageCue::Exit {
                 character,
+                animation,
+                duration_ms,
+            });
+        }
+        duration_ms
+    }
+
+    /// `@prop` that places one; returns how long that takes.
+    fn prop(&mut self, key: &str, directive: &Directive) -> u32 {
+        let Directive::Prop {
+            description,
+            at,
+            size,
+            flip,
+            z,
+            enter,
+            duration_ms,
+            ease,
+            ..
+        } = directive
+        else {
+            return 0;
+        };
+        let props = &mut self.session.stage.props;
+        let found = props.iter().position(|prop| prop.key == key);
+        let entering = found.is_none_or(|i| props[i].behind_cg);
+        let i = found.unwrap_or_else(|| {
+            props.push(PropState {
+                key: key.to_owned(),
+                description: None,
+                at: PROP_PLACE,
+                size: PROP_SIZE,
+                flip: false,
+                z: 0,
+                behind_cg: false,
+            });
+            props.len() - 1
+        });
+        let prop = &mut props[i];
+        let before = (prop.at, prop.size);
+        prop.behind_cg = false;
+        if description.is_some() {
+            prop.description.clone_from(description);
+        }
+        prop.at = at.unwrap_or(prop.at);
+        prop.size = size.unwrap_or(prop.size);
+        prop.flip = flip.unwrap_or(prop.flip);
+        prop.z = z.unwrap_or(prop.z);
+        let moved = (prop.at, prop.size) != before;
+
+        let mut longest = 0;
+        if moved && !entering {
+            longest = duration_ms.unwrap_or(default::MOVE);
+            self.cue(|| StageCue::Move {
+                character: prop_id(key),
+                duration_ms: longest,
+                ease: ease.clone().unwrap_or_else(|| "ease_in_out".to_owned()),
+            });
+        }
+        if entering || enter.is_some() {
+            let (animation, duration_ms) = animation(enter.as_ref(), "fade", default::ENTER);
+            longest = longest.max(duration_ms);
+            self.cue(|| StageCue::Enter {
+                character: prop_id(key),
+                animation: animation.into_owned(),
+                duration_ms,
+            });
+        }
+        longest
+    }
+
+    /// `@prop ... clear`, of one or of all; returns how long the exit takes.
+    fn clear_props(&mut self, key: Option<&str>, directive: &Directive, op: usize) -> u32 {
+        let Directive::Prop { exit, .. } = directive else {
+            return 0;
+        };
+        let (animation, duration_ms) = animation(exit.as_ref(), "fade", default::EXIT);
+        let leaves = |known: &str| key.is_none_or(|key| key == known);
+        if let Some(key) = key
+            && !self.session.stage.props.iter().any(|prop| prop.key == key)
+        {
+            self.notice(op, &format!("the prop `{key}` is not on stage"));
+            return 0;
+        }
+        let mut visible = Vec::new();
+        if matches!(self.staging, Staging::Record(_)) {
+            visible = snapshot(&self.story.project, &self.session.stage).props;
+            visible.retain(|prop| leaves(&prop.name));
+        }
+        let props = &mut self.session.stage.props;
+        let before = props.len();
+        props.retain(|prop| !leaves(&prop.key));
+        if props.len() == before {
+            return 0;
+        }
+        for prop in visible {
+            let animation = animation.clone().into_owned();
+            self.cue(|| StageCue::Exit {
+                character: Box::new(prop),
                 animation,
                 duration_ms,
             });

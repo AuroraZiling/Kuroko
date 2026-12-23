@@ -1,6 +1,6 @@
 use kuroko_script::{
     ast::{Animation, AssignOp, BlockKind, Directive, ModeChange, Placement, Slot, StopTarget},
-    format_expr,
+    format_directive, format_expr,
 };
 
 use crate::{blocks, directive, problem};
@@ -96,6 +96,8 @@ fn show_reads_every_option() {
         Directive::Show {
             character: "rin".into(),
             expression: Some("school_shy".into()),
+            outfit: None,
+            pose: None,
             at: Some(Placement::Point(0.3, 1.0)),
             scale: Some(1.1),
             flip: Some(true),
@@ -109,6 +111,70 @@ fn show_reads_every_option() {
     };
     assert_eq!(at, Some(Placement::Slot(Slot::FarLeft)));
     assert_eq!(enter, animation("pop", None));
+}
+
+#[test]
+fn show_dresses_a_character() {
+    let source = "@show rin/shy outfit=summer_uniform pose=lean at=left";
+    let shown = directive(source);
+    assert_eq!(format_directive(&shown), source);
+    let Directive::Show { outfit, pose, .. } = shown else {
+        panic!()
+    };
+    assert_eq!(outfit.as_deref(), Some("summer_uniform"));
+    assert_eq!(pose.as_deref(), Some("lean"));
+    assert!(problem("@show rin outfit=a/b").contains("not a valid outfit id"));
+    assert!(problem("@show rin outift=casual").contains("did you mean `outfit`?"));
+}
+
+#[test]
+fn prop_comes_on_moves_and_leaves() {
+    let placed = r#"@prop lantern "A paper lantern" at=(0.4, 0.7) size=0.25 flip=true z=-1 enter=pop(0.2s) duration=0.5s ease=spring wait"#;
+    let read = directive(placed);
+    assert_eq!(
+        read,
+        Directive::Prop {
+            key: Some("lantern".into()),
+            description: Some("A paper lantern".into()),
+            at: Some(Placement::Point(0.4, 0.7)),
+            size: Some(0.25),
+            flip: Some(true),
+            z: Some(-1),
+            enter: animation("pop", 200),
+            duration_ms: Some(500),
+            ease: Some("spring".into()),
+            clear: false,
+            exit: None,
+            wait: true,
+        }
+    );
+    assert_eq!(format_directive(&read), placed);
+
+    let cleared = |source: &str| match directive(source) {
+        Directive::Prop {
+            key,
+            clear: true,
+            exit,
+            ..
+        } => (key, exit),
+        other => panic!("{other:?}"),
+    };
+    assert_eq!(
+        cleared("@prop lantern clear exit=slide_down"),
+        (Some("lantern".into()), animation("slide_down", None))
+    );
+    assert_eq!(cleared("@prop all clear"), (None, None));
+
+    for (source, message) in [
+        ("@prop", "expected a prop's key"),
+        ("@prop all", "@prop all clear"),
+        ("@prop lantern clear at=left", "unexpected `at`"),
+        ("@prop lantern exit=fade", "unexpected `exit`"),
+        ("@prop lantern size=30", "between 0.01 and 3"),
+    ] {
+        let found = problem(source);
+        assert!(found.contains(message), "{source}: {found}");
+    }
 }
 
 #[test]

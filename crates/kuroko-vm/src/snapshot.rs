@@ -1,13 +1,22 @@
 //! The stage as a renderer sees it.
 
-use kuroko_project::{AssetKind, Facing, FitMode, Project};
-use kuroko_script::ast::Placement;
+use kuroko_project::{AssetKind, Character, Dress, Facing, FitMode, Project};
+use kuroko_script::ast::{Placement, Slot};
 use serde::{Deserialize, Serialize};
 
 use crate::{
     audio::AudioCommand,
-    stage::{Camera, CharacterState, StageState},
+    stage::{Camera, CharacterState, PropState, StageState},
 };
+
+/// How tall a sprite of scale 1 is drawn, against the stage.
+const SPRITE_HEIGHT: f64 = 0.9;
+/// Where the middle of a prop in a slot is: over the dialogue box.
+const PROP_Y: f64 = 0.4;
+/// Where a prop is that a script gives no place.
+pub(crate) const PROP_PLACE: Placement = Placement::Slot(Slot::Center);
+/// How tall a prop is that a script gives no size, against the stage.
+pub(crate) const PROP_SIZE: f64 = 0.3;
 
 /// How much larger the speaker is drawn.
 const SPEAKER_SCALE: f64 = 1.02;
@@ -28,10 +37,35 @@ pub struct StageSnapshot {
     pub video: Option<VideoSnapshot>,
     /// The characters, in the order they came on; `z` tells which is in front.
     pub characters: Vec<CharacterSnapshot>,
+    /// The props, in the order they came on, drawn as characters are. `z`
+    /// counts both.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub props: Vec<CharacterSnapshot>,
     /// The camera.
     pub camera: Camera,
     /// Lasting screen effects, by name.
     pub effects: Vec<EffectSnapshot>,
+}
+
+impl CharacterSnapshot {
+    /// What a placeholder calls the picture that is missing: the expression,
+    /// the outfit and the pose.
+    pub fn look(&self) -> String {
+        let parts = [
+            Some(&self.expression),
+            self.outfit.as_ref(),
+            self.pose.as_ref(),
+        ];
+        let parts: Vec<_> = parts.into_iter().flatten().map(String::as_str).collect();
+        parts.join(" · ")
+    }
+}
+
+impl StageSnapshot {
+    /// The characters and the props.
+    pub fn sprites(&self) -> impl Iterator<Item = &CharacterSnapshot> {
+        self.characters.iter().chain(&self.props)
+    }
 }
 
 /// The image behind the characters.
@@ -56,17 +90,26 @@ pub struct VideoSnapshot {
     pub path: Option<String>,
 }
 
-/// A character, ready to be drawn.
+/// A character or a prop, ready to be drawn.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CharacterSnapshot {
-    /// The character's id.
+    /// The character's id, or `prop:` and the key.
     pub id: String,
+    /// Whether it is a prop. Its name is its key, and it has no expression.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub prop: bool,
     /// The character's name.
     pub name: String,
     /// The character's color.
     pub color: String,
     /// The expression shown.
     pub expression: String,
+    /// What they wear, when their card has outfits.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub outfit: Option<String>,
+    /// How they stand, when their card has poses.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pose: Option<String>,
     /// The images, from bottom to top; none means a placeholder.
     pub layers: Vec<String>,
     /// What the placeholder should show.
@@ -129,19 +172,19 @@ pub enum StageCue {
         mask: Option<String>,
         duration_ms: u32,
     },
-    /// A character comes on.
+    /// A character or a prop comes on.
     Enter {
         character: String,
         animation: String,
         duration_ms: u32,
     },
-    /// A character, no longer in the snapshot, leaves.
+    /// A character or a prop, no longer in the snapshot, leaves.
     Exit {
         character: Box<CharacterSnapshot>,
         animation: String,
         duration_ms: u32,
     },
-    /// A character moves or changes size.
+    /// A character or a prop moves or changes size.
     Move {
         character: String,
         duration_ms: u32,
@@ -168,6 +211,7 @@ pub(crate) fn snapshot(project: &Project, stage: &StageState) -> StageSnapshot {
         None => (AssetKind::Bg, stage.background.as_ref()),
     };
     let path = |kind, key: &str| project.asset(kind, key).map(str::to_owned);
+    let (characters, props) = sprites(project, stage);
     StageSnapshot {
         width: settings.width,
         height: settings.height,
@@ -182,7 +226,8 @@ pub(crate) fn snapshot(project: &Project, stage: &StageState) -> StageSnapshot {
             key: video.key.clone(),
             path: path(AssetKind::Video, &video.key),
         }),
-        characters: characters(project, stage),
+        characters,
+        props,
         camera: stage.camera,
         effects: stage
             .effects
@@ -195,7 +240,11 @@ pub(crate) fn snapshot(project: &Project, stage: &StageState) -> StageSnapshot {
     }
 }
 
-fn characters(project: &Project, stage: &StageState) -> Vec<CharacterSnapshot> {
+/// The characters and the props.
+fn sprites(
+    project: &Project,
+    stage: &StageState,
+) -> (Vec<CharacterSnapshot>, Vec<CharacterSnapshot>) {
     let settings = &project.manifest.stage;
     let shown: Vec<&CharacterState> = stage
         .characters
@@ -206,27 +255,48 @@ fn characters(project: &Project, stage: &StageState) -> Vec<CharacterSnapshot> {
         settings.auto_speaker_focus && shown.iter().any(|character| character.id == *focus)
     });
     let positions = formation(&shown, settings.auto_formation);
+    let props: Vec<&PropState> = stage.props.iter().filter(|prop| !prop.behind_cg).collect();
 
-    // Drawing order: the script's `z`, then the speaker, then who came last.
-    let mut order: Vec<usize> = (0..shown.len()).collect();
-    order.sort_by_key(|i| (shown[*i].z, focus == Some(shown[*i].id.as_str()), *i));
-    let mut ranks = vec![0; shown.len()];
+    // Drawing order: the script's `z`, then the characters before the props,
+    // then the speaker, then who came last.
+    let who = shown
+        .iter()
+        .map(|who| (who.z, false, focus == Some(who.id.as_str())));
+    let things = props.iter().map(|prop| (prop.z, true, false));
+    let depths: Vec<_> = who.chain(things).collect();
+    let mut order: Vec<usize> = (0..depths.len()).collect();
+    order.sort_by_key(|i| (depths[*i], *i));
+    let mut ranks = vec![0; depths.len()];
     for (rank, i) in order.into_iter().enumerate() {
         ranks[i] = rank;
     }
+    let prop_ranks = ranks.split_off(shown.len());
 
     let snapshot = |((character, (x, y)), z): ((&&CharacterState, (f64, f64)), usize)| {
         let CharacterState { id, expression, .. } = *character;
         let card = project.cast.get(id);
-        let sprite = project.sprite(id, expression).unwrap_or_default();
+        let dress = Dress {
+            outfit: stage.outfits.get(id).map(String::as_str),
+            pose: character.pose.as_deref(),
+        };
+        let sprite = project.sprite(id, expression, dress).unwrap_or_default();
+        // A card without a list of them has nothing to tell apart.
+        let dress = card.map(|card| card.dressed(dress)).unwrap_or_default();
+        let told = |name: Option<&str>, known: fn(&Character) -> &Vec<String>| {
+            let known = card.is_some_and(|card| !known(card).is_empty());
+            name.filter(|_| known).map(str::to_owned)
+        };
         let speaking = focus == Some(id);
         let emphasis = if speaking { SPEAKER_SCALE } else { 1.0 };
         let (anchor_x, anchor_y) = card.map_or((0.5, 1.0), |card| card.anchor);
         CharacterSnapshot {
             id: id.clone(),
+            prop: false,
             name: card.map_or(id, |card| &card.name).clone(),
             color: card.map_or("#94a3b8", |card| &card.theme_color).to_owned(),
             expression: expression.clone(),
+            outfit: told(dress.outfit, |card| &card.outfits),
+            pose: told(dress.pose, |card| &card.poses),
             layers: sprite.layers,
             placeholder: sprite.description,
             facing: card.map(|card| card.facing).unwrap_or_default(),
@@ -244,12 +314,44 @@ fn characters(project: &Project, stage: &StageState) -> Vec<CharacterSnapshot> {
             speaking,
         }
     };
-    shown
-        .iter()
-        .zip(positions)
-        .zip(ranks)
-        .map(snapshot)
-        .collect()
+    let characters = shown.iter().zip(positions).zip(ranks).map(snapshot);
+    let things = props.iter().zip(prop_ranks);
+    let props = things.map(|(prop, z)| thing(project, prop, z));
+    (characters.collect(), props.collect())
+}
+
+/// What a prop is called among the characters, whose ids have no `:`.
+pub(crate) fn prop_id(key: &str) -> String {
+    format!("prop:{key}")
+}
+
+fn thing(project: &Project, prop: &PropState, z: usize) -> CharacterSnapshot {
+    let path = project.asset(AssetKind::Prop, &prop.key);
+    let (x, y) = match prop.at {
+        Placement::Slot(slot) => (slot.x(), PROP_Y),
+        Placement::Point(x, y) => (x, y),
+    };
+    CharacterSnapshot {
+        id: prop_id(&prop.key),
+        prop: true,
+        name: prop.key.clone(),
+        color: "#94a3b8".to_owned(),
+        expression: String::new(),
+        outfit: None,
+        pose: None,
+        layers: path.map(str::to_owned).into_iter().collect(),
+        placeholder: prop.description.clone(),
+        facing: Facing::default(),
+        x,
+        y,
+        anchor_x: 0.5,
+        anchor_y: 0.5,
+        scale: prop.size / SPRITE_HEIGHT,
+        flip: prop.flip,
+        z,
+        brightness: 1.0,
+        speaking: false,
+    }
 }
 
 /// Where each character stands. A character placed by the script takes the
@@ -309,6 +411,7 @@ mod tests {
             .map(|at| CharacterState {
                 id: String::new(),
                 expression: String::new(),
+                pose: None,
                 at: *at,
                 scale: 1.0,
                 flip: false,

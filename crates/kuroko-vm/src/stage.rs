@@ -20,6 +20,12 @@ pub struct StageState {
     pub video: Option<VideoState>,
     /// The characters, in the order they came on.
     pub characters: Vec<CharacterState>,
+    /// What characters wear, by id: it stays on while they are away.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub outfits: BTreeMap<String, String>,
+    /// The props, in the order they came on.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub props: Vec<PropState>,
     /// The character whose line it is.
     pub focus: Option<String>,
     /// The camera.
@@ -49,6 +55,8 @@ impl Default for StageState {
             cg: None,
             video: None,
             characters: Vec::new(),
+            outfits: BTreeMap::new(),
+            props: Vec::new(),
             focus: None,
             camera: Camera::default(),
             effects: BTreeMap::new(),
@@ -86,6 +94,9 @@ pub struct CharacterState {
     pub id: String,
     /// The expression shown.
     pub expression: String,
+    /// How they stand; `None` is the first pose of their card.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pose: Option<String>,
     /// The position given by the script; `None` leaves it to the formation.
     pub at: Option<Placement>,
     /// A factor on the character's default scale.
@@ -95,6 +106,25 @@ pub struct CharacterState {
     /// Drawing order; higher is nearer.
     pub z: i32,
     /// Whether the current CG hides the character.
+    pub behind_cg: bool,
+}
+
+/// A thing on stage.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct PropState {
+    /// The key scripts use.
+    pub key: String,
+    /// What it should show, for the placeholder.
+    pub description: Option<String>,
+    /// Where its middle is.
+    pub at: Placement,
+    /// Its height, against the stage's.
+    pub size: f64,
+    /// Whether it is mirrored.
+    pub flip: bool,
+    /// Drawing order among the characters; at the same height it is nearer.
+    pub z: i32,
+    /// Whether the current CG hides it.
     pub behind_cg: bool,
 }
 

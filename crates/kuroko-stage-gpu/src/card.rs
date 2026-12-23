@@ -20,6 +20,9 @@ use tiny_skia::{
 /// Width over height of a character without a picture.
 pub(crate) const FIGURE_ASPECT: f32 = 0.52;
 
+/// Width over height of a prop without a picture.
+pub(crate) const THING_ASPECT: f32 = 1.0;
+
 /// The color of words on the stage.
 const INK: Rgba = Rgba {
     r: 245.0 / 255.0,
@@ -45,6 +48,8 @@ pub(crate) enum Card {
         expression: String,
         note: Option<String>,
     },
+    /// A prop.
+    Thing { key: String, note: Option<String> },
 }
 
 impl Card {
@@ -66,6 +71,7 @@ impl Card {
                 expression,
                 note,
             } => figure(&mut sheet, name, color, expression, note.as_deref()),
+            Card::Thing { key, note } => thing(&mut sheet, key, note.as_deref()),
         }
         sheet.pixels
     }
@@ -196,6 +202,54 @@ fn figure(sheet: &mut Sheet, name: &str, color: &str, expression: &str, note: Op
             ..Words::default()
         };
         sheet.write(&quiet, note, side, at, widest);
+    }
+}
+
+fn thing(sheet: &mut Sheet, key: &str, note: Option<&str>) {
+    let (width, height) = sheet.size();
+    let unit = height / 100.0;
+    let (top, bottom) = shades(key);
+    let line = (unit * 0.8).max(1.0);
+    let edge = line / 2.0;
+    let frame = rounded(edge, edge, width - line, height - line, unit * 8.0 - edge);
+    let ends = (Point::from_xy(0.0, 0.0), Point::from_xy(0.0, height));
+    sheet.fill(&frame, &gradient(ends, top, bottom));
+    sheet.stroke(
+        &frame,
+        &solid(faded(INK, 0.35)),
+        line,
+        Transform::identity(),
+    );
+
+    // The icon, the key and the note, in the middle of the box.
+    let side = unit * 8.0 + line;
+    let widest = width - side * 2.0;
+    let (icon, gap) = (unit * 16.0, unit * 3.0);
+    let named = Words {
+        size: unit * 9.0,
+        weight: 600,
+        centered: true,
+        lines: 2,
+        ..Words::default()
+    };
+    let quiet = Words {
+        size: unit * 6.5,
+        color: faded(INK, 0.75),
+        centered: true,
+        lines: 3,
+        ..Words::default()
+    };
+    let words = [Some((&named, key)), note.map(|note| (&quiet, note))];
+    let words = words.into_iter().flatten();
+    let high = words.clone().fold(icon, |sum, (style, text)| {
+        sum + gap + sheet.measure(style, text, widest).1
+    });
+    let mut at = (height - high) / 2.0;
+    picture_icon(sheet, (width - icon) / 2.0, at, icon);
+    at += icon;
+    for (style, text) in words {
+        at += gap;
+        at += sheet.write(style, text, side, at, widest);
     }
 }
 

@@ -208,6 +208,8 @@ fn overview(dir: &Path, _: Nothing) -> anyhow::Result<Answer> {
                 "aliases": character.aliases,
                 "color": character.theme_color,
                 "profile": character.profile,
+                "outfits": character.outfits,
+                "poses": character.poses,
                 "expressions": expressions,
             })
         })

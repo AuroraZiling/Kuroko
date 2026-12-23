@@ -2,7 +2,7 @@ import { type AnimatedValue, createAnimatedValue, Image, reduceMotion, type Sign
 
 import { follow } from "../follow";
 import type { CharacterSnapshot, StageCue } from "../runtime/protocol";
-import { FIGURE_ASPECT, SpritePlaceholder } from "./Placeholder";
+import { FIGURE_ASPECT, lookOf, SpritePlaceholder, THING_ASPECT } from "./Placeholder";
 import { EASINGS, glide } from "./tween";
 
 /** How tall a sprite of scale 1 is, against the stage. */
@@ -15,7 +15,7 @@ const FACE_MS = 160;
 
 export type Move = StageCue & { cue: "move" };
 
-/** One character on stage, from their entrance to the end of their exit. */
+/** One character or prop on stage, from its entrance to the end of its exit. */
 export class SpriteState {
   readonly id: string;
   readonly character: Signal<CharacterSnapshot>;
@@ -121,11 +121,12 @@ export function Sprite(props: SpriteProps) {
   const { sprite } = props;
   const character = sprite.character;
   const face = (opacity: number): Face => {
-    const { layers, expression } = untracked(() => character());
-    return { key: layers.length > 0 ? layers.join("|") : `:${expression}`, layers, opacity: createAnimatedValue(opacity) };
+    const now = untracked(() => character());
+    const { layers } = now;
+    return { key: layers.length > 0 ? layers.join("|") : `:${lookOf(now)}`, layers, opacity: createAnimatedValue(opacity) };
   };
   const faces = signal<readonly Face[]>([face(1)]);
-  const aspect = signal(FIGURE_ASPECT);
+  const aspect = signal(untracked(() => character().prop) ? THING_ASPECT : FIGURE_ASPECT);
   const light = glide(character().brightness);
 
   follow(

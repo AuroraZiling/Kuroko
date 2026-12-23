@@ -14,7 +14,7 @@ import {
 
 import { follow } from "../follow";
 import { motion } from "../theme";
-import type { Backdrop, StageCue, StageSnapshot } from "../runtime/protocol";
+import { type Backdrop, spritesOf, type StageCue, type StageSnapshot } from "../runtime/protocol";
 import { Effects, EffectsState } from "./Effects";
 import { BackdropPlaceholder } from "./Placeholder";
 import { TRANSITIONS } from "./shaders";
@@ -124,7 +124,7 @@ export function StageRenderer(props: StageRendererProps) {
     const before = sprites();
     const staying = new Map(before.filter((sprite) => !sprite.leaving).map((sprite) => [sprite.id, sprite]));
     const after: SpriteState[] = [];
-    for (const character of snapshot.characters) {
+    for (const character of spritesOf(snapshot)) {
       const known = staying.get(character.id);
       staying.delete(character.id);
       if (known !== undefined) {

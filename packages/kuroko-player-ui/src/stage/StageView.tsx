@@ -152,6 +152,7 @@ function located({ snapshot, cues, instant }: StageState, url: (path: string) =>
       backdrop: file(snapshot.backdrop),
       video: file(snapshot.video),
       characters: snapshot.characters.map(person),
+      props: snapshot.props?.map(person),
     },
     cues: cues.map((cue) => {
       if (cue.cue === "exit") return { ...cue, character: person(cue.character) };

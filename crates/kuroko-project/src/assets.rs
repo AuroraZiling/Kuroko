@@ -2,7 +2,10 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::{character::ExpressionSource, project::Project};
+use crate::{
+    character::{Dress, ExpressionSource},
+    project::Project,
+};
 
 /// What an asset is used for.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -14,6 +17,8 @@ pub enum AssetKind {
     Cg,
     /// A character's expression, keyed `<character>/<expression>`.
     Sprite,
+    /// A thing on stage.
+    Prop,
     /// Music.
     Bgm,
     /// Ambience.
@@ -46,6 +51,7 @@ impl AssetKind {
             AssetKind::Bg => "bg",
             AssetKind::Cg => "cg",
             AssetKind::Sprite => "sprite",
+            AssetKind::Prop => "prop",
             AssetKind::Bgm => "bgm",
             AssetKind::Bgs => "bgs",
             AssetKind::Se => "se",
@@ -62,7 +68,7 @@ impl AssetKind {
     pub fn named(name: &str) -> Option<Self> {
         use AssetKind::*;
         let kinds = [
-            Bg, Cg, Sprite, Bgm, Bgs, Se, Voice, Video, Mask, Font, Ui, Module,
+            Bg, Cg, Sprite, Prop, Bgm, Bgs, Se, Voice, Video, Mask, Font, Ui, Module,
         ];
         kinds.into_iter().find(|kind| kind.as_str() == name)
     }
@@ -73,6 +79,7 @@ impl AssetKind {
             AssetKind::Bg => &["assets/bg/"],
             AssetKind::Cg => &["assets/cg/", "assets/bg/"],
             AssetKind::Sprite => &["assets/chars/"],
+            AssetKind::Prop => &["assets/props/"],
             AssetKind::Bgm => &["assets/audio/bgm/"],
             AssetKind::Bgs => &["assets/audio/bgs/"],
             AssetKind::Se => &["assets/audio/se/"],
@@ -100,9 +107,12 @@ impl AssetKind {
     /// The formats a file may have, the preferred one first.
     pub fn extensions(self) -> &'static [&'static str] {
         match self {
-            AssetKind::Bg | AssetKind::Cg | AssetKind::Sprite | AssetKind::Mask | AssetKind::Ui => {
-                IMAGES
-            }
+            AssetKind::Bg
+            | AssetKind::Cg
+            | AssetKind::Sprite
+            | AssetKind::Prop
+            | AssetKind::Mask
+            | AssetKind::Ui => IMAGES,
             AssetKind::Bgm | AssetKind::Bgs | AssetKind::Se | AssetKind::Voice => SOUNDS,
             AssetKind::Video => VIDEOS,
             AssetKind::Font => FONTS,
@@ -188,20 +198,19 @@ impl Project {
         format!("{}{key}.{}", kind.directories()[0], kind.extensions()[0])
     }
 
-    /// What `expression` of the character `id` is drawn with, or `None` when
-    /// the character's card does not have it.
-    pub fn sprite(&self, id: &str, expression: &str) -> Option<Sprite> {
-        let source = self.cast.get(id)?.expressions.get(expression)?;
-        let declared = match source {
-            ExpressionSource::Image(path) => std::slice::from_ref(path),
-            ExpressionSource::Layers { layers } => layers,
-            ExpressionSource::Placeholder { placeholder } => {
-                return Some(Sprite {
-                    description: Some(placeholder.clone()),
-                    ..Sprite::default()
-                });
-            }
-        };
+    /// What `expression` of the character `id` is drawn with in this dress, or
+    /// `None` when the character's card does not have it.
+    pub fn sprite(&self, id: &str, expression: &str, dress: Dress<'_>) -> Option<Sprite> {
+        let card = self.cast.get(id)?;
+        let source = card.expressions.get(expression)?;
+        if let ExpressionSource::Placeholder { placeholder } = source {
+            return Some(Sprite {
+                description: Some(placeholder.clone()),
+                ..Sprite::default()
+            });
+        }
+        let declared = source.paths().iter().map(|path| card.picture(path, dress));
+        let declared: Vec<_> = declared.collect();
         let (mut layers, missing): (Vec<_>, Vec<_>) = declared
             .iter()
             .cloned()

@@ -13,7 +13,7 @@ use nsh_gpu::{GpuWaker, wgpu};
 
 use crate::{
     actor::{ActorFrame, DynamicActorFactory, DynamicActorRenderer},
-    card::{Card, FIGURE_ASPECT},
+    card::{Card, FIGURE_ASPECT, THING_ASPECT},
     gpu::{BackdropParams, Draw, FilmParams, Gpu, Program, SpriteParams, WeatherParams},
     scene::{
         BLUR, EFFECTS, FLASH, GLITCH, Passage, RAIN, SEPIA, SPRITE_HEIGHT, Shot, SpriteShot,
@@ -132,7 +132,7 @@ impl Painter {
         arts.extend(self.video_art(snapshot).map(|art| (art, self.view)));
         let mask = state.mask().map(|mask| Art::File(mask.to_owned()));
         arts.extend(mask.map(|art| (art, (0, 0))));
-        for character in &snapshot.characters {
+        for character in snapshot.sprites() {
             if self.actors.contains_key(&character.id) {
                 continue;
             }
@@ -517,10 +517,14 @@ impl Painter {
 /// What a character is drawn from.
 fn face(character: &CharacterSnapshot) -> Art {
     match character.layers.as_slice() {
+        [] if character.prop => Art::Card(Card::Thing {
+            key: character.name.clone(),
+            note: character.placeholder.clone(),
+        }),
         [] => Art::Card(Card::Figure {
             name: character.name.clone(),
             color: character.color.clone(),
-            expression: character.expression.clone(),
+            expression: character.look(),
             note: character.placeholder.clone(),
         }),
         [only] => Art::File(only.clone()),
@@ -535,12 +539,16 @@ fn stage_size(view: (u32, u32), snapshot: &StageSnapshot) -> (f32, f32) {
     (width.max(1.0), (width / shape).max(1.0))
 }
 
-/// How large a figure's card is drawn, so that its words are sharp once it
+/// How large the card of a character or a prop is drawn, so that its words are sharp once it
 /// stands still.
 fn card_size(stage: (f32, f32), character: &CharacterSnapshot, zoom: f64) -> (u32, u32) {
     let height = stage.1 * (SPRITE_HEIGHT * character.scale * zoom) as f32;
     let height = height.clamp(1.0, LARGEST_CARD);
-    let width = height * FIGURE_ASPECT;
+    let aspect = match character.prop {
+        true => THING_ASPECT,
+        false => FIGURE_ASPECT,
+    };
+    let width = height * aspect;
     (width.round().max(1.0) as u32, height.round() as u32)
 }
 

@@ -1,4 +1,5 @@
-use kuroko_script::Code;
+use kuroko_project::AssetKind;
+use kuroko_script::{Code, Diagnostic};
 
 use crate::{assert_only, findings, report, scene_findings, source};
 
@@ -242,6 +243,110 @@ fn w001_expressions() {
         &findings(&source),
         "KRK-W001 characters/rin.yaml:6:3 no file for the sprite `rin/crying`; a placeholder stands in (Holding back tears)",
     );
+}
+
+/// Rin with two outfits and two poses.
+fn dressed_rin() -> String {
+    crate::RIN.replace(
+        "expressions:",
+        "outfits: [casual, uniform]\nposes: [stand, lean]\nexpressions:\n  smile:\n    layers: [\"assets/chars/{outfit}/{pose}.png\", \"assets/chars/{pose}_smile.png\"]",
+    )
+}
+
+#[test]
+fn w001_every_outfit_and_pose_needs_its_pictures() {
+    let source = source("## start\n@show rin/smile outfit=uniform\n@ending done\n")
+        .with("characters/rin.yaml", dressed_rin())
+        .with_asset("assets/chars/casual/stand.png")
+        .with_asset("assets/chars/stand_smile.png");
+    let report = report(&source);
+    let [smile] = &report.unresolved[..] else {
+        panic!("{:#?}", report.unresolved)
+    };
+    assert_eq!(smile.key, "rin/smile");
+    assert_eq!(
+        smile.expected,
+        [
+            "assets/chars/casual/lean.png",
+            "assets/chars/lean_smile.png",
+            "assets/chars/uniform/stand.png",
+            "assets/chars/uniform/lean.png",
+        ]
+    );
+}
+
+#[test]
+fn e004_outfits_and_poses_are_listed_on_the_card() {
+    let at = |line: &str| {
+        let scene = format!("## start\n{line}\n@ending done\n");
+        let source = source(&scene).with("characters/rin.yaml", dressed_rin());
+        let mut found = report(&source).diagnostics;
+        found.retain(|found| found.code.as_str() != "KRK-W001");
+        let line = |found: &Diagnostic| {
+            let help = found.help.clone().unwrap_or_default();
+            format!("{} | {help}", crate::line(found))
+        };
+        found.iter().map(line).collect::<Vec<_>>()
+    };
+    assert_eq!(at("@show rin/smile outfit=casual pose=lean"), [""; 0]);
+    assert_eq!(
+        at("@show rin/smile outfit=unifrom"),
+        [
+            "KRK-E004 scenes/main.scene.md:2:1 `rin` has no outfit `unifrom` | did you mean `uniform`?"
+        ]
+    );
+    assert_eq!(
+        at("@show rin/smile pose=kneeling_down"),
+        [
+            "KRK-E004 scenes/main.scene.md:2:1 `rin` has no pose `kneeling_down` | list it under `poses` in characters/rin.yaml"
+        ]
+    );
+}
+
+#[test]
+fn e001_a_picture_changes_with_what_the_card_lists() {
+    let card = |lines: &str| {
+        let card = format!("id: rin\nname: Rin\n{lines}\n");
+        findings(&source("## start\n@ending done\n").with("characters/rin.yaml", card))
+    };
+    for (lines, message) in [
+        (
+            "expressions: { a: \"assets/{outfit}.png\" }",
+            "needs a list of `outfits`",
+        ),
+        (
+            "expressions: { a: \"assets/{pose}.png\" }",
+            "needs a list of `poses`",
+        ),
+        (
+            "outfits: [x]\nexpressions: { a: \"assets/{outfits}.png\" }",
+            "can have `{outfit}` and `{pose}`",
+        ),
+        ("outfits: [x, x]", "listed twice"),
+        ("poses: [a b]", "not a valid pose name"),
+    ] {
+        let found = card(lines);
+        assert!(
+            found
+                .iter()
+                .any(|found| found.starts_with("KRK-E001") && found.contains(message)),
+            "{lines}: {found:#?}"
+        );
+    }
+}
+
+#[test]
+fn w001_props() {
+    let report = report(&source(
+        "## start\n@prop lantern \"A paper lantern\" at=(0.4, 0.7)\n@prop lantern at=left\n@prop lantern clear\n@ending done\n",
+    ));
+    let [lantern] = &report.unresolved[..] else {
+        panic!("{:#?}", report.unresolved)
+    };
+    assert_eq!(lantern.kind, AssetKind::Prop);
+    assert_eq!(lantern.description.as_deref(), Some("A paper lantern"));
+    assert_eq!(lantern.expected, ["assets/props/lantern.png"]);
+    assert_eq!(lantern.refs.len(), 2);
 }
 
 #[test]

@@ -251,7 +251,7 @@ fn same_face(a: &CharacterSnapshot, b: &CharacterSnapshot) -> bool {
         (
             c.name.clone(),
             c.color.clone(),
-            c.expression.clone(),
+            c.look(),
             c.placeholder.clone(),
         )
     };
@@ -515,7 +515,7 @@ impl Scene {
         if how == How::AtOnce {
             before.retain(|sprite| !sprite.leaving);
         }
-        for character in &next.characters {
+        for character in next.sprites() {
             let known = before
                 .iter()
                 .position(|sprite| !sprite.leaving && sprite.character.id == character.id);

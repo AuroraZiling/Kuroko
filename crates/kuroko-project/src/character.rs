@@ -47,6 +47,14 @@ pub struct Character {
     /// Notes for writers and agents; never shown to players.
     #[serde(default)]
     pub profile: String,
+    /// What they can wear; the first is worn until a script changes it. Where
+    /// the path of a picture has `{outfit}`, the name stands there.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub outfits: Vec<String>,
+    /// How they can stand; the first is how they come on. Where the path of a
+    /// picture has `{pose}`, the name stands there.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub poses: Vec<String>,
     /// The expressions, by key.
     #[serde(default)]
     pub expressions: BTreeMap<String, ExpressionSource>,
@@ -82,7 +90,59 @@ pub enum ExpressionSource {
     },
 }
 
+impl ExpressionSource {
+    /// The paths as the card has them, from bottom to top.
+    pub fn paths(&self) -> &[String] {
+        match self {
+            ExpressionSource::Image(path) => std::slice::from_ref(path),
+            ExpressionSource::Layers { layers } => layers,
+            ExpressionSource::Placeholder { .. } => &[],
+        }
+    }
+}
+
+/// What a character wears and how they stand. `None` is the first the card
+/// has.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Dress<'a> {
+    /// The outfit.
+    pub outfit: Option<&'a str>,
+    /// The pose.
+    pub pose: Option<&'a str>,
+}
+
+/// What stands for the outfit in the path of a picture.
+const OUTFIT: &str = "{outfit}";
+/// What stands for the pose in the path of a picture.
+const POSE: &str = "{pose}";
+
 impl Character {
+    /// `dress`, with what the card has first where it says nothing.
+    pub fn dressed<'a>(&'a self, dress: Dress<'a>) -> Dress<'a> {
+        let first = |names: &'a [String]| names.first().map(String::as_str);
+        Dress {
+            outfit: dress.outfit.or_else(|| first(&self.outfits)),
+            pose: dress.pose.or_else(|| first(&self.poses)),
+        }
+    }
+
+    /// Every way the card dresses them, the one they come on with first.
+    pub fn dresses(&self) -> impl Iterator<Item = Dress<'_>> {
+        let outfits = self.outfits.len().max(1);
+        let poses = self.poses.len().max(1);
+        (0..outfits * poses).map(move |i| Dress {
+            outfit: self.outfits.get(i / poses).map(String::as_str),
+            pose: self.poses.get(i % poses).map(String::as_str),
+        })
+    }
+
+    /// The file `path` of the card is in this dress.
+    pub(crate) fn picture(&self, path: &str, dress: Dress<'_>) -> String {
+        let dress = self.dressed(dress);
+        path.replace(OUTFIT, dress.outfit.unwrap_or_default())
+            .replace(POSE, dress.pose.unwrap_or_default())
+    }
+
     /// Reads the card in `text`, the content of `file`.
     pub fn parse(file: &str, text: &str) -> Result<Self, Diagnostic> {
         DataFile::new(file, text.to_owned()).yaml()
@@ -134,18 +194,45 @@ impl Character {
                 "`anchor` is normalized: both values are between 0 and 1".to_owned(),
             );
         }
+        for (what, names) in [("outfit", &self.outfits), ("pose", &self.poses)] {
+            for (i, name) in names.iter().enumerate() {
+                if !is_id(name) {
+                    report(name, format!("`{name}` is not a valid {what} name"));
+                }
+                if names[..i].contains(name) {
+                    report(name, format!("the {what} `{name}` is listed twice"));
+                }
+            }
+        }
         for (key, expression) in &self.expressions {
-            if !key
-                .chars()
-                .all(|c| c.is_alphanumeric() || matches!(c, '_' | '-' | '.'))
-            {
+            if !is_id(key) {
                 report(key, format!("`{key}` is not a valid expression key"));
+            }
+            for path in expression.paths() {
+                let rest = path.replace(OUTFIT, "").replace(POSE, "");
+                let problem = if path.contains(OUTFIT) && self.outfits.is_empty() {
+                    "`{outfit}` needs a list of `outfits`"
+                } else if path.contains(POSE) && self.poses.is_empty() {
+                    "`{pose}` needs a list of `poses`"
+                } else if rest.contains(['{', '}']) {
+                    "the path of a picture can have `{outfit}` and `{pose}`"
+                } else {
+                    continue;
+                };
+                report(path, problem.to_owned());
             }
             if matches!(expression, ExpressionSource::Layers { layers } if layers.is_empty()) {
                 report(key, format!("`{key}` has no layers"));
             }
         }
     }
+}
+
+fn is_id(name: &str) -> bool {
+    !name.is_empty()
+        && name
+            .chars()
+            .all(|c| c.is_alphanumeric() || matches!(c, '_' | '-' | '.'))
 }
 
 pub(crate) fn is_hex_color(text: &str) -> bool {

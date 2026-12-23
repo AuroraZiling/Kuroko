@@ -47,6 +47,30 @@ fn a_save_restores_every_beat_of_a_playthrough() {
     }
 }
 
+/// What a game kept before there were outfits, poses and props.
+#[test]
+fn a_save_of_before_still_loads() {
+    let (mut vm, _) = crate::started("@show rin outfit=uniform pose=lean\n@prop letter\nOne.\n");
+    let mut slot = serde_json::to_value(save(&vm)).unwrap();
+    fn forget(value: &mut serde_json::Value) {
+        match value {
+            serde_json::Value::Object(fields) => {
+                for name in ["outfits", "props", "pose", "outfit"] {
+                    fields.remove(name);
+                }
+                fields.values_mut().for_each(forget);
+            }
+            serde_json::Value::Array(values) => values.iter_mut().for_each(forget),
+            _ => {}
+        }
+    }
+    forget(&mut slot);
+    let slot: SaveSlot = serde_json::from_value(slot).unwrap();
+    vm.load(&slot).unwrap();
+    let stage = vm.snapshot();
+    assert_eq!((stage.characters.len(), stage.props.len()), (1, 0));
+}
+
 #[test]
 fn a_slot_describes_itself() {
     let (vm, _) = started(RICH);

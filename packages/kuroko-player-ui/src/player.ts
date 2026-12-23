@@ -17,6 +17,7 @@ import type {
   View,
   Voice,
 } from "./runtime/protocol";
+import { spritesOf } from "./runtime/protocol";
 import type { Sound } from "./runtime/sound";
 import type { StageState } from "./stage/StageRenderer";
 import { graphemes, plain } from "./text";
@@ -736,7 +737,7 @@ export class Player {
 
   /** The pictures the snapshot needs that were never loaded, or `null`. */
   #pictures(snapshot: StageSnapshot): Promise<unknown> | null {
-    const paths = [snapshot.backdrop?.path, ...snapshot.characters.flatMap((character) => character.layers)];
+    const paths = [snapshot.backdrop?.path, ...spritesOf(snapshot).flatMap((sprite) => sprite.layers)];
     const missing = paths.filter((path): path is string => path != null && !this.#loaded.has(path));
     if (missing.length === 0) return null;
     return Promise.race([Promise.all(missing.map((path) => this.#picture(path))), sleep(PICTURES_MS)]);

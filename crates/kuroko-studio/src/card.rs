@@ -52,6 +52,10 @@ pub enum FieldKind {
     Character,
     /// An expression of the card's character.
     Expression,
+    /// An outfit of the card's character.
+    Outfit,
+    /// A pose of the card's character.
+    Pose,
     /// Free text.
     Text,
     /// A name out of a list, or any other.
@@ -147,11 +151,17 @@ pub fn with(source: &str, key: &str, value: Option<&str>) -> Result<String, Stri
         return Err(format!("`@{}` needs a value here", card.name));
     }
     field.value = value.map(str::to_owned);
-    // Another character has other expressions.
-    if key == "character"
-        && let Some(at) = card.fields.iter().position(|f| f.key == "expression")
-    {
-        card.fields[at].value = None;
+    // Another character has other expressions and clothes, and a prop that
+    // leaves is placed nowhere.
+    let leaves = card.name == "prop" && key == "clear" && value.is_some();
+    for field in &mut card.fields {
+        let gone = match key {
+            "character" => matches!(field.key, "expression" | "outfit" | "pose"),
+            _ => leaves && !matches!(field.key, "key" | "clear" | "wait"),
+        };
+        if gone {
+            field.value = None;
+        }
     }
     let line = card.write();
     match branch(&line) {
@@ -391,6 +401,8 @@ fn fields(directive: &Directive) -> Vec<Field> {
         Directive::Show {
             character,
             expression,
+            outfit,
+            pose,
             at,
             scale,
             flip,
@@ -400,6 +412,8 @@ fn fields(directive: &Directive) -> Vec<Field> {
         } => vec![
             field("character", Kind::Character, Some(character.clone()), true),
             field("expression", Kind::Expression, expression.clone(), false),
+            field("outfit", Kind::Outfit, outfit.clone(), false),
+            field("pose", Kind::Pose, pose.clone(), false),
             field("at", Kind::Placement, placement(at), false),
             number("scale", scale, SCALE),
             boolean("flip", flip),
@@ -441,6 +455,51 @@ fn fields(directive: &Directive) -> Vec<Field> {
                 true,
             ),
             animated("exit", &SPRITE_ANIMATIONS, exit),
+            flag("wait", *wait),
+        ],
+        Directive::Prop {
+            key,
+            clear: true,
+            exit,
+            wait,
+            ..
+        } => vec![
+            asset("prop", &key.clone().unwrap_or_else(|| "all".to_owned())),
+            flag("clear", true),
+            animated("exit", &SPRITE_ANIMATIONS, exit),
+            flag("wait", *wait),
+        ],
+        Directive::Prop {
+            key,
+            description,
+            at,
+            size,
+            flip,
+            z,
+            enter,
+            duration_ms,
+            ease,
+            clear,
+            exit: _,
+            wait,
+        } => vec![
+            asset("prop", &key.clone().unwrap_or_default()),
+            text("description", description),
+            field("at", Kind::Placement, placement(at), false),
+            number("size", size, (0.05, 1.5, 0.05)),
+            boolean("flip", flip),
+            number("z", &z.map(f64::from), (-10.0, 10.0, 1.0)),
+            animated("enter", &SPRITE_ANIMATIONS, enter),
+            time("duration", duration_ms),
+            field(
+                "ease",
+                Kind::Choice {
+                    options: names(&EASINGS),
+                },
+                ease.clone(),
+                false,
+            ),
+            flag("clear", *clear),
             flag("wait", *wait),
         ],
         Directive::Camera {
@@ -620,6 +679,10 @@ mod tests {
         "@cg lake transition=rule(\"clock\")",
         "@show rin/smile at=(0.25, 1) scale=1.1 flip=true z=2 enter=slide_left(0.4s) wait",
         "@show rin at=left",
+        "@show rin/smile outfit=uniform pose=lean at=left",
+        "@prop lantern \"A paper lantern\" at=(0.4, 0.7) size=0.3 flip=true z=1 enter=pop duration=0.5s ease=spring wait",
+        "@prop lantern clear exit=fade(0.2s) wait",
+        "@prop all clear",
         "@move rin at=center scale=1 duration=0.6s ease=spring wait",
         "@hide all exit=fade",
         "@camera zoom=1.15 pan=(-0.05, 0) shake=0.7(0.5s) duration=0.8s",
@@ -669,6 +732,16 @@ mod tests {
         assert_eq!(
             changed("character", Some("haru")).unwrap(),
             "@show haru at=left wait"
+        );
+        let dressed = "@show rin/smile outfit=uniform pose=lean";
+        assert_eq!(
+            with(dressed, "character", Some("haru")).unwrap(),
+            "@show haru"
+        );
+        let placed = "@prop lantern \"A lantern\" at=left size=0.4 wait";
+        assert_eq!(
+            with(placed, "clear", Some("true")).unwrap(),
+            "@prop lantern clear wait"
         );
         assert_eq!(
             changed("scale", Some("1.20")).unwrap(),

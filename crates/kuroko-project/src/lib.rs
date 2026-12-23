@@ -31,7 +31,7 @@ pub use crate::{
     assets::{AssetKind, AssetUse, Sprite, UnresolvedAsset},
     beats::{AnchorMatch, BeatAnchor, BeatInfo, BeatKind, LabelBeats, MatchLevel},
     bundle::{BUNDLE_FORMAT, ProjectBundle},
-    character::{Cast, Character, ExpressionSource, Facing},
+    character::{Cast, Character, Dress, ExpressionSource, Facing},
     check::{CheckReport, check},
     extensions::{ArgSpec, CallKind, CallSpec, Extensions, ReturnSpec, UI_PARTS, UiPart},
     freeze::{FrozenScene, freeze_ids},

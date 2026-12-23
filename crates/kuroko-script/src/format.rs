@@ -324,6 +324,8 @@ pub fn format_directive(directive: &Directive) -> String {
         Directive::Show {
             character,
             expression,
+            outfit,
+            pose,
             at,
             scale,
             flip,
@@ -335,6 +337,8 @@ pub fn format_directive(directive: &Directive) -> String {
                 Some(expression) => line.word(&format!("{character}/{expression}")),
                 None => line.word(character),
             }
+            line.option("outfit", outfit);
+            line.option("pose", pose);
             line.placement(at);
             line.option("scale", scale);
             line.option("flip", flip);
@@ -363,6 +367,33 @@ pub fn format_directive(directive: &Directive) -> String {
             wait,
         } => {
             line.word(character.as_deref().unwrap_or("all"));
+            line.animation("exit", exit);
+            line.flag("wait", *wait);
+        }
+        Directive::Prop {
+            key,
+            description,
+            at,
+            size,
+            flip,
+            z,
+            enter,
+            duration_ms,
+            ease,
+            clear,
+            exit,
+            wait,
+        } => {
+            line.word(key.as_deref().unwrap_or("all"));
+            line.string(description);
+            line.flag("clear", *clear);
+            line.placement(at);
+            line.option("size", size);
+            line.option("flip", flip);
+            line.option("z", z);
+            line.animation("enter", enter);
+            line.duration("duration", duration_ms);
+            line.option("ease", ease);
             line.animation("exit", exit);
             line.flag("wait", *wait);
         }

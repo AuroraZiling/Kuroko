@@ -62,6 +62,37 @@ fn layers_fade_as_one() {
 }
 
 #[test]
+fn props_stand_among_the_characters() {
+    let mut set = Set::new();
+    set.plain("bg.png", GRAY);
+    set.plain("body.png", RED);
+    set.plain("letter.png", BLUE);
+    let prop = |z: usize| {
+        let mut letter = someone(&["letter.png"]);
+        letter["id"] = json!("prop:letter");
+        letter["prop"] = json!(true);
+        letter["y"] = json!(0.5);
+        letter["anchor_y"] = json!(0.5);
+        letter["scale"] = json!(0.4);
+        letter["z"] = json!(z);
+        letter
+    };
+    let stage = |letter: serde_json::Value| {
+        let mut body = someone(&["body.png"]);
+        body["z"] = json!(1);
+        let mut state = state(Some("bg.png"), vec![body], json!([]));
+        state["snapshot"]["props"] = json!([letter]);
+        state
+    };
+    set.show(stage(prop(2)));
+    let taken = set.take(0.0);
+    assert_color(at(&taken, 0.5, 0.5), BLUE, 1);
+    assert_color(at(&taken, 0.5, 0.9), RED, 1);
+    set.show(stage(prop(0)));
+    assert_color(at(&set.take(1.0), 0.5, 0.5), RED, 1);
+}
+
+#[test]
 fn a_face_changes_without_a_hole() {
     let mut set = Set::new();
     set.plain("bg.png", GREEN);

@@ -539,17 +539,19 @@ impl Workspace {
         }
         let path = self.path(file)?;
         let entry = self.entry(file)?;
-        entry.other = None;
         match (keep, other) {
-            (Keep::Mine, other) => {
-                let mine = entry.draft.take().unwrap_or_else(|| entry.disk.clone());
-                entry.disk = other.unwrap_or_default();
+            (Keep::Mine, _) => {
+                let mine = entry.text().to_owned();
+                // It stays a conflict when it cannot be written.
                 write(&path, file, &entry.encoding.write(&mine))?;
                 entry.disk = mine;
+                entry.draft = None;
+                entry.other = None;
             }
             (Keep::Disk, Some(other)) => {
-                entry.draft = None;
                 entry.disk = other;
+                entry.draft = None;
+                entry.other = None;
             }
             (Keep::Disk, None) => {
                 self.texts.remove(file);
@@ -1095,6 +1097,29 @@ pub(crate) mod tests {
         drop(line);
         let other = Workspace::open(&folder.0).expect("a game");
         assert_eq!(other.restored(), [SCENE]);
+    }
+
+    #[test]
+    fn a_version_that_cannot_be_written_is_not_lost() {
+        let (folder, mut game) = game("read-only");
+        game.edit(SCENE, "Mine.\n").expect("edited");
+        folder.write(SCENE, "Theirs.\n");
+        game.sync().expect("read");
+        let path = folder.0.join(SCENE);
+        let set = |readonly| {
+            let mut permissions = fs::metadata(&path).expect("a file").permissions();
+            permissions.set_readonly(readonly);
+            fs::set_permissions(&path, permissions).expect("set");
+        };
+        set(true);
+        game.resolve(SCENE, Keep::Mine)
+            .expect_err("it is read-only");
+        set(false);
+        assert_eq!(game.text(SCENE), Some("Mine.\n"));
+        assert_eq!(game.conflicts().collect::<Vec<_>>(), [SCENE]);
+        assert_eq!(unsaved(&folder), 1);
+        game.resolve(SCENE, Keep::Mine).expect("settled");
+        assert_eq!(folder.read(SCENE).trim_end(), "Mine.");
     }
 
     #[test]

@@ -523,12 +523,17 @@ impl Line {
     }
 
     fn animation(&mut self, name: &str, animation: &Option<Animation>) {
-        let text = animation
-            .as_ref()
-            .map(|animation| match animation.duration_ms {
-                Some(ms) => format!("{}({})", animation.name, format_duration(ms)),
-                None => animation.name.clone(),
-            });
+        let text = animation.as_ref().map(|animation| {
+            let mask = animation.mask.as_deref().map(quote);
+            let time = animation.duration_ms.map(format_duration);
+            match (mask, time) {
+                (None, None) => animation.name.clone(),
+                (mask, time) => {
+                    let arguments: Vec<_> = mask.into_iter().chain(time).collect();
+                    format!("{}({})", animation.name, arguments.join(", "))
+                }
+            }
+        });
         self.option(name, &text);
     }
 

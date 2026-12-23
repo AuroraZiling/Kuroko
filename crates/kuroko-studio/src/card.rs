@@ -299,10 +299,16 @@ fn seconds(ms: u32) -> String {
 }
 
 fn animation(animation: &Option<Animation>) -> Option<String> {
-    let Animation { name, duration_ms } = animation.as_ref()?;
-    Some(match duration_ms {
-        Some(ms) => format!("{name}({})", seconds(*ms)),
-        None => name.clone(),
+    let Animation {
+        name,
+        mask,
+        duration_ms,
+    } = animation.as_ref()?;
+    let mask = mask.as_deref().map(quote);
+    let arguments: Vec<_> = mask.into_iter().chain(duration_ms.map(seconds)).collect();
+    Some(match arguments.is_empty() {
+        true => name.clone(),
+        false => format!("{name}({})", arguments.join(", ")),
     })
 }
 
@@ -593,6 +599,8 @@ mod tests {
     const LINES: &[&str] = &[
         "@bg school \"A \\\"class\\\"room\" transition=dissolve(0.8s) wait",
         "@cg lake transition=none unlock=false",
+        "@bg school transition=rule(\"masks/clock.png\", 1.2s)",
+        "@cg lake transition=rule(\"clock\")",
         "@show rin/smile at=(0.25, 1) scale=1.1 flip=true z=2 enter=slide_left(0.4s) wait",
         "@show rin at=left",
         "@move rin at=center scale=1 duration=0.6s ease=spring wait",
@@ -601,6 +609,7 @@ mod tests {
         "@camera reset wait",
         "@fx rain intensity=0.5 duration=1s",
         "@fx rain clear",
+        "@fx sakura intensity=0.7",
         "@video opening skippable=false loop=true",
         "@bgm evening fade=2s volume=0.8 loop_start=28.5714 loop_end=51.4286",
         "@bgs air wind fade=2s volume=0.35",

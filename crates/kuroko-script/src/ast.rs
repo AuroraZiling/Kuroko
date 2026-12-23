@@ -253,6 +253,10 @@ pub enum InlineKind {
 pub struct Animation {
     /// The animation's name.
     pub name: String,
+    /// The key of the picture that says where a [`RULE`] transition comes
+    /// first: `rule("masks/clock.png", 0.8s)`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mask: Option<String>,
     /// Its duration in milliseconds, the engine's default when absent.
     pub duration_ms: Option<u32>,
 }
@@ -572,14 +576,18 @@ impl Directive {
     }
 }
 
+/// The transition that follows a grayscale picture: what is black there
+/// changes first, what is white last.
+pub const RULE: &str = "rule";
 /// Names of `@bg` and `@cg` transitions.
-pub const TRANSITIONS: [&str; 6] = [
+pub const TRANSITIONS: [&str; 7] = [
     "none",
     "dissolve",
     "fade_black",
     "fade_white",
     "wipe_left",
     "blinds",
+    RULE,
 ];
 /// Names of `@show` and `@hide` animations.
 pub const SPRITE_ANIMATIONS: [&str; 7] = [
@@ -592,7 +600,9 @@ pub const SPRITE_ANIMATIONS: [&str; 7] = [
     "pop",
 ];
 /// Names of `@fx` screen effects.
-pub const EFFECTS: [&str; 6] = ["sepia", "blur", "flash", "vignette", "glitch", "rain"];
+pub const EFFECTS: [&str; 9] = [
+    "sepia", "blur", "flash", "vignette", "glitch", "rain", "snow", "sakura", "dust",
+];
 /// Names of `@move` easing curves.
 pub const EASINGS: [&str; 6] = [
     "linear",

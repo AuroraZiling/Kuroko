@@ -3,7 +3,7 @@
 use crate::{
     ast::{
         Action, Animation, AssignOp, CallDirective, Directive, EASINGS, EFFECTS, JumpTarget,
-        ModeChange, Placement, SPRITE_ANIMATIONS, Slot, StopTarget, TRANSITIONS,
+        ModeChange, Placement, RULE, SPRITE_ANIMATIONS, Slot, StopTarget, TRANSITIONS,
     },
     diagnostic::{Problem, did_you_mean},
     expr::{Expr, ExprError, parse_expr},
@@ -19,11 +19,11 @@ type Result<T> = std::result::Result<T, Problem>;
 const USAGE: [(&str, &str); 26] = [
     (
         "bg",
-        r#"@bg <key> ["description"] [transition=<name>(<dur>)] [wait]"#,
+        r#"@bg <key> ["description"] [transition=<name>(<dur>)|rule("<mask>", <dur>)] [wait]"#,
     ),
     (
         "cg",
-        r#"@cg <key> ["description"] [transition=<name>(<dur>)] [unlock=true|false] [wait]"#,
+        r#"@cg <key> ["description"] [transition=<name>(<dur>)|rule("<mask>", <dur>)] [unlock=true|false] [wait]"#,
     ),
     (
         "show",
@@ -608,6 +608,16 @@ fn check_name(name: &str, span: Span, what: &str, known: &[&'static str]) -> Res
     })
 }
 
+fn check_key(key: &str, span: Span) -> Result<()> {
+    if key.chars().all(is_key) && !key.split('/').any(|s| matches!(s, "" | "." | "..")) {
+        return Ok(());
+    }
+    Err(
+        Problem::new(span, format!("`{key}` is not a valid asset key"))
+            .help("keys use letters, digits, `_`, `-`, `.` and `/` between folders"),
+    )
+}
+
 /// A bare word of a directive's arguments, or the text of a named value.
 #[derive(Debug, Clone, Copy)]
 struct Word<'a> {
@@ -717,15 +727,7 @@ impl<'a> Args<'a> {
 
     fn key(&mut self, what: &str) -> Result<String> {
         let word = self.word(what)?;
-        if !word.text.chars().all(is_key)
-            || word.text.split('/').any(|s| matches!(s, "" | "." | ".."))
-        {
-            return Err(Problem::new(
-                word.span,
-                format!("`{}` is not a valid asset key", word.text),
-            )
-            .help("keys use letters, digits, `_`, `-`, `.` and `/` between folders"));
-        }
+        check_key(word.text, word.span)?;
         Ok(word.text.to_owned())
     }
 
@@ -822,11 +824,19 @@ impl<'a> Args<'a> {
             .map(|word| {
                 let (animation, duration) = split_call(word)?;
                 check_name(animation.text, animation.span, name, known)?;
+                let (mask, duration) = match animation.text {
+                    RULE => {
+                        let (mask, duration) = rule(word.span, duration)?;
+                        (Some(mask), duration)
+                    }
+                    _ => (None, duration),
+                };
                 let duration_ms = duration
                     .map(|d| parse_duration(d.text, d.span))
                     .transpose()?;
                 Ok(Animation {
                     name: animation.text.to_owned(),
+                    mask,
                     duration_ms,
                 })
             })
@@ -934,6 +944,36 @@ fn split_call(word: Word<'_>) -> Result<(Word<'_>, Option<Word<'_>>)> {
             span: Span::new(at, at + argument.len()),
         }),
     ))
+}
+
+/// Reads what is in the parentheses of `rule("mask", 0.8s)`: the picture's
+/// key, and the duration if there is one.
+fn rule(at: Span, arguments: Option<Word<'_>>) -> Result<(String, Option<Word<'_>>)> {
+    let usage = |span| {
+        Problem::new(span, "a rule needs a picture to follow")
+            .help("such as `rule(\"masks/clock.png\", 0.8s)`")
+    };
+    let word = arguments.ok_or_else(|| usage(at))?;
+    let mut cursor = Cursor::new(word.text, word.span.start);
+    if cursor.peek() != Some('"') {
+        return Err(usage(word.span));
+    }
+    let mask = cursor
+        .string()
+        .map_err(|(span, message)| Problem::new(span, message))?;
+    check_key(&mask, cursor.span_from(word.span.start))?;
+    cursor.skip_spaces();
+    if cursor.peek().is_none() {
+        return Ok((mask, None));
+    }
+    if !cursor.eat(",") {
+        return Err(usage(cursor.here()));
+    }
+    cursor.skip_spaces();
+    let start = cursor.offset();
+    let text = cursor.rest();
+    let span = Span::new(start, start + text.len());
+    Ok((mask, Some(Word { text, span })))
 }
 
 /// Reads `(x, y)`, both between `min` and `max`.

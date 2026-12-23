@@ -8,8 +8,47 @@ use crate::{blocks, directive, problem};
 fn animation(name: &str, duration_ms: impl Into<Option<u32>>) -> Option<Animation> {
     Some(Animation {
         name: name.to_owned(),
+        mask: None,
         duration_ms: duration_ms.into(),
     })
+}
+
+#[test]
+fn a_rule_follows_a_picture() {
+    let transition = |source| match directive(source) {
+        Directive::Bg { transition, .. } | Directive::Cg { transition, .. } => transition,
+        other => panic!("{other:?}"),
+    };
+    let rule = |mask: &str, duration_ms| {
+        Some(Animation {
+            name: "rule".into(),
+            mask: Some(mask.into()),
+            duration_ms,
+        })
+    };
+    assert_eq!(
+        transition(r#"@bg roof "Dusk" transition=rule("masks/clock.png", 0.8s) wait"#),
+        rule("masks/clock.png", Some(800))
+    );
+    assert_eq!(
+        transition(r#"@cg kiss transition=rule("clock")"#),
+        rule("clock", None)
+    );
+
+    for (source, message) in [
+        ("@bg roof transition=rule", "needs a picture"),
+        ("@bg roof transition=rule(0.8s)", "needs a picture"),
+        (r#"@bg roof transition=rule("clock" 1s)"#, "needs a picture"),
+        (
+            r#"@bg roof transition=rule("../clock")"#,
+            "not a valid asset key",
+        ),
+        (r#"@bg roof transition=rule("clock", soon)"#, "soon"),
+        (r#"@show rin enter=rule("clock")"#, "unknown enter"),
+    ] {
+        let found = problem(source);
+        assert!(found.contains(message), "{source}: {found}");
+    }
 }
 
 #[test]

@@ -11,13 +11,13 @@ first, prove it with the commands, and add pictures and sound at any time.
 
 ```text
 kuroko.json              title, id, entry scene, stage, variables
-theme.json               colors, type, the HUD
-characters/<id>.yaml     a card per character: names, color, expressions
+theme.json               colors, fonts, menus, the dialogue box, the HUD
+characters/<id>.yaml     a card per character: names, color, expressions, outfits
 scenes/<id>.scene.md     the script
-ui/extensions.json       what `@call` may call; ui/*.tsx are the screens
+ui/extensions.json       what `@call` may call; ui/*.tsx are its screens, and the game's own title, menu and so on
 world/*.md               the lorebook: facts to keep consistent (never shipped)
 locales/<language>.json  the texts in another language, by beat
-assets/                  bg/ cg/ chars/ masks/ audio/{bgm,bgs,se,voice}/ video/
+assets/                  bg/ cg/ chars/ props/ masks/ audio/{bgm,bgs,se,voice}/ video/ fonts/ ui/ effects/
 ```
 
 `.kuroko/`, `.cache/` and `dist/` are made by Kuroko and its Studio: read nothing from them, and commit none of them.
@@ -51,9 +51,10 @@ dialogue on it: [agent-tools.md](references/agent-tools.md) has the steps.
 | Work | Page |
 |---|---|
 | Writing or changing a script | [scene-script.md](references/scene-script.md) |
-| Characters, pictures, sound, camera, placeholders | [staging.md](references/staging.md) |
+| Characters and their clothes, props, pictures, sound, camera, placeholders | [staging.md](references/staging.md) |
+| Colors, fonts, the dialogue box, the icon, effects of the game's own | [look.md](references/look.md) |
 | Commands, their JSON, diagnostics, exporting | [commands.md](references/commands.md) |
-| A screen or function of the game's own (`@call`, HUD) | [custom-ui.md](references/custom-ui.md) |
+| A screen or function of the game's own (`@call`), or its own title, dialogue, choices, menu or HUD | [custom-ui.md](references/custom-ui.md) |
 | The MCP tools, and seeing the stage through Studio | [agent-tools.md](references/agent-tools.md) |
 | Other languages: extracting, translating, checking | [translations.md](references/translations.md) |
 

@@ -75,6 +75,11 @@ fn listed_directives_are_read() {
 @cg key "description" transition=wipe_left(1s) unlock=false
 @bg key transition=rule("clock", 0.8s)
 @show rin/shy at=far_left scale=1.1 flip=true z=2 enter=pop(300ms) wait
+@show rin/shy outfit=uniform pose=lean
+@prop key "description" at=(0.6, 0.55) size=0.3 flip=true z=2 enter=pop(300ms) wait
+@prop key at=left duration=600ms ease=spring
+@prop key clear exit=fade(300ms) wait
+@prop all clear
 @move rin at=(0.3, 1) scale=1.2 duration=600ms ease=spring wait
 @camera zoom=1.2 pan=(-0.05, 0) shake=0.6(400ms) duration=300ms wait
 @camera reset
@@ -118,15 +123,34 @@ fn listed_directives_are_read() {
 }
 
 #[test]
-fn the_card_and_the_calls_are_read() {
-    let [card] = &blocks("references/staging.md", "yaml")[..] else {
-        panic!("one card")
+fn the_theme_and_the_effect_are_read() {
+    let [theme] = &blocks("references/look.md", "json")[..] else {
+        panic!("one theme")
     };
-    let found = codes("characters/rin.yaml", card);
+    let found = codes("theme.json", theme);
     assert!(
         found.iter().all(|found| found.starts_with("KRK-W001")),
         "{found:#?}"
     );
+    let [effect] = &blocks("references/look.md", "wgsl")[..] else {
+        panic!("one effect")
+    };
+    let found = codes("assets/effects/ripple.wgsl", effect);
+    assert!(found.is_empty(), "{found:#?}");
+}
+
+#[test]
+fn the_cards_and_the_calls_are_read() {
+    let [rin, haru] = &blocks("references/staging.md", "yaml")[..] else {
+        panic!("two cards")
+    };
+    for (file, card) in [("rin", rin), ("haru", haru)] {
+        let found = codes(&format!("characters/{file}.yaml"), card);
+        assert!(
+            found.iter().all(|found| found.starts_with("KRK-W001")),
+            "{found:#?}"
+        );
+    }
     let [translation] = &blocks("references/translations.md", "json")[..] else {
         panic!("one translation")
     };

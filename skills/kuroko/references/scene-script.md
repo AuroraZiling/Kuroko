@@ -58,7 +58,7 @@ A paragraph may go over several lines; its line breaks are kept.
 | `{color=#f472b6}…{/color}` | A color |
 | `{ruby:base\|reading}` | An annotation over a word |
 | `{do: @se slap; @show rin/shocked}` | Staging at this very character |
-| `{{player.name}}` | A variable's value |
+| `{{player.name}}` | A variable's value; in the names of [staging](staging.md) as well |
 | `\{ \* \@ \# \< \- \[ \\` | The character itself |
 
 ## Menus

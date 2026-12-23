@@ -9,6 +9,8 @@ picture and the words are the show; everything else keeps still, stays at the ed
 - **A game looks like itself.** Every color, radius and font comes from the game's `theme.json`, through the tokens
   below. No component names a color. Characters' colors and `{color}` are the writer's data.
 - **Nothing moves the words.** A line is laid out once, whole; revealing it changes visibility only.
+- **A game may bring a part of its own** (`ui/*.tsx`): the title, the dialogue, the choices, the menu, the HUD. It gets
+  what the built-in part shows and calls what that calls, no more. One that fails gives way to the built-in one.
 - **Every state is the VM's.** The interface shows steps and sends commands. It decides nothing about the story.
 - **Missing art is a storyboard.** A placeholder says what belongs there, in the character's color, and looks meant.
 
@@ -32,8 +34,13 @@ Spacing follows Tailwind's scale; menus use 48 at the sides, 24 between sections
 
 ## Tokens
 
-`src/theme.ts` turns the resolved `theme.json` into these. The menus' palette belongs to the preset, the rest follows
-the writer's overrides.
+`src/theme.ts` turns the resolved `theme.json` into these. The menus' palette belongs to the preset until the writer sets
+a color of it: from a background of their own the other colors follow. The game's title and the headings are in
+`title_font_family`, everything else in `font_family`; the files of both are read before the first screen.
+
+The dialogue box, the nameplate and the choices can be pictures (`boxes`). They are drawn in nine parts, so that the
+corners keep their shape, and take the place of color, corner, blur and shadow. The box stands at the bottom, in the
+middle or at the top of the stage; the HUD and the choices make room for it.
 
 | Token | Role |
 |---|---|
@@ -79,11 +86,13 @@ picture. The two look alike in everything but the two rows that say so.
 | Background or CG changes | The script's transition; views have a dissolve for a `rule` | Cross-fade |
 | Character enters, leaves | The script's animation: fade, slide 160 points, or pop from 0.92 | Fade |
 | Character moves without a cue (formation) | Glides, 400 ms, ease-in-out | Jumps |
-| Expression changes | New face fades in over the old, 160 ms | Same |
+| Expression, outfit or pose changes | The new picture fades in over the old, 160 ms | Same |
+| Prop comes, moves, leaves | As characters do, by the script's animation; nobody's turn to speak dims it | Fade, jumps |
 | Speaker changes | Others dim, speaker grows by 1.02, 180 ms | Same, no growth |
 | Camera | Zoom and pan together, the script's duration | Jumps |
 | Shake | Decays over its duration | None |
 | Flash | White, falling off | Dimmed to a third |
+| An effect of the game's own | Its strength rises and falls over the script's duration | The same, and its time stands still |
 | Rain, snow, petals, dust, glitch | Continuous while they last, still while a menu is open; from views, weather is flat and simpler | Still |
 
 ### Dialogue

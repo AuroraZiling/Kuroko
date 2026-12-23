@@ -1,0 +1,73 @@
+# The look of a game
+
+`theme.json` dresses the whole player without code. Everything in it is optional:
+
+```json
+{
+  "preset": "paper-novel",
+  "tokens": { "accent": "#9a3412", "dialogue_bg": "rgba(250, 244, 230, 0.95)", "dialogue_text": "#292524",
+              "nameplate_bg": "#9a3412", "radius_px": 6, "backdrop_blur_px": 0 },
+  "typography": { "font_family": "assets/fonts/Lora.ttf", "title_font_family": "assets/fonts/Playfair.ttf",
+                  "dialogue_font_size": 22, "line_height": 1.6 },
+  "menu": { "background": "#2b1d14", "card": "#382b22" },
+  "dialogue": { "position": "bottom", "width_px": 1160, "lines": 3 },
+  "boxes": { "dialogue": { "image": "paper", "slice_px": 48, "edge_px": 24 }, "choice": { "image": "ribbon", "slice_px": 32 } },
+  "hud": { "enabled": true, "position": "top-right", "items": [{ "label": "Rin", "expr": "affection.rin" }] }
+}
+```
+
+| Part | Says |
+|---|---|
+| `preset` | What the rest starts from: `glass-light`, `noir-suspense`, `paper-novel`, `cyber-neon` |
+| `tokens` | The accent of buttons, and the dialogue: its box, its text, the nameplate of somebody without a color, corners, the blur behind |
+| `typography` | `sans`, `serif`, `mono`, a family the player's computer has, or a font file. `title_font_family` is for the game's title and headings |
+| `menu` | The pages for saves, settings and gallery: `background`, `foreground`, `card`, `muted`, `muted_foreground`, `border`. What is left out follows from `background` |
+| `dialogue` | `position` is `bottom`, `center` or `top`; `width_px` (240 to 2400) is the most it takes of a window 1280 wide; `lines` (1 to 12) is the room it always has |
+| `boxes` | Pictures in place of the drawn boxes: `dialogue`, `nameplate`, `choice` |
+| `hud` | Values in a corner: `top-left`, `top-right`, `bottom-left`, `bottom-right`. `expr` is an expression like those of `@if` |
+
+Colors are `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb()` or `rgba()`. Look at the text on its box, before a bright picture and a
+dark one, whenever you change either.
+
+## Fonts
+
+Put `ttf`, `otf`, `woff` or `woff2` files in `assets/fonts/` and name one in `typography`. Only a file goes with the game: a family that
+is merely installed on your computer is another one on the player's. Take a font with all the letters of every language
+the game is told in, and one whose license lets a game carry it.
+
+## Pictures for boxes
+
+A box picture is in `assets/ui/` and stretches with its box. `slice_px` is how much of each of its edges is not
+stretched, in pixels of the picture: as wide as its corners. `edge_px` is how wide that edge is shown, so that a picture
+drawn at twice the size stays sharp. Draw the middle plain. The text keeps the color of the theme: `dialogue_text` for
+dialogue and choices, and on a nameplate the color that can be read on `nameplate_bg`, so set that to the picture's own.
+
+A layout that is different in more than this is a part of the game's own: [custom-ui.md](custom-ui.md).
+
+## Effects of the game's own
+
+`@fx` knows, besides its own, every shader in `assets/effects/`: `ripple.wgsl` is `@fx ripple intensity=0.8`.
+
+```wgsl
+// Rings in water, from the middle of the stage.
+fn shade(uv: vec2f) -> vec4f {
+  let away = distance(uv, vec2f(0.5));
+  let wave = sin(away * 60.0 - nsh.time * 6.0) * 0.03 * uniforms.amount;
+  return sample_content(uv + (uv - 0.5) * wave);
+}
+```
+
+- `shade` gives the color of the stage at `uv`, from (0, 0) at the top left to (1, 1). `sample_content(uv)` is the
+  finished picture with its characters and Kuroko's effects, `nsh.time` counts seconds, `nsh.size` is the stage's size.
+- `uniforms.amount` is the `intensity`. It rises from 0 and falls back to 0, over the `duration` where there is one: at 0
+  the stage has to look untouched.
+- An effect covers the stage, not the dialogue. Of several, each works on the result of the one before, by name.
+- `kuroko check` compiles it, for the web as well, and reports a mistake with its line. An effect cannot be called like
+  one of Kuroko's. `kuroko render` draws the stage with it.
+- Keep it quiet: words are read over it, and flicker makes people ill.
+
+## The icon
+
+`"icon": "assets/ui/icon.png"` in `kuroko.json` is the picture of the exported game: on the program and its window, on
+the page's tab and on a phone's home screen. Any picture in `assets/` will do; a square one of 512 pixels or more stays
+sharp everywhere. One that is not square gets clear edges. Without it the game has Kuroko's.

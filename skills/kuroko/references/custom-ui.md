@@ -1,7 +1,9 @@
 # Screens and functions of the game's own
 
 The player already has the title, dialogue, menus, HUD, saves, backlog, settings and gallery, all styled by
-`theme.json`. Write TSX only for what is special to the game: a name to enter, a map, a puzzle.
+`theme.json` ([look.md](look.md)): colors, fonts, pictures for the boxes and where the dialogue stands need no code. Write
+TSX for what is special to the game: a name to enter, a map, a puzzle, or a part of the player that has to be laid out
+in another way.
 
 A call leaves the story, gets JSON, returns JSON, and the story goes on. Declare it, and `check` and `playtest` know it
 before the screen exists:
@@ -83,25 +85,56 @@ export function roll_check({ dc }: { [name: string]: unknown }): boolean {
 The result is stored in the story, so going back and loading never roll again. A player who goes back passes over the
 call; reading on from before it runs it anew.
 
-## A HUD
+## The parts of the player
 
-Values in a corner need no code: `hud.items` in `theme.json`. For more, `ui/HudOverlay.tsx` takes the HUD's place:
+A file with one of these names takes the place of a part. No manifest names it, and the others stay as they are:
+
+| File | In place of | Its props |
+|---|---|---|
+| `ui/TitleScreen.tsx` | The first screen | `TitleProps`: `title()`, `version`, `picture`, `actions()` |
+| `ui/DialogueBox.tsx` | The box with name, words and quick actions | `DialogueProps`: `speaker()`, `words(style)`, `text()`, `finished()`, `actions()` |
+| `ui/ChoiceList.tsx` | The options of a menu | `ChoiceProps`: `options`, each with `text`, `words(style)`, `enabled`, `hint`, `choose()` |
+| `ui/GameMenu.tsx` | The menu with saves, settings, backlog and gallery | `MenuProps`: `page()`, `pages()`, `content()`, `close()`, `toTitle()`, and what pages of its own need |
+| `ui/HudOverlay.tsx` | The values in the corner | `HudProps` |
+
+All of them get `variables()`, `language()` and `room()` (`width`, `height`, `compact` on an upright phone). Every prop is
+described in `.kuroko/ui/kuroko-ui.d.ts`, which `kuroko check` writes.
 
 ```tsx
 import { Text, View } from "nsh";
-import type { HudProps } from "kuroko/ui";
+import { Button } from "nsh/base";
+import type { DialogueProps } from "kuroko/ui";
 
-export default function HudOverlay(props: HudProps) {
+export default function DialogueBox(props: DialogueProps) {
   return (
-    <View class="absolute right-6 top-5">
-      <Text class="text-dialogue-foreground">{`Love ${props.variables()["affection.rin"]}`}</Text>
+    <View class="absolute inset-x-0 bottom-0 gap-2 bg-dialogue px-16 py-8">
+      <Text class="text-lg text-primary">{props.speaker()?.name ?? ""}</Text>
+      {props.words()}
+      <View class="flex-row justify-end gap-2">
+        <Each of={props.actions()} key={(action) => action.id}>
+          {(action) => (
+            <Button accessibilityLabel={action().label} disabled={!action().enabled} onPress={() => action().run()} class="px-3 py-2">
+              <Text class="text-sm text-dialogue-foreground">{action().label}</Text>
+            </Button>
+          )}
+        </Each>
+      </View>
     </View>
   );
 }
 ```
 
-It only shows. The story changes variables; a screen that should change one returns a value. `props.language()` is the
-language the story is told in.
+- They show and they call; they decide nothing. The story changes variables; a screen that should change one is a
+  `@call` that returns a value.
+- `actions()` are buttons with their words in the player's language. Offer all of them: they are the only way to save,
+  load and leave by touch. The keys work without them.
+- Put `words()` where the text belongs, once. It is written at the player's speed, with the second language under it.
+  `text()` is only for measuring.
+- `content()` is the open page as the player draws it: put it in a frame of your own, or build the page from `saves()`,
+  `backlog()`, `gallery()` and `preferences()`.
+- Stay above the HUD and the dialogue by the `room()` there is, not by fixed numbers.
+- A part that throws gives way to the player's own, so that a mistake never ends a game. Look at the result: play it.
+- Studio's stage shows the player's own parts; the game's are in the window that Play opens.
 
 ## Checking
 

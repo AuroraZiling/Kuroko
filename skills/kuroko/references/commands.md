@@ -32,12 +32,12 @@ stdout. The same input prints the same output. Exit codes: 0 well, 1 the game ha
 
 | Code | Means |
 |---|---|
-| `KRK-E001` | Cannot be read: syntax, an unknown directive or option, a file that is not UTF-8 |
+| `KRK-E001` | Cannot be read: syntax, an unknown directive or option, an effect that does not compile, a file that is not UTF-8 |
 | `KRK-E002` | A variable that is not declared, or of another type |
 | `KRK-E003` | A jump to a label or scene that does not exist |
 | `KRK-E004` | A character or `@call` target that does not exist |
 | `KRK-E005` | The story loops without asking the player (from `playtest`) |
-| `KRK-W001` | Art, sound or a screen that does not exist yet |
+| `KRK-W001` | Art, sound, a font, an outfit's picture or a screen that does not exist yet |
 | `KRK-W002` | A label nothing leads to |
 | `KRK-W003` | A way that ends without an ending |
 | `KRK-W004` | A very long line |
@@ -91,5 +91,6 @@ exits 1 and leaves the file alone when beats have no id (`unfrozen` lists the fi
 
 A web export is a folder of static files for any web host. Browsers do not load it from disk; to try it, serve it
 (`npx serve dist`, `python -m http.server -d dist`). A desktop export is a folder with a program. Neither needs a
-compiler; only a game with TSX of its own needs the `nsh` command. An export replaces an earlier export in the same
+compiler; only a game with TSX of its own needs the `nsh` command. The `icon` of `kuroko.json` is on the program, its
+window and the page's tab ([look.md](look.md)). An export replaces an earlier export in the same
 folder and refuses any other folder with files in it. A macOS app must be signed again on a Mac before it is given away.

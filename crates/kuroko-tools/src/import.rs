@@ -1,6 +1,9 @@
 //! Taking pictures and sounds into a game.
 
-use std::{fs, path::Path};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+};
 
 use anyhow::{Context as _, anyhow, bail};
 use kuroko_project::{AssetKind, Project};
@@ -37,16 +40,34 @@ pub fn import(root: &Path, kind: AssetKind, key: &str, from: &Path) -> anyhow::R
         fs::create_dir_all(folder).with_context(trouble)?;
     }
     // Another format of the same name could be the one that is found.
-    for extension in kind.extensions() {
-        let old = format!("{stem}.{extension}");
-        let path = place(&old)?;
-        if path.is_file() {
-            let kept = cache::recovered(root, &old).with_context(trouble)?;
-            fs::rename(&path, kept).with_context(trouble)?;
-        }
-    }
+    retire(root, kind, stem).with_context(trouble)?;
     fs::copy(from, &to).with_context(trouble)?;
     Ok(file)
+}
+
+/// Takes the file with the key `key` of `kind` out of the game at `root`.
+/// Where it is kept, for whoever wants it back; `None` when there was none.
+pub fn take_away(root: &Path, kind: AssetKind, key: &str) -> anyhow::Result<Option<PathBuf>> {
+    let expected = Project::expected_path(kind, key);
+    let stem = (expected.rsplit_once('.')).map_or(&*expected, |(stem, _)| stem);
+    retire(root, kind, stem).with_context(|| format!("cannot take “{key}” away"))
+}
+
+/// Moves the files `stem` of every format of `kind` to `.cache/recovered`.
+/// The place of the one that was found first.
+fn retire(root: &Path, kind: AssetKind, stem: &str) -> anyhow::Result<Option<PathBuf>> {
+    let mut first = None;
+    for extension in kind.extensions() {
+        let file = format!("{stem}.{extension}");
+        let path = files::inside(root, &file)
+            .ok_or_else(|| anyhow!("`{file}` is not a file of the game"))?;
+        if path.is_file() {
+            let kept = cache::recovered(root, &file)?;
+            fs::rename(&path, &kept)?;
+            first.get_or_insert(kept);
+        }
+    }
+    Ok(first)
 }
 
 /// Makes `from` the asset `key` of `kind` in the game at `root`, and returns
@@ -173,6 +194,16 @@ mod tests {
         let again = import(game, AssetKind::Bg, "hill", &game.join(&file));
         assert_eq!(again.expect("the same file"), "assets/bg/hill.webp");
         assert_eq!(read(game, &file), "new");
+        let kept = take_away(game, AssetKind::Bg, "hill").expect("taken away");
+        assert!(!game.join(&file).exists());
+        let kept = kept.expect("it was there");
+        assert_eq!(fs::read_to_string(&kept).expect("kept"), "new");
+        let back = import(game, AssetKind::Bg, "hill", &kept);
+        assert_eq!(back.expect("put back"), "assets/bg/hill.webp");
+        assert_eq!(
+            take_away(game, AssetKind::Bg, "sea").expect("nothing to do"),
+            None
+        );
         let sprite = "assets/chars/rin/smile.png";
         let file = import(game, AssetKind::Sprite, sprite, &from).expect("imported");
         assert_eq!(file, "assets/chars/rin/smile.webp");

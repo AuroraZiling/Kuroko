@@ -342,6 +342,15 @@ impl StudioProject {
         Ok(file)
     }
 
+    /// Takes the file of an asset out of the game. Where it is kept; `null`
+    /// when it had none.
+    pub fn remove_asset(&mut self, kind: String, key: String) -> Result<Option<String>, String> {
+        let kind = AssetKind::named(&kind).ok_or_else(|| format!("no asset is a `{kind}`"))?;
+        let kept = import::take_away(self.workspace.root(), kind, &key).map_err(chain)?;
+        self.sync()?;
+        Ok(kept.map(|kept| kept.to_string_lossy().replace('\\', "/")))
+    }
+
     /// Copies a picture in as an expression of a character.
     pub fn import_expression(
         &mut self,

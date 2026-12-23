@@ -79,8 +79,8 @@ export function TextEditor(props: TextEditorProps): JSX.Element {
       folding={false}
       indentGuides={false}
       activeLine={props.code ?? false}
-      fontSize={14}
-      lineHeight={23}
+      fontSize={15}
+      lineHeight={25}
       scrollBeyondLastLine={4}
       diagnostics={problems()}
       completion={props.complete !== undefined}
@@ -95,7 +95,7 @@ export function TextEditor(props: TextEditorProps): JSX.Element {
         activeLine: "bg-hover",
         selection: "bg-accent/20",
         completionMenu: "rounded-(--radius-popup) border border-border bg-popover p-1 shadow-lg",
-        completionItem: "rounded-(--radius-control) text-sm",
+        completionItem: "rounded-(--radius-control) text-body",
         selectedCompletionItem: "bg-chosen text-popover-foreground",
         completionMatch: "font-semibold text-accent",
         completionDocumentation: "rounded-(--radius-popup) border border-border bg-popover p-2 shadow-lg",

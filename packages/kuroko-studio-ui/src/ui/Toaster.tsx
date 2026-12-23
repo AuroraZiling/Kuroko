@@ -84,9 +84,9 @@ export function Toaster() {
                   <Icon name={sign.icon} class={sign.class} />
                 </View>
                 <View class="flex-1 gap-0.5">
-                  <Text class="text-sm font-medium text-popover-foreground">{notice.title}</Text>
+                  <Text class="text-body font-medium text-popover-foreground">{notice.title}</Text>
                   <If when={detail()}>
-                    {(words) => <Text class="line-clamp-6 text-xs leading-4 text-popover-foreground/75">{words()}</Text>}
+                    {(words) => <Text class="line-clamp-6 text-note text-popover-foreground/75">{words()}</Text>}
                   </If>
                   <If when={notice.action}>
                     {(action) => (

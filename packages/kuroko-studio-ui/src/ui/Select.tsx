@@ -28,9 +28,9 @@ export interface SelectProps {
 }
 
 const LIST = "max-h-80";
-const EMPTY = "px-2 py-1.5 text-xs text-faint";
-const SEARCH = "h-7 border-b border-border px-2 text-sm text-foreground placeholder:text-faint outline-none";
-const GROUP = "px-2 pt-2 pb-1 text-xs font-medium text-faint";
+const EMPTY = "px-2 py-1.5 text-note text-faint";
+const SEARCH = "h-9 border-b border-border px-2.5 text-body text-foreground placeholder:text-faint outline-none";
+const GROUP = "px-2 pt-2 pb-1 text-note font-medium text-faint";
 
 /** One of a list. */
 export function Select(props: SelectProps) {
@@ -56,8 +56,8 @@ export function Select(props: SelectProps) {
       itemClass={POPUP_ROW}
       empty={<Text class={EMPTY}>Nothing matches</Text>}
       renderItem={(item) => (
-        <View class="h-7 flex-1 flex-row items-center gap-2">
-          <Text class="truncate flex-1 text-sm text-popover-foreground">{item.title}</Text>
+        <View class="h-8 flex-1 flex-row items-center gap-2">
+          <Text class="truncate flex-1 text-body text-popover-foreground">{item.title}</Text>
           <View class="opacity-0 group-selected:opacity-100">
             <Icon name="check" size="sm" class="tint-accent" />
           </View>
@@ -66,9 +66,9 @@ export function Select(props: SelectProps) {
       class={props.class}
       trigger={
         <View
-          class={`h-8 flex-row items-center gap-1.5 focus-visible:outline-2 focus-visible:outline-ring ${plain() ? "rounded-(--radius-control) px-2 hover:bg-hover active:bg-press" : `px-2 hover:bg-muted ${FIELD}`}`}
+          class={`h-9 flex-row items-center gap-1.5 focus-visible:outline-2 focus-visible:outline-ring ${plain() ? "rounded-(--radius-control) px-2 hover:bg-hover active:bg-press" : `px-2.5 hover:bg-muted ${FIELD}`}`}
         >
-          <Text class={`truncate flex-1 text-sm ${props.value === null ? "text-faint" : "text-foreground"}`}>
+          <Text class={`truncate flex-1 text-body ${props.value === null ? "text-faint" : "text-foreground"}`}>
             {title() ?? props.placeholder ?? "Choose"}
           </Text>
           <Icon name="chevronDown" size="sm" class="tint-faint" />
@@ -125,11 +125,11 @@ export function Suggest(props: SuggestProps) {
       groupClass={GROUP}
       itemClass={POPUP_ROW}
       empty={<Text class={EMPTY}>Enter takes what you typed</Text>}
-      class={`h-8 flex-row items-center gap-1.5 px-2 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25 ${FIELD} ${props.class ?? ""}`}
-      inputClass="flex-1 self-stretch bg-transparent text-sm text-foreground placeholder:text-faint outline-none"
+      class={`h-9 flex-row items-center gap-1.5 px-2.5 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25 ${FIELD} ${props.class ?? ""}`}
+      inputClass="flex-1 self-stretch bg-transparent text-body text-foreground placeholder:text-faint outline-none"
       triggerButton={<Icon name="chevronDown" size="sm" class="tint-faint" />}
       renderItem={(item) => (
-        <Text class="truncate flex-1 text-sm text-popover-foreground">{item.title}</Text>
+        <Text class="truncate flex-1 text-body text-popover-foreground">{item.title}</Text>
       )}
     />
   );

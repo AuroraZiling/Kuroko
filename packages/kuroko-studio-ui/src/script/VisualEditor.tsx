@@ -26,14 +26,14 @@ interface Rect {
   height: number;
 }
 
-const TEXT = "text-base leading-6 text-foreground";
+const TEXT = "text-script text-foreground";
 
-/** Where text starts, past the column of the speakers. */
-const COLUMN = "ml-37";
+/** Where text starts, past the column of the speakers. In a narrow pane they stand above their lines. */
+const COLUMN = "ml-31 @max-[460px]:ml-2";
 
 const CLASSES = {
   root: "outline-none",
-  content: "min-h-full pt-6 pr-8 pb-40 pl-10",
+  content: "min-h-full w-full max-w-240 pt-6 pr-7 pb-40 pl-9",
   caret: "bg-accent",
   selection: "bg-accent/20",
   placeholder: "text-faint",
@@ -44,16 +44,16 @@ const CLASSES = {
     scene_header: "pb-3 pl-2",
     label_heading: "pl-2 pb-1",
     narration_block: `${COLUMN} py-1.5 ${TEXT}`,
-    dialogue_block: "flex-row gap-3 py-1.5",
-    speaker: "w-34",
-    line: `flex-1 ${TEXT}`,
+    dialogue_block: "flex-row gap-3 py-1.5 @max-[460px]:flex-col @max-[460px]:gap-0",
+    speaker: "w-28 @max-[460px]:w-full",
+    line: `flex-1 ${TEXT} @max-[460px]:flex-none @max-[460px]:ml-2`,
     directive_card: `${COLUMN} py-0.5`,
     call_block: `${COLUMN} py-0.5`,
     choice_block: `${COLUMN} my-1.5 gap-1 rounded-(--radius-card) border border-border bg-card p-1.5`,
     choice_option: "flex-row items-start gap-3 rounded-(--radius-control) px-2 py-0.5",
     option_text: `flex-1 font-medium ${TEXT}`,
-    comment_block: `${COLUMN} my-1 border-l-2 border-border py-0.5 pl-3 text-sm leading-5 text-muted-foreground italic`,
-    raw_block: `${COLUMN} my-1 rounded-(--radius-control) border border-warning/50 bg-warning/5 px-3 py-2 font-mono text-sm leading-5 text-foreground`,
+    comment_block: `${COLUMN} my-1 border-l-2 border-border py-0.5 pl-3 text-body text-muted-foreground italic`,
+    raw_block: `${COLUMN} my-1 rounded-(--radius-control) border border-warning/50 bg-warning/5 px-3 py-2 font-mono text-body text-foreground`,
   },
   marks: {
     speed: "underline decoration-dotted decoration-ring",
@@ -132,7 +132,7 @@ export function VisualEditor(props: VisualEditorProps): JSX.Element {
   };
 
   return (
-    <View class="flex-1" onMouseMove={({ pagePosition }) => follow(pagePosition)}>
+    <View class="@container flex-1" onMouseMove={({ pagePosition }) => follow(pagePosition)}>
       <RichEditor
         ref={(made) => {
           ref = made;
@@ -175,7 +175,7 @@ export function VisualEditor(props: VisualEditorProps): JSX.Element {
         {(at) => (
           <Overlay anchor={{ x: at().x, y: at().y }} placement="right" align="start" offset={14} style={{ pointerEvents: "none" }}>
             <View class="max-w-80 rounded-(--radius-control) border border-border bg-popover px-3 py-1.5 shadow-lg">
-              <Text class="truncate text-sm text-popover-foreground">{at().text}</Text>
+              <Text class="truncate text-body text-popover-foreground">{at().text}</Text>
             </View>
           </Overlay>
         )}
@@ -396,7 +396,7 @@ function Suggestions(props: { typing: Typing }): JSX.Element {
           {(choice, index) => (
             <View>
               <If when={heads(index())}>
-                <Text class="px-2 pt-2 pb-1 text-xs leading-4 font-medium text-faint">{choice().group}</Text>
+                <Text class="px-2 pt-2 pb-1 text-note font-medium text-faint">{choice().group}</Text>
               </If>
               <Base
                 role="option"
@@ -412,8 +412,8 @@ function Suggestions(props: { typing: Typing }): JSX.Element {
                     {(color) => <View class="size-2.5 rounded-full" style={{ backgroundColor: color() }} />}
                   </If>
                 </View>
-                <Text class="shrink-0 text-sm text-popover-foreground">{choice().title}</Text>
-                <Text class="truncate flex-1 text-right text-xs text-faint">{choice().hint}</Text>
+                <Text class="shrink-0 text-body text-popover-foreground">{choice().title}</Text>
+                <Text class="truncate flex-1 text-right text-note text-faint">{choice().hint}</Text>
               </Base>
             </View>
           )}
@@ -445,9 +445,9 @@ function MarkBar(props: { visual: Visual }): JSX.Element {
       accessibilityLabel={toggle.label}
       accessibilityState={{ selected: active(toggle.mark) }}
       onPress={() => editor.run(toggleMark(toggle.mark))}
-      class={`h-7 items-center justify-center rounded-(--radius-control) px-2 ${active(toggle.mark) ? "bg-chosen" : "hover:bg-hover"} active:bg-press ${RING}`}
+      class={`h-8 items-center justify-center rounded-(--radius-control) px-2 ${active(toggle.mark) ? "bg-chosen" : "hover:bg-hover"} active:bg-press ${RING}`}
     >
-      <Text class={`text-sm ${active(toggle.mark) ? "font-medium text-accent" : "text-popover-foreground"}`}>{toggle.label}</Text>
+      <Text class={`text-body ${active(toggle.mark) ? "font-medium text-accent" : "text-popover-foreground"}`}>{toggle.label}</Text>
     </Base>
   );
   const Factor = (of: { mark: string; label: string; min: number; max: number }) => (
@@ -456,9 +456,9 @@ function MarkBar(props: { visual: Visual }): JSX.Element {
       trigger={
         <View
           accessibilityLabel={of.label}
-          class={`h-7 flex-row items-center gap-1 rounded-(--radius-control) px-2 ${active(of.mark) ? "bg-chosen" : "hover:bg-hover"} active:bg-press ${RING}`}
+          class={`h-8 flex-row items-center gap-1 rounded-(--radius-control) px-2 ${active(of.mark) ? "bg-chosen" : "hover:bg-hover"} active:bg-press ${RING}`}
         >
-          <Text class={`text-sm ${active(of.mark) ? "font-medium text-accent" : "text-popover-foreground"}`}>
+          <Text class={`text-body ${active(of.mark) ? "font-medium text-accent" : "text-popover-foreground"}`}>
             {active(of.mark) ? `${of.label} ${factor(of.mark, 1)}` : of.label}
           </Text>
         </View>
@@ -496,10 +496,10 @@ function MarkBar(props: { visual: Visual }): JSX.Element {
         trigger={
           <View
             accessibilityLabel="Color"
-            class={`h-7 flex-row items-center gap-1.5 rounded-(--radius-control) px-2 ${active("color") ? "bg-chosen" : "hover:bg-hover"} active:bg-press ${RING}`}
+            class={`h-8 flex-row items-center gap-1.5 rounded-(--radius-control) px-2 ${active("color") ? "bg-chosen" : "hover:bg-hover"} active:bg-press ${RING}`}
           >
             <View class="size-3 rounded-full border border-input" style={{ backgroundColor: color() }} />
-            <Text class="text-sm text-popover-foreground">Color</Text>
+            <Text class="text-body text-popover-foreground">Color</Text>
           </View>
         }
       >

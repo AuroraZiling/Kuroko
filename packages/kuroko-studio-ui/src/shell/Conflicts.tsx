@@ -12,7 +12,7 @@ export function Conflicts(props: { studio: Studio }): JSX.Element {
         {(why) => (
           <View class="flex-row items-center gap-2.5 border-b border-border bg-destructive/10 px-4 py-2">
             <Icon name="error" class="tint-destructive" />
-            <Text class="flex-1 text-sm text-foreground">
+            <Text class="flex-1 text-body text-foreground">
               {`The files do not make a game right now: ${why()}. Studio shows the last ones that did.`}
             </Text>
           </View>
@@ -22,7 +22,7 @@ export function Conflicts(props: { studio: Studio }): JSX.Element {
         {(file) => (
           <View class="flex-row items-center gap-2.5 border-b border-border bg-warning/12 px-4 py-2">
             <Icon name="warning" class="tint-warning" />
-            <Text class="flex-1 text-sm text-foreground">
+            <Text class="flex-1 text-body text-foreground">
               {`Another program changed ${file()} while you did. The version you do not keep stays in .cache/recovered.`}
             </Text>
             <Button size="sm" onPress={() => studio.resolve(file(), false)}>Take theirs</Button>

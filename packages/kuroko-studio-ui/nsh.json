@@ -6,6 +6,16 @@
   "rust": "../../crates/kuroko-studio",
   "dependencies": { "kuroko-player-ui": { "path": "../kuroko-player-ui" } },
   "theme": "theme.json",
+  "tailwind": {
+    "fontSize": {
+      "note": [13, 1.4],
+      "body": [15, 1.4],
+      "lead": [17, 1.4],
+      "script": [17, 1.6471],
+      "heading": [20, 1.3],
+      "title": [26, 1.25]
+    }
+  },
   "capabilities": {
     "fs": { "read": ["/"], "write": ["${homeDir}/AppData/Local/Temp/kuroko-studio", "${homeDir}/.cache/kuroko-studio"] },
     "homeDir": true,

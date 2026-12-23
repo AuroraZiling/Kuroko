@@ -90,7 +90,7 @@ export function CardForm(props: CardFormProps): JSX.Element {
         {(field) => <Value studio={props.studio} card={card} field={field} onChange={(value) => set(field().key, value)} />}
       </Each>
       <If when={card() !== null && card()!.fields.length === 0}>
-        <Text class="text-xs text-muted-foreground">There is nothing to choose here.</Text>
+        <Text class="text-note text-muted-foreground">There is nothing to choose here.</Text>
       </If>
     </View>
   );

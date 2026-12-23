@@ -43,10 +43,10 @@ export function ColorInput(props: ColorInputProps) {
       trigger={
         <View
           accessibilityLabel={`${props.label}: ${value()}`}
-          class={`h-8 flex-row items-center gap-2 px-2 hover:bg-muted ${FIELD} ${RING}`}
+          class={`h-9 flex-row items-center gap-2 px-2.5 hover:bg-muted ${FIELD} ${RING}`}
         >
           <View class="size-4 rounded-sm border border-input" style={{ backgroundColor: value() }} />
-          <Text class="truncate flex-1 font-mono text-xs text-foreground">{value()}</Text>
+          <Text class="truncate flex-1 font-mono text-note text-foreground">{value()}</Text>
         </View>
       }
     >

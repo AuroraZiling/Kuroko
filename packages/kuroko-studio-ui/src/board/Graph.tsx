@@ -275,7 +275,7 @@ export function Graph(props: GraphProps): JSX.Element {
     <View
       class="flex-1 overflow-hidden bg-panel"
       onLayout={({ bounds }) => {
-        // While another workspace is in front it has no size.
+        // While the script is in front it has no size.
         if (bounds.size.width === 0) return;
         camera.view = { width: bounds.size.width, height: bounds.size.height };
         if (!looked) look();
@@ -455,10 +455,10 @@ function Card(props: CardProps): JSX.Element {
         >
           <View class="flex-row items-center gap-2">
             <Icon name={icon().name} size="sm" class={icon().class} />
-            <Text class="truncate flex-1 text-sm font-medium text-foreground">{props.part.title}</Text>
-            <Text class="text-xs text-faint tabular-nums">{props.part.beats}</Text>
+            <Text class="truncate flex-1 text-body font-medium text-foreground">{props.part.title}</Text>
+            <Text class="text-note text-faint tabular-nums">{props.part.beats}</Text>
           </View>
-          <Text class={`truncate text-xs ${mark() ? TONES[mark()!.tone].text : "text-faint"}`}>{mark()?.words ?? props.part.scene}</Text>
+          <Text class={`truncate text-note ${mark() ? TONES[mark()!.tone].text : "text-faint"}`}>{mark()?.words ?? props.part.scene}</Text>
         </View>
       </ContextMenu>
     </View>
@@ -520,7 +520,7 @@ function Words(props: WordsProps): JSX.Element {
                 <If when={conditions() !== ""}>
                   <Icon name="variable" size="sm" class="tint-accent" />
                 </If>
-                <Text class="truncate shrink text-xs leading-4 text-muted-foreground">{wordsOf(way())}</Text>
+                <Text class="truncate shrink text-note text-muted-foreground">{wordsOf(way())}</Text>
                 <Tooltip label={way().option !== null && conditions() ? `${way().option}, only if ${conditions()}` : (wordsOf(way()) ?? "")} />
               </View>
             );

@@ -40,6 +40,7 @@ import muteIcon from "./icons/mute.svg";
 import nextIcon from "./icons/next.svg";
 import paletteIcon from "./icons/palette.svg";
 import panelIcon from "./icons/panel.svg";
+import panelRightIcon from "./icons/panel-right.svg";
 import paragraphIcon from "./icons/paragraph.svg";
 import personIcon from "./icons/person.svg";
 import playIcon from "./icons/play.svg";
@@ -99,6 +100,7 @@ const ICONS = {
   next: nextIcon,
   palette: paletteIcon,
   panel: panelIcon,
+  panelRight: panelRightIcon,
   paragraph: paragraphIcon,
   person: personIcon,
   play: playIcon,
@@ -122,12 +124,12 @@ export type IconName = keyof typeof ICONS;
 
 export interface IconProps {
   name: IconName;
-  size?: "sm" | "md" | "lg";
+  size?: "sm" | "md" | "rail" | "lg";
   /** Its color, as a `tint-*` class. */
   class?: string;
 }
 
-const SIZES = { sm: "size-3.5", md: "size-4", lg: "size-6" } as const;
+const SIZES = { sm: "size-4", md: "size-4.5", rail: "size-5.5", lg: "size-7" } as const;
 
 /** A drawing of the one icon family. It never speaks: the control around it has the name. */
 export function Icon(props: IconProps) {

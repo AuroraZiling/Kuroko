@@ -90,7 +90,7 @@ export function Expressions(props: { studio: Studio; character: Accessor<Charact
                     else={
                       <View class="flex-1 items-center justify-center gap-2 p-3">
                         <Icon name="image" size="lg" class="tint-faint" />
-                        <Text class="line-clamp-4 text-center text-xs leading-4 text-muted-foreground">
+                        <Text class="line-clamp-4 text-center text-note text-muted-foreground">
                           {sprite()?.description ?? "Drop a picture here"}
                         </Text>
                       </View>
@@ -104,14 +104,14 @@ export function Expressions(props: { studio: Studio; character: Accessor<Charact
                   </If>
                 </Base>
                 <View class="h-9 flex-row items-center gap-1 border-t border-border pr-1 pl-2.5">
-                  <Text class="flex-1 truncate text-sm font-medium text-foreground">{key()}</Text>
+                  <Text class="flex-1 truncate text-body font-medium text-foreground">{key()}</Text>
                   <Menu
                     align="end"
                     commands={commands(key())}
                     trigger={
                       <View
                         accessibilityLabel={`What to do with ${key()}`}
-                        class={`size-6 items-center justify-center rounded-(--radius-control) hover:bg-hover active:bg-press ${RING}`}
+                        class={`size-7 items-center justify-center rounded-(--radius-control) hover:bg-hover active:bg-press ${RING}`}
                       >
                         <Icon name="more" size="sm" />
                       </View>
@@ -132,7 +132,7 @@ export function Expressions(props: { studio: Studio; character: Accessor<Charact
         class={`w-36 self-stretch items-center justify-center gap-2 rounded-(--radius-card) border border-dashed border-input transition-colors duration-120 hover:border-accent hover:bg-hover active:bg-press ${RING}`}
       >
         <Icon name="plus" size="lg" class="tint-faint" />
-        <Text class="text-center text-xs leading-4 text-muted-foreground">Add an expression{"\n"}or drop pictures</Text>
+        <Text class="text-center text-note text-muted-foreground">Add an expression{"\n"}or drop pictures</Text>
       </Base>
       <Dialog
         open={asked() !== null}

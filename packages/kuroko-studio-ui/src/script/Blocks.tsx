@@ -74,17 +74,17 @@ function speakerView(visual: Visual) {
         visual={visual}
         node={props}
         label={`Speaker: ${label()}`}
-        class="group w-34 flex-row items-start gap-2 rounded-(--radius-control) px-2 py-0.5 transition-colors duration-120 hover:bg-hover active:bg-press"
+        class="group w-28 flex-row items-start @max-[460px]:w-full gap-2 rounded-(--radius-control) px-2 py-0.5 transition-colors duration-120 hover:bg-hover active:bg-press"
         face={
           <>
             <View
-              class={`mt-2 size-2.5 rounded-full ${card() ? "" : "border border-warning"}`}
+              class={`mt-2.25 size-2.5 rounded-full ${card() ? "" : "border border-warning"}`}
               style={card() ? { backgroundColor: card()!.theme_color } : undefined}
             />
-            <View class="flex-1">
-              <Text class="truncate text-sm leading-6 font-semibold text-foreground">{shown()}</Text>
+            <View class="flex-1 @max-[460px]:flex-row @max-[460px]:items-baseline @max-[460px]:gap-2">
+              <Text class="truncate text-body leading-7 font-semibold text-foreground">{shown()}</Text>
               <View class="flex-row items-center gap-1">
-                <Text class="truncate shrink text-xs leading-4 text-faint">{text(attrs()["expression"])}</Text>
+                <Text class="truncate shrink text-note text-faint">{text(attrs()["expression"])}</Text>
                 <If when={attrs()["voice"]}>
                   <Icon name="sound" size="sm" class="tint-faint" />
                 </If>
@@ -187,10 +187,10 @@ export function SpeakerForm(props: SpeakerFormProps): JSX.Element {
 function CardFace(props: { icon: IconName; name: string; selected: boolean; children: JSX.Element }): JSX.Element {
   return (
     <View
-      class={`h-7 flex-row items-center gap-2 rounded-(--radius-control) border px-2 transition-colors duration-120 ${props.selected ? "border-accent bg-chosen" : "border-transparent bg-muted/70 hover:bg-hover active:bg-press"}`}
+      class={`h-8 flex-row items-center gap-2 rounded-(--radius-control) border px-2 transition-colors duration-120 ${props.selected ? "border-accent bg-chosen" : "border-transparent bg-muted/70 hover:bg-hover active:bg-press"}`}
     >
       <Icon name={props.icon} size="sm" class={props.selected ? "tint-accent" : "tint-faint"} />
-      <Text class="text-xs text-muted-foreground">{props.name}</Text>
+      <Text class="text-note text-muted-foreground">{props.name}</Text>
       {props.children}
     </View>
   );
@@ -212,9 +212,9 @@ export function CardSummary(props: { studio: Studio; source: string }): JSX.Elem
   return (
     <View class="flex-1 flex-row items-center gap-2 overflow-hidden">
       <Each of={parts().filter((part) => part.strong)} key={(part) => part.key}>
-        {(part) => <Text class="truncate max-w-full shrink-0 text-xs font-medium text-foreground">{part().text}</Text>}
+        {(part) => <Text class="truncate max-w-full shrink-0 text-note font-medium text-foreground">{part().text}</Text>}
       </Each>
-      <Text class="truncate shrink text-xs text-muted-foreground">
+      <Text class="truncate shrink text-note text-muted-foreground">
         {parts()
           .filter((part) => !part.strong)
           .map((part) => part.text)
@@ -222,7 +222,7 @@ export function CardSummary(props: { studio: Studio; source: string }): JSX.Elem
       </Text>
       <If when={missing()}>
         <View class="shrink-0 rounded-full border border-warning/50 px-1.5">
-          <Text class="text-xs leading-4 text-warning">no file yet</Text>
+          <Text class="text-note text-warning">no file yet</Text>
         </View>
       </If>
     </View>
@@ -283,8 +283,8 @@ function headerView(visual: Visual) {
         class={`-mx-2 rounded-(--radius-control) px-2 py-1 transition-colors duration-120 hover:bg-hover active:bg-press ${props.selected ? "bg-chosen" : ""}`}
         face={
           <>
-            <Text class="text-2xl leading-8 font-semibold text-pretty text-foreground">{title()}</Text>
-            <Text class="text-xs leading-4 text-faint">{headerValue(raw(), "id")}</Text>
+            <Text class="text-title font-semibold text-pretty text-foreground">{title()}</Text>
+            <Text class="text-note text-faint">{headerValue(raw(), "id")}</Text>
           </>
         }
       >
@@ -322,13 +322,13 @@ function labelView(visual: Visual) {
         class={`-mx-2 mt-5 flex-row items-baseline gap-2 border-b border-border px-2 pb-1.5 transition-colors duration-120 hover:bg-hover active:bg-press ${props.selected ? "bg-chosen" : ""}`}
         face={
           <>
-            <Text class="shrink text-lg leading-6 font-semibold text-foreground">{title() || id()}</Text>
+            <Text class="shrink text-heading font-semibold text-foreground">{title() || id()}</Text>
             <If when={title() !== ""}>
-              <Text class="text-xs text-faint">{`#${id()}`}</Text>
+              <Text class="text-note text-faint">{`#${id()}`}</Text>
             </If>
             <View class="flex-1" />
             <If when={info() && !info()!.reachable}>
-              <Text class="text-xs text-warning">nothing leads here</Text>
+              <Text class="text-note text-warning">nothing leads here</Text>
             </If>
           </>
         }
@@ -380,7 +380,7 @@ function effectView(visual: Visual) {
               )}
             </Each>
             <If when={actions().length === 0}>
-              <Text class="px-1.5 text-xs leading-5 text-faint">does nothing yet</Text>
+              <Text class="px-1.5 text-note text-faint">does nothing yet</Text>
             </If>
           </>
         }
@@ -423,7 +423,7 @@ function Chip(props: { icon: IconName; text: string }): JSX.Element {
   return (
     <View class="h-5 max-w-60 flex-row items-center gap-1 rounded-(--radius-control) bg-muted px-1.5">
       <Icon name={props.icon} size="sm" class="tint-faint" />
-      <Text class="truncate shrink text-xs text-muted-foreground">{props.text}</Text>
+      <Text class="truncate shrink text-note text-muted-foreground">{props.text}</Text>
     </View>
   );
 }
@@ -472,7 +472,7 @@ function tagView(visual: Visual) {
             <Icon name={icon()} size="sm" class="tint-faint" />
             {/* NSH leaves a text inside a line empty once its color changed out of sight: it is made anew when it is seen. */}
             <If when={visual.shown()}>
-              <Text class="truncate shrink text-xs text-muted-foreground">{tagText(source())}</Text>
+              <Text class="truncate shrink text-note text-muted-foreground">{tagText(source())}</Text>
             </If>
           </>
         }

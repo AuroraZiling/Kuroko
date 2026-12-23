@@ -19,9 +19,9 @@ export function Tooltip(props: TooltipProps) {
       startingClass="opacity-0"
       endingClass="opacity-0"
     >
-      <Text class="text-xs text-tip-foreground">{props.label}</Text>
+      <Text class="text-note text-tip-foreground">{props.label}</Text>
       <If when={props.keys}>
-        {(keys) => <Text class="text-xs text-tip-foreground/65">{keymap.label(keys())}</Text>}
+        {(keys) => <Text class="text-note text-tip-foreground/65">{keymap.label(keys())}</Text>}
       </If>
     </Base>
   );

@@ -37,10 +37,10 @@ function Rows(props: { commands: Commands }) {
                   )}
                 </If>
               </View>
-              <Text class={`flex-1 text-sm ${shown().danger ? "text-destructive" : "text-popover-foreground"}`}>
+              <Text class={`flex-1 text-body ${shown().danger ? "text-destructive" : "text-popover-foreground"}`}>
                 {shown().label}
               </Text>
-              <If when={shown().keys}>{(keys) => <Text class="pl-4 text-xs text-faint">{keymap.label(keys())}</Text>}</If>
+              <If when={shown().keys}>{(keys) => <Text class="pl-4 text-note text-faint">{keymap.label(keys())}</Text>}</If>
             </MenuItem>
           )}
         </If>

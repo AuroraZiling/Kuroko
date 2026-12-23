@@ -166,7 +166,7 @@ function Handle(props: HandleProps): JSX.Element {
       <View
         class={`pointer-events-none absolute top-1 left-1 rounded-(--radius-control) bg-tip px-1.5 py-0.5 ${props.held ? "" : "opacity-0 transition-opacity duration-120 group-hover:opacity-100 group-focus-visible:opacity-100"}`}
       >
-        <Text class="text-xs text-tip-foreground tabular-nums">
+        <Text class="text-note text-tip-foreground tabular-nums">
           {props.held ? `${props.character.x}, ${props.character.y}` : props.character.name}
         </Text>
       </View>

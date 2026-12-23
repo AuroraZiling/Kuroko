@@ -30,10 +30,10 @@ export function PlayButton(props: PlayButtonProps): JSX.Element {
       <Base
         accessibilityLabel="Play the game"
         onPress={() => props.onPlay()}
-        class={`h-7 flex-row items-center gap-1.5 rounded-l-(--radius-control) pr-2.5 pl-2 ${PRESSABLE} ${FACE}`}
+        class={`h-8 flex-row items-center gap-1.5 rounded-l-(--radius-control) pr-3 pl-2.5 ${PRESSABLE} ${FACE}`}
       >
         <Icon name="play" size="sm" class="tint-accent-foreground" />
-        <Text class="text-xs font-semibold text-accent-foreground">Play</Text>
+        <Text class="text-body font-semibold text-accent-foreground">Play</Text>
         <Tooltip label="Play the game here, from its title" keys="f5" />
       </Base>
       <Menu
@@ -42,7 +42,7 @@ export function PlayButton(props: PlayButtonProps): JSX.Element {
         trigger={
           <View
             accessibilityLabel="Ways to play"
-            class={`ml-px h-7 w-6 items-center justify-center rounded-r-(--radius-control) transition-colors duration-120 ${FACE} ${RING}`}
+            class={`ml-px h-8 w-7 items-center justify-center rounded-r-(--radius-control) transition-colors duration-120 ${FACE} ${RING}`}
           >
             <Icon name="chevronDown" size="sm" class="tint-accent-foreground" />
           </View>

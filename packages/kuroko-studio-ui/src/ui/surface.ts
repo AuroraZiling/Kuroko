@@ -20,4 +20,4 @@ export const POPUP = {
 
 /** A row of a popup: the pointer and the keyboard move the same highlight. */
 export const POPUP_ROW =
-  "group h-7 flex-row items-center gap-2 rounded-(--radius-control) px-2 outline-none focus:bg-hover disabled:opacity-45";
+  "group h-8 flex-row items-center gap-2 rounded-(--radius-control) px-2 outline-none focus:bg-hover disabled:opacity-45";

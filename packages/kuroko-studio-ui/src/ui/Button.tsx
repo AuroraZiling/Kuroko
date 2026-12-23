@@ -35,8 +35,8 @@ const TINTS = {
   ghost: "tint-muted-foreground",
   danger: "tint-destructive",
 } as const;
-const SIZES = { sm: "h-7 gap-1.5 px-2.5", md: "h-8 gap-2 px-3", lg: "h-10 gap-2 px-4" } as const;
-const TEXTS = { sm: "text-xs", md: "text-sm", lg: "text-sm" } as const;
+const SIZES = { sm: "h-8 gap-1.5 px-3", md: "h-9 gap-2 px-3.5", lg: "h-11 gap-2.5 px-5" } as const;
+const TEXTS = { sm: "text-note", md: "text-body", lg: "text-body" } as const;
 
 type Look = Pick<ButtonProps, "variant" | "size" | "icon" | "class" | "children">;
 
@@ -98,7 +98,7 @@ export function IconButton(props: IconButtonProps) {
       accessibilityState={props.pressed === undefined ? undefined : { selected: props.pressed }}
       disabled={props.disabled}
       onPress={props.onPress}
-      class={`items-center justify-center rounded-(--radius-control) hover:bg-hover active:bg-press ${PRESSABLE} ${props.size === "sm" ? "size-6" : "size-7"} ${props.pressed ? "bg-chosen" : ""}`}
+      class={`items-center justify-center rounded-(--radius-control) hover:bg-hover active:bg-press ${PRESSABLE} ${props.size === "sm" ? "size-7" : "size-8"} ${props.pressed ? "bg-chosen" : ""}`}
     >
       <Icon name={props.icon} size={props.size === "sm" ? "sm" : "md"} class={tint()} />
       <Tooltip label={props.label} keys={props.keys} placement={props.placement} />

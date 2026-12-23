@@ -17,8 +17,8 @@ export function Character(props: { studio: Studio; character: Accessor<Character
       <View class="flex-row items-center gap-4">
         <View class="h-12 w-1.5 rounded-full" style={{ backgroundColor: character().theme_color }} />
         <View class="flex-1 gap-0.5">
-          <Text role="header" class="text-2xl leading-tight font-semibold text-foreground">{character().name}</Text>
-          <Text class="text-xs text-faint">{`${character().id} · ${character().file}`}</Text>
+          <Text role="header" class="text-title font-semibold text-foreground">{character().name}</Text>
+          <Text class="text-note text-faint">{`${character().id} · ${character().file}`}</Text>
         </View>
         <MoreButton
           label={`What to do with ${character().name}`}

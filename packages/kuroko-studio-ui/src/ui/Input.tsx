@@ -50,7 +50,7 @@ export function TextInput(props: TextInputProps) {
   });
   return (
     <View
-      class={`flex-row items-center gap-1.5 px-2 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25 ${FIELD} ${props.rows ? "py-1.5" : "h-8"} ${props.invalid ? "border-destructive" : ""} ${props.class ?? ""}`}
+      class={`flex-row items-center gap-2 px-2.5 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25 ${FIELD} ${props.rows ? "py-2" : "h-9"} ${props.invalid ? "border-destructive" : ""} ${props.class ?? ""}`}
     >
       <If when={props.icon}>{(icon) => <Icon name={icon()} size="sm" class="tint-faint" />}</If>
       <Base
@@ -83,8 +83,8 @@ export function TextInput(props: TextInputProps) {
           props.onCancel?.();
           input?.blur();
         }}
-        class={`flex-1 self-stretch bg-transparent text-sm text-foreground placeholder:text-faint outline-none ${props.mono ? "font-mono" : ""}`}
-        style={props.rows ? { minHeight: props.rows * 20 } : {}}
+        class={`flex-1 self-stretch bg-transparent text-body text-foreground placeholder:text-faint outline-none ${props.mono ? "font-mono" : ""}`}
+        style={props.rows ? { minHeight: props.rows * 21 } : {}}
       />
     </View>
   );
@@ -105,12 +105,12 @@ export function Field(props: FieldProps) {
   const row = () => props.layout === "row";
   return (
     <View class={row() ? "flex-row items-start gap-3" : "gap-1.5"}>
-      <Text class={`text-xs font-medium text-muted-foreground ${row() ? "w-28 pt-2" : ""}`}>{props.label}</Text>
+      <Text class={`text-note font-medium text-muted-foreground ${row() ? "w-28 pt-2.5" : ""}`}>{props.label}</Text>
       <View class={`gap-1 ${row() ? "flex-1" : ""}`}>
         {props.children}
         <If when={props.problem ?? props.hint}>
           {(hint) => (
-            <Text class={`text-xs leading-4 ${props.problem ? "text-destructive" : "text-faint"}`}>{hint()}</Text>
+            <Text class={`text-note ${props.problem ? "text-destructive" : "text-faint"}`}>{hint()}</Text>
           )}
         </If>
       </View>

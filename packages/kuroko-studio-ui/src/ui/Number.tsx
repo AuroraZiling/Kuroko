@@ -31,7 +31,7 @@ export function NumberInput(props: NumberInputProps) {
   const commit = () => {
     if (draft() !== props.value) props.onChange(draft());
   };
-  const step = "h-4 w-6 items-center justify-center hover:bg-hover active:bg-press";
+  const step = "h-4.25 w-7 items-center justify-center hover:bg-hover active:bg-press";
   return (
     <Base
       accessibilityLabel={props.label}
@@ -53,8 +53,8 @@ export function NumberInput(props: NumberInputProps) {
         commit();
       }}
       onSubmit={commit}
-      class={`h-8 flex-row items-center overflow-hidden focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25 ${FIELD} ${props.class ?? ""}`}
-      inputClass="flex-1 self-stretch bg-transparent px-2 text-sm text-foreground tabular-nums placeholder:text-faint outline-none"
+      class={`h-9 flex-row items-center overflow-hidden focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25 ${FIELD} ${props.class ?? ""}`}
+      inputClass="flex-1 self-stretch bg-transparent px-2 text-body text-foreground tabular-nums placeholder:text-faint outline-none"
       controlsClass="border-l border-border"
       incrementButtonClass={step}
       decrementButtonClass={step}
@@ -83,7 +83,7 @@ export function Slider(props: SliderProps) {
   const moving = signal<number | null>(null);
   const value = () => moving() ?? props.value;
   return (
-    <View class="h-8 flex-row items-center gap-3">
+    <View class="h-9 flex-row items-center gap-3">
       <BaseSlider
         accessibilityLabel={props.label}
         value={value()}
@@ -100,12 +100,12 @@ export function Slider(props: SliderProps) {
           moving.set(null);
         }}
         class="flex-1"
-        trackClass="h-8 justify-center"
+        trackClass="h-9 justify-center"
         indicatorClass="h-1 rounded-full bg-input"
         rangeClass="rounded-full bg-accent"
         thumbClass="size-4 rounded-full border border-input bg-thumb shadow-sm transition-transform duration-120 hover:scale-110 active:scale-110 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring"
       />
-      <Text class="w-12 text-right text-xs text-muted-foreground tabular-nums">{props.format(value())}</Text>
+      <Text class="w-12 text-right text-note text-muted-foreground tabular-nums">{props.format(value())}</Text>
     </View>
   );
 }

@@ -32,7 +32,7 @@ export function Actions(props: ActionsProps): JSX.Element {
           <View class="gap-2.5 rounded-(--radius-control) border border-border bg-muted/50 p-2.5">
             <View class="flex-row items-center gap-2">
               <Icon name={directiveIcon(directiveName(action()))} size="sm" class="tint-muted-foreground" />
-              <Text class="flex-1 text-xs font-medium text-foreground">{directiveTitle(directiveName(action()))}</Text>
+              <Text class="flex-1 text-note font-medium text-foreground">{directiveTitle(directiveName(action()))}</Text>
               <IconButton
                 size="sm"
                 icon="close"

@@ -114,17 +114,12 @@ test("menus and tooltips open above the stage", async () => {
   await picture(app, "above-tooltip");
   const tip = app.layout("text:On to the next line")!;
   expect(tip.y < stage.y + stage.height).toBe(true);
-  // Beside the stage, the menu of a picture has no room but over it.
-  const tab = app.layout("text:Assets")!;
-  await app.dragAndHold("text:Assets", { x: stage.x + 30 - tab.x, y: stage.y + stage.height / 2 - tab.y });
-  await app.drop();
-  await app.wait(400);
-  await app.rightClick("text:platform");
+  // The menus of the bar have no room but over it.
+  await app.press("label:Ways to play");
   await app.wait(300);
   await picture(app, "above-menu");
-  const menu = app.layout("text:Show where it is used")!;
-  const beside = app.layout("id:stage")!;
-  expect(menu.x + menu.width > beside.x && menu.y < beside.y + beside.height).toBe(true);
+  const menu = app.layout("text:In a window of its own, from the title")!;
+  expect(menu.x + menu.width > stage.x && menu.y + menu.height > stage.y).toBe(true);
 });
 
 test("a problem in a translation says where it is", async () => {

@@ -647,12 +647,14 @@ impl StudioScript {
         editor::schema()
     }
 
-    /// Every directive: `{ name, example, about }`.
+    /// Every directive: `{ name, example, about, row }`. `row`: it stands in
+    /// a row with its neighbors.
     pub fn directives() -> JsonValue {
         let known = complete::DIRECTIVES.iter();
         known
             .map(|(name, example, about)| {
-                json!({ "name": name, "example": example, "about": about })
+                let row = card::in_row(name);
+                json!({ "name": name, "example": example, "about": about, "row": row })
             })
             .collect()
     }

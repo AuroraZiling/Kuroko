@@ -254,7 +254,10 @@ impl Doc {
                     // Neighbors stay as far apart as they were.
                     let between = match (origins[before], origins[i]) {
                         (Some(was), Some(is)) if was + 1 == is => {
-                            Some(&source[old[was].end..old[is].start])
+                            // A line that became a card stands with the cards.
+                            let closer = !needs_blank(&self.blocks[before], block)
+                                && needs_blank(&old[was].block, &old[is].block);
+                            (!closer).then(|| &source[old[was].end..old[is].start])
                         }
                         _ => None,
                     };
@@ -1263,6 +1266,26 @@ Bye. {do: @se paper; @show rin/sad}{ruby:base|rt}
                 0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0
             ]
         );
+    }
+
+    #[test]
+    fn a_line_that_became_a_card_stands_with_the_cards() {
+        let source = "## a\n\nHi.\n\n@se x\n\n/y\n\nYo.\n";
+        let mut doc = Doc::read(source).doc;
+        doc.blocks[3].kind = Block::Card {
+            source: "@se y".to_owned(),
+            trailing: None,
+        };
+        doc.blocks[3].gap = false;
+        assert_eq!(doc.merge(source).text, source.replace("\n\n/y", "\n@se y"));
+        // Cards that stood apart stay apart.
+        let source = source.replace("/y", "@se y");
+        let mut doc = Doc::read(&source).doc;
+        doc.blocks[3].kind = Block::Card {
+            source: "@se z".to_owned(),
+            trailing: None,
+        };
+        assert_eq!(doc.merge(&source).text, source.replace("@se y", "@se z"));
     }
 
     #[test]

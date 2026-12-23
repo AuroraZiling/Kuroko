@@ -254,6 +254,8 @@ export interface DirectiveInfo {
   name: string;
   example: string;
   about: string;
+  /** It stands in a row with its neighbors, and not on a line of its own. */
+  row: boolean;
 }
 
 // `condition.rs`

@@ -4,17 +4,24 @@
 //! The nodes are those of [`crate::document`]. The keys are commands of a rich
 //! editor extension and not of the app's TypeScript, so that what is typed
 //! right after Enter lands in the new block.
+//!
+//! Cards that follow each other are drawn in one row (see
+//! [`crate::card::in_row`]), so the keys and the pointer treat them as one:
+//! text goes past the whole row, and only a card finds a place within it.
 
-use std::sync::Arc;
+use std::{ops::Range, sync::Arc};
 
 use nsh_base::rich_editor::commands::registry::CommandFactory;
 use nsh_base::rich_editor::commands::{BoxCommand, Dispatch, command};
 use nsh_base::rich_editor::extensions::extension::Extension;
-use nsh_base::rich_editor::model::{Attrs, Fragment, Node, ResolvedPos};
+use nsh_base::rich_editor::model::{Attrs, Fragment, Node, ResolvedPos, Slice};
 use nsh_base::rich_editor::state::{
-    EditorState, NodeSelection, Selection, TextSelection, Transaction,
+    EditorState, EditorStateConfig, NodeSelection, PluginKey, PluginSpec, PluginState, Selection,
+    TextSelection, Transaction, TransactionOrigin,
 };
 use serde_json::{Value, json};
+
+use crate::card;
 
 /// The name the extension is registered under.
 pub const EXTENSION: &str = "scene_keys";
@@ -84,32 +91,66 @@ pub fn schema() -> Value {
     })
 }
 
-/// The keys of the visual editor, and `moveBlockUp` and `moveBlockDown` for
-/// its menus.
+/// The keys of the visual editor. For its menus `moveBlockUp`,
+/// `moveBlockDown`, `moveCardLeft`, `moveCardRight` and `removeBlock` with a
+/// position, and for what is dragged `aimDrop` with the place in a row it is
+/// over, or `null`.
 pub fn extension() -> Extension {
     Extension::new(EXTENSION)
         .with_priority(200)
         .add_keyboard_shortcuts(|_| {
-            let keys: [(&str, BoxCommand); 7] = [
+            let keys: [(&str, BoxCommand); 13] = [
                 ("Enter", by(enter)),
                 ("Shift-Enter", by(line_break)),
                 ("Backspace", by(backspace)),
                 ("Shift-Backspace", by(backspace)),
                 ("Delete", by(delete)),
+                ("ArrowUp", by(|state| leave_row(state, false))),
+                ("ArrowDown", by(|state| leave_row(state, true))),
+                ("ArrowLeft", by(|state| step(state, false))),
+                ("ArrowRight", by(|state| step(state, true))),
                 ("Alt-ArrowUp", by(|state| move_block(state, false))),
                 ("Alt-ArrowDown", by(|state| move_block(state, true))),
+                ("Alt-ArrowLeft", by(|state| move_in_row(state, false))),
+                ("Alt-ArrowRight", by(|state| move_in_row(state, true))),
             ];
             keys.map(|(key, command)| (key.to_owned(), command)).into()
         })
         .add_commands(|_| {
-            let moves = [("moveBlockUp", false), ("moveBlockDown", true)];
-            let command = |(name, down): (&str, bool)| {
-                let factory: CommandFactory =
-                    Arc::new(move |_, _| Ok(by(move |state| move_block(state, down))));
-                (name.to_owned(), factory)
-            };
-            moves.map(command).into()
+            let up: CommandFactory = Arc::new(|_, _| Ok(by(|state| move_block(state, false))));
+            let down: CommandFactory = Arc::new(|_, _| Ok(by(|state| move_block(state, true))));
+            let left: CommandFactory = Arc::new(|_, _| Ok(by(|state| move_in_row(state, false))));
+            let right: CommandFactory = Arc::new(|_, _| Ok(by(|state| move_in_row(state, true))));
+            let remove: CommandFactory = Arc::new(|at, _| {
+                let at = place(at)?;
+                Ok(by(move |state| remove(state, at)))
+            });
+            let aim: CommandFactory = Arc::new(|at, _| {
+                let at = at.clone();
+                Ok(by(move |state| {
+                    let mut tr = state.tr();
+                    tr.set_meta(ROWS, at.clone());
+                    Some(Act::Do(Box::new(tr)))
+                }))
+            });
+            [
+                ("moveBlockUp", up),
+                ("moveBlockDown", down),
+                ("moveCardLeft", left),
+                ("moveCardRight", right),
+                ("removeBlock", remove),
+                ("aimDrop", aim),
+            ]
+            .map(|(name, factory)| (name.to_owned(), factory))
+            .into()
         })
+        .add_plugins(|_| vec![Arc::new(Rows)])
+}
+
+/// The position a command is given.
+fn place(value: &Value) -> Result<usize, String> {
+    let place = value.as_u64().and_then(|at| usize::try_from(at).ok());
+    place.ok_or_else(|| format!("{value} is no position"))
 }
 
 /// What a key does: nothing here, so that the next command is asked; nothing
@@ -160,6 +201,32 @@ fn caret(tr: &mut Transaction, pos: usize) {
 fn select(tr: &mut Transaction, pos: usize) {
     let selection = NodeSelection::create(tr.doc(), pos);
     tr.set_selection(selection);
+}
+
+/// Whether a block is drawn in a row with its neighbors.
+fn in_row(block: &Node) -> bool {
+    let source = || block.attrs().get("source").and_then(Value::as_str);
+    matches!(block.ty().name(), "directive_card" | "call_block")
+        && card::in_row(source().unwrap_or_default())
+}
+
+/// The row of the block `index`, which is in one.
+fn row(list: &Node, index: usize) -> Range<usize> {
+    let beside = |at: usize| list.maybe_child(at).is_some_and(in_row);
+    let mut row = index..index + 1;
+    while row.start > 0 && beside(row.start - 1) {
+        row.start -= 1;
+    }
+    while beside(row.end) {
+        row.end += 1;
+    }
+    row
+}
+
+/// The block that is selected whole.
+fn selected(state: &EditorState) -> Option<&Node> {
+    let node = state.selection().as_node()?.node();
+    node.is_block().then_some(node)
 }
 
 /// Whether an option does nothing yet.
@@ -271,6 +338,9 @@ fn enter(state: &EditorState) -> Option<Act> {
 /// Shift+Enter: a line break, where there can be one.
 fn line_break(state: &EditorState) -> Option<Act> {
     let selection = state.selection();
+    if selected(state).is_some() {
+        return enter(state);
+    }
     if selection.as_node().is_some() {
         return Some(Act::Pass);
     }
@@ -302,8 +372,11 @@ fn end_of_text(block: &Node, start: usize) -> Option<usize> {
     }
 }
 
-/// Backspace at the start of a text.
+/// Backspace at the start of a text, or on a block.
 fn backspace(state: &EditorState) -> Option<Act> {
+    if selected(state).is_some() {
+        return remove(state, state.selection().from());
+    }
     let Some(at) = state
         .selection()
         .cursor()
@@ -373,8 +446,11 @@ fn backspace(state: &EditorState) -> Option<Act> {
     done(tr)
 }
 
-/// Delete at the end of a text.
+/// Delete at the end of a text, or on a block.
 fn delete(state: &EditorState) -> Option<Act> {
+    if selected(state).is_some() {
+        return remove(state, state.selection().from());
+    }
     let at_end = |at: &&ResolvedPos| at.parent_offset == at.parent().content().size();
     let Some(at) = state.selection().cursor().filter(at_end) else {
         return Some(Act::Pass);
@@ -423,8 +499,175 @@ fn delete(state: &EditorState) -> Option<Act> {
     Some(Act::Stay)
 }
 
+/// Takes the block that starts at `at` away. The first or the last line of a
+/// condition goes with all its others: the lines between them stay.
+fn remove(state: &EditorState, at: usize) -> Option<Act> {
+    let doc = state.doc();
+    let index = doc.resolve(at).ok()?.index(0);
+    let mut tr = state.tr();
+    for index in condition(doc, index)
+        .unwrap_or_else(|| vec![index])
+        .into_iter()
+        .rev()
+    {
+        let start = start_of(doc, index);
+        tr.delete(start, start + doc.child(index).node_size())
+            .ok()?;
+    }
+    let at = tr.mapping.map(at, 1);
+    let place = tr.doc().resolve(at).ok()?;
+    match beside(&tr, at) {
+        (_, Some(_)) => select(&mut tr, at),
+        (Some(_), _) => select(&mut tr, at - 1),
+        _ => {
+            tr.set_selection(Selection::near(&place, -1));
+        }
+    }
+    left_row(&mut tr, doc.child(index), at)?;
+    done(tr)
+}
+
+// Cards keep to the blank line above their row, whichever is the first.
+
+fn gap(node: &Node) -> Value {
+    node.attrs().get("gap").cloned().unwrap_or(json!(false))
+}
+
+/// The cards right before and right after `at`.
+fn beside(tr: &Transaction, at: usize) -> (Option<Node>, Option<Node>) {
+    let Ok(place) = tr.doc().resolve(at) else {
+        return (None, None);
+    };
+    let card = |node: Option<Node>| node.filter(in_row);
+    (card(place.node_before()), card(place.node_after()))
+}
+
+/// The card `gone` is no longer at `at`.
+fn left_row(tr: &mut Transaction, gone: &Node, at: usize) -> Option<()> {
+    if let (None, Some(_)) = beside(tr, at)
+        && in_row(gone)
+    {
+        tr.set_node_attribute(at, "gap", gap(gone)).ok()?;
+    }
+    Some(())
+}
+
+/// A block is at `at` now.
+fn joined_row(tr: &mut Transaction, at: usize) -> Option<()> {
+    let (Some(_), next) = beside(tr, at + 1) else {
+        return Some(());
+    };
+    if beside(tr, at).0.is_some() {
+        tr.set_node_attribute(at, "gap", json!(false)).ok()?;
+    } else if let Some(next) = next {
+        tr.set_node_attribute(at, "gap", gap(&next)).ok()?;
+        tr.set_node_attribute(at + 1, "gap", json!(false)).ok()?;
+    }
+    Some(())
+}
+
+/// Where the block `index` starts.
+fn start_of(doc: &Node, index: usize) -> usize {
+    (0..index).map(|index| doc.child(index).node_size()).sum()
+}
+
+/// `if`, `elif`, `else` or `endif`, for a line of a condition.
+fn branch(block: &Node) -> Option<&'static str> {
+    let source = block.attrs().get("source").and_then(Value::as_str);
+    card::branch_name(source?)
+}
+
+/// The lines of the condition that the block `index` starts or ends.
+fn condition(doc: &Node, index: usize) -> Option<Vec<usize>> {
+    let first = match branch(doc.child(index))? {
+        "if" => index,
+        "endif" => {
+            let mut deep = 0;
+            (0..index).rev().find(|&at| {
+                match branch(doc.child(at)) {
+                    Some("endif") => deep += 1,
+                    Some("if") if deep == 0 => return true,
+                    Some("if") => deep -= 1,
+                    _ => {}
+                }
+                false
+            })?
+        }
+        _ => return None,
+    };
+    let mut lines = vec![first];
+    let mut deep = 0;
+    for at in first + 1..doc.child_count() {
+        match branch(doc.child(at)) {
+            Some("if") => deep += 1,
+            Some("endif") if deep > 0 => deep -= 1,
+            Some(name) if deep == 0 => {
+                lines.push(at);
+                if name == "endif" {
+                    break;
+                }
+            }
+            _ => {}
+        }
+    }
+    Some(lines)
+}
+
+/// Up and Down on a card: out of its row, which Left and Right go along.
+fn leave_row(state: &EditorState, down: bool) -> Option<Act> {
+    if !selected(state).is_some_and(in_row) {
+        return Some(Act::Pass);
+    }
+    let doc = state.doc();
+    let row = row(doc, state.selection().resolved_from().index(0));
+    let edge = if down { row.end } else { row.start };
+    let place = doc.resolve(start_of(doc, edge)).ok()?;
+    let next = Selection::near(&place, if down { 1 } else { -1 });
+    // Nothing is there: the caret stays.
+    if (start_of(doc, row.start)..start_of(doc, row.end)).contains(&next.from()) {
+        return Some(Act::Stay);
+    }
+    let mut tr = state.tr();
+    tr.set_selection(next);
+    done(tr)
+}
+
+/// Left and Right on a card: straight to what is next to it, without a stop
+/// between two cards, where a caret would hardly be seen.
+fn step(state: &EditorState, right: bool) -> Option<Act> {
+    let Some(card) = selected(state) else {
+        return Some(Act::Pass);
+    };
+    let from = state.selection().from();
+    let place = if right { from + card.node_size() } else { from };
+    let place = state.doc().resolve(place).ok()?;
+    let next = Selection::near(&place, if right { 1 } else { -1 });
+    // Nothing is there: the caret stays.
+    if next.from() == from {
+        return Some(Act::Stay);
+    }
+    let mut tr = state.tr();
+    tr.set_selection(next);
+    done(tr)
+}
+
+/// Alt+Left and Alt+Right: a card changes places with the next in its row.
+fn move_in_row(state: &EditorState, right: bool) -> Option<Act> {
+    if !selected(state).is_some_and(in_row) {
+        return Some(Act::Pass);
+    }
+    let index = state.selection().resolved_from().index(0);
+    let row = row(state.doc(), index);
+    let over = match right {
+        true if index + 1 < row.end => index + 1..index + 2,
+        false if index > row.start => index - 1..index,
+        _ => return Some(Act::Stay),
+    };
+    pass(state, 0, index, over)
+}
+
 /// Alt+Up and Alt+Down: the block, or the option of a menu, changes places
-/// with its neighbor.
+/// with its neighbor. A row is passed as a whole, and a card leaves its own.
 fn move_block(state: &EditorState, down: bool) -> Option<Act> {
     let selection = state.selection();
     let at = selection.resolved_from();
@@ -435,31 +678,56 @@ fn move_block(state: &EditorState, down: bool) -> Option<Act> {
     };
     let list = at.node(depth);
     let index = at.index(depth);
-    let other = if down {
-        index + 1
-    } else {
-        index.checked_sub(1)?
+    let own = match list.maybe_child(index) {
+        Some(block) if in_row(block) => row(list, index),
+        _ => index..index + 1,
     };
-    let (Some(block), Some(neighbor)) = (list.maybe_child(index), list.maybe_child(other)) else {
+    let other = if down {
+        Some(own.end)
+    } else {
+        own.start.checked_sub(1)
+    };
+    let Some(neighbor) = other.and_then(|other| Some((other, list.maybe_child(other)?))) else {
         return Some(Act::Stay);
     };
-    if [block, neighbor]
-        .iter()
-        .any(|node| node.ty().name() == "scene_header")
-    {
+    let passed = match neighbor {
+        (other, block) if in_row(block) => row(list, other),
+        (other, _) => other..other + 1,
+    };
+    let over = match down {
+        true => index + 1..passed.end,
+        false => passed.start..index,
+    };
+    pass(state, depth, index, over)
+}
+
+/// Moves the child `index` of the list at `depth` past those of `over`, which
+/// are next to it.
+fn pass(state: &EditorState, depth: usize, index: usize, over: Range<usize>) -> Option<Act> {
+    let selection = state.selection();
+    let at = selection.resolved_from();
+    let list = at.node(depth);
+    let block = list.child(index);
+    let mut others = over.clone().map(|other| list.child(other));
+    let fixed = |node: &Node| node.ty().name() == "scene_header";
+    if fixed(block) || others.clone().any(fixed) {
         return Some(Act::Stay);
     }
     let start = at.pos_at_index(index, depth);
     let size = block.node_size();
-    let to = match down {
-        true => start + neighbor.node_size(),
-        false => start - neighbor.node_size(),
+    let passed: usize = others.by_ref().map(Node::node_size).sum();
+    let to = match over.start > index {
+        true => start + passed,
+        false => start - passed,
     };
     let shift = |pos: usize| pos - start + to;
     let block = block.clone();
     let mut tr = state.tr();
     tr.delete(start, start + size).ok()?;
-    tr.insert_node(to, block).ok()?;
+    tr.insert_node(to, block.clone()).ok()?;
+    let left = if to < start { start + size } else { start };
+    left_row(&mut tr, &block, left)?;
+    joined_row(&mut tr, to)?;
     if selection.as_node().is_some() {
         select(&mut tr, shift(selection.from()));
     } else {
@@ -471,10 +739,142 @@ fn move_block(state: &EditorState, down: bool) -> Option<Act> {
     done(tr)
 }
 
+/// The name of [`Rows`], and of what `aimDrop` tells it.
+const ROWS: &str = "rows";
+
+/// What is typed and dropped where cards are.
+struct Rows;
+
+impl Rows {
+    fn aim(state: &EditorState) -> Option<usize> {
+        *PluginKey::new(ROWS).get_state::<Option<usize>>(state)?
+    }
+}
+
+impl PluginSpec for Rows {
+    fn key(&self) -> PluginKey {
+        PluginKey::new(ROWS)
+    }
+
+    fn init_state(&self, _: &EditorStateConfig, _: &EditorState) -> Option<PluginState> {
+        Some(Arc::new(None::<usize>))
+    }
+
+    fn apply_state(
+        &self,
+        tr: &Transaction,
+        value: &PluginState,
+        _: &EditorState,
+        _: &EditorState,
+    ) -> PluginState {
+        let told = tr.meta_entries().find(|(key, _)| *key == ROWS);
+        match told {
+            Some((_, at)) => Arc::new(place(at).ok()),
+            None if tr.doc_changed() => Arc::new(None::<usize>),
+            None => value.clone(),
+        }
+    }
+
+    /// What is typed on a card goes below it, and does not replace it.
+    fn handle_text_input(
+        &self,
+        state: &EditorState,
+        _: usize,
+        _: usize,
+        text: &str,
+        dispatch: &mut dyn FnMut(Transaction),
+    ) -> bool {
+        if !selected(state).is_some_and(Node::is_atom) {
+            return false;
+        }
+        if text.trim().is_empty() {
+            return true;
+        }
+        if let Some(tr) = write_below(state, text) {
+            dispatch(tr);
+        }
+        true
+    }
+
+    fn handle_drop(
+        &self,
+        state: &EditorState,
+        slice: &Slice,
+        pos: usize,
+        moved: bool,
+        dispatch: &mut dyn FnMut(Transaction),
+    ) -> bool {
+        // Only what a handle carries is a whole block; text finds its place.
+        if !moved || selected(state).is_none() {
+            return false;
+        }
+        let to = Self::aim(state).unwrap_or_else(|| past_row(state.doc(), slice, pos));
+        if let Some(tr) = put(state, slice, to) {
+            dispatch(tr);
+        }
+        true
+    }
+}
+
+fn write_below(state: &EditorState, text: &str) -> Option<Transaction> {
+    let at = state.selection().to();
+    let mut tr = state.tr();
+    let next = state.doc().resolve(at).ok()?.node_after();
+    let waits = |node: &Node| node.ty().name() == "narration_block" && node.content().size() == 0;
+    if !next.as_ref().is_some_and(waits) {
+        tr.insert_node(at, narration(state, None, Fragment::empty())?)
+            .ok()?;
+    }
+    caret(&mut tr, at + 1);
+    tr.insert_text(text, None, None);
+    tr.set_origin(TransactionOrigin::Input);
+    tr.scroll_into_view();
+    Some(tr)
+}
+
+/// Where blocks go that are dropped at `pos`: not between the cards of a row,
+/// where only another card belongs.
+fn past_row(doc: &Node, slice: &Slice, pos: usize) -> usize {
+    let Ok(at) = doc.resolve(pos) else {
+        return pos;
+    };
+    let index = at.index(0);
+    let beside = |index: usize| doc.maybe_child(index).is_some_and(in_row);
+    let cards = slice.content.first_child().is_some_and(in_row);
+    if at.depth > 0 || cards || index == 0 || !beside(index - 1) || !beside(index) {
+        return pos;
+    }
+    start_of(doc, row(doc, index).end)
+}
+
+/// Moves the selected block to `to`; `None` when it is there.
+fn put(state: &EditorState, slice: &Slice, to: usize) -> Option<Transaction> {
+    let (from, end) = (state.selection().from(), state.selection().to());
+    if (from..=end).contains(&to) {
+        return None;
+    }
+    let mut tr = state.tr();
+    tr.delete(from, end).ok()?;
+    let at = tr.mapping.map(to, 1);
+    tr.insert(at, slice.content.clone()).ok()?;
+    if let Some(card) = slice.content.first_child() {
+        let left = if at < from { end } else { from };
+        left_row(&mut tr, card, left)?;
+        joined_row(&mut tr, at)?;
+    }
+    let place = tr.doc().resolve(at).ok()?;
+    let selection = match place.node_after() {
+        Some(node) if node.is_atom() => NodeSelection::create(tr.doc(), at),
+        _ => Selection::near(&place, 1),
+    };
+    tr.set_selection(selection);
+    tr.set_origin(TransactionOrigin::Drop);
+    Some(tr)
+}
+
 #[cfg(test)]
 mod tests {
     use nsh_base::rich_editor::model::SchemaSpec;
-    use nsh_base::rich_editor::state::EditorStateConfig;
 
     use super::*;
     use crate::document::Doc;
@@ -645,6 +1045,189 @@ mod tests {
             "## a\n\n@choice\n- Stay ->\n- Go| -> @jump #a\n",
         );
         is("## a\n\nO|ne.\n", down, "## a\n\nO|ne.\n");
+    }
+
+    /// The scene after a key, and the card that is selected then.
+    fn chosen(source: &str, act: impl Fn(&EditorState) -> Option<Act>) -> (String, String) {
+        let state = editor(source);
+        let state = match act(&state) {
+            Some(Act::Do(tr)) => state.apply(*tr).unwrap(),
+            _ => state,
+        };
+        state.doc().check().unwrap();
+        let source = |node: &Node| Some(node.attrs().get("source")?.as_str()?.to_owned());
+        let card = selected(&state).and_then(source);
+        let text = Doc::from_json(&state.doc().to_json())
+            .unwrap()
+            .merge("")
+            .text;
+        (text, card.unwrap_or_default())
+    }
+
+    const ROW: &str = "## a\n\nOne.\n\n@se a\n@se b\n@se c\n\nTwo.\n";
+
+    #[test]
+    fn text_goes_past_a_whole_row() {
+        let up = |state: &EditorState| move_block(state, false);
+        let down = |state: &EditorState| move_block(state, true);
+        is(
+            &ROW.replace("One", "O|ne"),
+            down,
+            "## a\n\n@se a\n@se b\n@se c\n\nO|ne.\n\nTwo.\n",
+        );
+        is(
+            &ROW.replace("Two", "T|wo"),
+            up,
+            "## a\n\nOne.\n\nT|wo.\n\n@se a\n@se b\n@se c\n",
+        );
+        // A jump leads elsewhere, so it is in no row.
+        is(
+            "## a\n\nO|ne.\n\n@se a\n@jump #a\n",
+            down,
+            "## a\n\n@se a\n\nO|ne.\n\n@jump #a\n",
+        );
+    }
+
+    #[test]
+    fn a_card_moves_in_its_row_and_out_of_it() {
+        let middle = ROW.replace("@se b", "«@se b");
+        let (text, card) = chosen(&middle, |state| move_in_row(state, false));
+        assert_eq!(text, ROW.replace("@se a\n@se b", "@se b\n@se a"));
+        assert_eq!(card, "@se b");
+        let last = ROW.replace("@se c", "«@se c");
+        assert_eq!(chosen(&last, |state| move_in_row(state, true)).0, ROW);
+        let (text, card) = chosen(&middle, |state| move_block(state, false));
+        assert_eq!(text, "## a\n\n@se b\n\nOne.\n\n@se a\n@se c\n\nTwo.\n");
+        assert_eq!(card, "@se b");
+        let (text, _) = chosen(&middle, |state| move_block(state, true));
+        assert_eq!(text, "## a\n\nOne.\n\n@se a\n@se c\n\nTwo.\n\n@se b\n");
+    }
+
+    #[test]
+    fn up_and_down_leave_a_row() {
+        let source = ROW.replace("@se b", "«@se b");
+        for down in [false, true] {
+            let state = editor(&source);
+            let Some(Act::Do(tr)) = leave_row(&state, down) else {
+                panic!("it stays");
+            };
+            let state = state.apply(*tr).unwrap();
+            let text = state.selection().resolved_from().parent().text_content();
+            assert_eq!(text, if down { "Two." } else { "One." });
+        }
+        // Nothing is below it.
+        let alone = editor("## a\n\n@se a\n«@se b\n");
+        assert!(matches!(leave_row(&alone, true), Some(Act::Stay)));
+    }
+
+    #[test]
+    fn left_and_right_go_from_card_to_card() {
+        let go = |from: &str, right: bool| {
+            let state = editor(&ROW.replace(from, &format!("«{from}")));
+            let Some(Act::Do(tr)) = step(&state, right) else {
+                panic!("it stays");
+            };
+            let state = state.apply(*tr).unwrap();
+            match selected(&state) {
+                Some(card) => card.attrs()["source"].as_str().unwrap().to_owned(),
+                None => state.selection().resolved_from().parent().text_content(),
+            }
+        };
+        assert_eq!(go("@se a", true), "@se b");
+        assert_eq!(go("@se c", false), "@se b");
+        assert_eq!(go("@se c", true), "Two.");
+        assert_eq!(go("@se a", false), "One.");
+    }
+
+    #[test]
+    fn typing_on_a_card_goes_on_below_it() {
+        let write = |state: &EditorState| write_below(state, "Hi").map(|tr| Act::Do(Box::new(tr)));
+        is(
+            "## a\n\n«@se a\n@se b\n",
+            write,
+            "## a\n\n@se a\n\nHi|\n\n@se b\n",
+        );
+        let mut deleted = Vec::new();
+        Rows.handle_text_input(&editor("## a\n\n«@se a\n"), 0, 0, " ", &mut |tr| {
+            deleted.push(tr);
+        });
+        assert!(deleted.is_empty());
+    }
+
+    #[test]
+    fn a_card_is_taken_away_and_the_next_one_chosen() {
+        let (text, card) = chosen(&ROW.replace("@se b", "«@se b"), backspace);
+        assert_eq!(text, ROW.replace("@se b\n", ""));
+        assert_eq!(card, "@se c");
+        assert_eq!(chosen(&ROW.replace("@se c", "«@se c"), delete).1, "@se b");
+        // The last block leaves a line to write in.
+        assert_eq!(chosen("## a\n\n«@se a\n", delete).0, "## a\n");
+    }
+
+    #[test]
+    fn a_condition_goes_as_a_whole() {
+        let inside = "## a\n\n@if b\n@if c\n\nOne.\n\n@endif\n@else\n\nTwo.\n\n@endif\n\nThree.\n";
+        // As a scene is written that nobody wrote by hand.
+        let plain = |source: &str| Doc::read(source).doc.merge("").text;
+        let rest = plain("## a\n\n@if c\n\nOne.\n\n@endif\n\nTwo.\n\nThree.\n");
+        assert_eq!(
+            chosen(&inside.replacen("@if b", "«@if b", 1), backspace).0,
+            rest
+        );
+        assert_eq!(
+            chosen(
+                &inside.replace("\nTwo.\n\n@endif", "\nTwo.\n\n«@endif"),
+                backspace
+            )
+            .0,
+            rest
+        );
+        let (text, _) = chosen(&inside.replace("@else", "«@else"), backspace);
+        assert_eq!(text, plain(&inside.replace("@else\n", "")));
+    }
+
+    #[test]
+    fn what_is_dropped_finds_its_place() {
+        let drop = |source: &str, before: &str, aim: bool| {
+            let mut state = editor(source);
+            if source.contains('|') {
+                let at = state.selection().resolved_from().before(1);
+                let mut tr = state.tr();
+                select(&mut tr, at);
+                state = state.apply(tr).unwrap();
+            }
+            let doc = state.doc().clone();
+            let cards = (0..doc.child_count()).find(|&at| {
+                let source = doc.child(at).attrs().get("source").and_then(Value::as_str);
+                source == Some(before)
+            });
+            let pos = start_of(&doc, cards.unwrap());
+            let slice = Slice::new(selected(&state).unwrap().clone().into(), 0, 0);
+            let to = if aim {
+                pos
+            } else {
+                past_row(&doc, &slice, pos)
+            };
+            let state = match put(&state, &slice, to) {
+                Some(tr) => state.apply(tr).unwrap(),
+                None => state,
+            };
+            Doc::from_json(&state.doc().to_json())
+                .unwrap()
+                .merge("")
+                .text
+        };
+        // Text does not come between the cards of a row.
+        assert_eq!(
+            drop(&ROW.replace("One", "O|ne"), "@se b", false),
+            "## a\n\n@se a\n@se b\n@se c\n\nOne.\n\nTwo.\n"
+        );
+        assert_eq!(drop(&ROW.replace("One", "O|ne"), "@se a", false), ROW);
+        // A card does.
+        assert_eq!(
+            drop(&ROW.replace("@se c", "«@se c"), "@se b", true),
+            "## a\n\nOne.\n\n@se a\n@se c\n@se b\n\nTwo.\n"
+        );
     }
 
     /// Deleting from one block into another leaves a document that can be

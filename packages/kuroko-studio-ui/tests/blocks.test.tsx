@@ -38,7 +38,8 @@ test("the handle of a block moves, copies and removes it", async () => {
   await app.press("label:Block");
   await app.press("Move up");
   const moved = await blocks();
-  expect(moved.indexOf(FIRST)).toBe(once.indexOf(FIRST) - 1);
+  // Past the whole row above it.
+  expect(moved.indexOf(FIRST)).toBe(once.indexOf(FIRST) - 3);
   // And back, as every edit.
   await app.press(`text:${FIRST}`);
   await app.keyboard.press("mod+z");
@@ -50,7 +51,8 @@ test("a block is dragged to another place", async () => {
   const before = await blocks();
   await app.hover(`text:${FIRST}`);
   await app.waitFor("label:Block");
-  await app.dragAndHold("label:Block", { x: 60, y: -78 });
+  // Above all the cards of the row before it.
+  await app.dragAndHold("label:Block", { x: 60, y: -170 });
   await app.wait(150);
   await picture(app, "block-drag");
   await app.drop();

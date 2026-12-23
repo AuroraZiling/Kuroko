@@ -191,6 +191,23 @@ pub fn is_branch(source: &str) -> bool {
     branch(source).is_some()
 }
 
+/// `if`, `elif`, `else` or `endif`, for a line of a condition.
+pub fn branch_name(source: &str) -> Option<&'static str> {
+    branch(source).map(|(name, _)| name)
+}
+
+/// Whether the visual editor puts the directive written in `source` in a row
+/// with its neighbors: what is seen and heard, and what is noted down. What
+/// leads the story somewhere has a line of its own.
+pub fn in_row(source: &str) -> bool {
+    let source = source.trim().trim_start_matches('@');
+    let name = source.split(|c: char| !c.is_ascii_lowercase()).next();
+    const ALONE: [&str; 8] = [
+        "choice", "if", "elif", "else", "endif", "jump", "ending", "return",
+    ];
+    !name.is_some_and(|name| ALONE.contains(&name))
+}
+
 /// Whether the field `key` of the directive `name` is written by its place
 /// and not by its name.
 pub fn is_word(name: &str, key: &str) -> bool {

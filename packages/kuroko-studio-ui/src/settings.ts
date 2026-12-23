@@ -6,6 +6,8 @@ import type { Section } from "./studio";
 export interface Recent {
   folder: string;
   title: string;
+  /** When it was open last, in milliseconds. */
+  opened?: number;
 }
 
 /** The panes whose size the writer sets: widths, and the height of the problems. */
@@ -70,9 +72,9 @@ export function remember(change: Partial<Settings>): void {
 }
 
 /** Puts a game first in the list of the ones that were open. */
-export function rememberGame(recent: Recent): void {
-  const others = state().recents.filter(({ folder }) => folder !== recent.folder);
-  remember({ recents: [recent, ...others].slice(0, RECENTS) });
+export function rememberGame(folder: string, title: string): void {
+  const others = state().recents.filter((recent) => recent.folder !== folder);
+  remember({ recents: [{ folder, title, opened: Date.now() }, ...others].slice(0, RECENTS) });
 }
 
 export function forgetGame(folder: string): void {

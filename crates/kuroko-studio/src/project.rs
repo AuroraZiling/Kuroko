@@ -20,6 +20,7 @@ use crate::{
     capture::{self, Part},
     card, complete,
     condition::{self, Condition},
+    cover,
     document::{Doc, Placed},
     editor,
     flow::{self, Flow, Moved},
@@ -58,11 +59,23 @@ impl StudioProject {
         })
     }
 
-    /// Puts the starter game into the new or empty `folder`.
-    pub fn create(folder: String, title: String) -> Result<(), String> {
-        init::run(Path::new(&folder), Template::Starter, Some(title), None)
+    /// Starts a game in the new or empty `folder`: with the finished story of
+    /// the starter game, or with one empty scene.
+    pub fn create(folder: String, title: String, starter: bool) -> Result<(), String> {
+        let template = match starter {
+            true => Template::Starter,
+            false => Template::Empty,
+        };
+        init::run(Path::new(&folder), template, Some(title), None)
             .map(|_| ())
             .map_err(chain)
+    }
+
+    /// The cover of the game in `folder`, which need not be open; `null` when
+    /// there is no game.
+    pub async fn cover(folder: String) -> Result<JsonValue, String> {
+        let cover = blocking(move || cover::of(Path::new(&folder)));
+        Ok(json(&cover.await.map_err(message)?))
     }
 
     /// Every built-in theme with its values.

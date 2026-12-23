@@ -1,3 +1,5 @@
+import { exists, readdir } from "fs/promises";
+import { homedir } from "os";
 import { fileURLToPath } from "url";
 import { StudioDialogs } from "kuroko/studio";
 
@@ -37,6 +39,30 @@ export async function pickText(): Promise<string | null> {
 /** The files of a drop out of the file manager. */
 export function droppedFiles(uris: readonly string[]): string[] {
   return uris.filter((uri) => uri.startsWith("file:")).map((uri) => fileURLToPath(uri));
+}
+
+/** Where a file of this computer is loaded from. */
+export function urlOf(path: string): string {
+  const parts = path.replaceAll("\\", "/").split("/");
+  // What names a drive stays as it is.
+  const url = parts.map((part, index) => (index === 0 ? part : encodeURIComponent(part))).join("/");
+  return `file://${url.startsWith("/") ? "" : "/"}${url}`;
+}
+
+/** Where games are kept while the writer has chosen no place. */
+export async function usualPlace(): Promise<string> {
+  const home = homedir().replaceAll("\\", "/");
+  const documents = `${home}/Documents`;
+  return (await exists(documents).catch(() => false)) ? documents : home;
+}
+
+/** Whether there is something at `path` that a new game would not go beside. */
+export async function taken(path: string): Promise<boolean> {
+  try {
+    return (await readdir(path)).length > 0;
+  } catch {
+    return exists(path).catch(() => false);
+  }
 }
 
 /** The folder a path is in, and its own name. */

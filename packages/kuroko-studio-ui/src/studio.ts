@@ -2,6 +2,7 @@ import { type Accessor, batch, computed, type Signal, signal } from "nsh";
 import { StudioProject } from "kuroko/studio";
 
 import { Buffer, type Origin } from "./buffer";
+import { urlOf } from "./files";
 import { Hand } from "./library/hand";
 import { Listener } from "./library/listener";
 import type { AssetKind, Changes, CharacterCard, Flow, Found, Json, Position, Saved, SceneInfo, Snapshot } from "./native/types";
@@ -145,8 +146,7 @@ export class Studio {
   url(file: string): string {
     const { folder: root, copies } = this.#snapshot();
     // NSH keeps a picture by its file, whatever is there now: one that was replaced has a copy.
-    const path = `${root}/${copies[file] ?? file}`.split("/").map((part, index) => (index === 0 ? part : encodeURIComponent(part)));
-    return `file://${root.startsWith("/") ? "" : "/"}${path.join("/")}`;
+    return urlOf(`${root}/${copies[file] ?? file}`);
   }
 
   // Texts

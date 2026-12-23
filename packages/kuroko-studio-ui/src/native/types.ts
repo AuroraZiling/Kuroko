@@ -41,6 +41,13 @@ export interface Snapshot {
   custom_ui: boolean;
 }
 
+/** How a game that is not open looks: `cover.rs`. */
+export interface GameCover {
+  /** The file of its picture. */
+  picture: string | null;
+  look: ThemeInfo;
+}
+
 export type VariableType = "bool" | "int" | "float" | "string" | "list";
 
 export interface VariableDecl {

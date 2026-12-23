@@ -23,7 +23,8 @@ use crate::{
 
 /// The manifest's file name; a directory holding one is a project.
 pub const MANIFEST_FILE: &str = "kuroko.json";
-pub(crate) const THEME_FILE: &str = "theme.json";
+/// The file of the theme.
+pub const THEME_FILE: &str = "theme.json";
 pub(crate) const EXTENSIONS_FILE: &str = "ui/extensions.json";
 pub(crate) const SCENE_SUFFIX: &str = ".scene.md";
 const HUD_OVERRIDE: &str = "ui/HudOverlay.tsx";

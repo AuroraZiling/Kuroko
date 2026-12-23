@@ -41,7 +41,7 @@ pub use crate::{
         AudioSettings, FitMode, Locales, Manifest, PERSISTENT_PREFIX, SCHEMA_VERSION,
         StageSettings, VariableDecl,
     },
-    project::{LoadError, LoadedProject, MANIFEST_FILE, Project, Scene},
+    project::{LoadError, LoadedProject, MANIFEST_FILE, Project, Scene, THEME_FILE},
     source::{MemorySource, ProjectSource, SourceError},
     theme::{Hud, HudItem, HudPosition, PRESETS, ResolvedTheme, Theme, ThemeTokens, Typography},
     translation::{

@@ -49,7 +49,8 @@ test("a game from nothing to its exports", async () => {
   await app.type("role:dialog >> label:Title", "Platform nine");
   await app.press("Create");
   const scene = "scenes/platform_nine.scene.md";
-  await app.waitFor("text:Something happens here.");
+  // The first scene of a new game begins with the same words.
+  await app.waitFor("text:platform_nine");
   await app.press("text:Something happens here.");
   await app.keyboard.press("End");
   await app.keyboard.press("Enter");

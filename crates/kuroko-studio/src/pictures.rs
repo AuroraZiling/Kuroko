@@ -13,6 +13,7 @@ use std::{
 };
 
 use kuroko_project::AssetKind;
+use kuroko_tools::cache;
 
 /// The folder of the copies, in the one for the Studio's own files.
 const COPIES: &str = "pictures";
@@ -59,6 +60,18 @@ pub(crate) fn copy(root: &Path, cache: &Path, file: &str, stamp: Stamp) -> io::R
         fs::copy(root.join(file), &copy)?;
     }
     Ok(copy)
+}
+
+/// Where the picture `file` of the game in `root` is read from by somebody who
+/// has not opened the game.
+pub(crate) fn shown(root: &Path, file: &str) -> PathBuf {
+    let path = root.join(file);
+    if !was_replaced(&path) {
+        return path;
+    }
+    let copied =
+        stamp(&path).and_then(|stamp| copy(root, &cache::folder(root).ok()?, file, stamp).ok());
+    copied.unwrap_or(path)
 }
 
 /// Throws the copies in `cache` away.

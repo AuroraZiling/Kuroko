@@ -41,6 +41,8 @@ The stage stays beside every page, at the line of the caret. Beside the script i
 it. The story map has the panel to itself. Problems open as a drawer under either, on what there is to look at: what is
 wrong, or else the files that are missing. Missing files are no problem and are not counted as one.
 
+Without a game there is the start screen: the games of before by their covers, or, the first time, the three ways to one.
+
 ## The library
 
 Cast, pictures, sound and variables are lists of what the story is made of, and everything in them goes into the script
@@ -127,6 +129,15 @@ for whom.
   are still to be made. Each leads to its list. Only problems of the first kind disable the export.
 - **An export** says what it is for, and into which folder it goes. When it is done it says what is left to do until
   somebody else can play it, and shows the folder.
+
+## The start screen
+
+- **A cover** is the game's title picture, else its first background, else its title on its theme's stage color with a line
+  in its accent. Under it are the title, when it was open last, and the name of its folder; the whole path is in a tooltip.
+- **A game whose folder is gone** is a dashed frame that says so. It can be taken off the list. That never deletes a file.
+- **Without games** there are three cards: an empty story, the example, a folder that is there already.
+- **A new game** is asked for its title, what it begins with, and where it is kept: beside the last one, else with the
+  documents. A folder of that name that has something in it is told before, not after.
 
 ## The story map
 
@@ -249,6 +260,7 @@ file's last version stays in `.cache/recovered`.
 | Files are dragged over a card | The card takes the accent, fast | Same |
 | A preset, a corner, a beginning is chosen | Its edge and its wash, fast; the stage has it at once | Same |
 | A color of the game is pressed | It gives a little, fast | Stays as it is |
+| The pointer comes to a game on the start screen | Its wash, and the button that takes it off the list, fast | Same |
 | A page of the look, the start screen, a game opens | None: it is there at once | |
 | Something of a list is dragged | Its picture and what it will do at the pointer; the bar, the frame or the stage shows it at once | Same |
 | It is held at the edge of the script | The script scrolls, faster nearer to the edge | Same |
@@ -298,6 +310,7 @@ file's last version stays in `.cache/recovered`.
 | Arrows on somebody on the stage | Move them by a hundredth, with Shift by five |
 | Enter, Escape in the words on the stage | Keeps them, leaves them as they were. Shift+Enter breaks the line |
 | Arrows on presets, corners, beginnings | Take the next one; together they are one stop of Tab |
+| Shift+F10 on a game of the start screen | Open it, show its folder, take it off the list |
 | Ctrl+Z, Ctrl+Shift+Z outside of a field | Takes the last change to the script back, does it again |
 
 Ctrl is Command on a Mac. Everything else is also a stop of Tab, and says its name and state to a screen reader.

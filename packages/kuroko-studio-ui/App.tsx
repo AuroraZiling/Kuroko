@@ -30,12 +30,12 @@ function open(folder: string): void {
   const { folder: place, manifest, look } = next.snapshot();
   wear(look);
   studio.set(next);
-  rememberGame({ folder: place, title: manifest.title });
+  rememberGame(place, manifest.title);
 }
 
-function create(folder: string, title: string): void {
+function create(folder: string, title: string, starter: boolean): void {
   try {
-    StudioProject.create(folder, title);
+    StudioProject.create(folder, title, starter);
   } catch (error) {
     complain("The game was not made", error);
     return;
@@ -44,7 +44,12 @@ function create(folder: string, title: string): void {
 }
 
 function leave(): void {
-  studio()?.close();
+  const now = studio();
+  if (now === null) return;
+  const { folder, manifest } = now.snapshot();
+  now.close();
+  // It may have got another title meanwhile.
+  rememberGame(folder, manifest.title);
   studio.set(null);
 }
 

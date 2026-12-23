@@ -10,6 +10,7 @@ pub mod capture;
 pub mod card;
 pub mod complete;
 pub mod condition;
+pub mod cover;
 mod dialog;
 pub mod document;
 pub mod editor;

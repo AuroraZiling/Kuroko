@@ -241,7 +241,8 @@ export class Visual {
       this.look();
     });
     this.editor.on("update", () => {
-      this.structure.set(this.#shapeOf());
+      // The cards are told where they are now before the next frame, and not at once.
+      requestAnimationFrame(() => this.structure.set(this.#shapeOf()));
       this.#shape();
       clearTimeout(this.#rest);
       this.#rest = setTimeout(() => this.write(), REST_MS);

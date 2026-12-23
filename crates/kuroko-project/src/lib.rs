@@ -35,7 +35,7 @@ pub use crate::{
     check::{CheckReport, check},
     extensions::{ArgSpec, CallKind, CallSpec, Extensions, ReturnSpec},
     freeze::{FrozenScene, freeze_ids},
-    graph::{Edge, EdgeKind, EndingRef, Node, NodeId, StoryGraph},
+    graph::{Edge, EdgeKind, EndingRef, Node, NodeId, Scenery, StoryGraph},
     lore::LoreEntry,
     manifest::{
         AudioSettings, FitMode, Locales, Manifest, PERSISTENT_PREFIX, SCHEMA_VERSION,

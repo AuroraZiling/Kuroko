@@ -46,7 +46,7 @@ export interface CardProps {
   onChoose: () => void;
   onPress: () => void;
   onOpen: () => void;
-
+  onPlay: () => void;
   onGo: (part: string) => void;
   onKey: (event: KeyEvent) => void;
 }
@@ -75,7 +75,7 @@ export function Card(props: CardProps): JSX.Element {
   };
   const commands = (): Commands => [
     { label: "Open in the script", icon: "speech", keys: "Enter", run: props.onOpen },
-
+    { label: "Play from here", icon: "play", disabled: props.part.beats === 0, run: props.onPlay },
     ...(next().length > 0 ? [null] : []),
     ...next().map((part) => ({ label: `Go on to ${part.title}`, icon: "jump" as const, run: () => props.onGo(part.id) })),
   ];

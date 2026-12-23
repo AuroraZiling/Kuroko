@@ -2,7 +2,7 @@ import { cleanup, computed, effect, type JSX, keymap, signal, Text, View } from 
 import { Button as Base } from "nsh/base";
 
 import type { Flow } from "../native/types";
-import type { Studio } from "../studio";
+import type { Caret, Studio } from "../studio";
 import { Button, counted, Empty, IconButton, RING, say } from "../ui";
 import { missingFrom, partMark } from "./Card";
 import { Graph, type GraphRef } from "./Graph";
@@ -18,7 +18,7 @@ function None(props: { studio: Studio }): JSX.Element {
 }
 
 /** The whole story as a map: where it starts, branches and ends, and what is in the way. */
-export function Board(props: { studio: Studio }): JSX.Element {
+export function Board(props: { studio: Studio; onPlay: (from: Caret) => void }): JSX.Element {
   const { studio } = props;
   const shown = () => studio.view() === "map";
   // It is laid out only for somebody who looks at it.
@@ -76,7 +76,7 @@ export function Board(props: { studio: Studio }): JSX.Element {
             <IconButton icon="plus" label="Zoom in" keys="plus" onPress={nearer} />
           </View>
         </View>
-        <Graph studio={studio} flow={flow()} shown={shown()} ref={graph.set} />
+        <Graph studio={studio} flow={flow()} shown={shown()} onPlay={props.onPlay} ref={graph.set} />
       </If>
     </View>
   );

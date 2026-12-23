@@ -31,8 +31,8 @@ export class Play {
     return this.#player;
   }
 
-  /** Plays the game from its title screen or, with `here`, from the line at the caret. */
-  async start(here = false): Promise<void> {
+  /** Plays the game from its title screen or from a line. */
+  async start(from: Caret | null = null): Promise<void> {
     if (this.#native !== null) return;
     const studio = this.#studio;
     studio.settle();
@@ -44,7 +44,7 @@ export class Play {
     const caret = studio.caret();
     this.#from = caret?.file === studio.scene() ? caret : null;
     try {
-      const anchor = here && caret ? (studio.project.beatAt(caret.file, caret.at.line, caret.at.column) as Anchor | null) : null;
+      const anchor = from && (studio.project.beatAt(from.file, from.at.line, from.at.column) as Anchor | null);
       const native = studio.project.rehearse();
       this.#native = native;
       const player = new Player({

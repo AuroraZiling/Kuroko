@@ -20,7 +20,7 @@ import {
 import { follow } from "kuroko-player-ui";
 
 import type { Flow, Part, Way } from "../native/types";
-import type { Studio } from "../studio";
+import type { Caret, Studio } from "../studio";
 import { Icon, RING, Tooltip } from "../ui";
 import { type Box, Camera } from "./camera";
 import { Card, missingFrom } from "./Card";
@@ -58,7 +58,8 @@ export interface GraphProps {
   flow: Flow;
   /** Somebody looks at it. */
   shown: boolean;
-
+  /** Plays the game from a line. */
+  onPlay: (from: Caret) => void;
   ref: (graph: GraphRef) => void;
 }
 
@@ -352,7 +353,7 @@ export function Graph(props: GraphProps): JSX.Element {
                 choose(part());
               }}
               onOpen={() => open(part().file, part().line)}
-
+              onPlay={() => props.onPlay({ file: part().file, at: { line: part().line, column: 0 } })}
               onGo={(id) => cards.get(id)?.focus()}
               onKey={(event) => keys(part(), event)}
             />

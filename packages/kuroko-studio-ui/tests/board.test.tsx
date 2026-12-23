@@ -120,6 +120,14 @@ test("the story map shows how the story branches", async () => {
   await picture(app, "board-letters-near");
 });
 
+test("the game is played from a part", async () => {
+  const app = await openBoard();
+  await app.rightClick(card("Until It Goes Out"));
+  await app.press("Play from here");
+  await app.waitFor("id:player");
+  await app.waitFor("label:/You'd miss it on purpose/", { timeout: 10000 });
+});
+
 /** Where the first part was put; `null` when nothing was moved. */
 async function put(): Promise<[number, number] | null> {
   const text = await studio.read(KEPT).catch(() => null);

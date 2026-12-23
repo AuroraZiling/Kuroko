@@ -8,7 +8,7 @@ import { sourceOf } from "../library/items";
 import { Held } from "../library/Lift";
 import { writeBelow } from "../script/passage";
 import { remember, settings } from "../settings";
-import type { Studio, View as StudioView } from "../studio";
+import type { Caret, Studio, View as StudioView } from "../studio";
 import { type Commands, complain, Icon, IconButton, Menu, RING, Tabs, type TabItem } from "../ui";
 import { Board } from "../board/Board";
 import { Play } from "../stage/play";
@@ -71,11 +71,12 @@ export function Shell(props: ShellProps): JSX.Element {
   effect(() => {
     if (hand.holding()) cleanup(keymap.bind({ escape: () => hand.forget() }, { scope: "window" }));
   });
-  const start = (here = false) => {
+  const startAt = (from: Caret | null) => {
     studio.listener.stop();
     void playtest.stop();
-    void play.start(here);
+    void play.start(from);
   };
+  const start = (here = false) => startAt(here ? studio.caret() : null);
   follow(playtest.state, (state) => state === "running" && play.stop());
   // The rehearsal shows the beat at the caret, once the caret rests for a moment.
   let rest: number | undefined;
@@ -172,7 +173,7 @@ export function Shell(props: ShellProps): JSX.Element {
             <Panes axis="vertical" label="Resize the problems">
               <ResizablePanel minSize={320}>
                 <Kept shown={studio.view() === "write"}>{() => <Write studio={studio} rehearsal={rehearsal} />}</Kept>
-                <Kept shown={studio.view() === "map"}>{() => <Board studio={studio} />}</Kept>
+                <Kept shown={studio.view() === "map"}>{() => <Board studio={studio} onPlay={startAt} />}</Kept>
               </ResizablePanel>
               <Pane name="problems" fixed visible={settings().problems}>
                 <Checks studio={studio} />

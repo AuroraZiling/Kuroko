@@ -127,8 +127,8 @@ read (45 %). What a card is called for a screen reader is the same at every zoom
 | Triangle in `destructive` | A label it leads to is missing |
 | Braces before the words | Only if something is true; a line that needs it always is dashed |
 
-A double click or Enter opens a part in the script. Its menu does too, and leads on to the parts after it. Where cards
-were put by hand is kept in `.cache/flow-layout.json`. The script knows nothing of it.
+A double click or Enter opens a part in the script. Its menu does too, plays the game from there, and leads on to the
+parts after it. Where cards were put by hand is kept in `.cache/flow-layout.json`. The script knows nothing of it.
 
 ## Scale
 

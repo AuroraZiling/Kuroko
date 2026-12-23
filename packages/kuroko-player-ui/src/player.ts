@@ -80,7 +80,8 @@ export class Player {
   readonly custom: CustomUi;
   readonly #session: Session;
   readonly #sound: Sound;
-  readonly #loadImage: (url: string) => Promise<void>;
+  #loadImage: (url: string) => Promise<void>;
+  readonly #prefetch: (url: string) => Promise<void>;
   /** When the ending was reached, on the clock of `performance.now()`. */
   #endedAt = 0;
   readonly #onBeat: () => void;
@@ -118,7 +119,8 @@ export class Player {
     this.custom = options.custom ?? NO_CUSTOM_UI;
     this.#session = options.session;
     this.#sound = options.sound;
-    this.#loadImage = options.loadImage ?? ((url) => Image.prefetch(url));
+    this.#prefetch = options.loadImage ?? ((url) => Image.prefetch(url));
+    this.#loadImage = this.#prefetch;
     this.#onBeat = options.onBeat ?? (() => {});
     this.#languages = options.languages ?? [];
     this.#onLanguage = options.onLanguage ?? (() => {});
@@ -687,6 +689,11 @@ export class Player {
   /** What a call returns when its screen is missing. */
   mockReturn(target: string): Json {
     return this.#session.mockReturn(target);
+  }
+
+  /** Has the pictures of the stage loaded by who draws it; `null` when that are views again. */
+  loadWith(load: ((url: string) => Promise<void>) | null): void {
+    this.#loadImage = load ?? this.#prefetch;
   }
 
   // Waiting

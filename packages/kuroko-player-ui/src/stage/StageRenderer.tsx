@@ -37,6 +37,8 @@ export interface StageRendererProps {
   height: number;
   /** Effects that move by themselves stand still, as under a menu. */
   paused?: boolean;
+  /** The same stage is drawn under it, and shows until its pictures are loaded. */
+  over?: boolean;
 }
 
 export interface Rect {
@@ -69,8 +71,9 @@ function shakes(intensity: number, duration: number, phase: number): number[] {
 }
 
 /**
- * Draws a `StageSnapshot`: the backdrop, the characters, the camera and the screen effects. The snapshot says what is
- * where; cues only say how it gets there, so a stage without them shows the same picture.
+ * Draws a `StageSnapshot` with views: the backdrop, the characters, the camera and the screen effects. The snapshot says
+ * what is where; cues only say how it gets there, so a stage without them shows the same picture. The graphics card draws
+ * the same one (`StageView`); what changes here changes in `crates/kuroko-stage-gpu` too.
  */
 export function StageRenderer(props: StageRendererProps) {
   const sprites = signal<readonly SpriteState[]>([]);
@@ -162,7 +165,8 @@ export function StageRenderer(props: StageRendererProps) {
 
   return (
     <View
-      class="absolute overflow-hidden bg-stage"
+      testID="stage-views"
+      class={`absolute overflow-hidden ${props.over ? "" : "bg-stage"}`}
       accessibilityElementsHidden
       style={{ left: frame().x, top: frame().y, width: frame().width, height: frame().height }}
     >

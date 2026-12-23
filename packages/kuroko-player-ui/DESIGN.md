@@ -71,9 +71,12 @@ The staging's own durations are the script's. "Reduced" is what a player who ask
 
 ### Stage
 
+The graphics card draws the stage (`crates/kuroko-stage-gpu`); on the web, and until it has started, views draw the same
+picture. The two look alike in everything but the two rows that say so.
+
 | Change | Motion | Reduced |
 |---|---|---|
-| Background or CG changes | The script's transition, through its WGSL program; a dissolve for a `rule` | Cross-fade |
+| Background or CG changes | The script's transition; views have a dissolve for a `rule` | Cross-fade |
 | Character enters, leaves | The script's animation: fade, slide 160 points, or pop from 0.92 | Fade |
 | Character moves without a cue (formation) | Glides, 400 ms, ease-in-out | Jumps |
 | Expression changes | New face fades in over the old, 160 ms | Same |
@@ -81,7 +84,7 @@ The staging's own durations are the script's. "Reduced" is what a player who ask
 | Camera | Zoom and pan together, the script's duration | Jumps |
 | Shake | Decays over its duration | None |
 | Flash | White, falling off | Dimmed to a third |
-| Rain, snow, petals, dust, glitch | Continuous while they last, still while a menu is open | Still |
+| Rain, snow, petals, dust, glitch | Continuous while they last, still while a menu is open; from views, weather is flat and simpler | Still |
 
 ### Dialogue
 

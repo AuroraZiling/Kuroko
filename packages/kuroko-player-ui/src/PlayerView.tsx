@@ -4,6 +4,7 @@ import { follow } from "./follow";
 import { Menu } from "./menu/Menu";
 import { Title, TitleBackdrop } from "./menu/Title";
 import { type Player, type Question as Asked, QUICK_SLOT } from "./player";
+import { StageView } from "./stage/StageView";
 import { Story } from "./story/Story";
 import { Confirm, InterfaceFrame, Toaster } from "./ui";
 
@@ -84,6 +85,7 @@ export function PlayerView(props: PlayerViewProps) {
       }}
     >
       <If when={size().width > 0}>
+        <StageView player={player} width={size().width} height={size().height} paused={covered()} />
         <If
           when={inStory()}
           else={
@@ -95,7 +97,7 @@ export function PlayerView(props: PlayerViewProps) {
             </>
           }
         >
-          <Story player={player} width={size().width} height={size().height} paused={covered()} />
+          <Story player={player} width={size().width} height={size().height} />
         </If>
         <InterfaceFrame open rect={{ x: 0, y: 0, ...size() }}>
           <If when={player.page() === null}>

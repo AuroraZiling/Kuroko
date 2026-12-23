@@ -1,5 +1,5 @@
 import { cleanup, effect, type JSX, signal, View } from "nsh";
-import { type Player, stageRect, Story } from "kuroko-player-ui";
+import { type Player, stageRect, StageView, Story } from "kuroko-player-ui";
 
 import { remember, settings } from "../settings";
 import type { Studio } from "../studio";
@@ -123,26 +123,19 @@ function Scene(props: { rehearsal: Rehearsal; player: Player; still?: boolean })
             if (key === "PageUp") rehearsal.back();
           }}
         >
-          <Story
-            rehearsal
-            player={player}
-            width={picture().width}
-            height={picture().height}
-            stage={rehearsal.draft()}
-            overStage={
-              <If when={props.still ? null : stage()}>
-                {(now) => (
-                  <Handles
-                    rehearsal={rehearsal}
-                    snapshot={now().snapshot}
-                    url={player.url}
-                    width={picture().width}
-                    height={picture().height}
-                  />
-                )}
-              </If>
-            }
-          />
+          <StageView player={player} state={rehearsal.draft()} width={picture().width} height={picture().height} />
+          <If when={props.still ? null : stage()}>
+            {(now) => (
+              <Handles
+                rehearsal={rehearsal}
+                snapshot={now().snapshot}
+                url={player.url}
+                width={picture().width}
+                height={picture().height}
+              />
+            )}
+          </If>
+          <Story rehearsal player={player} width={picture().width} height={picture().height} />
           <If when={settings().safeArea && !props.still}>
             <SafeArea player={player} width={picture().width} height={picture().height} />
           </If>

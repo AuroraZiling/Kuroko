@@ -1,7 +1,7 @@
 import { type JSX, signal, View } from "nsh";
 
 import type { Player } from "../player";
-import { type Rect, StageRenderer, stageRect, type StageState } from "../stage/StageRenderer";
+import { type Rect, stageRect } from "../stage/StageRenderer";
 import { motion } from "../theme";
 import { InterfaceFrame, Presence } from "../ui";
 import { CallHost } from "./CallHost";
@@ -16,12 +16,6 @@ export interface StoryProps {
   /** The room there is, in points. */
   width: number;
   height: number;
-  /** A menu covers it: what moves by itself stands still. */
-  paused?: boolean;
-  /** Shown in place of the player's own stage, as while a character is dragged. */
-  stage?: StageState | null;
-  /** Over the stage and under what is read. */
-  overStage?: JSX.Element;
   /** A picture of the game beside its script: there are no saves and no menus, and what opens them is only drawn. */
   rehearsal?: boolean;
 }
@@ -33,7 +27,7 @@ export function storyRect(player: Player, width: number, height: number): Rect {
   return stageRect(width, height, stage.width / stage.height);
 }
 
-/** The story as it is played: the stage, and what is read and chosen on it. */
+/** What is read and chosen on the stage. It lies over a `StageView`. */
 export function Story(props: StoryProps): JSX.Element {
   const { player } = props;
   const beat = () => player.view()?.beat;
@@ -52,14 +46,6 @@ export function Story(props: StoryProps): JSX.Element {
   const taken = signal(0);
   return (
     <View class="absolute inset-0" style={{ pointerEvents: "box-none" }}>
-      <StageRenderer
-        state={props.stage ?? player.stage()}
-        url={player.url}
-        width={props.width}
-        height={props.height}
-        paused={props.paused}
-      />
-      {props.overStage}
       <VideoScreen player={player} rect={frame()} />
       <InterfaceFrame open picture={props.rehearsal} rect={frame()}>
         <Presence when={!player.hidden()} duration={motion.slow} class="absolute inset-0" open>

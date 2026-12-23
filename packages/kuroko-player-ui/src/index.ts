@@ -1,5 +1,5 @@
 // The Kuroko player as a library: Studio and other hosts mount `PlayerView`
-// over a `Player`, or only its `Story` with controls of their own.
+// over a `Player`, or its `StageView` and `Story` with controls of their own.
 
 export { follow } from "./follow";
 export { DEVICE_LANGUAGES, speak, WORDS } from "./language";
@@ -19,6 +19,7 @@ export {
 export * from "./runtime/protocol";
 export { nativeSound, type Sound, webSound } from "./runtime/sound";
 export { type Rect, StageRenderer, type StageRendererProps, stageRect, type StageState } from "./stage/StageRenderer";
+export { StageView, type StageViewProps } from "./stage/StageView";
 export { RichText, type RichTextProps } from "./story/RichText";
 export { Story, type StoryProps, storyRect } from "./story/Story";
 export { contrast, gameTheme, parseColor, textOn } from "./theme";

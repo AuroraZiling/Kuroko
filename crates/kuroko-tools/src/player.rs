@@ -5,6 +5,8 @@
 //! Kuroko the player is packaged when it is needed, and kept in
 //! `target/kuroko-players/`.
 
+use std::fs::{File, TryLockError};
+use std::ops::Deref;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 use std::time::SystemTime;
@@ -61,8 +63,24 @@ impl Target {
     }
 }
 
-/// The folder of the prebuilt player for `target`.
-pub fn find(progress: Progress<'_>, target: Target) -> anyhow::Result<PathBuf> {
+/// The folder of a prebuilt player. Nobody replaces the player while this is
+/// kept.
+#[derive(Debug)]
+pub struct Prebuilt {
+    folder: PathBuf,
+    _reading: Option<File>,
+}
+
+impl Deref for Prebuilt {
+    type Target = Path;
+
+    fn deref(&self) -> &Path {
+        &self.folder
+    }
+}
+
+/// The prebuilt player for `target`.
+pub fn find(progress: Progress<'_>, target: Target) -> anyhow::Result<Prebuilt> {
     let mut places = Vec::new();
     if let Some(folder) = env::var_os(PLAYERS_VARIABLE) {
         places.push(PathBuf::from(folder));
@@ -70,9 +88,12 @@ pub fn find(progress: Progress<'_>, target: Target) -> anyhow::Result<PathBuf> {
     let program = env::current_exe()?;
     places.extend(program.parent().map(|folder| folder.join("players")));
     for place in &places {
-        let player = place.join(target.name());
-        if player.is_dir() {
-            return Ok(player);
+        let folder = place.join(target.name());
+        if folder.is_dir() {
+            return Ok(Prebuilt {
+                folder,
+                _reading: None,
+            });
         }
     }
     if let Some(checkout) = checkout()
@@ -112,24 +133,78 @@ fn plain(path: PathBuf) -> PathBuf {
 }
 
 /// Packages the player, unless nothing changed since it was last.
-fn build(progress: Progress<'_>, checkout: &Path, target: Target) -> anyhow::Result<PathBuf> {
+fn build(progress: Progress<'_>, checkout: &Path, target: Target) -> anyhow::Result<Prebuilt> {
     let players = checkout.join("target/kuroko-players");
-    let player = players.join(target.name());
     let stamp = players.join(format!("{}.stamp", target.name()));
-    let changed = ["packages", "crates", "Cargo.lock"]
-        .iter()
-        .filter_map(|part| newest(&checkout.join(part)))
-        .max();
-    let packaged = fs::metadata(&stamp).and_then(|stamp| stamp.modified()).ok();
-    if player.is_dir() && packaged > changed {
-        return Ok(player);
+    let fresh = || {
+        let changed = ["packages", "crates", "Cargo.lock"]
+            .iter()
+            .filter_map(|part| newest(&checkout.join(part)))
+            .max();
+        let packaged = fs::metadata(&stamp).and_then(|stamp| stamp.modified()).ok();
+        packaged > changed
+    };
+    one_at_a_time(progress, &players, target, fresh, |player| {
+        package(progress, checkout, target, player, &stamp)
+    })
+}
+
+/// The player for `target` in `players`, which `package` puts there unless
+/// it is `fresh`. Several programs that ask at once, such as two Studios and
+/// an export, wait for the one that packages it.
+fn one_at_a_time(
+    progress: Progress<'_>,
+    players: &Path,
+    target: Target,
+    fresh: impl Fn() -> bool,
+    package: impl FnOnce(&Path) -> anyhow::Result<()>,
+) -> anyhow::Result<Prebuilt> {
+    fs::create_dir_all(players)?;
+    let folder = players.join(target.name());
+    let lock = File::options()
+        .create(true)
+        .truncate(false)
+        .read(true)
+        .write(true)
+        .open(players.join(format!("{}.lock", target.name())))?;
+    match lock.try_lock_shared() {
+        Ok(()) => {}
+        Err(TryLockError::WouldBlock) => {
+            progress("Waiting for another Kuroko that packages the player");
+            lock.lock_shared()?;
+        }
+        Err(TryLockError::Error(error)) => return Err(error.into()),
     }
+    if !(folder.is_dir() && fresh()) {
+        lock.unlock()?;
+        lock.lock()?;
+        // Another one that waited as well may have been first.
+        if !(folder.is_dir() && fresh()) {
+            package(&folder)?;
+        }
+        lock.unlock()?;
+        lock.lock_shared()?;
+    }
+    Ok(Prebuilt {
+        folder,
+        _reading: Some(lock),
+    })
+}
+
+/// Packages the player into the folder `player`, and dates `stamp`.
+fn package(
+    progress: Progress<'_>,
+    checkout: &Path,
+    target: Target,
+    player: &Path,
+    stamp: &Path,
+) -> anyhow::Result<()> {
     progress(&format!(
         "Packaging the player for {} (a few minutes the first time)",
         target.name()
     ));
     let began = SystemTime::now();
-    let folder = players.join(format!(".{}", target.name()));
+    let folder = player.with_file_name(format!(".{}", target.name()));
     if folder.is_dir() {
         fs::remove_dir_all(&folder)?;
     }
@@ -157,17 +232,17 @@ fn build(progress: Progress<'_>, checkout: &Path, target: Target) -> anyhow::Res
         .find(|path| path.is_dir())
         .context("`nsh package` left no player")?;
     if player.is_dir() {
-        fs::remove_dir_all(&player)?;
+        fs::remove_dir_all(player)?;
     }
-    fs::rename(made, &player)?;
+    fs::rename(made, player)?;
     fs::remove_dir_all(&folder)?;
-    fs::write(&stamp, "")?;
+    fs::write(stamp, "")?;
     // What changed while it was packaged is not in it.
-    fs::File::options()
+    File::options()
         .write(true)
-        .open(&stamp)?
+        .open(stamp)?
         .set_modified(began)?;
-    Ok(player)
+    Ok(())
 }
 
 /// When the newest source under `path` was written.
@@ -202,4 +277,86 @@ fn path_with_clang() -> Option<std::ffi::OsString> {
         return None;
     }
     env::join_paths(env::split_paths(&path).chain([clang.to_path_buf()])).ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use std::{
+        sync::{
+            Barrier,
+            atomic::{AtomicBool, AtomicUsize, Ordering::SeqCst},
+        },
+        thread,
+        time::Duration,
+    };
+
+    use super::*;
+
+    #[test]
+    fn a_player_is_packaged_once_for_all_who_ask() {
+        let players = tempfile::tempdir().expect("a folder");
+        let (packaged, begin) = (AtomicUsize::new(0), Barrier::new(4));
+        let fresh = || packaged.load(SeqCst) > 0;
+        let ask = || {
+            begin.wait();
+            one_at_a_time(&|_| {}, players.path(), Target::Web, fresh, |player| {
+                fs::create_dir(player)?;
+                thread::sleep(Duration::from_millis(50));
+                fs::write(player.join("app"), "whole")?;
+                packaged.fetch_add(1, SeqCst);
+                Ok(())
+            })
+        };
+        thread::scope(|scope| {
+            let asked: Vec<_> = (0..4).map(|_| scope.spawn(ask)).collect();
+            for one in asked {
+                let player = one.join().expect("it ends").expect("a player");
+                let app = fs::read_to_string(player.join("app")).expect("the app");
+                assert_eq!(app, "whole");
+            }
+        });
+        assert_eq!(packaged.load(SeqCst), 1);
+    }
+
+    #[test]
+    fn a_player_in_use_is_not_replaced() {
+        let players = tempfile::tempdir().expect("a folder");
+        let replaced = AtomicBool::new(false);
+        let ask = |fresh: bool| {
+            let package = |player: &Path| {
+                fs::create_dir_all(player)?;
+                replaced.store(!fresh, SeqCst);
+                Ok(())
+            };
+            one_at_a_time(&|_| {}, players.path(), Target::Web, || fresh, package)
+        };
+        let used = ask(true).expect("a player");
+        thread::scope(|scope| {
+            let newer = scope.spawn(|| ask(false).expect("a player"));
+            thread::sleep(Duration::from_millis(100));
+            assert!(!replaced.load(SeqCst));
+            drop(used);
+            newer.join().expect("it ends");
+        });
+        assert!(replaced.load(SeqCst));
+    }
+
+    #[test]
+    fn a_failure_leaves_the_way_free() {
+        let players = tempfile::tempdir().expect("a folder");
+        let ask = |fails: bool| {
+            one_at_a_time(
+                &|_| {},
+                players.path(),
+                Target::Web,
+                || true,
+                |player| {
+                    anyhow::ensure!(!fails, "no compiler");
+                    Ok(fs::create_dir(player)?)
+                },
+            )
+        };
+        assert!(ask(true).is_err());
+        assert!(ask(false).is_ok());
+    }
 }

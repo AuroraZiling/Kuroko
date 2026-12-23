@@ -1,7 +1,7 @@
 use kuroko_script::Value;
-use kuroko_vm::{BACKLOG_LIMIT, Beat, VmError};
+use kuroko_vm::{BACKLOG_LIMIT, Beat, SaveInfo, Vm, VmError};
 
-use crate::{int, started, text};
+use crate::{int, started, text, vm};
 
 const SCENE: &str = "@bg roof\n@show rin\nBefore.\n\n@choice\n- A -> @set love += 5; @set persistent.cleared = true; @show sora; @bg night; @cg kiss\n- B -> @set love += 1\n\nAfter.\n\n@ending done\n";
 
@@ -119,4 +119,79 @@ fn the_backlog_leads_back() {
     assert_eq!(backlog[1].voice.as_ref().unwrap().key, "v1");
     vm.rollback(backlog[1].steps).unwrap();
     assert_eq!(text(&vm), "Two 0.");
+}
+
+fn runs(vm: &Vm) -> &Value {
+    &vm.persistent().vars["runs"]
+}
+
+#[test]
+fn going_back_counts_nothing_twice() {
+    for count in [
+        "@set persistent.runs += 1",
+        "@set persistent.runs = persistent.runs + 1",
+        "@set persistent.runs = min(1 + persistent.runs, 99)",
+    ] {
+        let (mut vm, _) = started(&format!(
+            "One.\n\n{count}\nTwo.\n\nThree.\n\n@ending done\n"
+        ));
+        for _ in 0..3 {
+            vm.step_advance().unwrap();
+            vm.step_advance().unwrap();
+            vm.rollback(2).unwrap();
+            assert_eq!(text(&vm), "One.");
+            assert_eq!(runs(&vm), &int(1), "{count}");
+        }
+        // Another playthrough is another count.
+        vm.start().unwrap();
+        vm.step_advance().unwrap();
+        assert_eq!(runs(&vm), &int(2), "{count}");
+    }
+}
+
+#[test]
+fn a_loop_counts_every_round_once() {
+    let (mut vm, _) = started("## start\nAgain.\n\n@set persistent.runs += 1\n@jump #start\n");
+    for _ in 0..3 {
+        vm.step_advance().unwrap();
+    }
+    assert_eq!(runs(&vm), &int(3));
+    vm.rollback(2).unwrap();
+    for _ in 0..3 {
+        vm.step_advance().unwrap();
+    }
+    assert_eq!(runs(&vm), &int(4), "two rounds again and a new one");
+}
+
+#[test]
+fn what_is_set_from_the_story_follows_the_story() {
+    let scene = "Hi.\n\n@choice\n- A -> @set love = 3\n- B -> @set love = 7\n\n@set persistent.runs = max(persistent.runs, love)\nBye.\n";
+    let (mut vm, _) = started(scene);
+    vm.step_advance().unwrap();
+    vm.choose(0).unwrap();
+    assert_eq!(runs(&vm), &int(3));
+    vm.rollback(1).unwrap();
+    vm.choose(1).unwrap();
+    assert_eq!(runs(&vm), &int(7));
+}
+
+#[test]
+fn a_save_remembers_what_it_has_counted() {
+    let scene = "One.\n\n@set persistent.runs += 1\nTwo.\n\nThree.\n";
+    let (mut first, _) = started(scene);
+    first.step_advance().unwrap();
+    let slot = first.save(SaveInfo::default()).unwrap();
+    let slot = serde_json::from_str(&serde_json::to_string(&slot).unwrap()).unwrap();
+    let mut vm = Vm::new(vm(scene).story().clone(), first.persistent().clone());
+    vm.load(&slot).unwrap();
+    vm.rollback(1).unwrap();
+    assert_eq!(text(&vm), "One.");
+    vm.step_advance().unwrap();
+    assert_eq!(runs(&vm), &int(1));
+    // The same after an edit in Studio.
+    vm.rollback(1).unwrap();
+    let edited = crate::story(&scene.replace("Three.", "Four."));
+    vm.reload(edited).unwrap();
+    vm.step_advance().unwrap();
+    assert_eq!((text(&vm), runs(&vm)), ("Two.".into(), &int(1)));
 }

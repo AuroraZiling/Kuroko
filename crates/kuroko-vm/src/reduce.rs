@@ -1,6 +1,6 @@
 //! The one reducer behind everything the VM does.
 
-use std::borrow::Cow;
+use std::{borrow::Cow, collections::BTreeMap};
 
 use kuroko_project::{AssetKind, PERSISTENT_PREFIX};
 use kuroko_script::{
@@ -53,6 +53,8 @@ pub(crate) struct Session {
     pub(crate) stage: StageState,
     /// How many beats were entered so far; it names suspended calls.
     pub(crate) beats: u32,
+    /// How often each [`Op::Set::once`] was passed so far, by its place.
+    pub(crate) passes: BTreeMap<String, u32>,
 }
 
 /// What becomes of staging.
@@ -189,13 +191,30 @@ impl<'a> Reducer<'a> {
     pub(crate) fn apply(&mut self, pc: usize) {
         match &self.story.program.ops[pc] {
             Op::Stage(directive) => self.stage(directive, pc),
-            Op::Set { var, op, value } => {
-                if let Some(value) = self.evaluate(value, pc) {
+            Op::Set {
+                var,
+                op,
+                value,
+                once,
+            } => {
+                let counted = once.as_ref().is_some_and(|place| !self.first_time(place));
+                if !counted && let Some(value) = self.evaluate(value, pc) {
                     self.assign(var, *op, value, pc);
                 }
             }
             _ => {}
         }
+    }
+
+    /// Whether the playthrough comes to `place` for the first time, or once more
+    /// than ever before: a loop passes it several times without going back.
+    fn first_time(&mut self, place: &str) -> bool {
+        let passes = self.session.passes.entry(place.to_owned()).or_default();
+        *passes += 1;
+        let counted = self.persistent.counted.entry(place.to_owned()).or_default();
+        let first = *passes > *counted;
+        *counted = (*counted).max(*passes);
+        first
     }
 
     fn end(&mut self, ending: Option<String>, title: Option<String>) -> Stop {

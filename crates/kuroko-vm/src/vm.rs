@@ -79,6 +79,7 @@ impl Vm {
     /// A playthrough that has not started.
     pub fn new(story: Arc<Story>, mut persistent: PersistentStore) -> Self {
         persistent.conform(&story.project.manifest);
+        persistent.counted.clear();
         let vars = StoryVars::defaults(&story.project.manifest.variables);
         Self {
             story,

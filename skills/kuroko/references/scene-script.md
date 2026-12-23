@@ -86,7 +86,8 @@ Types are `bool`, `int`, `float`, `string` and `list`. Operators: `+ - * / %`, `
 Dividing two `int` gives an `int`.
 
 Variables go back when the player does. `persistent.` ones never do: they last across playthroughs, for a second route
-or a changed line.
+or a changed line. One that grows out of its own value, as `clears` does above, still counts once in a playthrough,
+however often the player goes back and reads on. Loading a save plays on from there and can count again.
 
 ## Pace and presentation
 

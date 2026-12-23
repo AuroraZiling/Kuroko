@@ -428,8 +428,9 @@ impl PlaytestRunner {
     /// The profile of a player who had `persistent` and then played `route`.
     fn profile_after(&self, route: &[usize], persistent: PersistentStore) -> PersistentStore {
         let story = &*self.story;
-        let Ok((session, mut pc)) = Vm::new(Arc::clone(&self.story), persistent.clone()).opening()
-        else {
+        let vm = Vm::new(Arc::clone(&self.story), persistent);
+        let persistent = vm.persistent().clone();
+        let Ok((session, mut pc)) = vm.opening() else {
             return persistent;
         };
         let mut walker = Walker {

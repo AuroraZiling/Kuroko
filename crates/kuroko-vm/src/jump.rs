@@ -141,6 +141,8 @@ impl Vm {
             })
         });
         let outcome = outcome.transpose()?;
+        // It is the same playthrough, wherever the player has been in it.
+        fresh.persistent.counted = self.persistent.counted.clone();
         *self = fresh;
         Ok(outcome)
     }

@@ -2,13 +2,14 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use kuroko_project::{AssetKind, Project};
+use kuroko_project::{AssetKind, PERSISTENT_PREFIX, Project};
 use kuroko_script::{
     Expr,
     ast::{
         AssignOp, Block, BlockKind, CallDirective, Choice, Dialogue, DialogueMode, Directive,
         DisabledIf, Inline, ModeChange,
     },
+    expr::{BinaryOp, ExprKind},
 };
 
 use crate::story::GalleryImage;
@@ -50,6 +51,10 @@ pub(crate) enum Op {
         var: String,
         op: AssignOp,
         value: Expr,
+        /// Set where a `persistent.` variable grows out of its own value: the
+        /// place of the assignment. The profile does not go back when the
+        /// player does, so that passing here again must not count again.
+        once: Option<String>,
     },
     /// Goes on at `otherwise` unless the condition holds.
     Branch {
@@ -112,6 +117,7 @@ impl Program {
             shown: BTreeSet::new(),
             label: String::new(),
             ordinal: 0,
+            counters: 0,
         };
         for scene in project.scenes() {
             compiler.program.scenes.push(scene.id.clone());
@@ -122,6 +128,7 @@ impl Program {
                 compiler.program.labels.entry(key).or_insert(start);
                 compiler.label.clone_from(&label.id);
                 compiler.ordinal = 0;
+                compiler.counters = 0;
                 compiler.blocks(&label.body);
             }
             compiler.push(Op::End, scene.source.len());
@@ -176,6 +183,8 @@ struct Compiler<'a> {
     shown: BTreeSet<String>,
     label: String,
     ordinal: usize,
+    /// How many ops of the label have a place in [`Op::Set::once`].
+    counters: usize,
 }
 
 impl Compiler<'_> {
@@ -298,12 +307,19 @@ impl Compiler<'_> {
     fn directive(&mut self, directive: &Directive, offset: usize) {
         match directive {
             Directive::Set { var, op, value, .. } => {
-                let (var, value) = (var.clone(), value.clone());
+                let once = var.starts_with(PERSISTENT_PREFIX)
+                    && (*op != AssignOp::Set || accumulates(value, var));
+                let once = once.then(|| {
+                    self.counters += 1;
+                    let scene = &self.program.scenes[self.program.scenes.len() - 1];
+                    format!("{scene}#{}:{}", self.label, self.counters)
+                });
                 self.push(
                     Op::Set {
-                        var,
+                        var: var.clone(),
                         op: *op,
-                        value,
+                        value: value.clone(),
+                        once,
                     },
                     offset,
                 );
@@ -377,5 +393,25 @@ impl Compiler<'_> {
                 self.push(Op::Stage(staging.clone()), offset);
             }
         }
+    }
+}
+
+/// Whether giving `var` the value of `expr` again and again changes it each
+/// time, as `x = x + 1` does and `x = max(x, score)` does not.
+fn accumulates(expr: &Expr, var: &str) -> bool {
+    let reads = || {
+        let mut reads = false;
+        expr.visit_vars(&mut |name, _| reads |= name == var);
+        reads
+    };
+    match &expr.kind {
+        ExprKind::Literal(_) | ExprKind::Var(_) => false,
+        ExprKind::Binary {
+            op: BinaryOp::And | BinaryOp::Or,
+            left,
+            right,
+        } => accumulates(left, var) || accumulates(right, var),
+        ExprKind::Call { args, .. } => args.iter().any(|arg| accumulates(arg, var)),
+        ExprKind::Unary { .. } | ExprKind::Binary { .. } | ExprKind::List(_) => reads(),
     }
 }

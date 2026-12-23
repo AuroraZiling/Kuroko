@@ -22,6 +22,10 @@ pub struct PersistentStore {
     pub endings: BTreeSet<String>,
     /// The player's settings.
     pub preferences: Preferences,
+    /// How many passes of each [`Op::Set::once`](crate::compile::Op::Set) count
+    /// already in the current playthrough. This does not go back with the player.
+    #[serde(skip)]
+    pub(crate) counted: BTreeMap<String, u32>,
 }
 
 /// The player's settings.

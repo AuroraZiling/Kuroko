@@ -1,6 +1,9 @@
 //! Saves.
 
-use std::{collections::VecDeque, sync::Arc};
+use std::{
+    collections::{BTreeMap, VecDeque},
+    sync::Arc,
+};
 
 use kuroko_project::{AssetKind, BeatAnchor, MatchLevel, Project};
 use serde::{Deserialize, Serialize};
@@ -73,6 +76,10 @@ pub struct SavedBeat {
     pub beats: u32,
     /// How many of the save's decisions led to it.
     pub decisions: usize,
+    /// How often assignments that count once in a playthrough were passed, by
+    /// their place.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub passes: BTreeMap<String, u32>,
 }
 
 /// What loading a save gave.
@@ -89,7 +96,12 @@ pub struct LoadOutcome {
 
 impl SavedBeat {
     fn new(story: &Story, checkpoint: &Checkpoint) -> Self {
-        let Session { vars, stage, beats } = checkpoint.before.clone();
+        let Session {
+            vars,
+            stage,
+            beats,
+            passes,
+        } = checkpoint.before.clone();
         let anchor = story.anchor(checkpoint.op);
         Self {
             anchor,
@@ -97,6 +109,7 @@ impl SavedBeat {
             stage,
             beats,
             decisions: checkpoint.decisions,
+            passes,
         }
     }
 
@@ -118,6 +131,7 @@ impl SavedBeat {
             vars,
             stage,
             beats: self.beats,
+            passes: self.passes.clone(),
         }
     }
 }
@@ -200,7 +214,14 @@ impl Vm {
         };
         let history: VecDeque<_> = slot.history.iter().filter_map(checkpoint).collect();
         let before = slot.beat.session(project);
-        let transition = self.settle(op, before, history, slot.decisions.clone())?;
+        // What the save has passed was counted when it was.
+        let passes = before.passes.clone();
+        let counted = std::mem::replace(&mut self.persistent.counted, passes);
+        let settled = self.settle(op, before, history, slot.decisions.clone());
+        if settled.is_err() {
+            self.persistent.counted = counted;
+        }
+        let transition = settled?;
         Ok(LoadOutcome {
             transition,
             level: found.level,

@@ -2,20 +2,12 @@ import { type JSX, Scroll, Text, View } from "nsh";
 import { Radio, RadioGroup } from "nsh/base";
 import type { CharacterSnapshot } from "kuroko-player-ui";
 
+import { layersOf } from "../library/faces";
 import { IconButton, RING, Tooltip } from "../ui";
 import { PictureOption } from "./PictureOption";
 import type { Rehearsal } from "./rehearsal";
+import { PLACES } from "./space";
 
-/** Where the script's named places are, from `far_left` to `far_right`. */
-export const PLACES: readonly { name: string; x: number }[] = [
-  { name: "Far left", x: 0.15 },
-  { name: "Left", x: 0.25 },
-  { name: "Center left", x: 0.35 },
-  { name: "Center", x: 0.5 },
-  { name: "Center right", x: 0.65 },
-  { name: "Right", x: 0.75 },
-  { name: "Far right", x: 0.85 },
-];
 
 /** How somebody is on the stage from this line on: their expression and their place. */
 export function Person(props: { rehearsal: Rehearsal; character: CharacterSnapshot }): JSX.Element {
@@ -28,15 +20,9 @@ export function Person(props: { rehearsal: Rehearsal; character: CharacterSnapsh
     const now = props.character.expression;
     return known.includes(now) ? known : [...known, now];
   };
-  const layers = (expression: string) => {
-    const sprite = sprites()[expression];
-    return sprite === undefined || sprite.missing.length > 0 ? [] : sprite.layers.map((file) => studio.url(file));
-  };
+
   const place = () => (props.character.y === 1 ? PLACES.find(({ x }) => x === props.character.x) : undefined);
-  const open = () => {
-    studio.person.set(props.character.id);
-    studio.open("cast");
-  };
+  const open = () => studio.openPerson(props.character.id);
   return (
     <View class="w-79 gap-3" testID="person">
       <View class="h-7 flex-row items-center gap-2">
@@ -52,7 +38,7 @@ export function Person(props: { rehearsal: Rehearsal; character: CharacterSnapsh
               <PictureOption
                 shape="face"
                 name={expression()}
-                layers={layers(expression())}
+                layers={layersOf(studio, card(), expression())}
                 description={sprites()[expression()]?.description}
                 checked={props.character.expression === expression()}
                 first={props.character.expression === expression()}

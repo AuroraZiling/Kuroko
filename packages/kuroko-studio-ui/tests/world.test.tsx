@@ -72,20 +72,23 @@ test("a page of notes is written and read", async () => {
   expect(await studio.read("world/the_post_office.md")).toContain("# The post office\n\nIt has **one** lamp.");
 });
 
-test("a variable is made, sorted and removed", async () => {
+test("a variable is made, found where it is used, and removed", async () => {
   const { app } = studio;
   await app.press("Variables");
-  await app.waitFor("label:Variables");
-  await app.press("New variable");
+  await app.press("label:New variable");
   await app.type("label:Name", "letters");
   await app.press("Create");
   await app.waitUntil(() => app.texts().includes("letters"));
   expect(JSON.parse(await studio.read("kuroko.json")).variables.letters).toEqual({ type: "int", default: 0 });
-  await app.press("text:Name");
   await picture(app, "variables");
-  await app.press("text:letters");
+  await app.press("label:/^letters, Whole number · not used yet/");
   await app.press("label:Remove this variable");
   await app.waitUntil(() => !app.texts().includes("letters"));
+  // Another one leads to the lines that use it.
+  await app.press("label:/^read_letter, /");
+  await app.press("label:/^The Last Day of the Post Office, line .*read_letter = true/");
+  await app.waitUntil(() => !app.shows("role:dialog"));
+  await app.waitFor("label:Scene");
 });
 
 test("Escape leaves a field as it was", async () => {

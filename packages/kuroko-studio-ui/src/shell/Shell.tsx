@@ -4,6 +4,9 @@ import { currentWindow, revealPath } from "nsh/desktop";
 import { follow, PlayerView } from "kuroko-player-ui";
 
 import { Agents } from "../agents";
+import { sourceOf } from "../library/items";
+import { Held } from "../library/Lift";
+import { writeBelow } from "../script/passage";
 import { remember, settings } from "../settings";
 import type { Studio, View as StudioView } from "../studio";
 import { type Commands, complain, Icon, IconButton, Menu, RING, Tabs, type TabItem } from "../ui";
@@ -59,8 +62,17 @@ export function Shell(props: ShellProps): JSX.Element {
   });
   studio.onDisk = (files) => playtest.outdated(files);
   // Two of them at once are too many.
-  rehearsal.hushed = () => playing() || playtest.state() !== "off";
+  rehearsal.hushed = () => playing() || playtest.state() !== "off" || studio.listener.heard() !== null;
+  const { hand } = studio;
+  hand.scenery = () => rehearsal.scene()?.backdrop ?? null;
+  hand.put = (item) => {
+    if (!rehearsal.take(item)) writeBelow(studio, sourceOf(studio, item));
+  };
+  effect(() => {
+    if (hand.holding()) cleanup(keymap.bind({ escape: () => hand.forget() }, { scope: "window" }));
+  });
   const start = (here = false) => {
+    studio.listener.stop();
     void playtest.stop();
     void play.start(here);
   };
@@ -170,6 +182,11 @@ export function Shell(props: ShellProps): JSX.Element {
         </View>
         <Finder studio={studio} open={finding()} onClose={() => finding.set(false)} />
         <Making studio={studio} />
+        <If when={studio.hand.holding()}>
+          {/* Nothing under the pointer is to be pressed meanwhile, and nothing looks as if it was. */}
+          <View class="absolute inset-0 cursor-grabbing" />
+        </If>
+        <Held studio={studio} />
       </View>
       <If when={play.player()}>
         {(player) => {

@@ -10,6 +10,7 @@ const OPEN: { readonly [section in Section]?: boolean } = {
   pictures: true,
   sound: true,
   notes: true,
+  variables: true,
 };
 
 /** Whether `section` has a list that is open. */

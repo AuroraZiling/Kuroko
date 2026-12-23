@@ -1,9 +1,12 @@
-import type { JSX } from "nsh";
+import { cleanup, type JSX, View, type ViewRef } from "nsh";
 
 import type { Buffer } from "../buffer";
+import { Spot } from "../library/hand";
+import { sourceOf } from "../library/items";
 import type { CompletionItem } from "../native/types";
 import type { Studio } from "../studio";
 import { TextEditor } from "../text/TextEditor";
+import { writeBelow } from "./passage";
 
 /** The characters after which something of the game can follow: `complete.rs` knows what. */
 const TRIGGERS = "@/#=*({.: ";
@@ -11,19 +14,39 @@ const TRIGGERS = "@/#=*({.: ";
 /** A scene as it is written. */
 export function SourceEditor(props: { studio: Studio; buffer: Buffer; shown: () => boolean }): JSX.Element {
   const { studio, buffer } = props;
+  let view: ViewRef | undefined;
+  const spot = new Spot(() => view);
+  // The editor does not say which line is under the pointer.
+  cleanup(
+    studio.hand.place({
+      over: (_, page) => (props.shown() && spot.has(page) ? { lands: true, says: "Below the line at the caret" } : null),
+      leave: () => {},
+      drop: (item) => {
+        studio.toScript();
+        writeBelow(studio, sourceOf(studio, item));
+      },
+    }),
+  );
   return (
-    <TextEditor
-      studio={studio}
-      buffer={buffer}
-      label="Script"
-      language="scene"
-      code
-      shown={props.shown}
-      onCaret={(at) => props.shown() && studio.look(buffer.file, at)}
-      complete={(text, at) =>
-        studio.project.complete(buffer.file, text, at.line, at.column) as unknown as CompletionItem[]
-      }
-      triggers={TRIGGERS}
-    />
+    <View
+      ref={(made) => {
+        view = made;
+      }}
+      class="flex-1"
+    >
+      <TextEditor
+        studio={studio}
+        buffer={buffer}
+        label="Script"
+        language="scene"
+        code
+        shown={props.shown}
+        onCaret={(at) => props.shown() && studio.look(buffer.file, at)}
+        complete={(text, at) =>
+          studio.project.complete(buffer.file, text, at.line, at.column) as unknown as CompletionItem[]
+        }
+        triggers={TRIGGERS}
+      />
+    </View>
   );
 }

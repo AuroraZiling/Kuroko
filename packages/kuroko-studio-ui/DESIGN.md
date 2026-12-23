@@ -34,12 +34,30 @@ Everything has one place, and stays there. The window is 1480 × 920 at first an
 | Pictures | Backgrounds, event pictures, masks, videos | The script, to put them in |
 | Sound | Music, ambience, sounds, voices | The script, to put them in |
 | Notes | The pages | One page |
-| Variables | | The table |
+| Variables | Those of one game, those across games | The script, to put them in |
 | Look | | The theme, the values on screen |
 
 The stage stays beside every page, at the line of the caret. Beside the script it has the details of that line below
 it. The story map has the panel to itself. Problems open as a drawer under either, on what there is to look at: what is
 wrong, or else the files that are missing. Missing files are no problem and are not counted as one.
+
+## The library
+
+Cast, pictures, sound and variables are lists of what the story is made of, and everything in them goes into the script
+or onto the stage the same way: it is dragged there, or pressed, which puts it in at the line on the stage.
+
+- **An item looks like what it is.** A picture is its picture, somebody is their face, a sound has its length and can be
+  listened to on its own. What is still to be made is a dashed frame with its description, and takes its file.
+- **The place says what will happen**, before anything is let go: a bar between two things, a frame around what will
+  change, and a few words at the pointer ("Instead of “post office”", "Says it: shy"). On the stage it is there already.
+- **In the script** a picture or a sound lands between lines, or on a chip of its kind, whose settings stay, except
+  those about the file itself: where a music loops, what a picture still has to show. The ends of a chip are the places
+  beside it. Somebody dropped on a line says it, a voice is its voice, a variable among words is its value. Held at the
+  edge, the script moves on.
+- **On the stage** somebody comes in where they are let go, a picture is behind everyone, and a sound comes with the
+  line. A variable has nothing to do there, and says so.
+- **Escape puts it back.** While something is held, nothing under the pointer answers to it.
+- **Files** from the computer are dropped on the group they belong to; texts on the notes, as pages.
 
 ## The script
 
@@ -112,6 +130,9 @@ Where cards were put by hand is kept in `.cache/flow-layout.json`. The script kn
 | `text-title` | 26 | The name of a character, the start screen |
 
 They are defined in `nsh.json` and are the only ones. The stage is no part of this: there the player's own scale holds.
+
+Tiles of a list are two in a row, faces three, and one more where the list is drawn wide. Rows with a second line are as
+high as both.
 
 Buttons are 32 (`sm`), 36 (`md`) or 44 (`lg`) points high, fields and rows of lists 36, rows of menus 32, headings of
 panels 48, items of the rail 56. Icon buttons are 28 or 32. Space is 4, 6, 8, 12, 16, 24. One button of a screen is
@@ -186,6 +207,9 @@ file's last version stays in `.cache/recovered`.
 | A chip is dragged | Its words at the pointer, a bar where it lands among the others | Same |
 | A chip is chosen | Its edge takes the accent, fast; its form is there at once | Same |
 | Files are dragged over a card | The card takes the accent, fast | Same |
+| Something of a list is dragged | Its picture and what it will do at the pointer; the bar, the frame or the stage shows it at once | Same |
+| It is held at the edge of the script | The script scrolls, faster nearer to the edge | Same |
+| A sound is listened to | Its sign and its time change at once | Same |
 | Somebody is dragged on the stage | They follow the pointer, and hold on to the script's named places | Same |
 | The pointer comes to something on the stage | Its edge and its name fade in, fast | Same |
 | Something on the stage is changed | None: it is there at once | |
@@ -221,6 +245,9 @@ file's last version stays in `.cache/recovered`.
 | Arrows on the story map | To the part in that direction; with Alt they move the card |
 | Enter on a card or on the words of a line | Opens where it is written |
 | Plus, minus, 0 on the story map | Nearer, farther, the whole story |
+| Enter on a picture, a face or a sound of a list | Puts it in at the line on the stage |
+| Shift+F10 on something of a list | All that can be done with it |
+| Escape while something is dragged | Puts it back |
 | Space on the stage | On |
 | Page Down, Page Up on the stage and on what is on it | On, and back |
 | Enter on somebody, on the picture or on the words | Changes them |

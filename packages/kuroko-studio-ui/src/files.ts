@@ -24,6 +24,16 @@ export async function pickAsset(kind: AssetKind): Promise<string | null> {
   }
 }
 
+/** Asks for a text for the notes. */
+export async function pickText(): Promise<string | null> {
+  try {
+    return await StudioDialogs.text();
+  } catch (error) {
+    complain("The file dialog did not open", error);
+    return null;
+  }
+}
+
 /** The files of a drop out of the file manager. */
 export function droppedFiles(uris: readonly string[]): string[] {
   return uris.filter((uri) => uri.startsWith("file:")).map((uri) => fileURLToPath(uri));

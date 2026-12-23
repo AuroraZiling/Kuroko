@@ -63,7 +63,12 @@ export function TextEditor(props: TextEditorProps): JSX.Element {
 
   // A page beside the script keeps its keys to itself.
   effect(() => {
-    if (props.shown?.()) cleanup(studio.retraceable((again) => editor.run(again ? "redo" : "undo")));
+    if (!props.shown?.()) return;
+    const type = (tag: string) => {
+      editor.insert(tag);
+      return true;
+    };
+    cleanup(studio.inView({ retrace: (again) => editor.run(again ? "redo" : "undo"), type: props.code ? type : undefined }));
   });
 
   const complete = ({ id, position }: EditorCompletionRequest) => {

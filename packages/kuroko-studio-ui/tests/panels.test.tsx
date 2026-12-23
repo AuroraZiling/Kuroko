@@ -31,8 +31,8 @@ test("a picture dropped on a missing one takes its place", async () => {
   // In a window the graphics card draws these words, and nobody can ask for them.
   if (!(await picture(app, "to-draw"))) await app.waitFor(described);
   await app.press("Pictures");
-  await app.dropFiles("label:post_office, still to be made", [PICTURE]);
-  await app.waitFor("label:post_office, write into the script");
+  await app.dropFiles("label:/^post office, still to be made/", [PICTURE]);
+  await app.waitFor("label:post office, on the stage");
   // On the stage as well, and again when somebody draws it anew.
   await app.waitUntil(() => !app.shows(described));
   await app.wait(400);

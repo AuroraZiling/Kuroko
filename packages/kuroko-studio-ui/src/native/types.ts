@@ -36,8 +36,8 @@ export interface Snapshot {
   problems: Problem[];
   unsaved: string[];
   conflicts: string[];
-  /** How often the scenes mention each variable. */
-  uses: { [variable: string]: number };
+  /** The lines of the scenes that read or change each variable, counted from 0. */
+  uses: { [variable: string]: { file: string; line: number }[] };
   custom_ui: boolean;
 }
 
@@ -165,6 +165,8 @@ export interface LorePage {
   file: string;
   title: string;
   tags: string[];
+  /** How it begins. */
+  excerpt: string;
 }
 
 export type AssetKind = "bg" | "cg" | "mask" | "sprite" | "bgm" | "bgs" | "se" | "voice" | "video";

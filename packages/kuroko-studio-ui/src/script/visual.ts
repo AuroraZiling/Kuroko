@@ -20,6 +20,8 @@ import {
 import { StudioScript } from "kuroko/studio";
 
 import type { Buffer } from "../buffer";
+import type { Landing, Point } from "../library/hand";
+import { inPlaceOf, type Item, sourceOf, spaced } from "../library/items";
 import { mergeScene, readScene } from "../native/script";
 import type { CharacterCard, DocNode, Json, Position, Range } from "../native/types";
 import { settings } from "../settings";
@@ -83,28 +85,51 @@ export const emptyOption = (): DocNode => ({
   content: [{ type: "option_text" }, { type: "option_effect" }],
 });
 
-const sourceOf = (block: DocNode): string => String(block.attrs?.["source"] ?? "");
+const written = (block: DocNode): string => String(block.attrs?.["source"] ?? "");
 /** Whether a block is drawn in a row with its neighbors. */
 export const isChip = (block: DocNode): boolean =>
-  (block.type === "directive_card" || block.type === "call_block") && inRow(sourceOf(block));
+  (block.type === "directive_card" || block.type === "call_block") && inRow(written(block));
 
 /** What a block says, in a few words. */
 function gist(node: DocNode): string {
   if (node.type === "text") return node.text ?? "";
-  if (node.type === "directive_card" || node.type === "call_block") return sourceOf(node);
+  if (node.type === "directive_card" || node.type === "call_block") return written(node);
   if (node.type === "label_heading") return String(node.attrs?.["title"] || node.attrs?.["label"]);
   if (node.type === "speaker") return `${String(node.attrs?.["speaker"] ?? "")}:`;
   return (node.content ?? []).map(gist).filter(Boolean).join(" ");
 }
 
-interface Point {
-  x: number;
-  y: number;
-}
 export interface Rect extends Point {
   width: number;
   height: number;
 }
+
+/** Where something would land: a bar between two things, or a frame around one. */
+export interface Aim extends Rect {
+  around?: boolean;
+}
+
+/** A place among the cards of a row. */
+interface InRow {
+  /** Where the card starts that would follow. */
+  at: number;
+  bar: Rect;
+  /** The card under the pointer. */
+  card: { start: number; frame: Rect } | null;
+}
+
+/** What of a line's edge is still beside it. */
+const BESIDE = 9;
+/** How far the ends of a card in a row reach: there, the place beside it is meant and not the card. */
+const ENDS = 10;
+
+/** Where something of the lists goes. */
+type Target = { aim: Aim | null; says?: string } & (
+  | { into: "between"; at: number; node: DocNode }
+  | { into: "card"; start: number; source: string }
+  | { into: "line"; start: number; item: Item }
+  | { into: "words"; at: number; tag: string }
+);
 
 /** A row of cards that is drawn: where it starts, and where its cards are in it. */
 export interface DrawnRow {
@@ -159,9 +184,10 @@ export class Visual {
   readonly rows = new Set<DrawnRow>();
   /** What is being dragged, and where to. */
   readonly carried: Signal<(Point & { text: string }) | null> = signal<(Point & { text: string }) | null>(null);
-  /** The place in a row where a card would land, in the content's points. */
-  readonly aimed: Signal<Rect | null> = signal<Rect | null>(null);
+  /** Where what is dragged would land, in the content's points. */
+  readonly aimed: Signal<Aim | null> = signal<Aim | null>(null);
   #liftedCard = false;
+  #target: Target | null = null;
   /** The start of the line at the caret, as it was after the last change. */
   #typed = { start: -1, text: "" };
   /** Scrolls to a position. */
@@ -273,8 +299,8 @@ export class Visual {
     let at = 0;
     for (const block of blocks) {
       if (!isChip(block)) row = null;
-      else if (row === null) rows.set(at, (row = [sourceOf(block)]));
-      else row.push(sourceOf(block));
+      else if (row === null) rows.set(at, (row = [written(block)]));
+      else row.push(written(block));
       at += sizeOf(block);
       // Before the ends of the menu, of its option and of what that does.
       if (block.type === "choice_block") lastOptions.add(at - 3);
@@ -588,11 +614,12 @@ export class Visual {
   }
 
   /** Has somebody say the line that starts at `start`; nobody for `null`. The caret stays in its words. */
-  say(start: number, name: string | null): void {
+  say(start: number, name: string | null, expression: string | null = null): void {
     const block = this.editor.nodeAt(start) as DocNode;
     const said = block.type === "dialogue_block";
     if (said && name !== null) {
-      return this.change(start + 1, { speaker: name, display_as: null, expression: null });
+      const same = this.#who(String(block.content![0]!.attrs?.["speaker"] ?? ""))?.name === name;
+      return this.change(start + 1, same ? { expression } : { speaker: name, display_as: null, expression });
     }
     if (said === (name !== null)) return;
     const words = (said ? block.content![1]!.content : block.content) ?? [];
@@ -600,7 +627,7 @@ export class Visual {
     const next =
       name === null
         ? { type: "narration_block", attrs: block.attrs, ...(words.length > 0 ? { content: words } : {}) }
-        : { type: "dialogue_block", attrs: block.attrs, content: [{ type: "speaker", attrs: { speaker: name } }, line] };
+        : { type: "dialogue_block", attrs: block.attrs, content: [{ type: "speaker", attrs: { speaker: name, expression } }, line] };
     const head = this.editor.selection.head!;
     this.editor.dispatch({ steps: [replace(start, start + sizeOf(block), [next])] });
     // Past the speaker, and the start of the line.
@@ -614,7 +641,7 @@ export class Visual {
     const node = this.editor.nodeAt(start) as DocNode | null;
     if (!node) return;
     this.#liftedCard = isChip(node);
-    const words = this.#liftedCard ? glance(this.studio, sourceOf(node)).words : gist(node).slice(0, 80);
+    const words = this.#liftedCard ? glance(this.studio, written(node)).words : gist(node).slice(0, 80);
     this.carried.set({ ...page, text: words || "An empty line" });
     this.editor.dragBlock(start, { ...page });
   }
@@ -635,8 +662,15 @@ export class Visual {
     this.aimed.set(null);
   }
 
-  /** Finds the place among the cards of a row that the pointer is at. */
-  #aim({ x, y }: Point): void {
+  /** Shows the place among the cards of a row that the pointer is at. */
+  #aim(page: Point): void {
+    const place = this.#inRow(page);
+    if (place !== null || this.aimed() !== null) this.editor.run(command("aimDrop", place?.at ?? null));
+    this.aimed.set(place?.bar ?? null);
+  }
+
+  /** The place among the cards of a row that is at a point. */
+  #inRow({ x, y }: Point): InRow | null {
     for (const row of this.rows) {
       const start = row.at();
       const page = start === null ? null : (this.editor.pageNodeRect(start) as Rect | null);
@@ -651,12 +685,151 @@ export class Visual {
       const at = beside ? beside.x + beside.width + 1 : next.x - 3;
       const content = this.editor.nodeRect(start) as Rect;
       const { y: line, height } = beside ?? next;
-      this.aimed.set({ x: content.x + at, y: content.y + line, width: 2, height });
-      this.editor.run(command("aimDrop", start + index));
-      return;
+      // At its ends, a place beside a card is meant.
+      const under = cards.findIndex(
+        ({ x, y, width, height }) =>
+          left >= x + Math.min(ENDS, width / 4) &&
+          left < x + width - Math.min(ENDS, width / 4) &&
+          top >= y &&
+          top < y + height,
+      );
+      const card = cards[under];
+      return {
+        at: start + index,
+        bar: { x: content.x + at, y: content.y + line, width: 2, height },
+        card: card ? { start: start + under, frame: { ...card, x: content.x + card.x, y: content.y + card.y } } : null,
+      };
     }
-    if (this.aimed() !== null) this.editor.run(command("aimDrop", null));
+    return null;
+  }
+
+  // What comes out of the lists
+
+  /** Shows where `item` would go at a point, and says what it would do there. */
+  over(item: Item, page: Point): Landing {
+    this.#target = this.#targetAt(item, page);
+    this.aimed.set(this.#target.aim);
+    return { lands: true, says: this.#target.says };
+  }
+
+  /** It went away again. */
+  leaveOver(): void {
+    this.#target = null;
     this.aimed.set(null);
+  }
+
+  /** Puts `item` where it was shown to go. The caret goes there too. */
+  drop(item: Item): void {
+    const target = this.#target;
+    this.leaveOver();
+    if (target === null) return;
+    switch (target.into) {
+      case "between":
+        this.editor.dispatch({ steps: this.#cardAt(target.at, target.node) });
+        this.choose(target.at);
+        break;
+      case "card":
+        this.change(target.start, { source: target.source });
+        this.choose(target.start);
+        break;
+      case "words":
+        this.#put(target.tag, target.at);
+        break;
+      case "line":
+        this.goToStart(target.start);
+        if (item.kind === "voice") this.change(target.start + 1, { voice: item.key });
+        else if (item.kind === "character") {
+          this.say(target.start, this.studio.character(item.key)?.name ?? item.key, item.expression ?? null);
+        }
+        this.editor.focus();
+    }
+    this.write();
+    this.look();
+  }
+
+  /** What writes a card at a place. The first one of a row keeps the empty line that is before it. */
+  #cardAt(at: number, node: DocNode): RichStepJSON[] {
+    const blocks = this.blocks();
+    const index = blocks.findIndex((_, index) => startOf(blocks, index) === at);
+    const [before, next] = [blocks[index - 1], blocks[index]];
+    if (!next || !isChip(next) || next.attrs?.["gap"] !== true || (before && isChip(before))) return [replace(at, at, [node])];
+    const first = { ...node, attrs: { ...node.attrs, gap: true } };
+    return [{ stepType: "attr", pos: at, attr: "gap", value: false }, replace(at, at, [first])];
+  }
+
+  /** Writes a tag where the caret is. Whether it is in a line. */
+  type(tag: string): boolean {
+    const { type, head } = this.editor.selection;
+    if (type !== "text" || !this.#inWords(head!)) return false;
+    this.#put(tag, head!);
+    return true;
+  }
+
+  #put(tag: string, at: number): void {
+    this.editor.dispatch({ steps: [replace(at, at, [{ type: "tag", attrs: { source: tag } }])] });
+    this.editor.run(setTextSelection(at + 1));
+    this.editor.focus();
+  }
+
+  /** Whether a position is in words that are read. */
+  #inWords(position: number): boolean {
+    return ["narration_block", "line", "option_text"].includes((this.editor.resolve(position) as Resolved).parent);
+  }
+
+  #targetAt(item: Item, page: Point): Target {
+    const node = card(sourceOf(this.studio, item));
+    const row = this.#inRow(page);
+    if (row !== null) {
+      const there = row.card && written(this.editor.nodeAt(row.card.start) as DocNode);
+      const source = there && inPlaceOf(there, item);
+      if (row.card && there && source) {
+        const says = item.kind === "mask" ? `“${glance(this.studio, there).words}” comes with it` : `Instead of “${glance(this.studio, there).words}”`;
+        return { into: "card", start: row.card.start, source, says, aim: { ...row.card.frame, around: true } };
+      }
+      return { into: "between", at: row.at, node, says: this.#comesIn(item), aim: row.bar };
+    }
+    const blocks = this.blocks();
+    const position = this.editor.posAtPageCoords({ ...page });
+    const index = position === null ? blocks.length - 1 : blockAt(blocks, position);
+    const block = blocks[index]!;
+    const start = startOf(blocks, index);
+    const there = this.editor.pageNodeRect(start) as Rect | null;
+    const frame = this.editor.nodeRect(start) as Rect | null;
+    if (there === null || frame === null) return { into: "between", at: startOf(blocks, blocks.length), node, aim: null };
+    if (page.y >= there.y + BESIDE && page.y < there.y + there.height - BESIDE) {
+      const said = block.type === "dialogue_block";
+      if (item.kind === "variable" && position !== null && this.#inWords(position)) {
+        const caret = this.editor.coordsAtPos(position) as Rect | null;
+        const aim = caret && { ...caret, x: caret.x - 1, width: 2 };
+        return { into: "words", at: position, tag: `{{${item.key}}}`, says: "Its value, in these words", aim };
+      }
+      if ((said || block.type === "narration_block") && item.kind === "character") {
+        const face = item.expression === undefined ? "Says this line" : `Says it: ${spaced(item.expression)}`;
+        return { into: "line", start, item, says: face, aim: { ...frame, around: true } };
+      }
+      if (said && item.kind === "voice") {
+        return { into: "line", start, item, says: "The voice of this line", aim: { ...frame, around: true } };
+      }
+    }
+    // Nothing stands before the first part of the scene.
+    const first = Math.max(blocks.findIndex(({ type }) => type === "label_heading"), blocks[0]?.type === "scene_header" ? 0 : -1);
+    const empty = block.type === "narration_block" && (block.content ?? []).length === 0;
+    const before = index > first && (empty || page.y < there.y + there.height / 2);
+    const under = before || index >= first ? index : first;
+    const base = this.editor.nodeRect(startOf(blocks, under)) as Rect;
+    return {
+      into: "between",
+      at: startOf(blocks, before ? under : under + 1),
+      node,
+      says: this.#comesIn(item),
+      aim: { x: base.x, y: before ? base.y - 1 : base.y + base.height - 1, width: base.width, height: 2 },
+    };
+  }
+
+  /** What something does between two lines, where its name does not say it. */
+  #comesIn(item: Item): string | undefined {
+    if (item.kind === "character") return "Comes in here";
+    return item.kind === "variable" ? "Changes here" : undefined;
   }
 
   /** Writes the block that starts at `start` once more, below it. */

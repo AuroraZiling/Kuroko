@@ -1,27 +1,21 @@
 import { computed, type GestureResponderEvent, Image, type JSX, type KeyEvent, resource, signal, View } from "nsh";
-import { type CharacterSnapshot, type StageSnapshot, stageRect } from "kuroko-player-ui";
+import type { CharacterSnapshot, StageSnapshot } from "kuroko-player-ui";
 
 import { Popover, RING } from "../ui";
-import { Person, PLACES } from "./Person";
+import { Person } from "./Person";
 import type { Rehearsal } from "./rehearsal";
+import { hold, round, seen, SLOTS, unitOf } from "./space";
 import { edge, Tag } from "./Tag";
 
 /** How tall a sprite of scale 1 is against the stage, and how wide one without a picture: as the player draws them. */
 const HEIGHT = 0.9;
 const FIGURE_ASPECT = 0.52;
 
-const SLOTS = PLACES.map(({ x }) => x);
-/** How near a place has to be to hold on to it. */
-const REACH = 0.012;
 /** The pointer has moved, and not only pressed. */
 const SLACK = 3;
 const NUDGE = 0.01;
 /** How long the arrow keys rest before the place is written. */
 const NUDGED_MS = 500;
-
-const round = (value: number) => Math.round(value * 1000) / 1000;
-const hold = (value: number, places: readonly number[]) =>
-  places.find((place) => Math.abs(place - value) < REACH) ?? round(value);
 
 export interface HandlesProps {
   rehearsal: Rehearsal;
@@ -33,17 +27,8 @@ export interface HandlesProps {
 
 /** Everyone on the stage, to change how they look and to take by the hand. */
 export function Handles(props: HandlesProps): JSX.Element {
-  const held = signal<string | null>(null);
-  const rect = () => stageRect(props.width, props.height, props.snapshot.width / props.snapshot.height);
-  /** Stage coordinates as they are seen through the camera. */
-  const seen = (x: number, y: number) => {
-    const { zoom, x: panX, y: panY } = props.snapshot.camera;
-    const { x: left, y: top, width, height } = rect();
-    return {
-      x: left + ((x - 0.5 - panX) * zoom + 0.5) * width,
-      y: top + ((y - 0.5 - panY) * zoom + 0.5) * height,
-    };
-  };
+  const { held } = props.rehearsal;
+  const at = (x: number, y: number) => seen(props.snapshot, props, { x, y });
   const carried = () => props.snapshot.characters.find((character) => character.id === held());
   return (
     <View class="absolute inset-0 overflow-hidden" style={{ pointerEvents: "box-none" }}>
@@ -53,7 +38,7 @@ export function Handles(props: HandlesProps): JSX.Element {
             {(slot) => (
               <View
                 class={`pointer-events-none absolute inset-y-0 w-px ${character().x === slot() ? "bg-accent" : "bg-white/25"}`}
-                style={{ left: seen(slot(), 0).x }}
+                style={{ left: at(slot(), 0).x }}
               />
             )}
           </Each>
@@ -65,8 +50,8 @@ export function Handles(props: HandlesProps): JSX.Element {
             rehearsal={props.rehearsal}
             character={character()}
             url={props.url}
-            unit={{ width: rect().width * props.snapshot.camera.zoom, height: rect().height * props.snapshot.camera.zoom }}
-            foot={seen(character().x, character().y)}
+            unit={unitOf(props.snapshot, props)}
+            foot={at(character().x, character().y)}
             held={held() === character().id}
             onHold={(on) => held.set(on ? character().id : null)}
           />

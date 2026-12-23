@@ -4,7 +4,8 @@
 use std::collections::BTreeMap;
 
 use kuroko_project::{
-    AssetKind, Character, LoreEntry, Manifest, Node, ResolvedTheme, Theme, UnresolvedAsset,
+    AssetKind, AssetUse, Character, LoreEntry, Manifest, Node, ResolvedTheme, Theme,
+    UnresolvedAsset,
 };
 use kuroko_script::Diagnostic;
 use serde::Serialize;
@@ -34,9 +35,15 @@ pub struct Snapshot<'a> {
     problems: Vec<Problem<'a>>,
     unsaved: Vec<&'a str>,
     conflicts: Vec<&'a str>,
-    /// How often the scenes mention each variable.
-    uses: BTreeMap<String, usize>,
+    /// The lines of the scenes that have to do with each variable.
+    uses: BTreeMap<&'a str, Vec<Use<'a>>>,
     custom_ui: bool,
+}
+
+#[derive(Serialize)]
+struct Use<'a> {
+    file: &'a str,
+    line: usize,
 }
 
 #[derive(Serialize)]
@@ -82,6 +89,8 @@ struct Page<'a> {
     file: &'a str,
     title: &'a str,
     tags: &'a [String],
+    /// How it begins, below its title.
+    excerpt: String,
 }
 
 #[derive(Serialize)]
@@ -156,6 +165,7 @@ pub fn of(workspace: &Workspace) -> Snapshot<'_> {
         file: &page.file,
         title: &page.title,
         tags: &page.tags,
+        excerpt: excerpt(&page.body),
     });
     let broken = workspace.broken();
     let broken_at = broken.and_then(|broken| broken.diagnostic.as_ref());
@@ -180,9 +190,28 @@ pub fn of(workspace: &Workspace) -> Snapshot<'_> {
         problems: problems(workspace, report.diagnostics.iter().chain(broken_at)),
         unsaved: workspace.unsaved().collect(),
         conflicts: workspace.conflicts().collect(),
-        uses: uses(workspace),
+        uses: report
+            .variables
+            .iter()
+            .map(|(path, places)| (path.as_str(), places.iter().map(line).collect()))
+            .collect(),
         custom_ui: project.has_custom_ui(),
     }
+}
+
+/// The first words of a page: its first line that is no heading, without the
+/// signs of Markdown.
+fn excerpt(body: &str) -> String {
+    const LONGEST: usize = 120;
+    let line = body
+        .lines()
+        .map(str::trim)
+        .find(|line| line.chars().any(char::is_alphanumeric) && !line.starts_with('#'));
+    let line = line
+        .unwrap_or_default()
+        .trim_start_matches(['-', '*', '>', '+', ' ']);
+    let words = line.chars().filter(|c| !matches!(c, '*' | '`'));
+    words.take(LONGEST).collect()
 }
 
 fn label(node: &Node) -> LabelInfo<'_> {
@@ -198,6 +227,13 @@ fn label(node: &Node) -> LabelInfo<'_> {
             .collect(),
         reachable: node.reachable,
         dead_end: node.dead_end,
+    }
+}
+
+fn line(place: &AssetUse) -> Use<'_> {
+    Use {
+        file: &place.file,
+        line: place.line.saturating_sub(1) as usize,
     }
 }
 
@@ -270,19 +306,17 @@ fn problems<'a>(
     problems.collect()
 }
 
-fn uses(workspace: &Workspace) -> BTreeMap<String, usize> {
-    let is_name = |c: char| c.is_alphanumeric() || matches!(c, '_' | '.');
-    let mut counts: BTreeMap<&str, usize> = BTreeMap::new();
-    for scene in workspace.project().scenes() {
-        for word in scene.source.split(|c| !is_name(c)) {
-            *counts.entry(word.trim_matches('.')).or_default() += 1;
-        }
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_page_is_known_by_how_it_begins() {
+        assert_eq!(
+            excerpt("# The hill\n\n---\n\n- It is **high**, and `very_old`.\nMore."),
+            "It is high, and very_old."
+        );
+        assert_eq!(excerpt("# The hill\n"), "");
+        assert_eq!(excerpt(&"丘".repeat(300)).chars().count(), 120);
     }
-    let paths = workspace.project().manifest.variable_paths();
-    paths
-        .map(|path| {
-            let count = counts.get(path.as_str()).copied().unwrap_or_default();
-            (path, count)
-        })
-        .collect()
 }

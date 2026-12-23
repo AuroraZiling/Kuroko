@@ -2,6 +2,8 @@ import { type Accessor, batch, computed, type Signal, signal } from "nsh";
 import { StudioProject } from "kuroko/studio";
 
 import { Buffer, type Origin } from "./buffer";
+import { Hand } from "./library/hand";
+import { Listener } from "./library/listener";
 import type { AssetKind, Changes, CharacterCard, Flow, Found, Json, Position, Saved, SceneInfo, Snapshot } from "./native/types";
 import { complain, focusNext, say } from "./ui";
 
@@ -14,7 +16,15 @@ export type Made = "scene" | "character" | "page";
 export type ScriptMode = "visual" | "source";
 
 /** The sections that are used with the script: it stays beside their lists. */
-const WITH_SCRIPT: readonly Section[] = ["scenes", "pictures", "sound"];
+const WITH_SCRIPT: readonly Section[] = ["scenes", "pictures", "sound", "variables"];
+
+/** An editor, for who is not in it. */
+export interface Editing {
+  /** Takes the last change back, or does it again. */
+  retrace: (again: boolean) => void;
+  /** Writes a tag of a line where the caret is. Whether it is in one. */
+  type?: (tag: string) => boolean;
+}
 
 /** A place in a file to look at. `id` tells two visits of one place apart. */
 export interface Visit {
@@ -48,7 +58,10 @@ export class Studio {
   readonly #visit = signal<Visit | null>(null);
   #rest: number | undefined;
   #closed = false;
-  #retrace: ((again: boolean) => void) | null = null;
+  #editing: Editing | null = null;
+  /** What is dragged out of the lists. */
+  readonly hand = new Hand();
+  readonly listener: Listener;
 
   // Where the writer is
 
@@ -59,6 +72,8 @@ export class Studio {
   readonly caret = signal<Caret | null>(null);
   /** The character whose card is open, by id. */
   readonly person: Signal<string | null>;
+  /** Whether the card is beside the cast, and not the script. */
+  readonly carded = signal(true);
   /** The page of the notes that is open, by file. */
   readonly page: Signal<string | null>;
   /** What the writer is asked about, to make one. */
@@ -70,6 +85,7 @@ export class Studio {
     this.project = project;
     const snapshot = project.snapshot() as unknown as Snapshot;
     this.#snapshot = signal(snapshot);
+    this.listener = new Listener(snapshot.folder);
     const { scenes, characters, lore } = snapshot;
     this.scene = signal((scenes.find((scene) => scene.entry) ?? scenes[0])?.file ?? null);
     this.person = signal(characters[0]?.id ?? null);
@@ -95,9 +111,16 @@ export class Studio {
     return this.#visit;
   }
 
+  /** Whether the script goes with the section that is open. */
+  withScript(): boolean {
+    // Somebody's card makes room for it while they are dragged.
+    if (this.section() === "cast") return !this.carded() || this.hand.holding();
+    return WITH_SCRIPT.includes(this.section());
+  }
+
   /** Whether the script is in front of the writer. */
   scripting(): boolean {
-    return this.view() === "write" && WITH_SCRIPT.includes(this.section());
+    return this.view() === "write" && this.withScript();
   }
 
   /** The scene that is open. */
@@ -191,14 +214,20 @@ export class Studio {
 
   /** Takes the last change to the script in view back, or does it `again`, wherever the keyboard is. */
   retrace(again: boolean): void {
-    this.#retrace?.(again);
+    this.#editing?.retrace(again);
   }
 
-  /** The editor in view knows what was changed. Returns what forgets it. */
-  retraceable(retrace: (again: boolean) => void): () => void {
-    this.#retrace = retrace;
+  /** Writes a tag into the line at the caret. */
+  type(tag: string): void {
+    if (this.#editing?.type?.(tag)) return;
+    say({ title: "The caret is in no line", detail: "Press into the words where it is to be, or drag it there." });
+  }
+
+  /** `editor` is the one in view. Returns what ends that. */
+  inView(editor: Editing): () => void {
+    this.#editing = editor;
     return () => {
-      if (this.#retrace === retrace) this.#retrace = null;
+      if (this.#editing === editor) this.#editing = null;
     };
   }
 
@@ -284,11 +313,7 @@ export class Studio {
   }
 
   addCharacter(name: string, color: string): void {
-    this.#do("The character was not made", () => {
-      const id = this.project.addCharacter(name, color);
-      this.open("cast");
-      this.person.set(id);
-    });
+    this.#do("The character was not made", () => this.openPerson(this.project.addCharacter(name, color)));
   }
 
   addPage(title: string): void {
@@ -300,6 +325,16 @@ export class Studio {
       const lines = (this.project.text(id) ?? "").split("\n");
       this.#turnTo(id, { line: lines.length - 1, column: lines.at(-1)!.length }, true);
     });
+  }
+
+  /** Takes texts of the writer's into the notes, and opens the last one. */
+  importPages(files: readonly string[]): void {
+    for (const from of files) {
+      this.#do("The page was not taken in", () => {
+        this.open("notes");
+        this.page.set(this.project.importPage(from));
+      });
+    }
   }
 
   /** Takes a file out of the game, with a way back. */
@@ -380,7 +415,17 @@ export class Studio {
   /** Brings the script to the writer, beside the list they have open when that goes with it. */
   toScript(): void {
     this.view.set("write");
+    if (this.section() === "cast") this.carded.set(false);
     if (!this.scripting()) this.section.set("scenes");
+  }
+
+  /** Opens somebody's card. */
+  openPerson(id: string): void {
+    batch(() => {
+      this.person.set(id);
+      this.carded.set(true);
+      this.open("cast");
+    });
   }
 
   openScene(file: string): void {
@@ -406,8 +451,7 @@ export class Studio {
     const page = lore.find((page) => page.file === file);
     batch(() => {
       if (character) {
-        this.person.set(character.id);
-        this.open("cast");
+        this.openPerson(character.id);
       } else if (page) {
         this.page.set(page.file);
         this.open("notes");
@@ -450,6 +494,7 @@ export class Studio {
     this.save();
     this.#closed = true;
     clearTimeout(this.#rest);
+    this.listener.close();
     this.project.close();
   }
 }

@@ -1,4 +1,4 @@
-import { cleanup, computed, effect, type JSX, Overlay, Scroll, type ScrollRef, signal, Text, View } from "nsh";
+import { cleanup, computed, effect, type JSX, Overlay, Scroll, type ScrollRef, signal, Text, View, type ViewRef } from "nsh";
 import {
   Button as Base,
   deleteRange,
@@ -11,6 +11,7 @@ import {
 } from "nsh/base";
 
 import type { Buffer } from "../buffer";
+import { type Point, Spot } from "../library/hand";
 import type { Studio } from "../studio";
 import { Button, ColorInput, Icon, type IconName, Menu, Popover, POPUP, RING, Slider } from "../ui";
 import { COLUMN, VIEWS } from "./Blocks";
@@ -53,6 +54,9 @@ const CLASSES = {
   },
 };
 
+/** How near the pointer is to an edge of the script when that scrolls, and how far it goes in a frame at the most. */
+const PULL = { near: 44, by: 14 };
+
 export interface VisualEditorProps {
   studio: Studio;
   buffer: Buffer;
@@ -82,7 +86,7 @@ export function VisualEditor(props: VisualEditorProps): JSX.Element {
     });
   });
   effect(() => {
-    if (props.shown()) cleanup(studio.retraceable((again) => visual.retrace(again)));
+    if (props.shown()) cleanup(studio.inView({ retrace: (again) => visual.retrace(again), type: (tag) => visual.type(tag) }));
   });
   let visited = 0;
   effect(() => {
@@ -98,13 +102,54 @@ export function VisualEditor(props: VisualEditorProps): JSX.Element {
       });
     });
   });
+  let view: ViewRef | undefined;
+  const spot = new Spot(() => view);
+  /** What is dragged to an edge of the script brings on what is past it. */
+  let pulling: { page: Point; by: number } | null = null;
+  const pull = async () => {
+    if (pulling === null || !ref) return;
+    const { y } = await ref.scrollOffset();
+    if (pulling === null) return;
+    ref.setScrollOffset({ x: 0, y: Math.max(0, y + pulling.by) });
+    requestAnimationFrame(() => {
+      if (pulling === null) return;
+      studio.hand.carry(pulling.page);
+      void pull();
+    });
+  };
+  const nearEdge = (page: Point) => {
+    const { y, height } = spot.rect()!;
+    const [above, below] = [page.y - y, y + height - page.y];
+    const deep = 1 - Math.min(above, below) / PULL.near;
+    const idle = pulling === null;
+    pulling = deep <= 0 ? null : { page, by: Math.round(PULL.by * deep) * (above < below ? -1 : 1) };
+    if (idle && pulling !== null) requestAnimationFrame(() => void pull());
+  };
+  cleanup(
+    studio.hand.place({
+      over: (item, page) => {
+        if (!props.shown() || !spot.has(page)) return null;
+        nearEdge(page);
+        return visual.over(item, page);
+      },
+      leave: () => {
+        pulling = null;
+        visual.leaveOver();
+      },
+      drop: (item) => {
+        pulling = null;
+        studio.toScript();
+        visual.drop(item);
+      },
+    }),
+  );
   const typing = suggestions(visual);
   const handle = signal<{ start: number; y: number; height: number } | null>(null);
   const { carried, aimed } = visual;
   // A card between others has its own mark of where it lands.
   const classes = computed(() => (aimed() === null ? CLASSES : { ...CLASSES, dropCursor: "opacity-0" }));
   const follow = (page: { x: number; y: number }) => {
-    if (carried() !== null) return;
+    if (carried() !== null || studio.hand.holding()) return;
     const position = editor.posAtPageCoords(page);
     if (position === null) return;
     const blocks = visual.blocks();
@@ -127,7 +172,13 @@ export function VisualEditor(props: VisualEditorProps): JSX.Element {
   };
 
   return (
-    <View class="@container flex-1" onMouseMove={({ pagePosition }) => follow(pagePosition)}>
+    <View
+      ref={(made) => {
+        view = made;
+      }}
+      class="@container flex-1"
+      onMouseMove={({ pagePosition }) => follow(pagePosition)}
+    >
       <RichEditor
         ref={(made) => {
           ref = made;
@@ -168,7 +219,8 @@ export function VisualEditor(props: VisualEditorProps): JSX.Element {
             <If when={aimed()}>
               {(at) => (
                 <View
-                  class="absolute rounded-full bg-accent"
+                  testID="aim"
+                  class={`pointer-events-none absolute ${at().around ? "rounded-(--radius-control) border-2 border-accent bg-chosen" : "rounded-full bg-accent"}`}
                   style={{ left: at().x, top: at().y, width: at().width, height: at().height }}
                 />
               )}

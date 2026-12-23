@@ -1,7 +1,17 @@
 import { type Accessor, type Signal, signal, type ViewRef } from "nsh";
-import { type Backdrop, nativeSound, Player, type Session, STAND_INS, type StageState } from "kuroko-player-ui";
+import {
+  type Backdrop,
+  nativeSound,
+  Player,
+  type Session,
+  STAND_INS,
+  type StageSnapshot,
+  type StageState,
+} from "kuroko-player-ui";
 
-import type { Position, Range } from "../native/types";
+import type { Point } from "../library/hand";
+import type { Item } from "../library/items";
+import type { Json, Position, Range } from "../native/types";
 import { settings } from "../settings";
 import type { Studio } from "../studio";
 import { complain } from "../ui";
@@ -60,6 +70,10 @@ export class Rehearsal {
   }
   /** The stage beside the page, while it is there. */
   view: ViewRef | null = null;
+  /** Who is in the writer's hand, on the stage. */
+  readonly held: Signal<string | null> = signal<string | null>(null);
+  /** Something is over it that would not be seen there: a sound. */
+  readonly targeted: Signal<boolean> = signal(false);
   readonly #draft = signal<StageState | null>(null);
   readonly #ended = signal(false);
 
@@ -230,48 +244,91 @@ export class Rehearsal {
 
   // Changing the beat on the stage: what is changed holds from there on
 
-  /** Shows `character` standing at a point, before it is written. */
-  carry(character: string, x: number, y: number): void {
-    const now = this.#player()?.stage();
-    if (!now) return;
-    this.#stop();
-    const characters = now.snapshot.characters.map((other) => (other.id === character ? { ...other, x, y } : other));
-    this.#draft.set({ snapshot: { ...now.snapshot, characters }, cues: [], instant: true });
+  /** The stage as the script has it. */
+  scene(): StageSnapshot | null {
+    return this.#player()?.stage()?.snapshot ?? null;
   }
 
-  /** Forgets where someone was carried to. */
+  /** Shows the stage with something changed, before it is written. */
+  preview(changed: (now: StageSnapshot) => Partial<StageSnapshot>): void {
+    const now = this.scene();
+    if (now === null) return;
+    this.#stop();
+    this.#draft.set({ snapshot: { ...now, ...changed(now) }, cues: [], instant: true });
+  }
+
+  /** Shows `character` standing at a point, before it is written. */
+  carry(character: string, x: number, y: number): void {
+    this.preview(({ characters }) => ({
+      characters: characters.map((other) => (other.id === character ? { ...other, x, y } : other)),
+    }));
+  }
+
+  /** Forgets what was only shown. */
   letGo(): void {
     this.#draft.set(null);
   }
 
+  /** Writes `item`, out of the lists, into the script; `at` a place of the stage where that matters. Whether it could. */
+  take(item: Item, at?: Point): boolean {
+    const { project } = this.studio;
+    const { key } = item;
+    switch (item.kind) {
+      case "variable":
+        return false;
+      case "bg":
+      case "cg":
+        return this.backdrop(item.kind, key);
+      case "mask": {
+        const shown = this.scene()?.backdrop;
+        if (!shown) return false;
+        return this.#change("The transition was not written", (anchor) => project.reveal(anchor, key, shown.kind, shown.key));
+      }
+      case "character": {
+        const there = this.scene()?.characters.some(({ id }) => id === key);
+        if (there && item.expression !== undefined) return this.express(key, item.expression);
+        if (there) return at === undefined || this.put(key, at.x, at.y);
+        return this.#change("Nobody came in", (anchor) => project.enter(anchor, key, item.expression, at?.x, at?.y));
+      }
+      default:
+        return this.#change("It was not written", (anchor) => project.play(anchor, item.kind, key));
+    }
+  }
+
+  /** The story's variables at the beat on the stage, as scripts write them. */
+  values(): { readonly [variable: string]: Json } {
+    // They change with the beat.
+    this.#player()?.view();
+    return (this.#native?.variables() ?? {}) as { [variable: string]: Json };
+  }
+
   /** Writes where `character` stands into the script. */
-  put(character: string, x: number, y: number): void {
-    if (!this.#change("The place was not written", (anchor) => this.studio.project.place(anchor, character, x, y))) this.letGo();
+  put(character: string, x: number, y: number): boolean {
+    return this.#change("The place was not written", (anchor) => this.studio.project.place(anchor, character, x, y));
   }
 
   /** `character` shows another expression. */
-  express(character: string, expression: string): void {
-    this.#change("The expression was not written", (anchor) => this.studio.project.express(anchor, character, expression));
+  express(character: string, expression: string): boolean {
+    return this.#change("The expression was not written", (anchor) => this.studio.project.express(anchor, character, expression));
   }
 
   /** Another picture is behind everyone. */
-  backdrop(kind: Backdrop["kind"], key: string): void {
-    this.#change("The picture was not written", (anchor) => this.studio.project.backdrop(anchor, kind, key));
+  backdrop(kind: Backdrop["kind"], key: string): boolean {
+    return this.#change("The picture was not written", (anchor) => this.studio.project.backdrop(anchor, kind, key));
   }
 
-  /** Writes what is changed at the beat on the stage into the script. Whether it could. */
+  /** Writes what is changed at the beat on the stage into the script. Whether there is a beat. */
   #change(failure: string, change: (anchor: Anchor) => unknown): boolean {
     this.#stop();
     this.studio.settle();
     const anchor = this.#anchor();
-    if (anchor === null) return false;
     try {
-      this.#write(change(anchor), anchor);
-      return true;
+      if (anchor !== null) this.#write(change(anchor), anchor);
     } catch (error) {
       complain(failure, error);
-      return false;
     }
+    this.letGo();
+    return anchor !== null;
   }
 
   #write(changed: unknown, anchor: Anchor): void {

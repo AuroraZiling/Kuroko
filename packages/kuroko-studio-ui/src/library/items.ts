@@ -1,0 +1,148 @@
+// What the lists hold, and what the script says to have it.
+
+import { StudioScript } from "kuroko/studio";
+
+import type { AssetKind, Json, Snapshot, VariableDecl } from "../native/types";
+import { directiveName, readCard } from "../script/directives";
+import type { Studio } from "../studio";
+import type { IconName } from "../ui";
+import { layersOf, usualFace } from "./faces";
+
+/** What a file is to the script. */
+export type FileKind = Exclude<AssetKind, "sprite">;
+export type PictureKind = "bg" | "cg" | "mask" | "video";
+export type SoundKind = "bgm" | "bgs" | "se" | "voice";
+
+/** Something of the game that can be put into the script. */
+export type Item =
+  | { kind: FileKind; key: string }
+  /** Somebody, by id: with one of their faces, or as they usually look. */
+  | { kind: "character"; key: string; expression?: string }
+  /** A variable, as scripts write it. */
+  | { kind: "variable"; key: string };
+
+export const FILES: { readonly [kind in FileKind]: { title: string; one: string; icon: IconName } } = {
+  bg: { title: "Backgrounds", one: "background", icon: "image" },
+  cg: { title: "Event pictures", one: "event picture", icon: "image" },
+  mask: { title: "Transition masks", one: "transition mask", icon: "layers" },
+  video: { title: "Videos", one: "video", icon: "film" },
+  bgm: { title: "Music", one: "music", icon: "music" },
+  bgs: { title: "Ambience", one: "ambience", icon: "music" },
+  se: { title: "Sounds", one: "sound", icon: "sound" },
+  voice: { title: "Voices", one: "voice", icon: "speech" },
+};
+
+/** How a picture follows a mask: `rule("wipe", 1s)`. */
+const following = (mask: string) => `rule(${JSON.stringify(mask)}, 1s)`;
+
+/** What declares a variable; nothing for one that is not there. */
+export function declared(snapshot: Snapshot, path: string): VariableDecl | undefined {
+  const { variables, persistent_variables: kept } = snapshot.manifest;
+  return path.startsWith("persistent.") ? kept[path.slice("persistent.".length)] : variables[path];
+}
+
+/** What a variable is changed to where nobody said yet: counted on, promised, or set to what it starts as. */
+function firstChange(type: VariableDecl["type"] | undefined, start: Json | undefined): string {
+  if (type === "int" || type === "float") return "+= 1";
+  if (type === "bool") return "= true";
+  return `= ${JSON.stringify(start ?? "")}`;
+}
+
+/**
+ * The directive that puts `item` into the script. A mask comes with a picture: the one on the stage, or else one that
+ * is still to be chosen.
+ */
+export function sourceOf(studio: Studio, item: Item): string {
+  const { key } = item;
+  switch (item.kind) {
+    case "character":
+      return `@show ${key}${item.expression ? `/${item.expression}` : ""}`;
+    case "variable": {
+      const variable = declared(studio.snapshot(), key);
+      return `@set ${key} ${firstChange(variable?.type, variable?.default)}`;
+    }
+    case "mask": {
+      const shown = studio.hand.scenery();
+      return StudioScript.setField(`@${shown?.kind ?? "bg"} ${shown?.key ?? "next_place"}`, "transition", following(key));
+    }
+    case "bgs":
+      return `@bgs ${key} ${key}`;
+    default:
+      return `@${item.kind} ${key}`;
+  }
+}
+
+/** The directive `source` with `item` in place of what it is about; `null` where the two have nothing in common. */
+export function inPlaceOf(source: string, item: Item): string | null {
+  const name = directiveName(source);
+  const card = readCard(source);
+  if (typeof card === "string") return null;
+  const value = (key: string) => card.fields.find((field) => field.key === key)?.value ?? null;
+  const written = (fields: { [key: string]: string | null }) =>
+    Object.entries(fields).reduce((text, [key, to]) => (value(key) === to ? text : StudioScript.setField(text, key, to)), source);
+  switch (item.kind) {
+    case "character": {
+      if (name !== "show") return null;
+      const same = value("character") === item.key;
+      if (same && item.expression === undefined) return null;
+      return written({ character: item.key, expression: item.expression ?? null });
+    }
+    case "variable":
+      return null;
+    case "mask":
+      return name === "bg" || name === "cg" ? written({ transition: following(item.key) }) : null;
+    case "bg":
+    case "cg":
+      if (name !== "bg" && name !== "cg") return null;
+      // The words were about the other picture.
+      if (name === item.kind) return written({ key: item.key, description: null });
+      return StudioScript.setField(`@${item.kind} ${item.key}`, "transition", value("transition"));
+    case "bgs":
+      if (name !== "bgs") return null;
+      return written({ key: item.key, ...(value("id") === value("key") ? { id: item.key } : {}) });
+    case "bgm":
+      if (name !== "bgm") return null;
+      // Where it loops was about the other file.
+      return value("key") === item.key ? source : written({ key: item.key, loop_start: null, loop_end: null });
+    default:
+      return name === item.kind ? written({ key: item.key }) : null;
+  }
+}
+
+/** How something looks in the hand and in the lists. */
+export interface Look {
+  name: string;
+  icon: IconName;
+  /** A picture of it, where it has one. */
+  shape?: "scene" | "face";
+  layers: string[];
+  /** The color of whom it is about. */
+  color?: string;
+}
+
+export function lookOf(studio: Studio, item: Item): Look {
+  const { key } = item;
+  if (item.kind === "variable") return { name: key, icon: "variable", layers: [] };
+  if (item.kind === "character") {
+    const card = studio.character(key);
+    const face = item.expression ?? (card ? usualFace(card) : "normal");
+    const words = item.expression === undefined ? "" : ` ${spaced(item.expression)}`;
+    return {
+      name: `${card?.name ?? key}${words}`,
+      icon: "person",
+      shape: "face",
+      layers: layersOf(studio, card, face),
+      color: card?.theme_color,
+    };
+  }
+  const file = studio.snapshot().assets.find((asset) => asset.kind === item.kind && asset.key === key)?.file;
+  const pictured = item.kind === "bg" || item.kind === "cg" || item.kind === "mask";
+  return {
+    name: spaced(key),
+    icon: FILES[item.kind].icon,
+    ...(pictured ? { shape: "scene" } : {}),
+    layers: pictured && file !== undefined ? [studio.url(file)] : [],
+  };
+}
+
+export const spaced = (key: string): string => key.replaceAll("_", " ");

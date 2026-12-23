@@ -5,6 +5,7 @@ import { remember, settings } from "../settings";
 import { storyFont } from "../theme";
 import { Empty, IconButton, RING } from "../ui";
 import { Handles } from "./Handles";
+import { stagePlace } from "./landing";
 import type { Rehearsal } from "./rehearsal";
 import { Scenery } from "./Scenery";
 import { Writing } from "./Words";
@@ -110,6 +111,7 @@ function Scene(props: { rehearsal: Rehearsal; player: Player }): JSX.Element {
   // What is on it hears its own keys.
   let focused = false;
   cleanup(() => (rehearsal.view = null));
+  cleanup(rehearsal.studio.hand.place(stagePlace(rehearsal)));
   return (
     <View
       class="flex-1"
@@ -158,6 +160,9 @@ function Scene(props: { rehearsal: Rehearsal; player: Player }): JSX.Element {
                 />
               </>
             )}
+          </If>
+          <If when={rehearsal.targeted()}>
+            <View testID="target" class="pointer-events-none absolute inset-0 rounded-(--radius-card) border-3 border-accent" />
           </If>
           <Story rehearsal retouch={writing} player={player} width={picture().width} height={picture().height} />
           <If when={settings().safeArea}>

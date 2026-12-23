@@ -1,0 +1,145 @@
+// The lists of the game's files: groups that take files, and what is in them.
+
+import { type Accessor, type JSX, Scroll, signal, Text, View } from "nsh";
+import { Button as Base } from "nsh/base";
+
+import { droppedFiles, pickAsset } from "../files";
+import type { MissingAsset } from "../native/types";
+import { ListHeading } from "../shell/ListHeading";
+import type { Studio } from "../studio";
+import { type Commands, IconButton, RING, TextInput } from "../ui";
+import { type FileKind, FILES } from "./items";
+
+/** A file of the game: one that is there, or one the script asks for. */
+export interface Entry {
+  kind: FileKind;
+  key: string;
+  file: string | null;
+  missing: MissingAsset | null;
+}
+
+/** The files of a kind that are called something like `query`: first those that are there. */
+export function filesOf(studio: Studio, kind: FileKind, query = ""): Entry[] {
+  const { assets, unresolved } = studio.snapshot();
+  const words = query.trim().toLowerCase();
+  const wanted = (asset: { kind: string | null; key: string }) =>
+    asset.kind === kind && `${asset.key} ${asset.key.replaceAll("_", " ")}`.toLowerCase().includes(words);
+  return [
+    ...assets.filter(wanted).map(({ key, file }) => ({ kind, key, file, missing: null })),
+    ...unresolved.filter(wanted).map((missing) => ({ kind, key: missing.key, file: null, missing })),
+  ];
+}
+
+/** Asks for a file and takes it into the game: as `key`, or by its own name. */
+export async function bring(studio: Studio, kind: FileKind, key: string | null): Promise<void> {
+  const file = await pickAsset(kind);
+  if (file !== null) studio.importAsset(kind, key, file);
+}
+
+/** What can be done with a file of a list. */
+export function commandsFor(studio: Studio, { kind, key, missing }: Entry): Commands {
+  const put = { label: "Put in at this line", icon: "enter" as const, run: () => studio.hand.put({ kind, key }) };
+  if (missing === null) {
+    return [put, null, { label: "Put another file in its place…", icon: "export", run: () => void bring(studio, kind, key) }];
+  }
+  const { file, line } = missing;
+  return [
+    put,
+    { label: "Show where it is used", icon: "scene", disabled: file === null, run: () => studio.go(file!, { line, column: 0 }) },
+    null,
+    { label: "Import its file…", icon: "export", run: () => void bring(studio, kind, key) },
+  ];
+}
+
+export interface FileDropProps {
+  /** Files are over it: how it shows that it takes them. */
+  over: string;
+  /** How it looks otherwise. */
+  idle?: string;
+  class?: string;
+  onFiles: (files: string[]) => void;
+  children: JSX.Element;
+}
+
+/** Takes files that are dragged out of the file manager. */
+export function FileDrop(props: FileDropProps): JSX.Element {
+  const over = signal(false);
+  return (
+    <View
+      onFileDragEnter={() => over.set(true)}
+      onFileDragLeave={() => over.set(false)}
+      onFileDrop={({ uris }) => {
+        over.set(false);
+        props.onFiles(droppedFiles(uris));
+      }}
+      class={`transition-colors duration-120 ${props.class ?? ""} ${over() ? props.over : (props.idle ?? "")}`}
+    >
+      {props.children}
+    </View>
+  );
+}
+
+export interface ShelfProps {
+  studio: Studio;
+  title: string;
+  /** What can be done with what is in it. */
+  hint: string;
+  kinds: readonly FileKind[];
+  /** Draws the files of a kind. */
+  children: (entries: Accessor<Entry[]>) => JSX.Element;
+}
+
+/** The files of a few kinds, to be found and dragged into the script. */
+export function Shelf(props: ShelfProps): JSX.Element {
+  const { studio } = props;
+  const query = signal("");
+  const none = () => query().trim() !== "" && props.kinds.every((kind) => filesOf(studio, kind, query()).length === 0);
+  return (
+    <View class="flex-1">
+      <ListHeading studio={studio} title={props.title} />
+      <View class="gap-2 px-3 pb-2">
+        <TextInput label="Find a file" icon="search" placeholder="Find" value={query()} onInput={query.set} />
+        <Text class="px-1 text-note text-faint">{none() ? "Nothing is called that." : props.hint}</Text>
+      </View>
+      <Scroll class="flex-1">
+        <View class="gap-3 px-2 pb-6">
+          <Each of={props.kinds as FileKind[]} key={(kind) => kind}>
+            {(kind) => {
+              const entries = () => filesOf(studio, kind(), query());
+              return (
+                <If when={entries().length > 0 || query().trim() === ""}>
+                  <FileDrop
+                    class="rounded-(--radius-card) border border-dashed"
+                    over="border-accent bg-chosen"
+                    idle="border-transparent"
+                    onFiles={(files) => files.forEach((file) => studio.importAsset(kind(), null, file))}
+                  >
+                    <View class="h-8 flex-row items-center gap-2 pr-0.5 pl-2">
+                      <Text role="header" class="text-note font-semibold text-muted-foreground">{FILES[kind()].title}</Text>
+                      <Text class="flex-1 text-note text-faint tabular-nums">{entries().length || ""}</Text>
+                      <IconButton
+                        size="sm"
+                        icon="plus"
+                        label={`Import into ${FILES[kind()].title.toLowerCase()}`}
+                        onPress={() => void bring(studio, kind(), null)}
+                      />
+                    </View>
+                    <If when={entries().length === 0} else={props.children(entries)}>
+                      <Base
+                        accessibilityLabel={`Import the first ${FILES[kind()].one}`}
+                        onPress={() => void bring(studio, kind(), null)}
+                        class={`mx-1 mb-1 h-10 items-center justify-center rounded-(--radius-control) border border-dashed border-input transition-colors duration-120 hover:border-accent hover:bg-hover active:bg-press ${RING}`}
+                      >
+                        <Text class="text-note text-faint">Drop files here, or choose them</Text>
+                      </Base>
+                    </If>
+                  </FileDrop>
+                </If>
+              );
+            }}
+          </Each>
+        </View>
+      </Scroll>
+    </View>
+  );
+}

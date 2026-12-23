@@ -3,7 +3,7 @@ import { Text, View } from "nsh";
 
 import type { CharacterCard } from "../native/types";
 import type { Studio } from "../studio";
-import { ColorInput, Field, NumberInput, Section, Sheet, Slider, Tabs, TextInput } from "../ui";
+import { ColorInput, Field, IconButton, NumberInput, Section, Sheet, Slider, Tabs, TextInput } from "../ui";
 import { Expressions, MoreButton } from "./Expressions";
 
 /** A character's card, as a form. */
@@ -20,6 +20,7 @@ export function Character(props: { studio: Studio; character: Accessor<Character
           <Text role="header" class="text-title font-semibold text-foreground">{character().name}</Text>
           <Text class="text-note text-faint">{`${character().id} · ${character().file}`}</Text>
         </View>
+        <IconButton icon="scene" label="Back to the script" onPress={() => studio.toScript()} />
         <MoreButton
           label={`What to do with ${character().name}`}
           commands={[

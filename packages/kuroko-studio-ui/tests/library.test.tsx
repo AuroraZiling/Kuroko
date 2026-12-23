@@ -1,0 +1,182 @@
+import { lstat, mkdir, writeFile } from "fs/promises";
+import { afterEach, beforeEach, expect, test } from "nsh/test";
+
+import { type Opened, openStudio, picture, said, STARTER, until } from "./game";
+
+const FILE = "scenes/ch01_post_office.scene.md";
+const HILL = `file:///${STARTER}/assets/bg/hill.png`;
+
+let studio: Opened;
+beforeEach(async () => {
+  studio = await openStudio({ reducedMotion: true });
+  await studio.app.waitFor("label:Scene");
+  await studio.app.waitFor("id:stage");
+  await studio.app.wait(300);
+});
+afterEach(() => studio.end());
+
+/** The script on disk, everything saved. */
+async function saved() {
+  await studio.app.keyboard.press("mod+s");
+  await studio.app.wait(300);
+  return studio.read(FILE);
+}
+
+/** The way from the middle of one thing to a place in another. */
+function way(from: string, to: string, at: { x: number; y: number } = { x: 0.5, y: 0.5 }) {
+  const [a, b] = [studio.app.layout(from)!, studio.app.layout(to)!];
+  return { x: b.x + b.width * at.x - (a.x + a.width / 2), y: b.y + b.height * at.y - (a.y + a.height / 2) };
+}
+
+test("a picture is dragged into the script", async () => {
+  const { app } = studio;
+  await app.press("Pictures");
+  await app.waitFor("label:hill");
+  // Onto one that is there: it takes its place, and how it comes in stays.
+  await app.dragAndHold("label:hill", way("label:hill", "label:/^Background: post office/"));
+  await app.waitFor("id:held >> text:Instead of “post office”");
+  expect(app.shows("id:aim")).toBe(true);
+  await app.drop();
+  expect(await saved()).toContain("\n@bg hill transition=fade_black(1.2s) wait\n");
+  // Before the others: it is the first of them now.
+  await app.drag("label:title", way("label:title", "label:/^Background: hill/ >> nth=0", { x: 0.02, y: 0.5 }));
+  expect(await saved()).toContain("## start | Closing Time\n\n@bg title\n@bg hill transition");
+  expect(app.shows("id:held")).toBe(false);
+  expect(app.shows("id:aim")).toBe(false);
+  // Between two lines.
+  await app.drag("label:title", way("label:title", "text:/^You came/", { x: 0.5, y: 0.95 }));
+  expect(await saved()).toContain("to come.\n\n@bg title\n\n**Rin** (smile): The register");
+});
+
+test("a picture is dragged onto the stage", async () => {
+  const { app } = studio;
+  await app.press("Pictures");
+  await app.waitFor("label:hill");
+  await app.dragAndHold("label:hill", way("label:hill", "id:stage", { x: 0.5, y: 0.3 }));
+  await app.waitFor("id:held >> text:From this line on");
+  // Escape puts it back.
+  await app.keyboard.press("Escape");
+  await app.waitUntil(() => !app.shows("id:held"));
+  await app.drop();
+  expect((await studio.read(FILE)).includes("@bg hill")).toBe(false);
+
+  await app.drag("label:hill", way("label:hill", "id:stage", { x: 0.5, y: 0.3 }));
+  await app.waitFor("label:hill, on the stage");
+  expect(await saved()).toContain("@bg hill transition=fade_black(1.2s) wait");
+  await app.keyboard.press("mod+z");
+  await app.waitFor("label:post office, still to be made, on the stage");
+});
+
+test("somebody comes in where they are let go", async () => {
+  const { app } = studio;
+  await app.press("Cast");
+  const haru = "label:/^Haru, /";
+  await app.waitFor(haru);
+  await app.press("label:Back to the script");
+  await app.waitFor("label:Scene");
+  await app.dragAndHold(haru, way(haru, "id:stage", { x: 0.75, y: 0.4 }));
+  await app.waitFor("id:held >> text:Comes in here");
+  await app.waitFor("id:stage >> label:Haru, normal");
+  await app.drop();
+  await app.waitFor("id:stage >> label:Haru, normal");
+  expect(await saved()).toContain("\n@show haru at=right\n");
+  // The script stays beside it.
+  expect(app.shows("label:Scene")).toBe(true);
+});
+
+test("a face goes to a line, and to whoever is on the stage", async () => {
+  const { app } = studio;
+  await app.press("Cast");
+  await app.press("label:Show Rin's faces");
+  const shy = "label:Rin: shy, still to be drawn";
+  await app.waitFor(shy);
+  await app.press("label:Back to the script");
+  await app.waitFor("label:Scene");
+  await app.dragAndHold(shy, way(shy, "text:/^The post office on Lantern Hill/ >> nth=0"));
+  await app.waitFor("id:held >> text:Says it: shy");
+  await app.drop();
+  expect(await saved()).toContain("**Rin** (shy): The post office on Lantern Hill closes today.");
+  const stands = "id:stage >> label:/^Rin, /";
+  for (let step = 0; step < 6 && !app.shows(stands); step++) {
+    await app.press("label:On to the next line");
+    await app.wait(80);
+  }
+  await app.dragAndHold(shy, way(shy, stands));
+  await app.waitFor("id:held >> text:/^From “/");
+  await app.drop();
+  await app.waitFor("id:stage >> label:Rin, shy");
+});
+
+test("a sound is listened to, and comes with a line", async () => {
+  const { app } = studio;
+  await app.press("Sound");
+  await app.waitFor("label:Listen to parting");
+  await app.waitFor("text:0:33");
+  await app.dragAndHold("label:parting, 0:33", way("label:parting, 0:33", "id:stage", { x: 0.5, y: 0.4 }));
+  await app.waitFor("id:target");
+  await app.drop();
+  await app.waitUntil(() => !app.shows("id:target"));
+  // Music takes the place of the music that would have begun there.
+  // Where that one looped says nothing about this one.
+  const script = await saved();
+  expect(script).toContain("\n@bgm parting fade=2s volume=0.8\n");
+  expect(script.includes("@bgm evening")).toBe(false);
+  await app.drag("label:evening, 0:51", way("label:evening, 0:51", "label:/^Music: parting/ >> nth=0"));
+  expect(await saved()).toContain("\n@bgm evening fade=2s volume=0.8\n");
+  // It is heard by itself, where the computer has something to hear it with.
+  await app.press("label:Listen to door");
+  await app.waitUntil(() => app.shows("label:Stop door") || app.shows("It cannot be heard"));
+  await app.waitFor("label:Listen to door");
+  // A press does the same, without a way.
+  await app.press("label:chime, 0:02");
+  expect(await saved()).toContain("\n@se chime\n");
+});
+
+test("a variable goes into words, and between lines", async () => {
+  const { app } = studio;
+  await app.press("Variables");
+  const name = "label:/^player.name, /";
+  await app.waitFor(name);
+  await app.dragAndHold(name, way(name, "text:/^You came/", { x: 0, y: 0.25 }));
+  await app.waitFor("id:held >> text:Its value, in these words");
+  await app.drop();
+  expect(await saved()).toContain("**Rin** (normal): {{player.name}}You came.");
+  const affection = "label:/^affection.rin, /";
+  await app.dragAndHold(affection, way(affection, "id:stage", { x: 0.5, y: 0.4 }));
+  await app.waitFor("id:held >> text:Variables go into the script");
+  await app.drop();
+  await app.drag(affection, way(affection, "text:/You came/ >> nth=0", { x: 0.5, y: 0.95 }));
+  expect(await saved()).toContain("to come.\n\n@set affection.rin");
+});
+
+test("files become part of the game where they are dropped", async () => {
+  const { app, folder } = studio;
+  await app.press("Pictures");
+  await app.dropFiles("text:Event pictures", [HILL]);
+  await app.waitFor("label:hill >> nth=1");
+  await until(app, () => lstat(`${folder}/assets/cg/hill.png`).then(() => true, () => false));
+  // Text becomes a page of the notes.
+  const elsewhere = `${folder.replace(/\/[^/]+$/, "")}/elsewhere`;
+  await mkdir(elsewhere, { recursive: true });
+  await writeFile(`${elsewhere}/Lamp history.txt`, "It was lit in 1911.\n");
+  await app.press("Notes");
+  await app.waitFor("No notes yet");
+  await app.dropFiles("text:No notes yet", [`file:///${elsewhere}/Lamp%20history.txt`]);
+  await app.waitFor("text:It was lit in 1911.");
+  await picture(app, "notes");
+});
+
+test("the script moves on when something is held at its edge", async () => {
+  const { app } = studio;
+  await app.press("Pictures");
+  await app.waitFor("label:hill");
+  const first = "text:/^The post office on Lantern Hill/ >> nth=0";
+  const top = app.layout(first)!.y;
+  const { x, y, height } = app.layout("label:hill")!;
+  // The window is 920 high.
+  await app.dragAndHold("label:hill", { x: app.layout(first)!.x - x, y: 910 - y - height / 2 });
+  await app.waitUntil(() => (app.layout(first)?.y ?? -1000) < top - 200);
+  await app.keyboard.press("Escape");
+  await app.drop();
+  expect(said(app)).toContain("The post office on Lantern Hill");
+});

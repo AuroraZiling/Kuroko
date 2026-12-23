@@ -470,7 +470,10 @@ function tagView(visual: Visual) {
         face={
           <>
             <Icon name={icon()} size="sm" class="tint-faint" />
-            <Text class="truncate shrink text-xs text-muted-foreground">{tagText(source())}</Text>
+            {/* NSH leaves a text inside a line empty once its color changed out of sight: it is made anew when it is seen. */}
+            <If when={visual.shown()}>
+              <Text class="truncate shrink text-xs text-muted-foreground">{tagText(source())}</Text>
+            </If>
           </>
         }
       >

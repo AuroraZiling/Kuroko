@@ -24,6 +24,7 @@
   "stage.background": "Background",
   "stage.video": "Video",
   "call.missing": "This screen is not made yet. The story goes on with its mock value.",
+  "call.elsewhere": "The game's own screens run in the game's own window. Here the story goes on with the mock value.",
   "call.failed": "This screen failed: %{reason}",
   "call.returns": "returns %{value}",
   "call.continue": "Continue",

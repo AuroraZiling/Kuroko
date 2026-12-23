@@ -690,8 +690,8 @@ export class Player {
     const run = this.custom.functions.get(name);
     let value: Json | undefined;
     try {
-      if (run === undefined) throw new Error(t("call.unknown"));
-      value = await run(call.args);
+      if (run === undefined && !this.custom.elsewhere) throw new Error(t("call.unknown"));
+      value = run === undefined ? this.#session.mockReturn(name) : await run(call.args);
     } catch (error) {
       console.error(`${name}:`, error);
       this.#say(`${name}: ${message(error)}`);

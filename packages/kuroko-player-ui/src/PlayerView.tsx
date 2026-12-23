@@ -1,4 +1,4 @@
-import { cleanup, computed, effect, keymap, lifecycle, platform, signal, untracked, View, type ViewRef, type WheelEvent } from "nsh";
+import { cleanup, computed, effect, type JSX, keymap, lifecycle, platform, signal, untracked, View, type ViewRef, type WheelEvent } from "nsh";
 
 import { follow } from "./follow";
 import { Menu } from "./menu/Menu";
@@ -12,6 +12,8 @@ export interface PlayerViewProps {
   player: Player;
   /** The player has its window to itself: settings offer full screen. */
   ownWindow?: boolean;
+  /** What the host keeps at the top of the window, over the player. The menu covers the window, so it shows it too. */
+  bar?: () => JSX.Element;
 }
 
 /** How far a wheel turns before the story goes back one more beat, in lines and in points. */
@@ -103,7 +105,7 @@ export function PlayerView(props: PlayerViewProps) {
           <If when={player.page() === null}>
             <Toaster message={player.notice()} />
           </If>
-          <Menu player={player} ownWindow={props.ownWindow ?? false} />
+          <Menu player={player} size={size()} ownWindow={props.ownWindow ?? false} bar={props.bar} />
           <Question player={player} />
         </InterfaceFrame>
       </If>

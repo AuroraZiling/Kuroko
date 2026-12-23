@@ -24,6 +24,7 @@
   "stage.background": "背景",
   "stage.video": "ムービー",
   "call.missing": "この画面はまだ作られていません。物語は仮の値で続きます。",
+  "call.elsewhere": "ゲーム独自の画面は、ゲーム自身のウィンドウで動きます。ここでは、物語は仮の値で続きます。",
   "call.failed": "この画面でエラーが起きました：%{reason}",
   "call.returns": "戻り値 %{value}",
   "call.continue": "続ける",

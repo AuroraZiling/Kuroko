@@ -1,4 +1,4 @@
-import { type JSX, Text, View, windowSize } from "nsh";
+import { type JSX, type Size, Text, View } from "nsh";
 import { Dialog } from "nsh/base";
 import { t } from "nsh/i18n";
 
@@ -15,8 +15,12 @@ const nameOf = (page: PageName) => t(`page.${page}`);
 
 export interface MenuProps {
   player: Player;
+  /** How large the player is in the window. */
+  size: Size;
   /** The player has a window of its own, which it may make full screen. */
   ownWindow: boolean;
+  /** What the host shows above the player. */
+  bar?: () => JSX.Element;
 }
 
 /** The menu over the story or the title: one page at a time, and a rail to the others. */
@@ -49,32 +53,36 @@ export function Menu(props: MenuProps) {
       animation="fade"
       accessibilityLabel={nameOf(page())}
       onOpenChange={({ open }) => !open && player.closePage()}
-      class="flex-1 bg-background"
+      // The bar is above, and comes last: the focus starts in the menu.
+      class="flex-1 flex-col-reverse bg-background"
     >
-      <InterfaceFrame rect={{ x: 0, y: 0, width: windowSize().width, height: windowSize().height }}>
-        <MenuLayout
-          player={player}
-          title={nameOf(page())}
-          rail={
-            <Tabs
-              label={t("menu.label")}
-              variant={FrameContext()().compact ? "row" : "rail"}
-              items={names().map((value) => ({ value, label: nameOf(value), icon: ICONS[value] }))}
-              value={page()}
-              onChange={(value) => player.openPage(value)}
-            />
-          }
-        >
-          <Each of={[page()]} key={(name) => name}>
-            {(name) => (
-              <Presence when duration={motion.fast} class="flex-1">
-                {content(name())}
-              </Presence>
-            )}
-          </Each>
-        </MenuLayout>
-        <Toaster message={player.notice()} />
-      </InterfaceFrame>
+      <View class="flex-1">
+        <InterfaceFrame rect={{ x: 0, y: 0, ...props.size }}>
+          <MenuLayout
+            player={player}
+            title={nameOf(page())}
+            rail={
+              <Tabs
+                label={t("menu.label")}
+                variant={FrameContext()().compact ? "row" : "rail"}
+                items={names().map((value) => ({ value, label: nameOf(value), icon: ICONS[value] }))}
+                value={page()}
+                onChange={(value) => player.openPage(value)}
+              />
+            }
+          >
+            <Each of={[page()]} key={(name) => name}>
+              {(name) => (
+                <Presence when duration={motion.fast} class="flex-1">
+                  {content(name())}
+                </Presence>
+              )}
+            </Each>
+          </MenuLayout>
+          <Toaster message={player.notice()} />
+        </InterfaceFrame>
+      </View>
+      {props.bar?.()}
     </Dialog>
   );
 }

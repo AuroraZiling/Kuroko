@@ -10,9 +10,14 @@ export interface CustomUi {
   screens: ReadonlyMap<string, CallScreen>;
   functions: ReadonlyMap<string, CallFunction>;
   hud: HudOverlay | null;
+  /** They run somewhere else, not in this host: here the story goes on with their mock values. */
+  elsewhere?: boolean;
 }
 
 export const NO_CUSTOM_UI: CustomUi = { screens: new Map(), functions: new Map(), hud: null };
+
+/** For a host that does not run what a game brings. */
+export const STAND_INS: CustomUi = { ...NO_CUSTOM_UI, elsewhere: true };
 
 /** Collects what a game registers. */
 export function collector(): { api: CustomUiApi; ui: CustomUi } {

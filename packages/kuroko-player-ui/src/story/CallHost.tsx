@@ -49,7 +49,7 @@ function Missing(props: { player: Player; call: CallBeat; error?: unknown }) {
         <Text class="text-xl font-semibold text-card-foreground">{call.target}</Text>
         <Text class="text-base leading-6 text-muted-foreground">
           {props.error === undefined
-            ? t("call.missing")
+            ? t(player.custom.elsewhere ? "call.elsewhere" : "call.missing")
             : t("call.failed", { reason: props.error instanceof Error ? props.error.message : String(props.error) })}
         </Text>
       </View>

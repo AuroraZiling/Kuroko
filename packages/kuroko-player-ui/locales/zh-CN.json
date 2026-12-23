@@ -24,6 +24,7 @@
   "stage.background": "背景",
   "stage.video": "视频",
   "call.missing": "这个界面还没有制作。故事会用它的模拟值继续。",
+  "call.elsewhere": "游戏自己的界面在游戏自己的窗口里运行。在这里，故事会用模拟值继续。",
   "call.failed": "这个界面出错了：%{reason}",
   "call.returns": "返回 %{value}",
   "call.continue": "继续",

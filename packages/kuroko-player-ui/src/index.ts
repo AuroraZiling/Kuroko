@@ -2,7 +2,7 @@
 // over a `Player`, or its `StageView` and `Story` with controls of their own.
 
 export { follow } from "./follow";
-export { DEVICE_LANGUAGES, speak, WORDS } from "./language";
+export { DEVICE_LANGUAGES, speak } from "./language";
 export { Player, type PageName, type PlayerOptions, QUICK_SLOT, type Question } from "./player";
 export { PlayerView, type PlayerViewProps } from "./PlayerView";
 export {
@@ -15,6 +15,7 @@ export {
   type HudOverlay,
   type HudProps,
   NO_CUSTOM_UI,
+  STAND_INS,
 } from "./runtime/custom";
 export * from "./runtime/protocol";
 export { nativeSound, type Sound, webSound } from "./runtime/sound";
@@ -25,3 +26,4 @@ export { Story, type StoryProps, storyRect } from "./story/Story";
 export { contrast, gameTheme, parseColor, textOn } from "./theme";
 export { Typewriter } from "./typewriter";
 export { InterfaceFrame } from "./ui";
+export { TRANSLATIONS } from "./words";

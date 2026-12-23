@@ -1,14 +1,14 @@
 // The app the tests open: the whole player at a game of `host.params`, either
 // a `scene` in a small game, or the `files` of a whole one in the folder `root`.
 
-import { host, mount, setTheme, Text, View } from "nsh";
+import { host, mount, setTheme, signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
 import { Window } from "nsh/desktop";
 import { KurokoSession } from "kuroko/runtime";
 
-import { collector, DEVICE_LANGUAGES, gameTheme, Player, PlayerView, type Session, type Sound, speak } from "../src/index";
+import { collector, DEVICE_LANGUAGES, gameTheme, Player, PlayerView, type Session, type Sound, speak, STAND_INS } from "../src/index";
 
-const { scene, files: whole, root, manifest, assets = [], theme, locales = {} } = host.params as {
+const { scene, files: whole, root, manifest, assets = [], theme, locales = {}, hosted = false } = host.params as {
   scene?: string;
   files?: Record<string, string>;
   root?: string;
@@ -17,6 +17,8 @@ const { scene, files: whole, root, manifest, assets = [], theme, locales = {} } 
   theme?: object;
   /** Translations by language. */
   locales?: Record<string, object>;
+  /** The player is a part of another app, which has a bar at the top and runs nothing of the game's own. */
+  hosted?: boolean;
 };
 
 const files = whole ?? {
@@ -63,7 +65,7 @@ const player = new Player({
   session,
   sound: silent,
   url: (path) => (root ?? "file:///") + path,
-  custom: ui,
+  custom: hosted ? STAND_INS : ui,
   languages: DEVICE_LANGUAGES,
   onLanguage: speak,
   // The pictures of a small game do not exist.
@@ -71,8 +73,20 @@ const player = new Player({
 });
 void player.open();
 
+const away = signal(false);
+const bar = () => (
+  <View class="h-10 bg-card">
+    <Button onPress={() => away.set(true)}>
+      <Text>{away() ? "Gone" : "Leave the game"}</Text>
+    </Button>
+  </View>
+);
+
 mount(() => (
   <Window id="main" defaultSize={{ width: 1280, height: 720 }}>
-    <PlayerView player={player} ownWindow />
+    <If when={hosted} else={<PlayerView player={player} ownWindow />}>
+      {bar()}
+      <PlayerView player={player} bar={bar} />
+    </If>
   </Window>
 ));

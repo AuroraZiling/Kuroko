@@ -244,6 +244,30 @@ test("a screen that is not made yet has a storyboard and its mock value", async 
   await app.waitFor("label:Hello, Mock.");
 });
 
+test("what a host does not run is stood in for", async () => {
+  const app = await begin("@call logic:double(n=21) -> love\n\nLove is {{love}}.\n\n@call ui:Sign() -> name\n\nHello, {{name}}.", { params: { hosted: true } });
+  await app.waitFor("label:Love is 0.");
+  await next(app);
+  await app.waitFor("text:ui:Sign");
+  await app.waitFor("text:/^The game.s own screens run in/");
+  await app.press("Continue");
+  await app.waitFor("label:Hello, Mock.");
+});
+
+test("the host's bar stays over the menu", async () => {
+  const app = await begin(LINES, { params: { hosted: true } });
+  await app.waitFor("label:The first line.");
+  expect(app.layout("id:player")).toMatchObject({ x: 0, y: 40, width: 1280, height: 680 });
+  await app.keyboard.press("escape");
+  await app.clock!.runFor(500);
+  const page = app.layout("role:dialog >> label:Back to the story")!;
+  expect(page.y).toBeGreaterThan(40);
+  await app.press("role:dialog >> Leave the game");
+  await app.waitFor("role:dialog >> Gone");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows("role:dialog"));
+});
+
 test("a function runs without the player", async () => {
   const app = await begin("@call logic:double(n=21) -> love\n\nDone.");
   await app.waitFor("label:Done.");

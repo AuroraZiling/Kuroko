@@ -27,6 +27,7 @@ mod audio;
 mod compile;
 mod error;
 mod explore;
+mod influence;
 mod jump;
 mod language;
 mod persistent;

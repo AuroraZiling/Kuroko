@@ -564,7 +564,7 @@ impl Vm {
     }
 
     fn hud(&self, teller: &Teller<'_>) -> Option<Vec<HudValue>> {
-        let value = |path: &str| lookup(&self.session.vars, &self.persistent, path);
+        let value = |path: &str| lookup(&self.session.vars, &self.persistent, path).cloned();
         self.session.stage.hud.then(|| {
             self.story
                 .hud
@@ -593,7 +593,7 @@ impl Vm {
         let paths = self.story.project.manifest.variable_paths();
         paths
             .filter_map(|path| {
-                let value = lookup(&self.session.vars, &self.persistent, &path)?;
+                let value = lookup(&self.session.vars, &self.persistent, &path)?.clone();
                 Some((path, value))
             })
             .collect()

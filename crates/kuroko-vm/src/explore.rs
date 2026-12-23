@@ -1,7 +1,7 @@
 //! Trying out where the story can go.
 
 use std::{
-    collections::{HashSet, VecDeque},
+    collections::{HashMap, HashSet, VecDeque},
     hash::{DefaultHasher, Hash, Hasher},
 };
 
@@ -11,7 +11,7 @@ use crate::{
     compile::{Op, StopOp},
     error::{Location, VmError},
     persistent::PersistentStore,
-    reduce::{Reducer, Session, Staging, Stop},
+    reduce::{Reducer, Session, Staging, Stop, lookup},
     story::Story,
     view::{Beat, EndedView},
 };
@@ -21,12 +21,19 @@ use crate::{
 const LEG_LIMIT: usize = 100_000;
 
 /// Identifies a point of the story: from equal ones it goes on equally, since
-/// the stage has no say in the flow.
-pub(crate) fn digest(op: usize, session: &Session, persistent: &PersistentStore) -> u64 {
+/// neither the stage nor the variables that are left out have a say in the flow.
+pub(crate) fn digest(
+    story: &Story,
+    op: usize,
+    session: &Session,
+    persistent: &PersistentStore,
+) -> u64 {
     let mut hasher = DefaultHasher::new();
     op.hash(&mut hasher);
-    for item in session.vars.0.values().chain(persistent.vars.values()) {
-        hash(item, &mut hasher);
+    for path in story.influence().at(op) {
+        if let Some(value) = lookup(&session.vars, persistent, path) {
+            hash(value, &mut hasher);
+        }
     }
     hasher.finish()
 }
@@ -104,7 +111,7 @@ impl Walker<'_> {
                     options: options.map(|option| option.index).collect(),
                 };
             }
-            if !passed.insert(digest(op, &self.session, &self.persistent)) {
+            if !passed.insert(digest(story, op, &self.session, &self.persistent)) {
                 let at = story.location(op);
                 return if called {
                     Leg::MockLoop(at)
@@ -149,8 +156,18 @@ struct Node {
     persistent: PersistentStore,
 }
 
-/// Tries every option of every menu, nearest first, skipping points it has
-/// already been to.
+/// Which menu is tried next.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Order {
+    /// The nearest one, so that the first route found is the shortest.
+    Nearest,
+    /// For stories with more ways than can be tried: to the end first, then
+    /// every option there was on the way, then on from each of those to the end,
+    /// for what it decides later.
+    Farthest,
+}
+
+/// Tries every option of every menu, skipping points it has already been to.
 pub(crate) struct Explorer<'a> {
     story: &'a Story,
     nodes: Vec<Node>,
@@ -160,6 +177,9 @@ pub(crate) struct Explorer<'a> {
     pub(crate) visited: Vec<bool>,
     /// The beat to stop at.
     target: Option<usize>,
+    order: Order,
+    /// How often each option of each menu was tried.
+    taken: HashMap<(usize, usize), usize>,
     /// How many more beats may be passed.
     budget: usize,
     passed: usize,
@@ -180,6 +200,7 @@ impl<'a> Explorer<'a> {
         start: (Session, usize),
         persistent: PersistentStore,
         target: Option<usize>,
+        order: Order,
         budget: usize,
     ) -> Self {
         Self {
@@ -189,6 +210,8 @@ impl<'a> Explorer<'a> {
             seen: HashSet::new(),
             visited: vec![false; story.program.beats.len()],
             target,
+            order,
+            taken: HashMap::new(),
             budget,
             passed: 0,
             notices: Vec::new(),
@@ -209,6 +232,7 @@ impl<'a> Explorer<'a> {
 
     /// Tries the next stretch; `None` once there is none left.
     pub(crate) fn next(&mut self) -> Option<Trial> {
+        let mut first = true;
         let (parent, session, persistent, pc) = match self.start.take() {
             Some((session, pc)) => (None, session, self.persistent.clone(), pc),
             None => {
@@ -220,6 +244,9 @@ impl<'a> Explorer<'a> {
                     ..
                 } = &self.nodes[node];
                 let pc = self.story.option_target(*op, option)?;
+                let taken = self.taken.entry((*op, option)).or_default();
+                first = *taken == 0;
+                *taken += 1;
                 (
                     Some((node, option)),
                     session.clone(),
@@ -243,9 +270,10 @@ impl<'a> Explorer<'a> {
             persistent,
             notices: Vec::new(),
         };
+        let mut new = false;
         let leg = walker.walk(pc, &mut |op| {
             if let Op::Beat { beat, .. } = &story.program.ops[op] {
-                self.visited[*beat] = true;
+                new |= !std::mem::replace(&mut self.visited[*beat], true);
             }
             self.budget = self.budget.saturating_sub(1);
             self.passed += 1;
@@ -258,11 +286,17 @@ impl<'a> Explorer<'a> {
             ..
         } = walker;
         if let Leg::Choice { op, options } = &leg
-            && self.seen.insert(digest(*op, &session, &persistent))
+            && self.seen.insert(digest(story, *op, &session, &persistent))
         {
             let node = self.nodes.len();
+            let mut options = options.clone();
+            if self.order == Order::Farthest && (new || !first) {
+                let taken = |option: &usize| self.taken.get(&(*op, *option));
+                options.sort_by_key(|option| taken(option).copied().unwrap_or(0));
+                self.queue.push_front((node, options.remove(0)));
+            }
             self.queue
-                .extend(options.iter().map(|option| (node, *option)));
+                .extend(options.into_iter().map(|option| (node, option)));
             self.nodes.push(Node {
                 parent,
                 op: *op,

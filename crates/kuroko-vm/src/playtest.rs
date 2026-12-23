@@ -11,7 +11,7 @@ use serde::Serialize;
 
 use crate::{
     error::{Location, VmError},
-    explore::{Explorer, Leg, Walker, digest},
+    explore::{Explorer, Leg, Order, Walker, digest},
     persistent::PersistentStore,
     story::{EndingInfo, Story},
     text::plain,
@@ -100,13 +100,27 @@ pub struct RouteReport {
     pub diagnostics: Vec<Diagnostic>,
 }
 
+/// What a sweep has found so far.
+#[derive(Default)]
+struct Found {
+    /// The way to each ending, and the playthrough it takes.
+    endings: BTreeMap<String, (Vec<usize>, usize)>,
+    /// Beats that were shown, by index.
+    visited: Vec<bool>,
+    /// The last beats before the story just stops.
+    silent: BTreeMap<usize, Location>,
+    loops: BTreeMap<String, Diagnostic>,
+    notices: BTreeSet<String>,
+    states: usize,
+}
+
 /// How a sweep got to an ending.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct EndingReport {
     /// The ending.
     #[serde(flatten)]
     pub ending: EndingInfo,
-    /// Whether any playthrough comes to it.
+    /// Whether a playthrough came to it.
     pub reached: bool,
     /// The options to choose, to be passed as a route.
     pub route: Option<Vec<usize>>,
@@ -124,9 +138,10 @@ pub struct SweepReport {
     pub complete: bool,
     /// How many beats the story has.
     pub beats: usize,
-    /// How many of them some playthrough shows.
+    /// How many of them some playthrough showed.
     pub beats_reached: usize,
-    /// The labels with beats no playthrough shows.
+    /// The labels with beats no playthrough showed: unless the sweep is
+    /// `complete`, another one may.
     pub unreached: Vec<LabelRef>,
     /// Where the story just stops, without an ending.
     pub silent_ends: Vec<Location>,
@@ -139,7 +154,7 @@ pub struct SweepReport {
 }
 
 impl SweepReport {
-    /// Whether every ending can be reached and nothing loops.
+    /// Whether every ending was reached and nothing loops.
     pub fn passed(&self) -> bool {
         self.diagnostics.is_empty() && self.endings.iter().all(|ending| ending.reached)
     }
@@ -221,7 +236,7 @@ impl PlaytestRunner {
                 _ => vm.step_advance(),
             };
             report.steps.push(step);
-            if !passed.insert(digest(op, &vm.session, &vm.persistent)) {
+            if !passed.insert(digest(&self.story, op, &vm.session, &vm.persistent)) {
                 report
                     .diagnostics
                     .push(self.endless(&self.story.location(op)));
@@ -270,62 +285,42 @@ impl PlaytestRunner {
     /// player has after reaching the others.
     pub fn sweep(&self) -> SweepReport {
         let story = &*self.story;
-        let mut endings: BTreeMap<String, (Vec<usize>, usize)> = BTreeMap::new();
-        let mut visited = vec![false; story.beat_count()];
-        let mut silent = BTreeMap::new();
-        let mut loops = BTreeMap::new();
-        let mut notices = BTreeSet::new();
+        let mut found = Found {
+            visited: vec![false; story.beat_count()],
+            ..Found::default()
+        };
         let mut complete = true;
-        let mut states = 0;
-        let mut budget = self.limits.beats;
+        let mut left = self.limits.beats;
 
         let vm = Vm::new(Arc::clone(&self.story), PersistentStore::default());
         let mut persistent = vm.persistent().scratch();
         let Ok(start) = vm.opening() else {
-            return self.report(endings, &visited, (silent, loops, notices), false, 0);
+            return self.report(found, false);
         };
         for playthrough in 1..=self.limits.playthroughs {
-            let mut explorer =
-                Explorer::new(story, start.clone(), persistent.clone(), None, budget);
             let mut routes = Vec::new();
-            while let Some(trial) = explorer.next() {
-                match trial.leg {
-                    Leg::Ended { view, last } => match view.ending {
-                        Some(id) => {
-                            if !routes.iter().any(|(ending, _)| *ending == id) {
-                                routes.push((id, trial.route));
-                            }
-                        }
-                        None => {
-                            if let Some(last) = last {
-                                silent.insert(last, story.location(last));
-                            }
-                        }
-                    },
-                    Leg::Loop(at) => {
-                        loops.insert(at.to_string(), self.endless(&at));
-                    }
-                    Leg::MockLoop(at) => {
-                        notices.insert(format!(
-                            "{at}: with the mocked results the story loops here"
-                        ));
-                    }
-                    Leg::Exhausted => complete = false,
-                    Leg::Choice { .. } | Leg::Found => {}
+            // Of a story with more ways than can be tried, the nearest ones say
+            // little. The last beats go to what is further on.
+            for (order, budget) in [
+                (Order::Nearest, left - left / 4),
+                (Order::Farthest, left / 4),
+            ] {
+                let (start, persistent) = (start.clone(), persistent.clone());
+                let explorer = Explorer::new(story, start, persistent, None, order, budget);
+                let (passed, all) = self.explore(explorer, &mut found, &mut routes);
+                left = left.saturating_sub(passed);
+                complete = all;
+                if complete {
+                    break;
                 }
             }
-            for (visited, now) in visited.iter_mut().zip(&explorer.visited) {
-                *visited |= now;
-            }
-            states += explorer.states();
-            budget = budget.saturating_sub(explorer.passed());
-            notices.append(&mut explorer.notices.into_iter().collect());
             for (id, route) in &routes {
+                let endings = &mut found.endings;
                 endings
                     .entry(id.clone())
                     .or_insert_with(|| (route.clone(), playthrough));
             }
-            if endings.len() == story.endings().len() || !complete {
+            if found.endings.len() == story.endings().len() || !complete {
                 break;
             }
             let mut later = persistent.clone();
@@ -337,30 +332,66 @@ impl PlaytestRunner {
             }
             persistent = later.scratch();
         }
-        self.report(
-            endings,
-            &visited,
-            (silent, loops, notices),
-            complete,
-            states,
-        )
+        self.report(found, complete)
     }
 
-    fn report(
+    /// Tries all that `explorer` does, and adds the way to every ending that
+    /// `routes` does not have. How many beats it passed, and whether it got to
+    /// everything.
+    fn explore(
         &self,
-        endings: BTreeMap<String, (Vec<usize>, usize)>,
-        visited: &[bool],
-        (silent, loops, notices): (
-            BTreeMap<usize, Location>,
-            BTreeMap<String, Diagnostic>,
-            BTreeSet<String>,
-        ),
-        complete: bool,
-        states: usize,
-    ) -> SweepReport {
+        mut explorer: Explorer<'_>,
+        found: &mut Found,
+        routes: &mut Vec<(String, Vec<usize>)>,
+    ) -> (usize, bool) {
+        let mut complete = true;
+        while let Some(trial) = explorer.next() {
+            match trial.leg {
+                Leg::Ended { view, last } => match view.ending {
+                    Some(id) => {
+                        if !routes.iter().any(|(ending, _)| *ending == id) {
+                            routes.push((id, trial.route));
+                        }
+                    }
+                    None => {
+                        if let Some(last) = last {
+                            found.silent.insert(last, self.story.location(last));
+                        }
+                    }
+                },
+                Leg::Loop(at) => {
+                    found.loops.insert(at.to_string(), self.endless(&at));
+                }
+                Leg::MockLoop(at) => {
+                    found.notices.insert(format!(
+                        "{at}: with the mocked results the story loops here"
+                    ));
+                }
+                Leg::Exhausted => complete = false,
+                Leg::Choice { .. } | Leg::Found => {}
+            }
+        }
+        for (visited, now) in found.visited.iter_mut().zip(&explorer.visited) {
+            *visited |= now;
+        }
+        found.states += explorer.states();
+        let passed = explorer.passed();
+        found.notices.extend(explorer.notices);
+        (passed, complete)
+    }
+
+    fn report(&self, found: Found, complete: bool) -> SweepReport {
         let story = &*self.story;
+        let Found {
+            endings,
+            visited,
+            silent,
+            loops,
+            notices,
+            states,
+        } = found;
         let mut labels: BTreeMap<LabelRef, bool> = BTreeMap::new();
-        for (beat, visited) in story.program.beats.iter().zip(visited) {
+        for (beat, visited) in story.program.beats.iter().zip(&visited) {
             let scene = story.program.scenes[beat.scene].clone();
             let label = LabelRef {
                 scene,

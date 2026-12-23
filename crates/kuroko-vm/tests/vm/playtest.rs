@@ -2,7 +2,7 @@ use kuroko_project::BeatKind;
 use kuroko_script::Code;
 use kuroko_vm::{PlaytestLimits, PlaytestRunner};
 
-use crate::{RICH, int, story};
+use crate::{RICH, days, int, story};
 
 fn runner(scene: &str) -> PlaytestRunner {
     PlaytestRunner::new(story(scene))
@@ -151,7 +151,7 @@ fn loops_with_a_way_out_are_fine() {
 
 #[test]
 fn sweeps_are_bounded() {
-    let scene = "## start\n@choice\n- More -> @set love += 1; @jump #start\n- Less -> @set love -= 1; @jump #start\n";
+    let scene = "## start\n@choice\n- More -> @set love += 1; @jump #start\n- Less -> @set love -= 1; @jump #start\n- Out [if: love > 9999] -> @jump #out\n\n## out\n@ending out\n";
     let limits = PlaytestLimits {
         beats: 500,
         ..PlaytestLimits::default()
@@ -159,4 +159,58 @@ fn sweeps_are_bounded() {
     let sweep = PlaytestRunner::with_limits(story(scene), limits).sweep();
     assert!(!sweep.complete);
     assert!(sweep.states <= 500);
+}
+
+#[test]
+fn choices_that_no_longer_matter_are_no_reason_to_try_again() {
+    // 2^40 playthroughs, of which only the last day's choice makes any two
+    // differ.
+    let end = "@if day39\n@ending good\n@else\n@ending bad\n@endif\n";
+    let runner = PlaytestRunner::new(days(40, end));
+    let sweep = runner.sweep();
+    assert!(sweep.passed() && sweep.complete, "{sweep:#?}");
+    assert_eq!(sweep.beats_reached, sweep.beats);
+    for ending in &sweep.endings {
+        let played = runner.route(ending.route.as_ref().unwrap());
+        assert_eq!(played.ending.as_ref(), Some(&ending.ending));
+    }
+}
+
+#[test]
+fn what_a_choice_decides_much_later_is_still_found() {
+    // `day0` matters through `met` alone, and `met` only at the end.
+    let end = "@set met = day0 && !day1\n\nThe end.\n\n@if met\n@ending good\n@else\n@ending bad\n@endif\n";
+    let runner = PlaytestRunner::new(days(20, end));
+    let sweep = runner.sweep();
+    assert!(sweep.passed() && sweep.complete, "{sweep:#?}");
+    let good = sweep.endings.iter().find(|e| e.ending.id == "good");
+    let route = good.and_then(|good| good.route.as_ref()).unwrap();
+    assert_eq!(route[..2], [0, 1]);
+    // A division by zero is told of, though nothing asks for its result.
+    let end = "@set love = 6 / love\n\nThe end.\n\n@ending done\n";
+    let sweep = PlaytestRunner::new(days(3, end)).sweep();
+    assert!(sweep.notices[0].contains("division by zero"), "{sweep:#?}");
+}
+
+#[test]
+fn a_story_too_large_to_try_is_seen_to_its_end() {
+    // Every choice still matters on the last page.
+    let mut end = String::new();
+    for day in 0..30 {
+        end += &format!("@if day{day}\nYes, on day {day}.\n@else\nNo, on day {day}.\n@endif\n");
+    }
+    end += "@if love > 300\n@ending good\n@else\n@ending bad\n@endif\n";
+    let limits = PlaytestLimits {
+        beats: 20_000,
+        ..PlaytestLimits::default()
+    };
+    let runner = PlaytestRunner::with_limits(days(30, &end), limits);
+    let sweep = runner.sweep();
+    assert!(!sweep.complete);
+    assert!(sweep.passed(), "{:#?}", sweep.endings);
+    assert_eq!(sweep.beats_reached, sweep.beats);
+    for ending in &sweep.endings {
+        let played = runner.route(ending.route.as_ref().unwrap());
+        assert_eq!(played.ending.as_ref(), Some(&ending.ending));
+    }
 }

@@ -76,6 +76,22 @@ pub(crate) fn story(scene: &str) -> Arc<Story> {
     story_of(&source(scene))
 }
 
+/// A story of `days` with a yes or no at the end of each, kept as `day0`, `day1`
+/// and so on. What it ends with is up to `end`.
+pub(crate) fn days(days: usize, end: &str) -> Arc<Story> {
+    let mut manifest: serde_json::Value = serde_json::from_str(MANIFEST).expect("it is JSON");
+    let mut scene = "## start\n\nIt begins.\n\n".to_owned();
+    for day in 0..days {
+        manifest["variables"][format!("day{day}")] =
+            serde_json::json!({ "type": "bool", "default": false });
+        scene += &format!(
+            "Day {day}.\n\n@choice\n- Yes -> @set day{day} = true; @set love += {day}\n- No -> @jump #d{day}\n\n## d{day}\n\n"
+        );
+    }
+    scene += end;
+    story_of(&source(&scene).with("kuroko.json", manifest.to_string()))
+}
+
 pub(crate) fn vm(scene: &str) -> Vm {
     Vm::new(story(scene), PersistentStore::default())
 }

@@ -1,5 +1,7 @@
 //! A project ready to be played.
 
+use std::sync::OnceLock;
+
 use kuroko_project::{BeatAnchor, Project, Scene, StoryGraph};
 use kuroko_script::{Expr, Value, parse_expr};
 use serde::Serialize;
@@ -7,6 +9,7 @@ use serde::Serialize;
 use crate::{
     compile::{Op, Program, StopOp},
     error::Location,
+    influence::Influence,
     language::Languages,
 };
 
@@ -20,6 +23,7 @@ pub struct Story {
     /// The labels and expressions of the built-in HUD.
     pub(crate) hud: Vec<(String, Expr)>,
     pub(crate) languages: Languages,
+    influence: OnceLock<Influence>,
 }
 
 /// An ending the story declares.
@@ -66,6 +70,7 @@ impl Story {
             program,
             endings,
             hud,
+            influence: OnceLock::new(),
         }
     }
 
@@ -87,6 +92,11 @@ impl Story {
     /// How many beats the story has.
     pub fn beat_count(&self) -> usize {
         self.program.beats.len()
+    }
+
+    /// Which variables matter where. Only trying things out needs it.
+    pub(crate) fn influence(&self) -> &Influence {
+        self.influence.get_or_init(|| Influence::new(&self.program))
     }
 
     /// Where an op was written.

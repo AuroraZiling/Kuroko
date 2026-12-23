@@ -136,6 +136,26 @@ impl Program {
             .copied()
     }
 
+    /// Calls `visit` with every op that can follow `op`, conditions left aside.
+    pub(crate) fn successors(&self, op: usize, visit: &mut impl FnMut(usize)) {
+        match &self.ops[op] {
+            Op::Goto(to) => visit(*to),
+            Op::Branch { otherwise, .. } => {
+                visit(op + 1);
+                visit(*otherwise);
+            }
+            Op::Dangling(_) | Op::Ending { .. } | Op::End => {}
+            Op::Beat {
+                stop: StopOp::Choice { options, end },
+                ..
+            } => {
+                options.iter().for_each(|option| visit(option.target));
+                visit(*end);
+            }
+            Op::Beat { .. } | Op::Stage(_) | Op::Set { .. } => visit(op + 1),
+        }
+    }
+
     /// The op of a beat, by its position in the project.
     pub(crate) fn beat(&self, scene: &str, label: &str, ordinal: usize) -> Option<usize> {
         self.beats

@@ -211,7 +211,7 @@ impl<'a> Reducer<'a> {
     // Variables
 
     fn lookup(&self, path: &str) -> Option<Value> {
-        lookup(&self.session.vars, self.persistent, path)
+        lookup(&self.session.vars, self.persistent, path).cloned()
     }
 
     /// The text of `{{path}}` in a line.
@@ -927,10 +927,14 @@ enum Entered {
     Passed(usize),
 }
 
-pub(crate) fn lookup(vars: &StoryVars, persistent: &PersistentStore, path: &str) -> Option<Value> {
+pub(crate) fn lookup<'v>(
+    vars: &'v StoryVars,
+    persistent: &'v PersistentStore,
+    path: &str,
+) -> Option<&'v Value> {
     match path.strip_prefix(PERSISTENT_PREFIX) {
-        Some(name) => persistent.vars.get(name).cloned(),
-        None => vars.get(path).cloned(),
+        Some(name) => persistent.vars.get(name),
+        None => vars.get(path),
     }
 }
 

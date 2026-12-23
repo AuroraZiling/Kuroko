@@ -14,7 +14,7 @@ use crate::{
     SaveInfo,
     compile::{Op, StopOp},
     error::VmError,
-    explore::{Explorer, Leg, Walker},
+    explore::{Explorer, Leg, Order, Walker},
     persistent::PersistentStore,
     reduce::{Reducer, Session, Staging, Stop},
     story::Story,
@@ -22,9 +22,9 @@ use crate::{
     vm::{BACKLOG_LIMIT, Checkpoint, Vm},
 };
 
-/// How many beats are tried in search of a playthrough that leads to the
-/// target; large enough for any story short of a combinatorial one, and done
-/// within a moment.
+/// How many beats are tried in each [`Order`] in search of a playthrough that
+/// leads to the target: enough for any story short of a combinatorial one, and
+/// done within a moment.
 const SEARCH_BUDGET: usize = 50_000;
 
 /// What jumping to a beat, or staying at it in an edited story, gave.
@@ -217,19 +217,25 @@ fn retrace(vm: &Vm, target: usize, decisions: &[Decision], mut pass: usize) -> O
     None
 }
 
-/// The options to choose on the shortest playthrough to `target`.
+/// The options to choose on the shortest playthrough to `target`; where there
+/// are too many to try them all, on one that leads there.
 fn search(
     story: &Story,
     start: (Session, usize),
     persistent: PersistentStore,
     target: usize,
 ) -> Option<Vec<usize>> {
-    let mut explorer = Explorer::new(story, start, persistent, Some(target), SEARCH_BUDGET);
-    while let Some(trial) = explorer.next() {
-        match trial.leg {
-            Leg::Found => return Some(trial.route),
-            Leg::Exhausted => return None,
-            _ => {}
+    for order in [Order::Nearest, Order::Farthest] {
+        let (start, persistent) = (start.clone(), persistent.clone());
+        let target = Some(target);
+        let mut explorer = Explorer::new(story, start, persistent, target, order, SEARCH_BUDGET);
+        loop {
+            let trial = explorer.next()?;
+            match trial.leg {
+                Leg::Found => return Some(trial.route),
+                Leg::Exhausted => break,
+                _ => {}
+            }
         }
     }
     None
@@ -340,26 +346,12 @@ fn path(story: &Story, start: usize, target: usize) -> Option<Vec<usize>> {
             path.reverse();
             return Some(path);
         }
-        let next = match &story.program.ops[op] {
-            Op::Goto(to) => vec![*to],
-            Op::Branch { otherwise, .. } => vec![op + 1, *otherwise],
-            Op::Dangling(_) | Op::Ending { .. } | Op::End => Vec::new(),
-            Op::Beat {
-                stop: StopOp::Choice { options, end },
-                ..
-            } => options
-                .iter()
-                .map(|option| option.target)
-                .chain([*end])
-                .collect(),
-            Op::Beat { .. } | Op::Stage(_) | Op::Set { .. } => vec![op + 1],
-        };
-        for next in next {
+        story.program.successors(op, &mut |next| {
             came_from.entry(next).or_insert_with(|| {
                 queue.push_back(next);
                 op
             });
-        }
+        });
     }
     None
 }

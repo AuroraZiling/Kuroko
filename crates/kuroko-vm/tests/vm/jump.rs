@@ -1,8 +1,8 @@
 use kuroko_project::{BeatAnchor, MatchLevel};
-use kuroko_vm::{Beat, Decision, Vm, VmError};
+use kuroko_vm::{Beat, Decision, PersistentStore, Vm, VmError};
 use serde_json::json;
 
-use crate::{RICH, int, started, text, vm};
+use crate::{RICH, days, int, started, text, vm};
 
 /// Plays `route` with mocked calls until the beat at `anchor`.
 fn play_to(vm: &mut Vm, anchor: &BeatAnchor, decisions: &[Decision]) {
@@ -148,4 +148,22 @@ fn the_shortest_way_is_found_past_loops() {
     assert!(vm.jump_to_anchor(&anchor).unwrap().exact);
     let choices = [0, 0, 0, 1].map(Decision::Choice);
     assert_eq!(vm.decisions(), choices);
+}
+
+#[test]
+fn a_beat_behind_many_choices_is_reached_as_a_player_would() {
+    // Whether or not the choices still matter there.
+    let every = (0..40).map(|day| format!("@if day{day}\nYes.\n@endif\n"));
+    for end in [
+        "Here.\n",
+        &format!("Here.\n\n{}", every.collect::<String>()),
+    ] {
+        let mut vm = Vm::new(days(40, end), PersistentStore::default());
+        let scene = vm.story().project().scene("main").unwrap();
+        let anchor = scene.anchor("d39", 0).unwrap();
+        let outcome = vm.jump_to_anchor(&anchor).unwrap();
+        assert!(outcome.exact);
+        assert_eq!(text(&vm), "Here.");
+        assert_eq!(vm.decisions().len(), 40);
+    }
 }

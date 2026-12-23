@@ -1,0 +1,54 @@
+import type { DocNode } from "../native/types";
+import type { Commands } from "../ui";
+import { CARDS } from "./document";
+import { isChip, type Visual } from "./visual";
+
+const source = (node: DocNode): string => String(node.attrs?.["source"] ?? "");
+
+/** Whether a block is a line of a condition. */
+const branches = (node: DocNode): boolean => /^@(if|elif|else|endif)\b/.test(source(node));
+
+/** Whether a condition goes with it. */
+const holds = (node: DocNode): boolean => /^@(if|endif)\b/.test(source(node));
+
+/** What can be done with the block that starts at `start`. */
+export function commandsOf(visual: Visual, start: number): Commands {
+  const node = visual.editor.nodeAt(start) as DocNode | null;
+  if (!node) return [];
+  const chip = isChip(node);
+  const move = (run: () => void) => () => {
+    visual.goToStart(start);
+    run();
+  };
+  const form = CARDS.has(node.type) || node.type === "dialogue_block" || node.type === "choice_block";
+  return [
+    ...(form ? [{ label: "Change it", icon: "panel" as const, keys: "enter", run: move(() => visual.openCurrent()) }] : []),
+    {
+      label: "Write below",
+      icon: "plus",
+      keys: CARDS.has(node.type) ? "shift+enter" : undefined,
+      run: move(() => visual.insert([{ type: "narration_block" }])),
+    },
+    ...(branches(node) ? [] : [{ label: "Copy below", icon: "layers" as const, run: () => visual.duplicate(start) }]),
+    ...(branches(node) || node.type === "label_heading"
+      ? []
+      : [{ label: "Only if…", icon: "branch" as const, run: () => visual.wrap(start) }]),
+    null,
+    ...(chip
+      ? [
+          { label: "Move left", keys: "alt+left", run: move(() => visual.moveInRow(false)) },
+          { label: "Move right", keys: "alt+right", run: move(() => visual.moveInRow(true)) },
+        ]
+      : []),
+    { label: "Move up", keys: "alt+up", run: move(() => visual.move(false)) },
+    { label: "Move down", keys: "alt+down", run: move(() => visual.move(true)) },
+    null,
+    {
+      label: holds(node) ? "Always show these lines" : "Remove",
+      icon: "trash",
+      keys: CARDS.has(node.type) ? "delete" : undefined,
+      danger: !holds(node),
+      run: () => visual.remove(start),
+    },
+  ];
+}

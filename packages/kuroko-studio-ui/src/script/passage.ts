@@ -1,9 +1,11 @@
 // The passage at the caret, whichever editor it is in.
 
+import { StudioScript } from "kuroko/studio";
+
 import { mergeScene, readScene } from "../native/script";
 import type { DocNode, Json, Placed, Range } from "../native/types";
 import type { Studio } from "../studio";
-import { blockWrittenAt } from "./document";
+import { blockWrittenAt, optionAtLine } from "./document";
 
 export interface Passage {
   file: string;
@@ -11,6 +13,8 @@ export interface Passage {
   index: number;
   block: DocNode;
   range: Range | null;
+  /** Of a choice: which of its options. */
+  option: number;
 }
 
 let read: { text: string; placed: Placed } | null = null;
@@ -28,7 +32,11 @@ export function passage(studio: Studio): Passage | null {
   const { doc, ranges } = placedOf(text);
   const index = blockWrittenAt(ranges, caret.at);
   const block = doc.content?.[index];
-  return block ? { file: caret.file, index, block, range: ranges[index] ?? null } : null;
+  if (!block) return null;
+  const range = ranges[index] ?? null;
+  const choice = block.type === "choice_block" && range !== null;
+  const option = choice ? optionAtLine(text.split("\n"), range.start.line, caret.at.line) : 0;
+  return { file: caret.file, index, block, range, option };
 }
 
 /** Writes a scene with other blocks in place of some of its own. */
@@ -53,6 +61,107 @@ export function change(studio: Studio, at: Passage, attrs: { [name: string]: Jso
         : { ...block, content: (block.content ?? []).map((node) => (node.type === inside ? set(node) : node)) };
     return blocks;
   });
+}
+
+/** Changes what the option at the caret does. */
+export function changeOption(studio: Studio, at: Passage, attrs: { [name: string]: Json }): void {
+  options(studio, at, (list) => list.map((option, index) => (index === at.option ? withEffect(option, () => attrs) : option)));
+}
+
+type Attrs = { [name: string]: Json };
+
+function withEffect(option: DocNode, change: (attrs: Attrs) => Attrs): DocNode {
+  const content = (option.content ?? []).map((node) =>
+    node.type === "option_effect" ? { ...node, attrs: { ...node.attrs, ...change(node.attrs ?? {}) } } : node,
+  );
+  return { ...option, content };
+}
+
+/** Takes the option at the caret away, and the choice with its last one. */
+export function removeOption(studio: Studio, at: Passage): void {
+  options(studio, at, (list) => list.filter((_, index) => index !== at.option));
+}
+
+function options(studio: Studio, at: Passage, change: (list: DocNode[], blocks: DocNode[]) => DocNode[]): void {
+  rewrite(studio, at.file, (blocks) => {
+    const block = blocks[at.index];
+    if (block?.type !== "choice_block") return blocks;
+    const content = change(block.content ?? [], blocks);
+    blocks.splice(at.index, 1, ...(content.length > 0 ? [{ ...block, content }] : []));
+    return blocks;
+  });
+}
+
+/** Adds an `@elif` or an `@else` to the condition whose first line is at the caret. */
+export function addBranch(studio: Studio, at: Passage, source: string): void {
+  rewrite(studio, at.file, (blocks) => {
+    const ends = branchesOf(blocks, at.index);
+    const otherwise = ends.find((index) => blocks[index]!.attrs?.["source"] === "@else");
+    const before = otherwise ?? ends.at(-1) ?? blocks.length;
+    // A line to write in is no part of the script until there is something in it.
+    blocks.splice(before, 0, { type: "directive_card", attrs: { source } });
+    return blocks;
+  });
+}
+
+/** Takes the condition away whose first line is at the caret. The lines in it stay. */
+export function removeCondition(studio: Studio, at: Passage): void {
+  rewrite(studio, at.file, (blocks) => {
+    const gone = new Set([at.index, ...branchesOf(blocks, at.index)]);
+    return blocks.filter((_, index) => !gone.has(index));
+  });
+}
+
+/** Whether the condition whose first line is at the caret has an `@else`. */
+export function hasOtherwise(studio: Studio, at: Passage): boolean {
+  const text = studio.buffer(at.file)?.text();
+  if (text === undefined) return false;
+  const blocks = placedOf(text).doc.content ?? [];
+  return branchesOf(blocks, at.index).some((index) => blocks[index]!.attrs?.["source"] === "@else");
+}
+
+/** The other lines of the condition that starts at `first`, up to its `@endif`. */
+function branchesOf(blocks: readonly DocNode[], first: number): number[] {
+  const found: number[] = [];
+  let deep = 0;
+  for (let index = first + 1; index < blocks.length; index += 1) {
+    const name = /^@(if|elif|else|endif)\b/.exec(String(blocks[index]!.attrs?.["source"] ?? ""))?.[1];
+    if (name === "if") deep += 1;
+    else if (name === "endif" && deep > 0) deep -= 1;
+    else if (name !== undefined && deep === 0) {
+      found.push(index);
+      if (name === "endif") break;
+    }
+  }
+  return found;
+}
+
+/** Adds a part to the end of the scene, called what the option at the caret says, which leads there now. */
+export function leadToNewPart(studio: Studio, at: Passage, title: string): void {
+  options(studio, at, (list, blocks) => {
+    const label = labelFor(title, blocks);
+    blocks.push({ type: "label_heading", attrs: { label, title: title.trim() } });
+    return list.map((option, index) =>
+      index === at.option ? withEffect(option, (attrs) => ({ actions: leading(String(attrs["actions"] ?? ""), label) })) : option,
+    );
+  });
+}
+
+/** What an option does, with a jump to `label` at its end. */
+function leading(actions: string, label: string): string {
+  const others = actions === "" ? [] : StudioScript.actions(actions).filter((action) => !/^@jump\b/.test(action));
+  return [...others, `@jump #${label}`].join("; ");
+}
+
+function labelFor(title: string, blocks: readonly DocNode[]): string {
+  const taken = new Set(blocks.map(({ attrs }) => attrs?.["label"]));
+  const words = title.toLowerCase().match(/[a-z0-9]+/g) ?? [];
+  let name = "";
+  for (const word of words) if (name.length + word.length < 24) name += `${name === "" ? "" : "_"}${word}`;
+  if (!/^[a-z]/.test(name)) name = `part${name === "" ? "" : `_${name}`}`;
+  let label = name;
+  for (let count = 2; taken.has(label); count += 1) label = `${name}_${count}`;
+  return label;
 }
 
 /** Writes a directive below the passage at the caret, or at the end of the scene. */

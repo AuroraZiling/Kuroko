@@ -7,8 +7,6 @@ import { CardForm } from "./CardForm";
 import { directiveIcon, directiveName, directives, directiveTitle } from "./directives";
 import { example } from "./insert";
 
-/** What an option of a menu can do. */
-export const OPTION_ACTIONS = ["jump", "set", "call"];
 /** What can happen in the middle of a line. */
 export const LINE_ACTIONS = ["show", "move", "hide", "camera", "fx", "se", "bgm", "bgs", "stop", "bg", "cg", "set"];
 
@@ -17,6 +15,8 @@ export interface ActionsProps {
   /** The directives as they are written, with `;` between them. */
   source: string;
   allowed: readonly string[];
+  /** What the button says that adds one. */
+  label?: string;
   onChange: (source: string) => void;
 }
 
@@ -63,7 +63,7 @@ export function Actions(props: ActionsProps): JSX.Element {
         }))}
         trigger={
           <ButtonFace size="sm" icon="plus" class="self-start">
-            Add what happens
+            {props.label ?? "Add what happens"}
           </ButtonFace>
         }
       />

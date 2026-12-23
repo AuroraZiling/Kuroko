@@ -1,0 +1,143 @@
+// What a directive says at a glance: a few words, and a picture where it has one.
+
+import type { AssetKind, Card, CharacterCard } from "../native/types";
+import type { Studio } from "../studio";
+import type { IconName } from "../ui";
+import { conditionWords, unquoted } from "./conditions";
+import { directiveIcon, directiveName, readCard } from "./directives";
+
+export interface Glance {
+  icon: IconName;
+  words: string;
+  /** A picture of it: the background, or a face with its layers. */
+  picture?: { kind: "scene" | "face"; layers: string[] };
+  /** The color of whom it is about. */
+  color?: string;
+  /** Its file is still to be made. */
+  missing?: boolean;
+  /** It is not written as it should be. */
+  wrong?: boolean;
+}
+
+const spaced = (name: string) => name.replaceAll("_", " ");
+
+/** The character a script means by a name. */
+export function characterOf(studio: Studio, name: string): CharacterCard | undefined {
+  return studio.snapshot().characters.find((card) => [card.id, card.name, ...card.aliases].includes(name));
+}
+
+/** What a label is called. */
+export function labelTitle(studio: Studio, target: string): { title: string; known: boolean } {
+  const [scene = "", id = ""] = target.split("#");
+  const { scenes } = studio.snapshot();
+  const file = studio.scene();
+  const where = scenes.find((other) => (scene === "" ? other.file === file : other.id === scene));
+  const label = where?.labels.find((other) => other.id === id);
+  return { title: label?.title ?? spaced(id), known: label !== undefined };
+}
+
+/** What a `@set` does: `affection.rin +2`. */
+function change(value: (key: string) => string): string {
+  const [name, op, to] = [value("var"), value("op"), value("value")];
+  if (op === "+=") return `${name} +${to}`;
+  if (op === "-=") return `${name} −${to}`;
+  if (op === "*=") return `${name} × ${to}`;
+  if (to === "true" || to === "false") return `${name}: ${to === "true" ? "yes" : "no"}`;
+  return `${name}: ${unquoted(to) ?? to}`;
+}
+
+const STOPPED: { [channel: string]: string } = { bgm: "music", bgs: "ambience", voice: "voice", all: "all sound" };
+const MODES: { [mode: string]: string } = { adv: "text in a box", nvl: "text on a page", nvl_clear: "a new page" };
+
+function wordsOf(studio: Studio, card: Card): string {
+  const value = (key: string) => card.fields.find((field) => field.key === key)?.value ?? "";
+  const on = (key: string) => value(key) === "true";
+  const who = () => (value("character") === "all" ? "Everyone" : (characterOf(studio, value("character"))?.name ?? value("character")));
+  const some = (...parts: string[]) => parts.filter((part) => part !== "").join(" ");
+  switch (card.name) {
+    case "show":
+      return some(who(), spaced(value("expression")));
+    case "move":
+      return some(who(), value("at") === "" ? "" : `to ${value("at").startsWith("(") ? "a point" : spaced(value("at"))}`);
+    case "hide":
+      return value("character") === "all" ? "everyone leaves" : `${who()} leaves`;
+    case "camera": {
+      if (on("reset")) return "camera back";
+      const parts = [
+        value("zoom") && `zoom ${value("zoom")}`,
+        value("pan") && "pan",
+        value("shake") && "shake",
+      ].filter(Boolean);
+      return parts.join(", ") || "camera";
+    }
+    case "fx":
+      return on("clear") ? `${spaced(value("effect"))} off` : spaced(value("effect"));
+    case "stop": {
+      const [channel = "", name] = value("target").split(":");
+      return some(name ? spaced(name) : (STOPPED[channel] ?? channel), "off");
+    }
+    case "bgs":
+      return spaced(value("key"));
+    case "mode":
+      return MODES[value("mode")] ?? value("mode");
+    case "hud":
+      return value("visible") === "show" ? "HUD on" : "HUD off";
+    case "wait":
+      return `wait ${value("duration")}`;
+    case "set":
+      return change(value);
+    case "call": {
+      const target = value("target").replace(/^\w+:/, "");
+      return value("bind") ? `${target} → ${value("bind")}` : target;
+    }
+    case "jump":
+      return labelTitle(studio, value("label")).title;
+    case "ending":
+      return value("title") || spaced(value("id"));
+    case "if":
+    case "elif":
+      return conditionWords(value("condition"));
+    default: {
+      const main = card.fields.find((field) => field.required && field.value !== null);
+      return main ? spaced(main.value!) : "";
+    }
+  }
+}
+
+/** The file a directive is about. */
+function assetOf(card: Card): { kind: AssetKind; key: string } | null {
+  const field = card.fields.find(({ kind }) => kind === "asset");
+  return field?.kind === "asset" && field.value ? { kind: field.asset, key: field.value } : null;
+}
+
+export function glance(studio: Studio, source: string): Glance {
+  const icon = directiveIcon(directiveName(source));
+  const card = readCard(source);
+  if (typeof card === "string") return { icon, words: source.trim() || "@", wrong: true };
+  const words = wordsOf(studio, card) || directiveName(source);
+  if (card.name === "show") {
+    const value = (key: string) => card.fields.find((field) => field.key === key)?.value ?? "";
+    const who = characterOf(studio, value("character"));
+    // Without a name it is the usual one, else the first there is.
+    const usual = who && ("normal" in who.sprites ? "normal" : Object.keys(who.sprites)[0]!);
+    const sprite = who?.sprites[value("expression") || usual!];
+    const layers = sprite && sprite.missing.length === 0 ? sprite.layers : [];
+    const face = layers.length > 0 ? { picture: { kind: "face" as const, layers: layers.map((file) => studio.url(file)) } } : {};
+    return { icon, words, color: who?.theme_color, missing: layers.length === 0, wrong: who === undefined, ...face };
+  }
+  const asset = assetOf(card);
+  if (asset === null) {
+    const lost = card.name === "jump" && !labelTitle(studio, card.fields[0]!.value ?? "").known;
+    return { icon, words, wrong: lost };
+  }
+  const { assets, unresolved } = studio.snapshot();
+  const file = assets.find(({ kind, key }) => kind === asset.kind && key === asset.key);
+  const drawn = file && (asset.kind === "bg" || asset.kind === "cg");
+  return {
+    icon,
+    words,
+    missing: unresolved.some(({ kind, key }) => kind === asset.kind && key === asset.key),
+    ...(drawn ? { picture: { kind: "scene" as const, layers: [studio.url(file.file)] } } : {}),
+  };
+}
+

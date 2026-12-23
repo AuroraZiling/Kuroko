@@ -1,0 +1,137 @@
+// Directives as chips: what is seen and heard, and what is noted down, side by side.
+
+import { cleanup, computed, Image, type JSX, Text, View } from "nsh";
+import type { RichNodeViewProps } from "nsh/base";
+
+import type { Studio } from "../studio";
+import { ContextMenu, Icon, RING, Tooltip } from "../ui";
+import { commandsOf } from "./commands";
+import { directiveName, directiveTitle, wordsOf } from "./directives";
+import { glance } from "./glance";
+import { FormBeside } from "./FormBeside";
+import type { Rect, Visual } from "./visual";
+
+/** What a directive is about, before its words: a picture of it, a color, or its sign. */
+function Mark(props: { studio: Studio; source: string; selected?: boolean }): JSX.Element {
+  const look = computed(() => glance(props.studio, props.source));
+  const face = () => look().picture?.kind === "face";
+  return (
+    <>
+      <If when={look().picture}>
+        {(picture) => (
+          <View class={`overflow-hidden rounded-sm bg-track ${face() ? "size-5" : "h-5 w-8.5"}`}>
+            <Each of={picture().layers} key={(layer) => layer}>
+              {(layer) => (
+                // A face is at the top of a standing figure.
+                <Image src={layer()} class={face() ? "absolute -top-0.5 -left-2.5 h-15 w-10 object-cover object-top" : "absolute inset-0 object-cover"} />
+              )}
+            </Each>
+          </View>
+        )}
+      </If>
+      <If when={look().picture ? undefined : look().color}>
+        {(color) => (
+          <View class="h-5 w-3 items-center justify-center">
+            <View class="size-2.5 rounded-full" style={{ backgroundColor: color() }} />
+          </View>
+        )}
+      </If>
+      <If when={!look().picture && !look().color}>
+        <Icon
+          name={look().icon}
+          size="sm"
+          class={look().wrong ? "tint-destructive" : props.selected ? "tint-accent" : "tint-faint"}
+        />
+      </If>
+    </>
+  );
+}
+
+/** A directive that is only shown: what an option does. */
+export function Fact(props: { studio: Studio; source: string }): JSX.Element {
+  const look = computed(() => glance(props.studio, props.source));
+  return (
+    <View class="h-6 max-w-72 flex-row items-center gap-1.5 rounded-(--radius-control) bg-muted px-2">
+      <Mark studio={props.studio} source={props.source} />
+      <Text class={`truncate shrink text-note ${look().wrong ? "text-destructive" : "text-muted-foreground"}`}>{look().words}</Text>
+    </View>
+  );
+}
+
+interface ChipProps {
+  visual: Visual;
+  /** Where it starts. */
+  at: () => number | null;
+  source: string;
+  onPlace: (bounds: Rect) => void;
+}
+
+function Chip(props: ChipProps): JSX.Element {
+  const { visual, at } = props;
+  const { studio } = visual;
+  const look = computed(() => glance(studio, props.source));
+  const selected = () => visual.picked() !== null && visual.picked() === at();
+  const name = () => directiveTitle(directiveName(props.source));
+  const label = () => [`${name()}: ${look().words}`, look().missing && "no file yet", look().wrong && "not right"].filter(Boolean).join(", ");
+  return (
+    <View
+      class="max-w-full"
+      onLayout={({ bounds }) =>
+        props.onPlace({ x: bounds.origin.x, y: bounds.origin.y, width: bounds.size.width, height: bounds.size.height })
+      }
+    >
+      <ContextMenu commands={at() === null ? [] : commandsOf(visual, at()!)}>
+        <FormBeside
+          visual={visual}
+          at={at}
+          label={label()}
+          selected={selected()}
+          class={`h-7 max-w-80 flex-row items-center gap-1.5 rounded-(--radius-control) border px-2 transition-colors duration-120 ${RING} ${
+            selected()
+              ? "border-accent bg-chosen"
+              : look().wrong
+                ? "border-destructive/50 bg-muted hover:bg-hover active:bg-press"
+                : look().missing
+                  ? "border-dashed border-input hover:bg-hover active:bg-press"
+                  : "border-transparent bg-muted hover:bg-hover active:bg-press"
+          }`}
+          onLift={(page) => {
+            const start = at();
+            if (start !== null) visual.lift(start, page);
+          }}
+        >
+          <Mark studio={studio} source={props.source} selected={selected()} />
+          <Text class="truncate shrink text-note text-foreground">{look().words}</Text>
+          <If when={visual.carried() === null}>
+            <Tooltip label={look().missing ? `${wordsOf(props.source)}  ·  no file yet` : wordsOf(props.source)} />
+          </If>
+        </FormBeside>
+      </ContextMenu>
+    </View>
+  );
+}
+
+/** The row of the card that is first in it. The others are drawn here and nowhere else. */
+export function ChipRow(props: { visual: Visual; host: RichNodeViewProps; class: string }): JSX.Element {
+  const { visual, host } = props;
+  const sources = computed(() => visual.row(host.getPos()) ?? []);
+  const places: Rect[] = [];
+  const row = { at: () => (sources().length > 0 ? host.getPos() : null), cards: () => places.slice(0, sources().length) };
+  visual.rows.add(row);
+  cleanup(() => visual.rows.delete(row));
+  const start = (index: number) => {
+    const at = host.getPos();
+    return at === null || at === undefined ? null : at + index;
+  };
+  return (
+    <If when={sources().length > 0}>
+      <View class={`flex-row flex-wrap gap-1.5 ${props.class}`}>
+        <Each of={sources()} key={(_, index) => index}>
+          {(source, index) => (
+            <Chip visual={visual} at={() => start(index())} source={source()} onPlace={(bounds) => (places[index()] = bounds)} />
+          )}
+        </Each>
+      </View>
+    </If>
+  );
+}

@@ -124,6 +124,21 @@ export function difference(page: readonly DocNode[], after: readonly DocNode[]):
   return [replace(from, from + sizeOfAll(old), now)];
 }
 
+/** The line of the option `index` of a choice that is written from the line `start` on. */
+export function lineOfOption(lines: readonly string[], start: number, index: number): number {
+  let left = index;
+  for (let at = start; at < lines.length; at += 1) {
+    if (/^\s*- /.test(`${lines[at]} `) && left-- === 0) return at;
+  }
+  return start;
+}
+
+/** The option that is written at `line`, of a choice that is written from the line `start` on. */
+export function optionAtLine(lines: readonly string[], start: number, line: number): number {
+  const before = lines.slice(start, line + 1).filter((text) => /^\s*- /.test(`${text} `));
+  return Math.max(0, before.length - 1);
+}
+
 /** Puts nodes in place of a range. */
 export function replace(from: number, to: number, content: readonly DocNode[]): RichStepJSON {
   const slice = content.length > 0 ? { slice: { content: content as RichNodeJSON[] } } : {};

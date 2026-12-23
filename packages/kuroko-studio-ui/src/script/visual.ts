@@ -19,9 +19,28 @@ import { StudioScript } from "kuroko/studio";
 
 import type { Buffer } from "../buffer";
 import { mergeScene, readScene } from "../native/script";
-import type { CharacterCard, DocNode, Position, Range } from "../native/types";
+import type { CharacterCard, DocNode, Json, Position, Range } from "../native/types";
+import { settings } from "../settings";
 import type { Studio } from "../studio";
-import { blockAt, blockWrittenAt, CARDS, carried, difference, replace, sizeOf, startOf, textOf, without } from "./document";
+import { focusNext } from "../ui";
+import { firstTest, writeCondition } from "./conditions";
+import { inRow } from "./directives";
+import { glance } from "./glance";
+import {
+  blockAt,
+  blockWrittenAt,
+  CARDS,
+  carried,
+  difference,
+  lineOfOption,
+  optionAtLine,
+  replace,
+  sizeOf,
+  sizeOfAll,
+  startOf,
+  textOf,
+  without,
+} from "./document";
 
 /** How long the writer rests before the text is written. */
 const REST_MS = 80;
@@ -29,8 +48,9 @@ const REST_MS = 80;
 type Spec = Record<string, unknown>;
 const SCHEMA = StudioScript.schema() as unknown as { nodes: [string, Spec][]; marks: [string, Spec][] };
 
-/** How far blocks inside conditions stand in. */
-const DEPTHS = ["", "pl-5", "pl-10", "pl-15", "pl-20"];
+/** Blocks inside conditions stand in, beside a line that shows how far the condition goes. */
+const GUIDE = "border-l-2 border-border";
+const DEPTHS = ["", `ml-5 ${GUIDE}`, `ml-10 ${GUIDE}`, `ml-15 ${GUIDE}`, `ml-20 ${GUIDE}`];
 
 /** What draws the nodes that are not text. */
 export type Views = { [node: string]: (visual: Visual) => (props: RichNodeViewProps) => JSX.Element };
@@ -44,13 +64,61 @@ interface Resolved {
 
 /** The menus that typing opens. */
 export const TRIGGERS = [
-  { key: "slash", char: "/", startOfLine: true },
+  { key: "slash", char: "/", startOfLine: true, allowSpaces: true },
   { key: "at", char: "@", startOfLine: true },
+  { key: "face", char: "(", startOfLine: true },
   { key: "tag", char: "{", anyPrefix: true },
 ] as const;
 export type Trigger = (typeof TRIGGERS)[number]["key"];
 
 const none: DocNode = { type: "narration_block" };
+export const card = (source: string): DocNode => ({
+  type: source.startsWith("@call") ? "call_block" : "directive_card",
+  attrs: { source },
+});
+export const emptyOption = (): DocNode => ({
+  type: "choice_option",
+  content: [{ type: "option_text" }, { type: "option_effect" }],
+});
+
+const sourceOf = (block: DocNode): string => String(block.attrs?.["source"] ?? "");
+/** Whether a block is drawn in a row with its neighbors. */
+export const isChip = (block: DocNode): boolean =>
+  (block.type === "directive_card" || block.type === "call_block") && inRow(sourceOf(block));
+
+/** What a block says, in a few words. */
+function gist(node: DocNode): string {
+  if (node.type === "text") return node.text ?? "";
+  if (node.type === "directive_card" || node.type === "call_block") return sourceOf(node);
+  if (node.type === "label_heading") return String(node.attrs?.["title"] || node.attrs?.["label"]);
+  if (node.type === "speaker") return `${String(node.attrs?.["speaker"] ?? "")}:`;
+  return (node.content ?? []).map(gist).filter(Boolean).join(" ");
+}
+
+interface Point {
+  x: number;
+  y: number;
+}
+export interface Rect extends Point {
+  width: number;
+  height: number;
+}
+
+/** A row of cards that is drawn: where it starts, and where its cards are in it. */
+export interface DrawnRow {
+  at: () => number | null;
+  cards: () => readonly Rect[];
+}
+
+/** What stands together in the document. */
+interface Layout {
+  revision: number;
+  blocks: DocNode[];
+  /** The cards of each row, by where it starts. */
+  rows: Map<number, readonly string[]>;
+  /** Where what the last option of each menu does starts. */
+  lastOptions: Set<number>;
+}
 
 /** A document's blocks. There is always a line to write in. */
 function blocksOf(doc: DocNode): DocNode[] {
@@ -79,6 +147,19 @@ export class Visual {
   readonly #keys = new RichEditorPlugin("depth");
   /** The keys of whole blocks, while some are selected. */
   readonly #blockKeys = new RichEditorPlugin("blocks");
+  /** Tab, after the menus have had it. */
+  readonly #tabs = new RichEditorPlugin("speakers");
+  #layout: Layout | null = null;
+  /** Changes when other cards or options stand together. */
+  readonly structure: Signal<string> = signal("");
+  /** Where the block starts that is selected whole. */
+  readonly picked: Signal<number | null> = signal<number | null>(null);
+  readonly rows = new Set<DrawnRow>();
+  /** What is being dragged, and where to. */
+  readonly carried: Signal<(Point & { text: string }) | null> = signal<(Point & { text: string }) | null>(null);
+  /** The place in a row where a card would land, in the content's points. */
+  readonly aimed: Signal<Rect | null> = signal<Rect | null>(null);
+  #liftedCard = false;
   /** The start of the line at the caret, as it was after the last change. */
   #typed = { start: -1, text: "" };
   /** Scrolls to a position. */
@@ -102,7 +183,19 @@ export class Visual {
       .captureKeys(["Mod-Enter", ...window.keys()], (key) => (window.get(key) ?? (() => this.openCurrent()))())
       .handlePaste((_slice, { text }) => this.#paste(text));
     this.#keys.capturing = true;
-    this.#blockKeys.captureKeys(["Mod-c", "Mod-x"], (key) => this.#copy(key === "Mod-x"));
+    this.#blockKeys.captureKeys(["Mod-c", "Mod-x", "Enter"], (key) => {
+      if (key !== "Enter") return this.#copy(key === "Mod-x");
+      if (this.editor.selection.type !== "node") return false;
+      this.openCurrent();
+    });
+    let leaving = false;
+    this.#tabs.captureKeys(["Tab", "Shift-Tab", "Escape"], (key) => {
+      // Escape, then Tab: the way out of the editor.
+      const out = leaving;
+      leaving = key === "Escape";
+      return !leaving && !out && this.#nextSpeaker(key === "Tab");
+    });
+    this.#tabs.capturing = true;
     const node = ([name, spec]: [string, Spec]) => {
       const view = views[name];
       return defineExtension({
@@ -127,12 +220,14 @@ export class Visual {
             this.#keys,
             this.#blockKeys,
             ...TRIGGERS.map((trigger) => suggestion({ ...trigger, captureKeys: ["ArrowUp", "ArrowDown", "Enter", "Tab"] })),
+            this.#tabs,
           ],
         }),
       ],
       doc: { type: "doc", content: blocksOf(readScene(buffer.text()).doc) },
     });
     this.revision = signal(this.editor.revision);
+    this.structure.set(this.#shapeOf());
     this.#settle();
     // The caret waits in the first line and not on the title.
     const blocks = this.blocks();
@@ -140,10 +235,13 @@ export class Visual {
     if (first >= 0) this.#caret(blocks[first]!, startOf(blocks, first));
     this.editor.on("revision", ({ revision }) => {
       this.#blockKeys.capturing = this.#span() !== null;
+      const { type, anchor } = this.editor.selection;
+      this.picked.set(type === "node" ? (anchor ?? null) : null);
       this.revision.set(revision);
       this.look();
     });
     this.editor.on("update", () => {
+      this.structure.set(this.#shapeOf());
       this.#shape();
       clearTimeout(this.#rest);
       this.#rest = setTimeout(() => this.write(), REST_MS);
@@ -158,7 +256,46 @@ export class Visual {
   }
 
   blocks(): DocNode[] {
-    return (this.editor.getJSON() as DocNode).content ?? [];
+    return this.#laidOut().blocks;
+  }
+
+  /** The document as it is now, read once for each change. */
+  #laidOut(): Layout {
+    const { revision } = this.editor;
+    if (this.#layout?.revision === revision) return this.#layout;
+    const blocks = (this.editor.getJSON() as DocNode).content ?? [];
+    const rows = new Map<number, string[]>();
+    const lastOptions = new Set<number>();
+    let row: string[] | null = null;
+    let at = 0;
+    for (const block of blocks) {
+      if (!isChip(block)) row = null;
+      else if (row === null) rows.set(at, (row = [sourceOf(block)]));
+      else row.push(sourceOf(block));
+      at += sizeOf(block);
+      // Before the ends of the menu, of its option and of what that does.
+      if (block.type === "choice_block") lastOptions.add(at - 3);
+    }
+    this.#layout = { revision, blocks, rows, lastOptions };
+    return this.#layout;
+  }
+
+  #shapeOf(): string {
+    const { blocks, rows } = this.#laidOut();
+    const options = blocks.filter(({ type }) => type === "choice_block").map(({ content }) => content?.length);
+    return JSON.stringify([[...rows.values()], options]);
+  }
+
+  /** The cards of the row that starts at `start`; `null` for a card within one. */
+  row(start: number | null): readonly string[] | null {
+    this.structure();
+    return start === null ? null : (this.#laidOut().rows.get(start) ?? null);
+  }
+
+  /** Whether what an option does, at `start`, is that of the last option of its menu. */
+  isLastOption(start: number | null): boolean {
+    this.structure();
+    return start !== null && this.#laidOut().lastOptions.has(start);
   }
 
   /** Writes what is left to write, and stops. */
@@ -243,21 +380,53 @@ export class Visual {
 
   /** Where the caret is in the text. */
   place(): Position | null {
-    const { index } = this.current();
+    const { block, index } = this.current();
     for (let at = Math.min(index, this.#ranges.length - 1); at >= 0; at -= 1) {
       const range = this.#ranges[at];
-      if (range) return range.start;
+      if (!range) continue;
+      if (at !== index || block.type !== "choice_block") return range.start;
+      const lines = this.buffer.text().split("\n");
+      return { line: lineOfOption(lines, range.start.line, this.#option()), column: range.start.column };
     }
     return null;
+  }
+
+  /** Which option of its menu the caret is in. */
+  #option(): number {
+    const { block, start } = this.current();
+    const inside = (this.editor.selection.anchor ?? 0) - start - 1;
+    return Math.max(0, blockAt(block.content ?? [], inside));
   }
 
   /** Puts the caret in the block that is written at a place; its position. */
   goTo(at: Position): number {
     const blocks = this.blocks();
     const index = Math.min(blockWrittenAt(this.#ranges, at), blocks.length - 1);
+    const block = blocks[index]!;
     const start = startOf(blocks, index);
-    this.#caret(blocks[index]!, start);
+    const range = this.#ranges[index];
+    if (block.type === "choice_block" && range) {
+      const option = optionAtLine(this.buffer.text().split("\n"), range.start.line, at.line);
+      const before = sizeOfAll((block.content ?? []).slice(0, option));
+      this.editor.run(setTextSelection(start + 3 + before));
+    } else {
+      this.#caret(block, start);
+    }
     return start;
+  }
+
+  /** Selects the card that starts at `start`, for the keys that follow. */
+  choose(start: number | null): void {
+    if (start === null) return;
+    if (this.picked() !== start) this.goToStart(start);
+    this.editor.focus();
+  }
+
+  /** Puts the caret at the end of the option whose doing starts at `effect`. */
+  chooseOption(effect: number | null): void {
+    if (effect === null) return;
+    this.editor.run(setTextSelection(effect - 1));
+    this.editor.focus();
   }
 
   /** Puts the caret in the block around a position, unless it is there. */
@@ -280,6 +449,12 @@ export class Visual {
     this.editor.focus();
   }
 
+  /** Moves the card at the caret past its neighbor in the row. */
+  moveInRow(right: boolean): void {
+    this.editor.run(command(right ? "moveCardRight" : "moveCardLeft"));
+    this.editor.focus();
+  }
+
   #caret(block: DocNode, start: number): void {
     const text = textOf(block, start);
     this.editor.run(text === null ? setNodeSelection(start) : setTextSelection(text));
@@ -294,29 +469,31 @@ export class Visual {
     return () => this.#forms.delete(form);
   }
 
-  /** Opens the form of the node at a position, once it is drawn. */
-  open(position: number): void {
-    requestAnimationFrame(() => {
-      for (const form of this.#forms) if (form.at() === position) return form.open();
-    });
-  }
-
-  /** Opens the form of what the caret is in. */
+  /** Goes into the form of what the caret is in: the details below the stage, or a popup while those are hidden. */
   openCurrent(): void {
+    // The form is of what the text has at the caret.
+    this.write();
+    this.look();
     const { block, start } = this.current();
-    if (CARDS.has(block.type)) this.open(start);
-    if (block.type === "dialogue_block") this.open(start + 1);
+    if (settings().stage) return this.studio.toDetails();
+    if (CARDS.has(block.type)) this.#open(start);
+    if (block.type === "dialogue_block") this.#open(start + 1);
     if (block.type === "choice_block") {
       const option = this.editor.findParentNode("choice_option") as { pos: number; node: DocNode } | null;
       const content = option?.node.content ?? [];
-      if (option && content.length > 0) this.open(option.pos + 1 + sizeOf(content[0]!));
+      if (option && content.length > 0) this.#open(option.pos + 1 + sizeOf(content[0]!));
     }
+  }
+
+  #open(position: number): void {
+    focusNext();
+    for (const form of this.#forms) if (form.at() === position) return form.open();
   }
 
   // Changes
 
-  /** Writes blocks in place of the empty line at the caret, or below what is there; opens the first one's form. */
-  insert(nodes: readonly DocNode[], options: { form?: boolean } = {}): void {
+  /** Writes blocks in place of the empty line at the caret, or below what is there, and goes to the first one. */
+  insert(nodes: readonly DocNode[]): void {
     const { block, start } = this.current();
     const end = start + sizeOf(block);
     const empty = block.type === "narration_block" && (block.content ?? []).length === 0;
@@ -326,13 +503,150 @@ export class Visual {
     this.#caret(target, from);
     this.editor.focus();
     this.reveal(from);
-    if (options.form) this.open(target.type === "dialogue_block" ? from + 1 : from);
   }
 
-  /** Takes the block that starts at `start` away. */
+  /** Takes the block that starts at `start` away; with a line that starts or ends a condition, all its lines. */
   remove(start: number): void {
+    this.editor.run(command("removeBlock", start));
+    this.editor.focus();
+  }
+
+  /** Gives a node other attributes. */
+  change(start: number, attrs: { [name: string]: Json }): void {
+    const steps = Object.entries(attrs).map(([attr, value]) => ({ stepType: "attr", pos: start, attr, value }));
+    this.editor.dispatch({ steps });
+  }
+
+  /** Puts the block that starts at `start` into a condition, and goes to what that asks. */
+  wrap(start: number): void {
     const block = this.editor.nodeAt(start) as DocNode | null;
-    if (block) this.editor.run(deleteRange({ from: start, to: start + sizeOf(block) }));
+    if (!block) return;
+    const test = firstTest(this.studio.snapshot());
+    const condition = test === null ? "true" : writeCondition({ any: false, tests: [test] });
+    const end = start + sizeOf(block);
+    this.editor.dispatch({ steps: [replace(end, end, [card("@endif")]), replace(start, start, [card(`@if ${condition}`)])] });
+    this.choose(start);
+    this.openCurrent();
+  }
+
+  /** Adds an option below the one whose doing starts at `effect`. */
+  addOption(effect: number): void {
+    const at = effect + 2;
+    this.editor.dispatch({ steps: [replace(at, at, [emptyOption()])] });
+    this.editor.run(setTextSelection(at + 2));
+    this.editor.focus();
+  }
+
+  /** Takes the option away whose doing starts at `effect`, and the menu with its last one. */
+  removeOption(effect: number): void {
+    const { pos, node } = this.editor.findParentNode("choice_option", effect) as { pos: number; node: DocNode };
+    const menu = this.editor.findParentNode("choice_block", effect) as { pos: number; node: DocNode };
+    if (menu.node.content?.length === 1) return this.remove(menu.pos);
+    this.editor.run(deleteRange({ from: pos, to: pos + sizeOf(node) }));
+    this.editor.focus();
+  }
+
+  // Who says a line
+
+  /** Tab in a line: the next one who may say it. Whether there is one. */
+  #nextSpeaker(forth: boolean): boolean {
+    const { type, anchor, head } = this.editor.selection;
+    const { block, index, start } = this.current();
+    const cast = this.studio.snapshot().characters;
+    const line = block.type === "narration_block" || block.type === "dialogue_block";
+    if (type !== "text" || anchor !== head || !line || cast.length === 0) return false;
+    const now = block.type === "dialogue_block" ? String(block.content![0]!.attrs?.["speaker"] ?? "") : null;
+    const turns = [null, ...this.#likely(index).map(({ name }) => name)];
+    const at = turns.indexOf(now === null ? null : (this.#who(now)?.name ?? now));
+    const next = at < 0 ? 1 : (at + (forth ? 1 : turns.length - 1)) % turns.length;
+    this.say(start, turns[next]!);
+    return true;
+  }
+
+  /** The cast, those first who are likely to speak at a block: whoever is talking with the last one. */
+  #likely(index: number): CharacterCard[] {
+    const recent = new Set<CharacterCard>();
+    for (const block of this.blocks().slice(0, index).reverse()) {
+      if (block.type !== "dialogue_block") continue;
+      const who = this.#who(String(block.content![0]!.attrs?.["speaker"] ?? ""));
+      if (who) recent.add(who);
+      if (recent.size === 2) break;
+    }
+    const [last, other] = [...recent];
+    const first = [other, last].filter((who) => who !== undefined);
+    return [...new Set([...first, ...this.studio.snapshot().characters])];
+  }
+
+  /** Has somebody say the line that starts at `start`; nobody for `null`. The caret stays in its words. */
+  say(start: number, name: string | null): void {
+    const block = this.editor.nodeAt(start) as DocNode;
+    const said = block.type === "dialogue_block";
+    if (said && name !== null) {
+      return this.change(start + 1, { speaker: name, display_as: null, expression: null });
+    }
+    if (said === (name !== null)) return;
+    const words = (said ? block.content![1]!.content : block.content) ?? [];
+    const line = words.length > 0 ? { type: "line", content: words } : { type: "line" };
+    const next =
+      name === null
+        ? { type: "narration_block", attrs: block.attrs, ...(words.length > 0 ? { content: words } : {}) }
+        : { type: "dialogue_block", attrs: block.attrs, content: [{ type: "speaker", attrs: { speaker: name } }, line] };
+    const head = this.editor.selection.head!;
+    this.editor.dispatch({ steps: [replace(start, start + sizeOf(block), [next])] });
+    // Past the speaker, and the start of the line.
+    this.editor.run(setTextSelection(head + (name === null ? -2 : 2)));
+  }
+
+  // Dragging
+
+  /** Picks the block up that starts at `start`. */
+  lift(start: number, page: Point): void {
+    const node = this.editor.nodeAt(start) as DocNode | null;
+    if (!node) return;
+    this.#liftedCard = isChip(node);
+    const words = this.#liftedCard ? glance(this.studio, sourceOf(node)).words : gist(node).slice(0, 80);
+    this.carried.set({ ...page, text: words || "An empty line" });
+    this.editor.dragBlock(start, { ...page });
+  }
+
+  carry(page: Point): void {
+    const carried = this.carried();
+    if (carried === null) return;
+    this.carried.set({ ...page, text: carried.text });
+    this.editor.dragTo({ ...page });
+    if (this.#liftedCard) this.#aim(page);
+  }
+
+  letGo(): void {
+    if (this.carried() === null) return;
+    this.editor.endDrag();
+    this.carried.set(null);
+    if (this.aimed() !== null) this.editor.run(command("aimDrop", null));
+    this.aimed.set(null);
+  }
+
+  /** Finds the place among the cards of a row that the pointer is at. */
+  #aim({ x, y }: Point): void {
+    for (const row of this.rows) {
+      const start = row.at();
+      const page = start === null ? null : (this.editor.pageNodeRect(start) as Rect | null);
+      if (start === null || !page || y < page.y || y >= page.y + page.height) continue;
+      const cards = row.cards();
+      const [left, top] = [x - page.x, y - page.y];
+      let index = cards.findIndex((card) => top < card.y + card.height && (top < card.y || left < card.x + card.width / 2));
+      if (index < 0) index = cards.length;
+      const before = cards[index - 1];
+      const beside = before && top < before.y + before.height + 2 ? before : null;
+      const next = cards[index] ?? before!;
+      const at = beside ? beside.x + beside.width + 1 : next.x - 3;
+      const content = this.editor.nodeRect(start) as Rect;
+      const { y: line, height } = beside ?? next;
+      this.aimed.set({ x: content.x + at, y: content.y + line, width: 2, height });
+      this.editor.run(command("aimDrop", start + index));
+      return;
+    }
+    if (this.aimed() !== null) this.editor.run(command("aimDrop", null));
+    this.aimed.set(null);
   }
 
   /** Writes the block that starts at `start` once more, below it. */

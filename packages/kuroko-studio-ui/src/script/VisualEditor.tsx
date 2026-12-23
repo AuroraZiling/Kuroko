@@ -1,4 +1,4 @@
-import { cleanup, effect, type JSX, Overlay, Scroll, type ScrollRef, signal, Text, View } from "nsh";
+import { cleanup, computed, effect, type JSX, Overlay, Scroll, type ScrollRef, signal, Text, View } from "nsh";
 import {
   Button as Base,
   deleteRange,
@@ -11,25 +11,16 @@ import {
 } from "nsh/base";
 
 import type { Buffer } from "../buffer";
-import type { DocNode } from "../native/types";
 import type { Studio } from "../studio";
-import { Button, ColorInput, type Commands, Icon, IconButton, Menu, Popover, POPUP, RING, Slider } from "../ui";
-import { VIEWS } from "./Blocks";
-import { blockAt, CARDS, sizeOf, startOf } from "./document";
-import { type InlineInsert, inlineInserts, type Insert, inserts } from "./insert";
-import { type Trigger, TRIGGERS, Visual } from "./visual";
-
-interface Rect {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
+import { Button, ColorInput, Icon, type IconName, Menu, Popover, POPUP, RING, Slider } from "../ui";
+import { COLUMN, VIEWS } from "./Blocks";
+import { commandsOf } from "./commands";
+import { blockAt, startOf } from "./document";
+import { characterOf } from "./glance";
+import { type InlineInsert, inlineInserts, matching } from "./insert";
+import { isChip, type Rect, type Trigger, TRIGGERS, Visual } from "./visual";
 
 const TEXT = "text-script text-foreground";
-
-/** Where text starts, past the column of the speakers. In a narrow pane they stand above their lines. */
-const COLUMN = "ml-31 @max-[460px]:ml-2";
 
 const CLASSES = {
   root: "outline-none",
@@ -44,16 +35,14 @@ const CLASSES = {
     scene_header: "pb-3 pl-2",
     label_heading: "pl-2 pb-1",
     narration_block: `${COLUMN} py-1.5 ${TEXT}`,
-    dialogue_block: "flex-row gap-3 py-1.5 @max-[460px]:flex-col @max-[460px]:gap-0",
-    speaker: "w-28 @max-[460px]:w-full",
+    dialogue_block: "flex-row gap-2 py-1.5 @max-[460px]:flex-col @max-[460px]:gap-0",
+    speaker: "w-32 @max-[460px]:w-full",
     line: `flex-1 ${TEXT} @max-[460px]:flex-none @max-[460px]:ml-2`,
-    directive_card: `${COLUMN} py-0.5`,
-    call_block: `${COLUMN} py-0.5`,
-    choice_block: `${COLUMN} my-1.5 gap-1 rounded-(--radius-card) border border-border bg-card p-1.5`,
-    choice_option: "flex-row items-start gap-3 rounded-(--radius-control) px-2 py-0.5",
-    option_text: `flex-1 font-medium ${TEXT}`,
-    comment_block: `${COLUMN} my-1 border-l-2 border-border py-0.5 pl-3 text-body text-muted-foreground italic`,
-    raw_block: `${COLUMN} my-1 rounded-(--radius-control) border border-warning/50 bg-warning/5 px-3 py-2 font-mono text-body text-foreground`,
+    choice_block: `${COLUMN} gap-1.5 py-1.5`,
+    choice_option: "gap-0.5 rounded-(--radius-card) border border-border bg-card px-2 pt-1 pb-1.5",
+    option_text: `px-1 font-medium ${TEXT}`,
+    comment_block: `${COLUMN} py-1.5 text-body text-faint italic`,
+    raw_block: `${COLUMN} py-1.5 font-mono text-body text-warning`,
   },
   marks: {
     speed: "underline decoration-dotted decoration-ring",
@@ -108,7 +97,9 @@ export function VisualEditor(props: VisualEditorProps): JSX.Element {
   });
   const typing = suggestions(visual);
   const handle = signal<{ start: number; y: number; height: number } | null>(null);
-  const carried = signal<{ x: number; y: number; text: string } | null>(null);
+  const { carried, aimed } = visual;
+  // A card between others has its own mark of where it lands.
+  const classes = computed(() => (aimed() === null ? CLASSES : { ...CLASSES, dropCursor: "opacity-0" }));
   const follow = (page: { x: number; y: number }) => {
     if (carried() !== null) return;
     const position = editor.posAtPageCoords(page);
@@ -117,7 +108,8 @@ export function VisualEditor(props: VisualEditorProps): JSX.Element {
     const index = blockAt(blocks, position);
     const start = startOf(blocks, index);
     const rect = editor.nodeRect(start) as Rect | null;
-    if (!rect || blocks[index]!.type === "scene_header") return handle.set(null);
+    // The cards of a row are handles themselves.
+    if (!rect || blocks[index]!.type === "scene_header" || isChip(blocks[index]!)) return handle.set(null);
     const now = handle();
     if (now?.start !== start || now.y !== rect.y) handle.set({ start, y: rect.y, height: rect.height });
   };
@@ -140,9 +132,9 @@ export function VisualEditor(props: VisualEditorProps): JSX.Element {
         editor={editor}
         accessibilityLabel="Scene"
         class="flex-1"
-        classes={CLASSES}
+        classes={classes()}
         placeholders={{
-          narration_block: "Write, or press / for characters and staging",
+          narration_block: "Write. Tab for who says it, / for staging and choices",
           comment_block: "A note to yourself",
           option_text: "What the player can choose",
           line: "…",
@@ -162,13 +154,23 @@ export function VisualEditor(props: VisualEditorProps): JSX.Element {
           </>
         }
         contentLayer={
-          <If when={handle()}>
-            {(at) => (
-              <View class="absolute left-2.5" style={{ top: at().y + (at().height > 40 ? 6 : Math.max(0, (at().height - 24) / 2)) }}>
-                <Grip visual={visual} start={at().start} onCarry={(to) => carried.set(to)} />
-              </View>
-            )}
-          </If>
+          <>
+            <If when={handle()}>
+              {(at) => (
+                <View class="absolute left-2.5" style={{ top: at().y + (at().height > 40 ? 6 : Math.max(0, (at().height - 24) / 2)) }}>
+                  <Grip visual={visual} start={at().start} />
+                </View>
+              )}
+            </If>
+            <If when={aimed()}>
+              {(at) => (
+                <View
+                  class="absolute rounded-full bg-accent"
+                  style={{ left: at().x, top: at().y, width: at().width, height: at().height }}
+                />
+              )}
+            </If>
+          </>
         }
       />
       <If when={carried()}>
@@ -186,62 +188,11 @@ export function VisualEditor(props: VisualEditorProps): JSX.Element {
 
 // The handle of a block
 
-/** What a block says, in a few words. */
-function gist(node: DocNode): string {
-  if (node.type === "text") return node.text ?? "";
-  if (node.type === "directive_card" || node.type === "call_block") return String(node.attrs?.["source"] ?? "");
-  if (node.type === "label_heading") return String(node.attrs?.["title"] || node.attrs?.["label"]);
-  if (node.type === "speaker") return `${String(node.attrs?.["speaker"] ?? "")}:`;
-  return (node.content ?? []).map(gist).filter(Boolean).join(" ");
-}
-
-function Grip(props: {
-  visual: Visual;
-  start: number;
-  onCarry: (to: { x: number; y: number; text: string } | null) => void;
-}): JSX.Element {
+function Grip(props: { visual: Visual; start: number }): JSX.Element {
   const { visual } = props;
-  const { editor } = visual;
-  let text = "";
-  const block = () => editor.nodeAt(props.start) as DocNode | null;
-  const move = (key: "up" | "down") => {
-    visual.goToStart(props.start);
-    visual.move(key === "down");
-  };
-  const commands = (): Commands => {
-    const node = block();
-    if (!node) return [];
-    const form = CARDS.has(node.type) || node.type === "dialogue_block";
-    return [
-      ...(form
-        ? [
-            {
-              label: "Change it",
-              icon: "panel" as const,
-              keys: "mod+enter",
-              run: () => visual.open(node.type === "dialogue_block" ? props.start + 1 : props.start),
-            },
-            null,
-          ]
-        : []),
-      {
-        label: "Write below",
-        icon: "plus",
-        run: () => {
-          visual.goToStart(props.start);
-          visual.insert([{ type: "narration_block" }]);
-        },
-      },
-      { label: "Copy below", icon: "layers", run: () => visual.duplicate(props.start) },
-      { label: "Move up", keys: "alt+up", run: () => move("up") },
-      { label: "Move down", keys: "alt+down", run: () => move("down") },
-      null,
-      { label: "Remove", icon: "trash", danger: true, run: () => visual.remove(props.start) },
-    ];
-  };
   return (
     <Menu
-      commands={commands()}
+      commands={commandsOf(visual, props.start)}
       trigger={
         <View
           accessibilityLabel="Block"
@@ -249,24 +200,12 @@ function Grip(props: {
           onMoveShouldSetResponder={(_, moved) => Math.hypot(moved.dx, moved.dy) > 4}
           onResponderTerminationRequest={() => false}
           onResponderGrant={({ pageX, pageY }) => {
-            const node = block();
-            text = node ? gist(node).slice(0, 80) || "An empty line" : "";
-            props.onCarry({ x: pageX, y: pageY, text });
-            editor.dragBlock(props.start, { x: pageX, y: pageY });
+            visual.lift(props.start, { x: pageX, y: pageY });
             return true;
           }}
-          onResponderMove={({ pageX, pageY }) => {
-            props.onCarry({ x: pageX, y: pageY, text });
-            editor.dragTo({ x: pageX, y: pageY });
-          }}
-          onResponderRelease={() => {
-            editor.endDrag();
-            props.onCarry(null);
-          }}
-          onResponderTerminate={() => {
-            editor.endDrag();
-            props.onCarry(null);
-          }}
+          onResponderMove={({ pageX, pageY }) => visual.carry({ x: pageX, y: pageY })}
+          onResponderRelease={() => visual.letGo()}
+          onResponderTerminate={() => visual.letGo()}
         >
           <Icon name="grip" size="sm" class="tint-faint" />
         </View>
@@ -277,7 +216,7 @@ function Grip(props: {
 
 // The menu that typing opens
 
-type Choice = { group: string; title: string; hint: string; icon?: Insert["icon"]; swatch?: string; run: () => void };
+type Choice = { id: string; group: string; title: string; hint: string; icon?: IconName; swatch?: string; run: () => void };
 
 interface Typing {
   open: () => boolean;
@@ -307,6 +246,7 @@ function suggestions(visual: Visual): Typing {
       return inlineInserts(studio)
         .filter(({ title, source }: InlineInsert) => `${title} ${source}`.toLowerCase().includes(words))
         .map(({ title, hint, icon, source }) => ({
+          id: source,
           group: "In the line",
           title,
           hint,
@@ -314,20 +254,20 @@ function suggestions(visual: Visual): Typing {
           run: replace(() => editor.insertContent({ type: "tag", attrs: { source } })),
         }));
     }
-    const all = inserts(studio);
-    const starts = (insert: Insert) =>
-      insert.title.toLowerCase().startsWith(words) || insert.keywords.toLowerCase().startsWith(words);
-    const fits = (insert: Insert) =>
-      insert.title.toLowerCase().includes(words) || insert.keywords.toLowerCase().includes(words);
-    const found = words === "" ? all : [...all.filter(starts), ...all.filter((insert) => !starts(insert) && fits(insert))];
-    return found.map(({ group, title, hint, icon, swatch, form, make }) => ({
-      group,
-      title,
-      hint,
-      icon,
-      swatch,
-      run: replace(() => visual.insert(make(), { form })),
-    }));
+    if (key === "face") {
+      const { block, start } = visual.current();
+      const who = characterOf(studio, String(block.content?.[0]?.attrs?.["speaker"] ?? ""));
+      const faces = Object.keys(who?.expressions ?? {}).filter((name) => name.replaceAll("_", " ").toLowerCase().includes(words));
+      return faces.map((expression) => ({
+        id: expression,
+        group: `How ${who!.name} says it`,
+        title: expression.replaceAll("_", " "),
+        hint: "",
+        swatch: who!.theme_color,
+        run: replace(() => visual.change(start + 1, { expression })),
+      }));
+    }
+    return matching(studio, query).map(({ make, ...insert }) => ({ ...insert, run: replace(() => visual.insert(make())) }));
   };
   const choices = () => {
     const at = active();
@@ -339,7 +279,8 @@ function suggestions(visual: Visual): Typing {
       const state = editor.suggestion(key);
       if (!state?.active) continue;
       const at = editor.resolve(state.range.from) as { parent: string };
-      const fits = at.parent === "narration_block" || (key === "tag" && ["line", "option_text"].includes(at.parent));
+      const inside = { slash: ["narration_block"], at: ["narration_block"], face: ["line"], tag: ["narration_block", "line", "option_text"] };
+      const fits = inside[key].includes(at.parent);
       const query = state.query ?? "";
       const found = fits ? offered(key, query) : [];
       if (found.length === 0) {
@@ -392,7 +333,7 @@ function Suggestions(props: { typing: Typing }): JSX.Element {
         class="max-h-72"
         keyboardShouldPersistTaps="always"
       >
-        <Each of={choices()} key={(choice) => `${choice.group}:${choice.title}`}>
+        <Each of={choices()} key={(choice) => choice.id}>
           {(choice, index) => (
             <View>
               <If when={heads(index())}>

@@ -3,7 +3,7 @@ import { StudioProject } from "kuroko/studio";
 
 import { Buffer, type Origin } from "./buffer";
 import type { AssetKind, Changes, CharacterCard, Flow, Found, Json, Position, Saved, SceneInfo, Snapshot } from "./native/types";
-import { complain, say } from "./ui";
+import { complain, focusNext, say } from "./ui";
 
 /** The two ways to look at the story: line by line beside the stage, or as a map. */
 export type View = "write" | "map";
@@ -62,6 +62,8 @@ export class Studio {
   readonly page: Signal<string | null>;
   /** What the writer is asked about, to make one. */
   readonly making = signal<Made | null>(null);
+  /** Counts how often the keyboard went to the details of the caret. */
+  readonly detailed = signal(0);
 
   constructor(project: StudioProject) {
     this.project = project;
@@ -339,6 +341,18 @@ export class Studio {
     const now = this.caret();
     if (now?.file === file && now.at.line === at.line && now.at.column === at.column) return;
     this.caret.set({ file, at });
+  }
+
+  /** Gives the keyboard to the details of what the caret is in. */
+  toDetails(): void {
+    focusNext();
+    this.detailed.update((times) => times + 1);
+  }
+
+  /** Gives the keyboard back to the script, where the caret was. */
+  toCaret(): void {
+    const caret = this.caret();
+    if (caret !== null) this.#turnTo(caret.file, caret.at, true);
   }
 
   /** Goes where an item of the rail leads. */

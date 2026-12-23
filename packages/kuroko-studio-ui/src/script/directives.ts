@@ -118,19 +118,37 @@ const FIELDS: Record<string, string> = {
 
 export const fieldTitle = (key: string): string => FIELDS[key] ?? key;
 
+const ROW = new Set(directives.filter(({ row }) => row).map(({ name }) => name));
+
+/** Whether a directive stands in a row with its neighbors: what is seen and heard, and what is noted down. */
+export const inRow = (source: string): boolean => {
+  const name = directiveName(source);
+  return ROW.has(name) || !(name in TITLES);
+};
+
+const cards = new Map<string, Card | string>();
+
 /** The form of a directive, or what is wrong with it. */
 export function readCard(source: string): Card | string {
+  const known = cards.get(source);
+  if (known !== undefined) return known;
+  if (cards.size > 1000) cards.clear();
+  let card: Card | string;
   try {
-    return StudioScript.card(source) as unknown as Card;
+    card = StudioScript.card(source) as unknown as Card;
   } catch (error) {
-    return error instanceof Error ? error.message : String(error);
+    card = error instanceof Error ? error.message : String(error);
   }
+  cards.set(source, card);
+  return card;
 }
 
-/** The values a card shows without being opened: the ones that are written, the plainest first. */
-export function summary(card: Card): { key: string; text: string; strong: boolean }[] {
+/** Everything a directive says, in the order it says it. */
+export function wordsOf(source: string): string {
+  const card = readCard(source);
+  if (typeof card === "string") return source;
   const written = card.fields.filter((field) => field.value !== null && field.value !== "");
-  return written.map((field) => ({ key: field.key, text: say(field), strong: field.required }));
+  return [directiveTitle(card.name), ...written.map(say)].join("  ·  ");
 }
 
 function say(field: Field): string {

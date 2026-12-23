@@ -51,8 +51,7 @@ test("a block is dragged to another place", async () => {
   const before = await blocks();
   await app.hover(`text:${FIRST}`);
   await app.waitFor("label:Block");
-  // Above all the cards of the row before it.
-  await app.dragAndHold("label:Block", { x: 60, y: -170 });
+  await app.dragAndHold("label:Block", { x: 60, y: -78 });
   await app.wait(150);
   await picture(app, "block-drag");
   await app.drop();

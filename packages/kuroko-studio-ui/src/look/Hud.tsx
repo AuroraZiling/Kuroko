@@ -1,7 +1,7 @@
 import { type JSX, View } from "nsh";
 
 import type { HudItem, HudPosition } from "../native/types";
-import { variableOptions } from "../script/CardForm";
+import { variableOptions } from "../script/variables";
 import type { Studio } from "../studio";
 import { Button, Empty, Field, IconButton, Section, Select, Sheet, Suggest, Switch, TextInput } from "../ui";
 

@@ -6,7 +6,10 @@ import { pickAsset } from "../files";
 import type { AssetKind, Card, Field as CardField, Snapshot } from "../native/types";
 import type { Studio } from "../studio";
 import { complain, Field, IconButton, NumberInput, type Option, Select, Suggest, Switch, TextInput } from "../ui";
-import { fieldTitle, readCard } from "./directives";
+import { ConditionInput } from "./ConditionInput";
+import { numberOf, typeOf, unquoted } from "./conditions";
+import { directiveName, fieldTitle, readCard } from "./directives";
+import { labelOptions, variableOptions } from "./variables";
 
 const SLOTS = ["far_left", "left", "center_left", "center", "center_right", "right", "far_right"];
 const words = (name: string) => {
@@ -35,24 +38,6 @@ function point(value: string | null): [number, number] | null {
   return parts ? [Number(parts[1]), Number(parts[2])] : null;
 }
 
-/** The places a jump can go to, those of the scene at hand first. */
-export function labelOptions(snapshot: Snapshot, file: string | null): Option[] {
-  const here = snapshot.scenes.filter((scene) => scene.file === file);
-  const elsewhere = snapshot.scenes.filter((scene) => scene.file !== file);
-  return [
-    ...here.flatMap((scene) => scene.labels.map((label) => ({ value: `#${label.id}`, title: label.title ?? label.id, group: "This scene" }))),
-    ...elsewhere.flatMap((scene) =>
-      scene.labels.map((label) => ({ value: `${scene.id}#${label.id}`, title: label.title ?? label.id, group: scene.title })),
-    ),
-  ];
-}
-
-export function variableOptions(snapshot: Snapshot): Option[] {
-  const { variables, persistent_variables: kept } = snapshot.manifest;
-  const paths = [...Object.keys(variables), ...Object.keys(kept).map((name) => `persistent.${name}`)];
-  return paths.map((path) => ({ value: path, title: path }));
-}
-
 export interface CardFormProps {
   studio: Studio;
   /** The directive as it is written. */
@@ -71,9 +56,9 @@ export function CardForm(props: CardFormProps): JSX.Element {
     const now = read();
     return typeof now === "string" ? now : null;
   };
-  const set = (key: string, value: string | null) => {
+  const set = (...changes: [key: string, value: string | null][]) => {
     try {
-      const next = StudioScript.setField(props.source, key, value);
+      const next = changes.reduce((source, [key, value]) => StudioScript.setField(source, key, value), props.source);
       if (next !== props.source) props.onChange(next);
     } catch (error) {
       complain("That does not go there", error);
@@ -86,9 +71,14 @@ export function CardForm(props: CardFormProps): JSX.Element {
           <TextInput label="As it is written" mono value={props.source} onChange={props.onChange} />
         </Field>
       </If>
-      <Each of={card()?.fields ?? []} key={(field) => field.key}>
-        {(field) => <Value studio={props.studio} card={card} field={field} onChange={(value) => set(field().key, value)} />}
-      </Each>
+      <If when={directiveName(props.source) === "set" ? card() : null}>
+        {(now) => <Change studio={props.studio} card={now} onChange={set} />}
+      </If>
+      <If when={directiveName(props.source) !== "set"}>
+        <Each of={card()?.fields ?? []} key={(field) => field.key}>
+          {(field) => <Value studio={props.studio} card={card} field={field} onChange={(value) => set([field().key, value])} />}
+        </Each>
+      </If>
       <If when={card() !== null && card()!.fields.length === 0}>
         <Text class="text-note text-muted-foreground">There is nothing to choose here.</Text>
       </If>
@@ -114,6 +104,11 @@ function Value(props: ValueProps): JSX.Element {
         checked={field().value === "true"}
         onChange={(checked) => props.onChange(checked ? "true" : null)}
       />
+    );
+  }
+  if (field().key === "condition") {
+    return (
+      <ConditionInput studio={props.studio} label="When" value={field().value ?? ""} onChange={(value) => value !== null && props.onChange(value)} />
     );
   }
   const expression = () => (kind === "expr" && field().value ? StudioScript.expressionProblem(field().value!) : null);
@@ -331,7 +326,96 @@ function Control(props: ValueProps): JSX.Element {
   }
 }
 
-function Point(props: { label: string; value: [number, number] | null; onChange: (value: string) => void }): JSX.Element {
+const NUMBER_OPS: Option[] = [
+  { value: "+=", title: "Goes up by" },
+  { value: "-=", title: "Goes down by" },
+  { value: "=", title: "Becomes" },
+  { value: "*=", title: "Is multiplied by" },
+];
+
+interface ChangeProps {
+  studio: Studio;
+  card: Accessor<Card>;
+  onChange: (...changes: [key: string, value: string][]) => void;
+}
+
+/** What is noted down: a variable, and what becomes of it. */
+function Change(props: ChangeProps): JSX.Element {
+  const { snapshot } = props.studio;
+  const value = (key: string) => props.card().fields.find((field) => field.key === key)?.value ?? "";
+  const type = () => typeOf(snapshot(), value("var"));
+  const counts = () => type() === "int" || type() === "float";
+  const number = () => (counts() ? numberOf(value("value")) : null);
+  const words = () => (type() === "string" ? unquoted(value("value")) : null);
+  const yes = () => type() === "bool" && ["true", "false"].includes(value("value"));
+  const choose = (variable: string) => {
+    const next = typeOf(snapshot(), variable.trim());
+    if (next === type() || next === null) return props.onChange(["var", variable.trim()]);
+    // What was written for another kind of variable does not fit this one.
+    const fits = { bool: ["=", "true"], string: ["=", '""'], list: ["=", "[]"], int: ["+=", "1"], float: ["+=", "1"] } as const;
+    const [op, to] = fits[next];
+    props.onChange(["var", variable.trim()], ["op", op], ["value", to]);
+  };
+  return (
+    <View class="gap-1.5" role="group" accessibilityLabel="What changes">
+      <Suggest label="Variable" options={variableOptions(snapshot())} value={value("var")} onChange={choose} />
+      <View class="flex-row gap-1.5">
+        <If when={yes()}>
+          <Select
+            class="flex-1"
+            label="Becomes"
+            options={[
+              { value: "true", title: "Becomes yes" },
+              { value: "false", title: "Becomes no" },
+            ]}
+            value={value("value")}
+            onChange={(next) => next !== null && props.onChange(["value", next])}
+          />
+        </If>
+        <If when={!yes()}>
+          <Select
+            class="flex-1"
+            label="How"
+            options={type() === "string" && value("op") === "=" ? NUMBER_OPS.filter(({ value }) => value === "=") : NUMBER_OPS}
+            value={value("op")}
+            onChange={(op) => op !== null && props.onChange(["op", op])}
+          />
+          <If when={number() !== null}>
+            <NumberInput
+              class="flex-1"
+              label="Value"
+              value={number()}
+              onChange={(next) => next !== null && props.onChange(["value", tidy(next)])}
+            />
+          </If>
+          <If when={words() !== null}>
+            <TextInput
+              class="flex-1"
+              label="Value"
+              value={words()!}
+              onChange={(next) => props.onChange(["value", JSON.stringify(next)])}
+            />
+          </If>
+          <If when={number() === null && words() === null}>
+            <TextInput
+              class="flex-1"
+              label="Value"
+              mono
+              value={value("value")}
+              onChange={(next) => next.trim() !== "" && props.onChange(["value", next.trim()])}
+            />
+          </If>
+        </If>
+      </View>
+      <If when={value("value") !== "" && StudioScript.expressionProblem(value("value"))}>
+        {(problem) => <Text class="text-note text-destructive">{problem()}</Text>}
+      </If>
+    </View>
+  );
+}
+
+function Point(props
+: { label: string; value: [number, number] | null; onChange: (value: string) => void }): JSX.Element {
   const set = (x: number, y: number) => props.onChange(`(${tidy(x)}, ${tidy(y)})`);
   return (
     <View class="flex-row gap-1.5">

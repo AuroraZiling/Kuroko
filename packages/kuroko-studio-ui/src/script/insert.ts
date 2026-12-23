@@ -2,11 +2,13 @@
 
 import { StudioScript } from "kuroko/studio";
 
-import type { CharacterCard, DirectiveInfo, DocNode, Field } from "../native/types";
+import type { AssetKind, CharacterCard, DirectiveInfo, DocNode, Field } from "../native/types";
 import type { Studio } from "../studio";
 import type { IconName } from "../ui";
-import { labelOptions, variableOptions } from "./CardForm";
+import { firstTest, writeCondition } from "./conditions";
 import { directiveIcon, directives, directiveTitle, readCard } from "./directives";
+import { labelOptions, variableOptions } from "./variables";
+import { card, emptyOption } from "./visual";
 
 export interface Insert {
   id: string;
@@ -17,8 +19,6 @@ export interface Insert {
   /** A character's color. */
   swatch?: string;
   keywords: string;
-  /** Opens the form of what was written. */
-  form?: boolean;
   make: () => DocNode[];
 }
 
@@ -64,12 +64,6 @@ export function dialogue(character: CharacterCard): DocNode {
   return { type: "dialogue_block", content: [{ type: "speaker", attrs: { speaker: character.name } }, { type: "line" }] };
 }
 
-const card = (source: string): DocNode => ({
-  type: source.startsWith("@call") ? "call_block" : "directive_card",
-  attrs: { source },
-});
-
-const option = (): DocNode => ({ type: "choice_option", content: [{ type: "option_text" }, { type: "option_effect" }] });
 
 /** Labels that are not taken. */
 function freshLabel(studio: Studio): string {
@@ -98,7 +92,7 @@ export function inserts(studio: Studio): Insert[] {
       hint: "Let the player choose",
       icon: "choice",
       keywords: "menu option branch",
-      make: () => [{ type: "choice_block", content: [option(), option()] }],
+      make: () => [{ type: "choice_block", content: [emptyOption(), emptyOption()] }],
     },
     {
       id: "label",
@@ -107,7 +101,6 @@ export function inserts(studio: Studio): Insert[] {
       hint: "A part of the scene that can be jumped to",
       icon: "label",
       keywords: "heading section part",
-      form: true,
       make: () => [{ type: "label_heading", attrs: { label: freshLabel(studio), title: "" } }],
     },
     {
@@ -117,14 +110,13 @@ export function inserts(studio: Studio): Insert[] {
       hint: "Lines for when something holds",
       icon: "branch",
       keywords: "if else elif",
-      form: true,
       make: () => {
-        const condition = variableOptions(studio.snapshot())[0]?.value ?? "true";
+        const test = firstTest(studio.snapshot());
+        const condition = test === null ? "true" : writeCondition({ any: false, tests: [test] });
         return [card(`@if ${condition}`), { type: "narration_block" }, card("@endif")];
       },
     },
   ];
-  const inside = studio.snapshot();
   const others = directives.filter(({ name }) => !["choice", "if", "endif"].includes(name));
   const group = (name: string) => {
     if (["jump", "set", "call", "ending", "return", "elif", "else"].includes(name)) return "Story";
@@ -137,7 +129,6 @@ export function inserts(studio: Studio): Insert[] {
     hint: directive.about,
     icon: directiveIcon(directive.name),
     keywords: `${directive.name} ${directive.example}`,
-    form: !["else", "return"].includes(directive.name) && !(directive.name === "call" && inside.calls.length === 0),
     make: () => [card(example(studio, directive))],
   }));
   const note: Insert = {
@@ -152,6 +143,70 @@ export function inserts(studio: Studio): Insert[] {
   const all = [...lines, ...staged, ...story, note];
   const order = ["Lines", "Staging", "Sound", "Story", "Notes"];
   return order.flatMap((name) => all.filter((insert) => insert.group === name));
+}
+
+const spoken = (key: string) => key.replaceAll("_", " ");
+const FOUND: { [kind in AssetKind]?: { directive: string; hint: string } } = {
+  bg: { directive: "bg", hint: "background" },
+  cg: { directive: "cg", hint: "event picture" },
+  bgm: { directive: "bgm", hint: "music" },
+  bgs: { directive: "bgs", hint: "ambience" },
+  se: { directive: "se", hint: "sound" },
+  video: { directive: "video", hint: "video" },
+};
+
+/** What the game has already, to be put in by its name: a background, a sound, a face, a part of the story. */
+export function ready(studio: Studio): Insert[] {
+  const snapshot = studio.snapshot();
+  const group = "In the game";
+  const files = [...snapshot.assets, ...snapshot.unresolved].flatMap(({ kind, key }): Insert[] => {
+    const found = kind === null ? undefined : FOUND[kind];
+    const directive = directives.find(({ name }) => name === found?.directive);
+    if (!found || !directive) return [];
+    const make = () => [card(StudioScript.setField(example(studio, directive), "key", key))];
+    const icon = directiveIcon(directive.name);
+    return [{ id: `${kind}:${key}`, group, title: spoken(key), hint: found.hint, icon, keywords: `${found.hint} ${key}`, make }];
+  });
+  const faces = snapshot.characters.flatMap(({ id, name, theme_color, expressions }) =>
+    Object.keys(expressions).map((expression): Insert => ({
+      id: `face:${id}/${expression}`,
+      group,
+      title: `${name} ${spoken(expression)}`,
+      hint: "comes in",
+      swatch: theme_color,
+      keywords: `show ${id} ${expression}`,
+      make: () => [card(`@show ${id}/${expression}`)],
+    })),
+  );
+  const labels = labelOptions(snapshot, studio.scene()).map(({ value, title }): Insert => ({
+    id: `label:${value}`,
+    group,
+    title,
+    hint: "goes on there",
+    icon: "jump",
+    keywords: `jump ${value}`,
+    make: () => [card(`@jump ${value}`)],
+  }));
+  return [...files, ...faces, ...labels];
+}
+
+/** The inserts that fit what is typed: those that begin with it first. */
+export function matching(studio: Studio, typed: string): Insert[] {
+  const words = typed.toLowerCase().trim();
+  if (words === "") return inserts(studio);
+  const parts = words.split(/\s+/);
+  const all = [...inserts(studio), ...ready(studio)].map((insert) => ({
+    insert,
+    title: insert.title.toLowerCase(),
+    words: `${insert.title} ${insert.keywords}`.toLowerCase(),
+  }));
+  const rank = ({ title, words: known }: (typeof all)[number]) => {
+    if (title.startsWith(words)) return 0;
+    if (parts.every((part) => ` ${known}`.includes(` ${part}`))) return 1;
+    return parts.every((part) => known.includes(part)) ? 2 : 3;
+  };
+  const ranked = all.map((entry) => ({ ...entry, rank: rank(entry) })).filter(({ rank }) => rank < 3);
+  return ranked.toSorted((a, b) => a.rank - b.rank).map(({ insert }) => insert).slice(0, 40);
 }
 
 export interface InlineInsert {

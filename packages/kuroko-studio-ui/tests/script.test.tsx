@@ -63,18 +63,20 @@ test("the form that opens is of the block at the caret", async () => {
   const forms = () => app.count("label:Shows") + app.count("label:Shown as");
   await app.press("text:/^You came/");
   await app.wait(200);
-  const details = forms();
+  expect(forms()).toBe(1);
   await app.press("text:post office");
   await app.wait(400);
-  // Its form, and its details in place of the line's.
-  expect(app.count("label:Shows")).toBe(2);
+  // Its form is in place of the line's.
+  expect(app.count("label:Shows")).toBe(1);
   expect(app.count("label:Shown as")).toBe(0);
+  // Without the stage it opens beside the card.
+  await app.keyboard.press("mod+shift+b");
+  await app.waitUntil(() => app.count("label:Shows") === 0);
   await app.keyboard.press("mod+enter");
-  await app.wait(400);
-  expect(app.count("label:Shows")).toBe(2);
+  await app.waitFor("label:Shows");
+  await picture(app, "form-beside");
   await app.keyboard.press("escape");
-  await app.wait(400);
-  expect(forms()).toBe(details);
+  await app.waitUntil(() => app.count("label:Shows") === 0);
 });
 
 test("a transition follows a mask that is chosen with it", async () => {

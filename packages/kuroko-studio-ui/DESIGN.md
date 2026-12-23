@@ -41,6 +41,22 @@ The stage stays beside every page, at the line of the caret. Beside the script i
 it. The story map has the panel to itself. Problems open as a drawer under either, on what there is to look at: what is
 wrong, or else the files that are missing. Missing files are no problem and are not counted as one.
 
+## The script
+
+What is read stands on the page in the size of a book; what is staged stands beside it, small.
+
+- **Lines.** Who speaks stands before the line, in one line with the face they show. A narrator's line has nobody.
+- **Chips.** Staging is a row of chips: a small picture, a color or a sign, and a few words ("post office", "Rin
+  smile"). Cards that follow each other in the file share a row. A dashed edge says that the file is still missing, a
+  red one that something is not right. What is written in the file shows in a tooltip.
+- **What leads the story is a sentence**, on a line of its own: "If affection.rin is at least 2", "Goes on at “The Hill
+  at Dusk”". Lines that are there only sometimes stand in from the margin, beside a line that shows how far that goes.
+- **Choices.** An option is its words, and below them where it leads, what it changes and when it is there.
+- **Marks inside a line.** What is read there (a name, a reading) has a ground; a pause or a sound has none.
+- **One form.** What is chosen has its form in the details below the stage, and only there. Without the stage it opens
+  beside the chip. A condition is made of a variable, how it is compared and with what. What cannot be said that way is
+  written as text, and stays as it was written.
+
 A page fits its room. The script is never wider than 960 points, so that its lines stay readable without the stage;
 below 460 its speakers stand over their lines. Below 560 the two sides of a page of notes stand one above the other.
 
@@ -97,7 +113,7 @@ swatches) are data and come through `style`.
 | `background` | The bar and the rail |
 | `panel` | The panel, with list, page and stage |
 | `card`, `popover`, `field` | Cards, what floats, what is typed in |
-| `muted` | Quiet cards in the script |
+| `muted` | Chips, and marks that are read in a line |
 | `track`, `raised` | What tabs lie on, and the one that is open |
 | `foreground`, `muted-foreground`, `faint` | Text, its labels, its details |
 | `border`, `input` | Hairlines, edges of controls |
@@ -153,6 +169,8 @@ file's last version stays in `.cache/recovered`.
 | Notice comes, goes | Up 12 points and in, base; out, it fades | At once |
 | Panes are resized | Follow the pointer | Same |
 | A block of the script is dragged | A copy of its words at the pointer, a line where it lands | Same |
+| A chip is dragged | Its words at the pointer, a bar where it lands among the others | Same |
+| A chip is chosen | Its edge takes the accent, fast; its form is there at once | Same |
 | Files are dragged over a card | The card takes the accent, fast | Same |
 | Somebody is dragged on the stage | They follow the pointer, and hold on to the script's named places | Same |
 | The rehearsal moves the caret | The script scrolls to it | Same |
@@ -174,16 +192,23 @@ file's last version stays in `.cache/recovered`.
 | Ctrl+S | Save everything |
 | F5, Shift+F5 | Play from the title, from the line at the caret |
 | Shift+F5 in the game | Back to Studio. Every other key is the game's |
-| `/`, `@`, `{` in the script | Staging and story, a character's line, a tag inside a line |
-| Ctrl+Enter in the script | The form of the card or line at the caret |
-| Alt+Up, Alt+Down in the script | Move the block |
+| Tab, Shift+Tab in the script | Who says the line: first whoever is likely to, then the others, then nobody |
+| `/`, `@` in the script | Staging and story, also by the name of a picture, a face or a part; a character's line |
+| `(` at the start of a line somebody says, `{` in one | Their faces; a tag |
+| Ctrl+Enter in the script, Enter on a chip | Into the form of what the caret is on |
+| Escape in that form | Back to the script |
+| Left, Right on a chip | To the next one; Up and Down leave the row |
+| Shift+Enter on a chip, or just writing | A line below it |
+| Alt+Up, Alt+Down in the script | Move the block, past a whole row of chips |
+| Alt+Left, Alt+Right on a chip | Move it in its row |
+| Escape, then Tab in the script | On to what comes after it |
 | Arrows on the story map | To the part in that direction; with Alt they move the card |
 | Enter on a card or on the words of a line | Opens where it is written |
 | Plus, minus, 0 on the story map | Nearer, farther, the whole story |
 | Space, Page Up on the stage | On, and back |
 | Arrows on somebody on the stage | Move them by a hundredth, with Shift by five |
 
-Ctrl is Command on a Mac. Everything is also a stop of Tab, and says its name and state to a screen reader.
+Ctrl is Command on a Mac. Everything else is also a stop of Tab, and says its name and state to a screen reader.
 
 ## Words
 

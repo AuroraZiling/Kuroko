@@ -19,6 +19,7 @@ use std::{
 };
 
 use interprocess::local_socket::{ListenerOptions, Name, Stream, prelude::*};
+use kuroko_project::{Project, Scene};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
@@ -77,6 +78,43 @@ pub struct Place {
     /// The frozen id of a beat.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub beat: Option<String>,
+}
+
+impl Place {
+    /// The scene and where in its source it is: a line, else a beat, else the
+    /// first beat of a label, else the scene's.
+    pub fn find<'a>(&self, project: &'a Project) -> Result<(&'a Scene, usize), String> {
+        let scene = project
+            .scene(&self.scene)
+            .or_else(|| project.scene_in(&self.scene))
+            .ok_or_else(|| format!("there is no scene `{}`", self.scene))?;
+        if let Some(line) = self.line {
+            let mut lines = scene.source.split_inclusive('\n');
+            let count = lines.clone().count();
+            let before = line as usize;
+            if !(1..=count).contains(&before) {
+                return Err(format!("`{}` has {count} lines", scene.file));
+            }
+            return Ok((scene, lines.by_ref().take(before - 1).map(str::len).sum()));
+        }
+        let mut beats = scene.beats().iter().flat_map(|label| &label.beats);
+        if let Some(id) = &self.beat {
+            let beat = beats.find(|beat| beat.id.as_ref() == Some(id));
+            let beat = beat.ok_or_else(|| format!("`{}` has no beat `{id}`", scene.id))?;
+            return Ok((scene, beat.span.start));
+        }
+        if let Some(id) = &self.label {
+            let label = scene.label(id);
+            let label = label.ok_or_else(|| format!("`{}` has no label `{id}`", scene.id))?;
+            let beats = scene.label_beats(id);
+            let first = beats.and_then(|beats| beats.beats.first());
+            return Ok((
+                scene,
+                first.map_or(label.span.start, |beat| beat.span.start),
+            ));
+        }
+        Ok((scene, beats.next().map_or(0, |beat| beat.span.start)))
+    }
 }
 
 #[derive(Serialize, Deserialize)]

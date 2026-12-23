@@ -83,38 +83,8 @@ impl Line {
 
 /// Where in the script an agent means: a file and a place in it.
 pub fn find(project: &Project, place: &Place) -> Result<(String, Position), String> {
-    let scene = project
-        .scene(&place.scene)
-        .or_else(|| project.scene_in(&place.scene))
-        .ok_or_else(|| format!("there is no scene `{}`", place.scene))?;
-    let at = |offset: usize| Ok((scene.file.clone(), Position::of(&scene.source, offset)));
-    if let Some(line) = place.line {
-        let lines = scene.source.lines().count();
-        return match line as usize {
-            line if (1..=lines).contains(&line) => {
-                let position = Position {
-                    line: line - 1,
-                    column: 0,
-                };
-                Ok((scene.file.clone(), position))
-            }
-            _ => Err(format!("`{}` has {lines} lines", scene.file)),
-        };
-    }
-    let mut beats = scene.beats().iter().flat_map(|label| &label.beats);
-    if let Some(id) = &place.beat {
-        let beat = beats.find(|beat| beat.id.as_ref() == Some(id));
-        let beat = beat.ok_or_else(|| format!("`{}` has no beat `{id}`", scene.id))?;
-        return at(beat.span.start);
-    }
-    if let Some(id) = &place.label {
-        let label = scene.label(id);
-        let label = label.ok_or_else(|| format!("`{}` has no label `{id}`", scene.id))?;
-        let beats = scene.label_beats(id);
-        let first = beats.and_then(|beats| beats.beats.first());
-        return at(first.map_or(label.span.start, |beat| beat.span.start));
-    }
-    at(beats.next().map_or(0, |beat| beat.span.start))
+    let (scene, offset) = place.find(project)?;
+    Ok((scene.file.clone(), Position::of(&scene.source, offset)))
 }
 
 /// What is at a place of a scene's file: the scene, the label, and the beat

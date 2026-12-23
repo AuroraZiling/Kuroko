@@ -3,7 +3,7 @@ import { t } from "nsh/i18n";
 
 import type { Player } from "../player";
 import { motion } from "../theme";
-import { Button, FrameContext, useInsets } from "../ui";
+import { Button, FrameContext, InterfaceFrame, useInsets } from "../ui";
 
 const APART_MS = 60;
 
@@ -35,6 +35,26 @@ export function TitleBackdrop(props: { player: Player }) {
         {(image) => <Image src={player.url(image())} class="absolute inset-0 object-cover" />}
       </If>
       <View class="absolute inset-0 bg-linear-to-r from-stage/85 via-stage/35 to-transparent" />
+    </View>
+  );
+}
+
+export interface TitlePictureProps {
+  player: Player;
+  /** The room there is, in points. */
+  width: number;
+  height: number;
+}
+
+/** The title screen as a picture, for whoever makes the game: nothing on it answers. */
+export function TitlePicture(props: TitlePictureProps) {
+  const { player } = props;
+  return (
+    <View class="pointer-events-none absolute inset-0 overflow-hidden" accessibilityElementsHidden>
+      <TitleBackdrop player={player} />
+      <InterfaceFrame picture rect={{ x: 0, y: 0, width: props.width, height: props.height }}>
+        <Title player={player} />
+      </InterfaceFrame>
     </View>
   );
 }

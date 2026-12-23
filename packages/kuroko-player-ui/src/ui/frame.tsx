@@ -13,10 +13,12 @@ export interface Frame {
   scale: number;
   /** Too narrow for two columns, as on an upright phone. */
   compact: boolean;
+  /** Only a picture of the interface: nothing in it is a stop of the keyboard. */
+  picture: boolean;
 }
 
 /** The frame around a component. */
-export const FrameContext = context<() => Frame>(() => ({ width: 1280, height: 720, scale: 1, compact: false }));
+export const FrameContext = context<() => Frame>(() => ({ width: 1280, height: 720, scale: 1, compact: false, picture: false }));
 
 const SMALLEST = 0.62;
 
@@ -41,7 +43,7 @@ export function InterfaceFrame(props: FrameProps) {
   const frame = (): Frame => {
     const { width, height } = props.rect;
     const scale = props.picture ? Math.min(width / 1280, height / 720) : interfaceScale(width, height);
-    return { width: width / scale, height: height / scale, scale, compact: width / scale < 900 };
+    return { width: width / scale, height: height / scale, scale, compact: width / scale < 900, picture: props.picture === true };
   };
   return (
     <FrameContext.Provider value={frame}>

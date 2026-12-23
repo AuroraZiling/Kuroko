@@ -3,6 +3,7 @@
 
 export { follow } from "./follow";
 export { DEVICE_LANGUAGES, speak } from "./language";
+export { TitlePicture, type TitlePictureProps } from "./menu/Title";
 export { Player, type PageName, type PlayerOptions, QUICK_SLOT, type Question } from "./player";
 export { PlayerView, type PlayerViewProps } from "./PlayerView";
 export {
@@ -24,7 +25,8 @@ export { StageView, type StageViewProps } from "./stage/StageView";
 export type { Retouch } from "./story/Dialogue";
 export { RichText, type RichTextProps } from "./story/RichText";
 export { Story, type StoryProps, storyRect } from "./story/Story";
-export { contrast, gameTheme, parseColor, textOn } from "./theme";
+export { plain } from "./text";
+export { contrast, gameTheme, parseColor, type Rgba, textOn } from "./theme";
 export { Typewriter } from "./typewriter";
 export { FrameContext, InterfaceFrame } from "./ui";
 export { TRANSLATIONS } from "./words";

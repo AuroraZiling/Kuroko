@@ -1,6 +1,7 @@
 import { type JSX, Text } from "nsh";
 import { Button as Base } from "nsh/base";
 
+import { FrameContext } from "./frame";
 import { Icon, type IconName } from "./Icon";
 
 export interface ButtonProps {
@@ -47,10 +48,12 @@ export const PRESSABLE =
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-45";
 
 export function Button(props: ButtonProps) {
+  const frame = FrameContext();
   const variant = () => props.variant ?? "secondary";
   const size = () => props.size ?? "md";
   return (
     <Base
+      focusable={!frame().picture}
       disabled={props.disabled}
       onPress={props.onPress}
       hitSlop={size() === "sm" ? 4 : 0}

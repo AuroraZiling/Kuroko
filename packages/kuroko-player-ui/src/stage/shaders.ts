@@ -1,13 +1,21 @@
 // The WGSL library: transitions between two backdrops, and screen effects
 // over the whole stage. A program draws every frame only if it reads
 // `nsh.time`, so the effects that move have a program of their own.
+//
+// These are for where the graphics card does not draw the stage itself:
+// `crates/kuroko-stage-gpu/src/shaders` has the same looks, and there weather
+// has depth and transitions can follow a mask.
+
+const DISSOLVE = /* wgsl */ `
+fn shade(uv: vec2f) -> vec4f {
+  return mix(sample_from(uv), sample_to(uv), smoothstep(0.0, 1.0, nsh.progress));
+}`;
 
 /** Transitions by the name scripts use. `none` has no program. */
 export const TRANSITIONS: Readonly<Record<string, string>> = {
-  dissolve: /* wgsl */ `
-fn shade(uv: vec2f) -> vec4f {
-  return mix(sample_from(uv), sample_to(uv), smoothstep(0.0, 1.0, nsh.progress));
-}`,
+  dissolve: DISSOLVE,
+  // A program here has two pictures and no third for the mask.
+  rule: DISSOLVE,
   fade_black: through("0.0"),
   fade_white: through("1.0"),
   wipe_left: /* wgsl */ `
@@ -40,14 +48,16 @@ fn shade(uv: vec2f) -> vec4f {
 }
 
 /** The effects of `@fx`, each a uniform from 0 to 1. */
-export const EFFECTS = ["sepia", "blur", "vignette", "flash", "glitch", "rain"] as const;
+export const EFFECTS = ["sepia", "blur", "vignette", "flash", "glitch", "rain", "snow", "sakura", "dust"] as const;
 export type EffectName = (typeof EFFECTS)[number];
 
 /** Whether an effect moves by itself. */
-export const LIVE: ReadonlySet<EffectName> = new Set(["glitch", "rain"]);
+export const LIVE: ReadonlySet<EffectName> = new Set(["glitch", "rain", "snow", "sakura", "dust"]);
 
 const COMMON = /* wgsl */ `
-struct Uniforms { sepia: f32, blur: f32, vignette: f32, flash: f32, glitch: f32, rain: f32 }
+struct Uniforms {
+  sepia: f32, blur: f32, vignette: f32, flash: f32, glitch: f32, rain: f32, snow: f32, sakura: f32, dust: f32,
+}
 
 fn blurred(uv: vec2f) -> vec4f {
   let radius = uniforms.blur * 0.022 * nsh.size.y / nsh.size;
@@ -130,11 +140,63 @@ fn drops(uv: vec2f, columns: f32, speed: f32) -> f32 {
   return falls * smoothstep(0.42, 0.98, along) * step(along, 0.985) * smoothstep(0.12, 0.0, across);
 }
 
+/// One sheet of things that float: each cell of a drifting grid holds at most
+/// one, somewhere in its middle. Where the nearest is, and two numbers of its
+/// own; without one it is far away.
+fn afloat(uv: vec2f, cells: f32, drift: vec2f, share: f32, salt: f32) -> vec4f {
+  let at = (uv * vec2f(nsh.size.x / nsh.size.y, 1.0) - drift * nsh.time) * cells + salt;
+  let cell = floor(at);
+  let own = vec2f(noise(cell + 13.0), noise(cell + 57.0));
+  if (noise(cell + salt) > share) {
+    return vec4f(9.0, 9.0, own);
+  }
+  let sway = vec2f(sin(nsh.time * (0.5 + own.x) + own.y * 6.2832) * 0.12, 0.0);
+  return vec4f(fract(at) - 0.5 - (own - 0.5) * 0.5 - sway, own);
+}
+
+fn disc(piece: vec4f, radius: f32, soft: f32) -> f32 {
+  return 1.0 - smoothstep(radius * (1.0 - soft), radius, length(piece.xy));
+}
+
+fn petal(piece: vec4f, size: f32) -> f32 {
+  let turn = nsh.time * (piece.z - 0.5) * 1.8 + piece.w * 6.2832;
+  let c = cos(turn);
+  let s = sin(turn);
+  let flat = mix(0.3, 1.0, abs(cos(nsh.time * (0.8 + piece.w) + piece.z * 6.2832)));
+  let at = vec2f(piece.x * c - piece.y * s, piece.x * s + piece.y * c) / size;
+  return 1.0 - smoothstep(0.8, 1.0, length(vec2f(at.x / (flat * (0.62 + 0.2 * at.y)), at.y)));
+}
+
+fn weathered(color: vec4f, uv: vec2f) -> vec4f {
+  var rgb = color.rgb;
+  if (uniforms.snow > 0.004) {
+    let share = uniforms.snow * 0.6;
+    let flakes = disc(afloat(uv, 26.0, vec2f(-0.01, 0.06), share, 3.0), 0.09, 0.4) * 0.6
+      + disc(afloat(uv, 13.0, vec2f(-0.015, 0.09), share, 11.0), 0.085, 0.5) * 0.9
+      + disc(afloat(uv, 6.0, vec2f(-0.02, 0.14), share * 0.7, 23.0), 0.075, 0.9) * 0.7;
+    rgb = mix(rgb, vec3f(0.96, 0.98, 1.0), min(flakes, 1.0));
+  }
+  if (uniforms.sakura > 0.004) {
+    let share = uniforms.sakura * 0.34;
+    let far = petal(afloat(uv, 11.0, vec2f(-0.05, 0.07), share, 5.0), 0.14);
+    let near = petal(afloat(uv, 5.0, vec2f(-0.08, 0.1), share, 17.0), 0.1);
+    rgb = mix(rgb, vec3f(0.98, 0.80, 0.87), far * 0.8);
+    rgb = mix(rgb, vec3f(1.0, 0.87, 0.92), near * 0.92);
+  }
+  if (uniforms.dust > 0.004) {
+    let share = uniforms.dust * 0.5;
+    let motes = disc(afloat(uv, 14.0, vec2f(0.006, -0.008), share, 7.0), 0.07, 1.0) * 0.5
+      + disc(afloat(uv, 6.0, vec2f(0.01, -0.012), share, 29.0), 0.06, 1.0) * 0.45;
+    rgb = mix(rgb, vec3f(1.0, 0.92, 0.76), min(motes, 1.0));
+  }
+  return vec4f(rgb, color.a);
+}
+
 fn shade(uv: vec2f) -> vec4f {
   var color = torn(uv);
   if (uniforms.rain > 0.004) {
     let wet = drops(uv, 62.0, 2.7) * 0.34 + drops(uv + vec2f(0.37, 0.0), 108.0, 2.1) * 0.2;
     color = vec4f(mix(color.rgb * (1.0 - 0.14 * uniforms.rain), vec3f(0.82, 0.88, 0.96), wet * uniforms.rain), color.a);
   }
-  return graded(color, uv);
+  return graded(weathered(color, uv), uv);
 }`;

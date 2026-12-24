@@ -229,3 +229,79 @@ fn a_picture_takes_the_place_of_its_placeholder() {
     let outside = json!({ "kind": "bg", "key": "../../x", "file": hill });
     client.refused("asset_register", outside);
 }
+
+#[test]
+fn a_drawing_becomes_a_character() {
+    const DRAWING: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../packages/kuroko-studio-ui/tests/pictures/Mio.psd"
+    );
+    let game = starter();
+    let mut client = Client::new(game.path());
+    let drawn = client.call("character_from_psd", json!({ "file": DRAWING }));
+    assert_eq!(drawn["character"], "mio", "{drawn}");
+    assert!(
+        names(
+            &client.call("project_overview", json!({}))["characters"],
+            "id"
+        )
+        .contains(&"mio")
+    );
+    assert_eq!(client.call("scene_validate", json!({}))["errors"], 0);
+}
+
+#[test]
+fn words_are_counted_and_translated() {
+    let game = starter();
+    let mut client = Client::new(game.path());
+    let stats = client.call("story_stats", json!({}));
+    assert_eq!(
+        (&stats["language"], &stats["unit"]),
+        (&json!("en"), &json!("words"))
+    );
+    assert!(
+        stats["count"].as_u64().is_some_and(|count| count > 50),
+        "{stats}"
+    );
+    assert_eq!(
+        names(&stats["scenes"], "scene"),
+        ["ch01_post_office", "ch02_dusk"]
+    );
+
+    // Nothing holds on to a line without an id.
+    let read = |client: &mut Client| {
+        let asked = json!({ "language": "ja", "state": "missing", "limit": 1 });
+        client.call("translation_read", asked)
+    };
+    assert_ne!(read(&mut client)["without_id"], 0);
+    let project = kuroko_tools::Game::open(game.path()).expect("a game");
+    for (file, frozen) in project.project().freeze_ids() {
+        kuroko_tools::files::write(&game.path().join(file), frozen.source).expect("written");
+    }
+    let missing = read(&mut client);
+    assert_eq!(missing["without_id"], 0);
+    let key = missing["texts"][0]["key"]
+        .as_str()
+        .expect("a key")
+        .to_owned();
+    let texts = json!({ key.as_str(): "夕暮れ", "beat:nowhere": "?" });
+    let made = client.call(
+        "translation_write",
+        json!({ "language": "ja", "texts": texts }),
+    );
+    assert_eq!(made["taken"]["changed"], 1, "{made}");
+    assert_eq!(made["taken"]["unknown"], json!(["beat:nowhere"]));
+    assert_eq!(
+        read(&mut client)["matches"].as_u64(),
+        missing["matches"].as_u64().map(|before| before - 1)
+    );
+
+    let said = client.call("voice_lines", json!({ "speaker": "rin", "missing": true }));
+    let line = &said["speakers"][0]["lines"][0];
+    let id = line["id"].as_str().expect("an id");
+    let take = game.path().join(format!("takes/{id}_take2.ogg"));
+    kuroko_tools::files::write(&take, "a voice").expect("written");
+    let taken = client.call("voice_import", json!({ "folder": "takes" }));
+    let key = line["key"].as_str().expect("a key");
+    assert_eq!(taken["taken"][key], format!("assets/audio/voice/{key}.ogg"));
+}

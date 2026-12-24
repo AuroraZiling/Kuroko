@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 use crate::{Client, starter};
 
-const OFFLINE: [&str; 8] = [
+const OFFLINE: [&str; 14] = [
     "project_overview",
     "lore_search",
     "story_graph",
@@ -14,6 +14,12 @@ const OFFLINE: [&str; 8] = [
     "scene_validate",
     "playtest_run",
     "asset_register",
+    "story_stats",
+    "translation_read",
+    "translation_write",
+    "voice_lines",
+    "voice_import",
+    "character_from_psd",
 ];
 
 #[test]
@@ -36,7 +42,7 @@ fn a_client_with_a_handshake() {
     client.send(&json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }));
     client.send(&ask(2, "tools/list", json!({})));
     let listed = client.hear().expect("an answer");
-    assert_eq!(listed["result"]["tools"].as_array().map(Vec::len), Some(8));
+    assert_eq!(listed["result"]["tools"].as_array().map(Vec::len), Some(14));
     assert_eq!(listed["result"]["resultType"], Value::Null);
     client.send(&ask(3, "tools/call", json!({ "name": "story_graph" })));
     let called = client.hear().expect("an answer");
@@ -87,7 +93,7 @@ fn what_cannot_be_understood_is_refused() {
     assert_eq!(client.hear().expect("an answer")["error"]["code"], -32600);
     // What nobody waits for gets no answer.
     client.send(&json!({ "jsonrpc": "2.0", "method": "notifications/cancelled", "params": { "requestId": 9 } }));
-    assert_eq!(client.tools().len(), 8);
+    assert_eq!(client.tools().len(), 14);
 }
 
 #[test]

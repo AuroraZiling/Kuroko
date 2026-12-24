@@ -11,7 +11,7 @@ use crate::{Client, starter};
 fn the_tools_come_and_go_with_studio() {
     let game = starter();
     let mut client = Client::new(game.path());
-    assert_eq!(client.tools().len(), 8);
+    assert_eq!(client.tools().len(), 14);
     client.send(&json!({
         "jsonrpc": "2.0", "id": "news", "method": "subscriptions/listen",
         "params": {
@@ -52,9 +52,9 @@ fn the_tools_come_and_go_with_studio() {
     };
     changed(&client);
     let tools = client.tools();
-    assert_eq!(tools.len(), 12);
+    assert_eq!(tools.len(), 18);
     assert_eq!(
-        &tools[8..],
+        &tools[14..],
         [
             "studio_get_focus",
             "studio_jump_to",
@@ -94,5 +94,5 @@ fn the_tools_come_and_go_with_studio() {
 
     drop(studio);
     changed(&client);
-    assert_eq!(client.tools().len(), 8);
+    assert_eq!(client.tools().len(), 14);
 }

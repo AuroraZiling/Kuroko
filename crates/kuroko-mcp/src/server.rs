@@ -12,7 +12,7 @@ use std::{
 use serde_json::{Map, Value, json};
 
 use crate::{
-    game, studio,
+    game, language, studio,
     tool::{Answer, Tool},
 };
 
@@ -302,6 +302,7 @@ impl Shared {
     /// The tools there are now.
     fn tools(&self) -> Vec<Tool> {
         let mut tools = game::tools();
+        tools.extend(language::tools());
         if studio::is_open(&self.game) {
             tools.extend(studio::tools());
         }
@@ -313,7 +314,8 @@ impl Shared {
             return Err(Refusal::params("which tool to call is missing"));
         };
         // A tool of a Studio that was closed says so itself.
-        let mut tools = game::tools().into_iter().chain(studio::tools());
+        let tools = game::tools().into_iter().chain(language::tools());
+        let mut tools = tools.chain(studio::tools());
         let Some(tool) = tools.find(|tool| tool.name == name) else {
             return Err(Refusal::params(format!("there is no tool `{name}`")));
         };

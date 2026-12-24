@@ -7,6 +7,7 @@
 //! While Kuroko Studio has the game open, there are tools to look into it too.
 
 mod game;
+mod language;
 mod server;
 mod studio;
 mod tool;

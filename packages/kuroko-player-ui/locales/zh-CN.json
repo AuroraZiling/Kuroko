@@ -174,5 +174,20 @@
   "settings.pack.other_game": "没有使用：它属于另一个游戏。",
   "settings.pack.other_version": "没有使用：它适用于本游戏的其他版本。",
   "settings.pack.newer": "没有使用：它需要更新版本的游戏。",
-  "settings.pack.broken": "没有使用：文件已损坏，请重新获取。"
+  "settings.pack.broken": "没有使用：文件已损坏，请重新获取。",
+  "page.glossary": "词条",
+  "quick.glossary": "词条",
+  "story.timeLeft": "还剩 %{count} 秒选择",
+  "glossary.empty": "还没有遇到任何词条。",
+  "glossary.nothing": "这里还没有内容。",
+  "glossary.back": "返回上一个词条",
+  "glossary.previous": "上一条",
+  "glossary.next": "下一条",
+  "glossary.close": "关闭词条",
+  "settings.choiceTime": "选择时限",
+  "settings.choiceTime.1": "按游戏设定",
+  "settings.choiceTime.2": "两倍",
+  "settings.choiceTime.4": "四倍",
+  "settings.choiceTime.0": "不限时",
+  "keys.glossary": "解释句中的词条"
 }

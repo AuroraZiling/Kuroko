@@ -1,11 +1,12 @@
 import { cleanup, computed, effect, type JSX, keymap, lifecycle, platform, signal, untracked, View, type ViewRef, type WheelEvent } from "nsh";
 
 import { follow } from "./follow";
-import { type KeyAction, type KeyEntry, keyOf, KEYS } from "./keys";
+import { type KeyAction, type KeyEntry, keyOf, keysOf } from "./keys";
 import { Menu } from "./menu/Menu";
 import { TitleScreen } from "./menu/Title";
 import { type Player, type Question as Asked, QUICK_SLOT } from "./player";
 import { StageView } from "./stage/StageView";
+import { EntryCard } from "./story/EntryCard";
 import { Story } from "./story/Story";
 import { Confirm, InterfaceFrame, SoundContext, Toaster } from "./ui";
 
@@ -30,7 +31,7 @@ export function PlayerView(props: PlayerViewProps) {
   let root!: ViewRef;
   const size = signal({ width: 0, height: 0 });
   const inStory = () => player.screen() === "story";
-  const covered = () => player.page() !== null || player.question() !== null;
+  const covered = () => player.covered();
   const beat = () => player.view()?.beat;
 
   bindKeys(player);
@@ -47,6 +48,7 @@ export function PlayerView(props: PlayerViewProps) {
   // The key's release goes to the window that has the focus then.
   follow(lifecycle, (state) => {
     if (state !== "active") player.stopSkip();
+    player.setAway(state !== "active");
     if (state === "background") void player.leave();
   });
 
@@ -102,6 +104,7 @@ export function PlayerView(props: PlayerViewProps) {
               <Toaster message={player.notice()} />
             </If>
             <Menu player={player} size={size()} ownWindow={props.ownWindow ?? false} bar={props.bar} />
+            <EntryCard player={player} />
             <Question player={player} />
           </InterfaceFrame>
         </If>
@@ -145,6 +148,7 @@ const DOES: Readonly<Record<KeyAction, (player: Player) => void>> = {
     if (player.saves().has(QUICK_SLOT)) player.askLoad(QUICK_SLOT);
   },
   backlog: (player) => player.openPage("backlog"),
+  glossary: (player) => player.openGlossary(),
   settings: (player) => player.openPage("settings"),
 };
 
@@ -154,7 +158,7 @@ const DOES: Readonly<Record<KeyAction, (player: Player) => void>> = {
  * key but the ones that work anywhere.
  */
 function bindKeys(player: Player): void {
-  const inStory = computed(() => player.screen() === "story" && player.page() === null && player.question() === null);
+  const inStory = computed(() => player.screen() === "story" && !player.covered());
   const reads = computed(() => inStory() && player.view()?.beat.type !== "call");
   const options = { when: "notEditing" } as const;
   const bind = (entry: KeyEntry) => {
@@ -173,7 +177,7 @@ function bindKeys(player: Player): void {
   // Of two actions with one key the newest binding runs: the player's own choice comes after what they did not touch.
   const entries = (anywhere: boolean) => {
     const { keys } = player.preferences();
-    const wanted = KEYS.filter((entry) => (entry.anywhere ?? false) === anywhere);
+    const wanted = keysOf(player.game()).filter((entry) => (entry.anywhere ?? false) === anywhere);
     return [...wanted.filter(({ action }) => !(action in keys)), ...wanted.filter(({ action }) => action in keys)];
   };
   effect(() => {

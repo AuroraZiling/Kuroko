@@ -13,6 +13,8 @@ export interface SubtitleProps {
   color?: string;
   class?: string;
   look?: TextLook;
+  /** As `RichText` takes it. */
+  onTerm?: (key: string, shown: boolean) => void;
 }
 
 /** The same words in the player's second language: whole at once, and quieter than the first. */
@@ -28,6 +30,7 @@ export function Subtitle(props: SubtitleProps) {
             color={props.color ?? "text-dialogue-muted"}
             class={props.class}
             look={props.look}
+            onTerm={props.onTerm}
           />
         </View>
       )}

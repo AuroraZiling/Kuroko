@@ -19,12 +19,14 @@ export {
   type DialogueBox,
   type DialogueProps,
   type GameMenu,
+  type GlossaryView,
   type HudOverlay,
   type HudProps,
   type MenuProps,
   NO_CUSTOM_UI,
   type Parts,
   STAND_INS,
+  type TimeLeft,
   type TitleProps,
   type TitleScreen,
 } from "./runtime/custom";
@@ -33,6 +35,7 @@ export { nativeSound, type Sound, webSound } from "./runtime/sound";
 export { type Rect, StageRenderer, type StageRendererProps, stageRect, type StageState } from "./stage/StageRenderer";
 export { StageView, type StageViewProps } from "./stage/StageView";
 export type { Retouch } from "./story/Dialogue";
+export { FacePicture, type FacePictureProps } from "./story/Face";
 export { RichText, type RichTextProps } from "./story/RichText";
 export { Story, type StoryProps, storyRect } from "./story/Story";
 export { plain } from "./text";

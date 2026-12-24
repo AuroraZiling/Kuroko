@@ -174,5 +174,20 @@
   "settings.pack.other_game": "使われていません：別のゲームのものです。",
   "settings.pack.other_version": "使われていません：このゲームの別のバージョン用です。",
   "settings.pack.newer": "使われていません：このゲームの新しいバージョンが必要です。",
-  "settings.pack.broken": "使われていません：壊れています。もう一度入手してください。"
+  "settings.pack.broken": "使われていません：壊れています。もう一度入手してください。",
+  "page.glossary": "用語集",
+  "quick.glossary": "用語",
+  "story.timeLeft": "選択まで残り%{count}秒",
+  "glossary.empty": "まだ用語に出会っていません。",
+  "glossary.nothing": "まだ何も書かれていません。",
+  "glossary.back": "前の項目に戻る",
+  "glossary.previous": "前の用語",
+  "glossary.next": "次の用語",
+  "glossary.close": "用語を閉じる",
+  "settings.choiceTime": "選択の制限時間",
+  "settings.choiceTime.1": "ゲームの設定どおり",
+  "settings.choiceTime.2": "2倍",
+  "settings.choiceTime.4": "4倍",
+  "settings.choiceTime.0": "制限なし",
+  "keys.glossary": "文中の用語を調べる"
 }

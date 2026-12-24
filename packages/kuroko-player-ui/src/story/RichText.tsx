@@ -11,14 +11,18 @@ import {
   View,
 } from "nsh";
 
+import { familyOf } from "../fonts";
 import type { TextRun } from "../runtime/protocol";
 import { type Unit, units } from "../text";
 import type { Typewriter } from "../typewriter";
+import { FrameContext } from "../ui/frame";
 
 /** What the words have beside their size and color. */
 export interface TextLook {
   /** Another font than the interface's, as `fontFamily` takes it. */
   font?: string;
+  /** The fonts `{font=<name>}` names, as the theme has them. Without them all words stay in one. */
+  fonts?: Readonly<Record<string, string>>;
   /** The size of words the shadow and the outline are made for. Smaller and larger ones have them in proportion. */
   base?: number;
   shadow?: TextShadowLayer;
@@ -38,6 +42,11 @@ export interface RichTextProps {
   /** What follows the last character. */
   end?: JSX.Element;
   look?: TextLook;
+  /**
+   * Hears a press on a word of the glossary. `shown` is false for one the typewriter has yet to write. Without it such a
+   * word looks like the others.
+   */
+  onTerm?: (key: string, shown: boolean) => void;
 }
 
 const WAVE_MS = 1100;
@@ -115,11 +124,18 @@ export function RichText(props: RichTextProps): JSX.Element {
   // NSH draws no outlines: the same words lie behind these in the outline's color, a little to every side.
   const under = ({ color, width }: { color: string; width: number }, x: number, y: number, cast: TextShadowLayer) => (
     <View class="absolute inset-0" accessibilityElementsHidden style={{ transform: [{ translateX: x * width }, { translateY: y * width }] }}>
-      <Words {...props} end={null} ink={color} away={{ x: x * width, y: y * width }} look={{ font: font(), shadow: cast }} />
+      <Words
+        {...props}
+        end={null}
+        onTerm={undefined}
+        ink={color}
+        away={{ x: x * width, y: y * width }}
+        look={{ font: font(), fonts: props.look?.fonts, shadow: cast }}
+      />
     </View>
   );
   return (
-    <If when={props.look?.outline} else={<Words {...props} look={{ font: font(), shadow: shadow() }} />}>
+    <If when={props.look?.outline} else={<Words {...props} look={{ font: font(), fonts: props.look?.fonts, shadow: shadow() }} />}>
       {(outline) => {
         const line = () => ({ color: outline().color, width: outline().width * scale() });
         const ring = (x: number, y: number) => {
@@ -130,7 +146,7 @@ export function RichText(props: RichTextProps): JSX.Element {
           <View>
             {shadow() && under(line(), 0, 0, shadow()!)}
             {RING.map(([x, y]) => ring(x, y))}
-            <Words {...props} look={{ font: font() }} />
+            <Words {...props} look={{ font: font(), fonts: props.look?.fonts }} />
           </View>
         );
       }}
@@ -155,6 +171,9 @@ interface WordsProps extends RichTextProps {
   away?: { x: number; y: number };
 }
 
+/** How a word looks that can be looked up. */
+const TERM = "underline decoration-dotted underline-offset-4 hover:decoration-solid";
+
 /** The words once. */
 function Words(props: WordsProps) {
   const list = props.typewriter?.units ?? units(props.runs);
@@ -167,6 +186,22 @@ function Words(props: WordsProps) {
     const color = props.ink ?? run.color;
     return color ? { color } : {};
   };
+  /** The weight, the slant and the font the writer gave a run. */
+  const drawnAs = (run: TextRun) => {
+    const font = run.font === undefined ? undefined : props.look?.fonts?.[run.font];
+    return {
+      ...(run.bold ? { fontWeight: 700 as const } : {}),
+      ...(run.italic ? { fontStyle: "italic" as const } : {}),
+      ...(font === undefined ? {} : { fontFamily: familyOf(font) }),
+    };
+  };
+  const frame = FrameContext();
+  const isTerm = (run: TextRun) => run.term !== undefined && props.onTerm !== undefined;
+  /** What makes a word of the glossary one that can be pressed. */
+  const leads = (run: TextRun, first: number) =>
+    isTerm(run)
+      ? ({ role: "link", focusable: !frame().picture, onPress: () => props.onTerm?.(run.term!, visible(first)) } as const)
+      : {};
   /** What text in a box of its own does not take from the paragraph. */
   const look = () => ({
     ...(props.look?.font ? { fontFamily: props.look.font } : {}),
@@ -182,7 +217,7 @@ function Words(props: WordsProps) {
     }
     return (
       <View style={{ visibility: visible(index) ? "visible" : "hidden", transform: steps }}>
-        <Text class={props.color} style={{ ...look(), fontSize: size, ...colorOf(unit.run) }}>
+        <Text class={`${props.color} ${isTerm(unit.run) ? TERM : ""}`} style={{ ...look(), ...drawnAs(unit.run), fontSize: size, ...colorOf(unit.run) }}>
           {unit.text}
         </Text>
       </View>
@@ -192,15 +227,24 @@ function Words(props: WordsProps) {
   const piece = ({ kind, units: parts }: Piece): JSX.Element => {
     const { run } = parts[0]!.unit;
     const style = () => ({
+      ...drawnAs(run),
       ...colorOf(run),
       ...(run.size ? { fontSize: sizeOf(run) } : {}),
     });
-    if (kind === "word") return <View class="flex-row">{parts.map(letter)}</View>;
+    if (kind === "word") {
+      const name = parts.map(({ unit }) => unit.text).join("");
+      return (
+        <View {...leads(run, parts[0]!.index)} accessibilityLabel={isTerm(run) ? name : undefined} class="flex-row">
+          {parts.map(letter)}
+        </View>
+      );
+    }
     if (kind === "ruby") {
       const { unit, index } = parts[0]!;
       const size = () => sizeOf(run);
       const small = () => ({
         ...look(),
+        ...drawnAs(run),
         ...(props.look?.shadow ? { textShadow: [scaled(props.look.shadow, NOTE)] } : {}),
         ...colorOf(run),
         fontSize: size() * NOTE,
@@ -209,8 +253,15 @@ function Words(props: WordsProps) {
       // Its outline is as fine as its letters: it lies less far away than that of the words.
       const back = () => (props.away ? [{ translateX: props.away.x * (NOTE - 1) }, { translateY: props.away.y * (NOTE - 1) }] : []);
       return (
-        <View class="items-center" style={{ visibility: visible(index) ? "visible" : "hidden" }}>
-          <Text class={props.color} style={{ ...look(), ...colorOf(run), fontSize: size() }}>{unit.text}</Text>
+        <View
+          {...leads(run, index)}
+          accessibilityLabel={isTerm(run) ? unit.text : undefined}
+          class="items-center"
+          style={{ visibility: visible(index) ? "visible" : "hidden" }}
+        >
+          <Text class={`${props.color} ${isTerm(run) ? TERM : ""}`} style={{ ...look(), ...drawnAs(run), ...colorOf(run), fontSize: size() }}>
+            {unit.text}
+          </Text>
           {/* As wide as the note, but no taller than nothing. */}
           <View class="invisible h-0 overflow-hidden" accessibilityElementsHidden>
             <Text class={props.color} style={small()}>{run.ruby}</Text>
@@ -222,12 +273,19 @@ function Words(props: WordsProps) {
       );
     }
     // NSH joins neighbors of one look and measures a text again when the joints move, which each character that shows
-    // would do. The thickness of a line nobody draws keeps neighbors apart, so the text is measured once.
-    if (props.typewriter === undefined) return <Text style={style()}>{parts.map(({ unit }) => unit.text).join("")}</Text>;
+    // would do. A hair of the thickness of a line under them keeps neighbors apart, so the text is measured once.
+    const term = isTerm(run) ? TERM : undefined;
+    if (props.typewriter === undefined) {
+      return (
+        <Text {...leads(run, parts[0]!.index)} class={term} style={style()}>
+          {parts.map(({ unit }) => unit.text).join("")}
+        </Text>
+      );
+    }
     return (
-      <Text style={style()}>
+      <Text {...leads(run, parts[0]!.index)} class={term} style={style()}>
         {parts.map(({ unit, index }) => (
-          <Text style={{ visibility: visible(index) ? "visible" : "hidden", textDecorationThickness: 1 + (index % 2) }}>
+          <Text style={{ visibility: visible(index) ? "visible" : "hidden", textDecorationThickness: 1 + (index % 2) / 100 }}>
             {unit.text}
           </Text>
         ))}

@@ -13,6 +13,7 @@ import { collector, DEVICE_LANGUAGES, gameTheme, Player, PlayerView, type Sessio
 const {
   scene,
   files: whole,
+  more = {},
   root,
   manifest,
   assets = [],
@@ -28,6 +29,8 @@ const {
 } = host.params as {
   scene?: string;
   files?: Record<string, string>;
+  /** Files of the small game, beside its own or in their place. */
+  more?: Record<string, string>;
   root?: string;
   manifest?: object;
   assets?: string[];
@@ -70,6 +73,7 @@ const files = whole ?? {
     },
   }),
   "scenes/main.scene.md": scene!,
+  ...more,
   ...Object.fromEntries(Object.entries(locales).map(([language, made]) => [`locales/${language}.json`, JSON.stringify(made)])),
 };
 

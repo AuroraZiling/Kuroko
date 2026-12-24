@@ -91,6 +91,11 @@ export interface DialogueProps extends PartProps {
    * player may have them up to twice as large as the theme or `style` says: leave them room to grow.
    */
   words: (style?: WordsStyle) => JSX.Element;
+  /**
+   * The face that belongs beside the words, drawn as a square of `size` interface points; `null` where there is none.
+   * One whose picture is missing has a placeholder.
+   */
+  face: () => ((size: number) => JSX.Element) | null;
   /** The whole line without its styles. */
   text: () => string;
   /** The line is written and waits for the player. */
@@ -101,7 +106,7 @@ export interface DialogueProps extends PartProps {
   opacity: () => number;
   /**
    * The quick actions: `save`, `load`, `quickSave`, `quickLoad`, `previousChoice`, `nextChoice`, `auto`, `skip`,
-   * `backlog`, `hide`, `settings`.
+   * `backlog`, `glossary` where the game has one, `hide`, `settings`.
    */
   actions: () => Action[];
 }
@@ -118,17 +123,32 @@ export interface ChoiceOption {
   hint: string | null;
   /** The player has chosen it before. */
   chosen: boolean;
+  /** It is taken when the time is over. */
+  fallback: boolean;
   /** Takes it. Only the first counts. */
   choose: () => void;
+}
+
+/** The time that is left for a choice. */
+export interface TimeLeft {
+  /** In whole seconds. */
+  seconds: number;
+  /** From 1 at the start to 0 at the end. */
+  part: number;
 }
 
 /** What `ui/ChoiceList.tsx` gets: the options of one `@choice`. The keys 1 to 9 choose without its help. */
 export interface ChoiceProps extends PartProps {
   options: ChoiceOption[];
+  /**
+   * The time that is left; `null` where there is no limit, in the script or by the player's settings. It stands still
+   * while something lies over the story. At its end the player takes the `fallback` by itself.
+   */
+  time: () => TimeLeft | null;
 }
 
 /** A page of the menu. */
-export type PageName = "save" | "load" | "backlog" | "settings" | "gallery";
+export type PageName = "save" | "load" | "backlog" | "settings" | "gallery" | "glossary";
 
 /** A save, as a slot shows it. */
 export interface SavedGame {
@@ -174,6 +194,20 @@ export interface GalleryView {
   musicCount: number;
 }
 
+/** The words of the story that can be looked up. */
+export interface GlossaryView {
+  /** Those the player has met, by title. */
+  entries: {
+    title: string;
+    /** What it says without its styles, a paragraph each. */
+    text: string[];
+    /** Shows it over the page, as the player does. */
+    open: () => void;
+  }[];
+  /** How many there are. */
+  count: number;
+}
+
 /** What the settings change. */
 export interface Preferences {
   /** Characters per second; 0 shows text at once. */
@@ -204,6 +238,8 @@ export interface Preferences {
   font: string | null;
   /** How solid the dialogue box is, from 0 to 1. */
   box_opacity: number;
+  /** The time for a choice, as a multiple of the script's, up to 10; 0 for no limit. */
+  choice_time: number;
   /** Volume of the interface's sounds. */
   interface_volume: number;
   /** The keys the player chose, by action, as `nsh/keymap` writes them; an empty one is none. */
@@ -216,7 +252,7 @@ export interface MenuProps extends PartProps {
   page: () => PageName;
   /** The pages there are now. The open one is `on`. */
   pages: () => Action[];
-  /** The player's own content of the open page: slots, settings, the backlog or the gallery. */
+  /** The player's own content of the open page: slots, settings, the backlog, the gallery or the glossary. */
   content: () => JSX.Element;
   /** The menu lies over the story, not over the title screen. */
   inStory: () => boolean;
@@ -239,6 +275,7 @@ export interface MenuProps extends PartProps {
   /** What was said, newest last. */
   backlog: () => PastLine[];
   gallery: () => GalleryView;
+  glossary: () => GlossaryView;
   /** The key of the piece the player listens to; `null` while the usual music plays. */
   playing: () => string | null;
   /** Plays a piece the gallery lists, or the usual music again. That is back by itself when the page is left. */

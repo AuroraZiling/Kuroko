@@ -19,6 +19,7 @@ export type KeyAction =
   | "quickSave"
   | "quickLoad"
   | "backlog"
+  | "glossary"
   | "settings";
 
 export interface KeyEntry {
@@ -45,8 +46,13 @@ export const KEYS: readonly KeyEntry[] = [
   { action: "quickSave", key: "f5", anywhere: true },
   { action: "quickLoad", key: "f9", anywhere: true },
   { action: "backlog", key: "b" },
+  { action: "glossary", key: "g" },
   { action: "settings", key: "c" },
 ];
+
+/** The keys a game has a use for. */
+export const keysOf = (game: { glossary: boolean }): readonly KeyEntry[] =>
+  KEYS.filter(({ action }) => action !== "glossary" || game.glossary);
 
 /** What always does the same, so that nobody can lock themselves out: reading on, the menu, choosing, moving about. */
 const FIXED = ["enter", "escape", "tab", "shift+tab", "up", "down", "left", "right", ..."123456789"];
@@ -78,12 +84,12 @@ export function isFree(key: string): boolean {
   }
 }
 
-/** The other actions that have the key of `entry` too. */
-export function shares(preferences: Preferences, entry: KeyEntry): KeyAction[] {
+/** Which other of `entries` have the key of `entry` too. */
+export function shares(preferences: Preferences, entry: KeyEntry, entries = KEYS): KeyAction[] {
   const own = keyOf(preferences, entry);
   if (own === "") return [];
   const label = same(own);
-  return KEYS.filter((other) => other !== entry && keyOf(preferences, other) !== "" && same(keyOf(preferences, other)) === label).map(({ action }) => action);
+  return entries.filter((other) => other !== entry && keyOf(preferences, other) !== "" && same(keyOf(preferences, other)) === label).map(({ action }) => action);
 }
 
 /** The settings' `keys` once `entry` has `key`. What is as the player has it by itself is not kept. */

@@ -93,8 +93,21 @@ words four times behind the line, each with a sharp shadow of itself on the othe
 and never laid out again. It is for the dialogue only, and grows with the text. A box that is clear has no edge and no
 shadow either. Where the player lets less than half of the box stay, words with no edge of their own get an outline.
 
+The writer can make words bold, slanted, or put them in a font the theme names under `typography.fonts`. A player who
+chose a reading font sees that one instead: they chose it to be able to read.
+
+A word with an entry in the glossary has a dotted line under it, in its own color, for as long as the entry is written.
+It is part of the text, not a control on it: it breaks and wraps with its line. A press on one that is still hidden goes
+on, as a press beside it does.
+
 What was read before says so in color, and only where the theme has `read_text`. For an option chosen before, a screen
 reader says it in words.
+
+### Faces
+
+A character with a `face` shows it at the side of the box that `dialogue.face` names, resting on the row of the quick
+actions, and the nameplate and the words move beside it. It may stand higher than the box. The words keep their place
+while one speaker follows the other, as long as both have a face. A full-screen page of text has none.
 
 ### Stage
 
@@ -121,6 +134,7 @@ picture. The two look alike in everything but the two rows that say so.
 |---|---|---|
 | Box appears, disappears | Rises 12 points and fades, `base` | Fade |
 | Text | Revealed at the player's speed, in place | Same |
+| Face changes with its expression | None: it changes with the words | |
 | `{shake}`, `{wave}` | Letters move in their own boxes | Still |
 | Second language | Whole from the start, under the line, and quieter: nobody waits for it | Same |
 | Language changed | The line stands there whole in the new one; it is not written again | Same |
@@ -140,6 +154,8 @@ The HUD stands in its corner of the stage; in a bottom corner it stands above th
 | Menu opens | Options rise 16 points, 50 ms apart, `settle` | Fade together |
 | Option hovered, focused | Wash, accent edge, `fast` | Same |
 | Option chosen | It stays while the others fade, `base` | Same |
+| Time to choose runs out | The bar gets shorter ten times a second, no easing; the seconds count beside it | The same: it is a value, not an ornament |
+| Time is over | The option that is taken shows as chosen, `base`, then the story goes on | Same |
 | Custom screen opens | Scrim fades, content rises, `base` | Fade |
 | HUD value changes | None: it is read, not watched | |
 | Ending | Its title fades in over the last picture, 900 ms, and stays 1.5 s before a press leaves it | Same |
@@ -159,7 +175,20 @@ The HUD stands in its corner of the stage; in a bottom corner it stands above th
 | Slider dragged | Follows the pointer, no easing | Same |
 | Switch | Thumb slides, `base` | Jumps |
 | Choice | The chip fills with the accent, `fast` | Same |
-| Dialog opens | Fades and grows from 0.96, `settle` | Fade |
+| Dialog opens, also the card of a glossary's entry | Fades and grows from 0.96, `settle` | Fade |
+| Next, last entry on the card | At once: entries are compared | Same |
+
+## Glossary
+
+A press on a word opens a card over the story, which waits, with its clock if it has one. The card steps through the
+words of the line, and a word in an entry leads on to that entry and back again. The menu has a page with every entry
+the player met, in the order of their titles, and how many there are. A game without a glossary shows nothing of it.
+
+## A clock on a choice
+
+The bar stands above the options, in their own colors and as wide as they are. The time stands still while anything is
+over the story: a menu, a question, a card, the hidden interface, another window. The settings give twice or four times
+the time, or no limit; they show this only in a game that has such a choice. Skipping stops at it as at any other.
 
 ## Languages
 
@@ -191,7 +220,8 @@ solid color under it: while a screen effect is on, the web draws the stage witho
 
 `src/keys.ts` is the table of what the keys do: Space advances, Page Up goes back a line, Shift with Page Up and Page
 Down goes to the last and the next choice, F skips, A toggles auto, H hides the interface, S and L save and load, F5 and
-F9 do so quickly, B opens the backlog, C the settings. The player can change each of these in the settings; only what
+F9 do so quickly, B opens the backlog, C the settings. In a game with a glossary, G explains the words of the line: on
+Windows, Linux and macOS a word inside a text is no stop of Tab, so the key and the quick action are the way there. The player can change each of these in the settings; only what
 they changed is kept. Two actions on one key are pointed out, and the one they changed runs.
 
 What always works cannot be changed, so that nobody locks themselves out: Enter advances, Escape opens the menu and

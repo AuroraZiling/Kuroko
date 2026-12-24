@@ -16,6 +16,7 @@ const ICONS: Readonly<Record<QuickName, IconName>> = {
   auto: "auto",
   skip: "skip",
   backlog: "backlog",
+  glossary: "glossary",
   hide: "hide",
   settings: "settings",
 };

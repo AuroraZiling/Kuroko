@@ -3,13 +3,14 @@ import { type Accessor, computed, type Edges, type JSX, signal, Text, View } fro
 import { OwnPart, partProps, quickActions } from "../parts";
 import type { Player } from "../player";
 import type { WordsStyle } from "../runtime/game-ui";
-import type { PageLine, Speaker, TextRun } from "../runtime/protocol";
+import type { FaceView, PageLine, Speaker, TextRun } from "../runtime/protocol";
 import { plain } from "../text";
 import { surfaceOf, textOn } from "../theme";
 import type { Typewriter } from "../typewriter";
 import { FrameContext, Icon, useInsets } from "../ui";
 import { BoxPicture, edgeOf } from "./BoxPicture";
 import { Choices } from "./Choices";
+import { Face, faceKey } from "./Face";
 import { bare, wordsLook } from "./look";
 import { QuickBar } from "./QuickBar";
 import { REEL_MOTION, useReel } from "./reel";
@@ -97,6 +98,14 @@ function Line(props: LineProps) {
   const runs = () => props.settled?.runs ?? props.typewriter?.runs ?? [];
   const size = () => (props.style?.size ?? theme().dialogue_font_size) * player.textScale;
   const color = () => props.style?.color ?? (props.read ? "text-dialogue-read" : "text-dialogue-foreground");
+  const onTerm = (key: string, shown: boolean) => {
+    if (!shown) {
+      player.press();
+      return;
+    }
+    const here = player.termsHere();
+    player.look(key, here.includes(key) ? here : [key]);
+  };
   return (
     <View>
       <View accessible accessibilityLabel={plain(runs())} accessibilityLiveRegion={props.typewriter ? "polite" : "none"}>
@@ -108,9 +117,16 @@ function Line(props: LineProps) {
           color={color()}
           end={props.typewriter && props.style?.mark !== false ? <EndMark player={player} /> : null}
           look={wordsLook(player)}
+          onTerm={onTerm}
         />
       </View>
-      <Subtitle runs={props.subtitle ?? props.settled?.subtitle} size={size()} color={props.style?.color} look={wordsLook(player)} />
+      <Subtitle
+        runs={props.subtitle ?? props.settled?.subtitle}
+        size={size()}
+        color={props.style?.color}
+        look={wordsLook(player)}
+        onTerm={onTerm}
+      />
     </View>
   );
 }
@@ -146,6 +162,7 @@ function Room(props: { player: Player; draft: string; below?: number }) {
 interface Shown {
   key: unknown;
   speaker: Speaker | null;
+  face: FaceView | null;
   runs: readonly TextRun[];
   line: (style?: WordsStyle) => JSX.Element;
 }
@@ -160,12 +177,18 @@ function current(player: Player): Shown | null {
     const line = (style?: WordsStyle) => (
       <Line player={player} typewriter={typewriter} subtitle={beat.subtitle} read={view.seen} style={style} />
     );
-    return { key: typewriter, speaker: beat.speaker, runs: beat.runs, line };
+    return { key: typewriter, speaker: beat.speaker, face: beat.face ?? null, runs: beat.runs, line };
   }
   if (beat.type === "choice" && beat.prompt !== null) {
     const { prompt } = beat;
     const read = player.read();
-    return { key: beat, speaker: prompt.speaker, runs: prompt.runs, line: (style) => <Line player={player} settled={prompt} read={read} style={style} /> };
+    return {
+      key: beat,
+      speaker: prompt.speaker,
+      face: beat.face ?? null,
+      runs: prompt.runs,
+      line: (style) => <Line player={player} settled={prompt} read={read} style={style} />,
+    };
   }
   return null;
 }
@@ -182,6 +205,13 @@ export interface DialogueBoxProps {
 const [NAMEPLATE, BORDER, ABOVE] = [44, 1, 30];
 /** What is under the words: their distance from the row of actions, that row, and the edge of the stage. */
 const [BELOW, ACTIONS, APART] = [14, 44, 20];
+/** Between a face and the words beside it, and between it and the row of actions. */
+const [ASIDE, FOOT] = [20, 6];
+/** How much of a narrow box a face may take. */
+const FACE_MOST = 0.24;
+
+/** The words take presses only for those that lead to the glossary, and never in a picture of the interface. */
+const wordPresses = (player: Player, drawn: boolean | undefined) => (player.game().glossary && !drawn ? "box-none" : "none");
 
 /** Where the box stands. In an upright window that is always the foot; one in the middle makes way for a menu. */
 export function placeOf(player: Player, compact: boolean): "bottom" | "center" | "top" {
@@ -247,6 +277,10 @@ export function DialogueBox(props: DialogueBoxProps) {
         {...own}
         speaker={() => shown()?.speaker ?? null}
         words={words}
+        face={() => {
+          const face = shown()?.face ?? null;
+          return face && ((size) => <Face player={player} face={face} size={size} />);
+        }}
         text={() => plain(shown()?.runs ?? [])}
         finished={() => ends(player)}
         read={() => player.read()}
@@ -269,7 +303,16 @@ function Box(props: DialogueBoxProps) {
   const lines = () => theme().dialogue_lines + (frame().compact ? 2 : 0);
   const inset = () => Math.max(frame().compact ? 24 : 44, edge() + CLEAR);
   const above = () => Math.max(ABOVE, edge() + CLEAR);
-  const words = () => ({ top: NAMEPLATE + BORDER + above(), left: BORDER + inset(), right: BORDER + inset(), bottom: 0 });
+  const face = computed(() => shown()?.face ?? null);
+  const faceSize = () => Math.min(theme().face_size_px, frame().width * FACE_MOST);
+  /** The room the face takes from the words, at the side it stands on. */
+  const aside = (side: "left" | "right") => (face() !== null && theme().face_side === side ? faceSize() + ASIDE : 0);
+  const words = () => ({
+    top: NAMEPLATE + BORDER + above(),
+    left: BORDER + inset() + aside("left"),
+    right: BORDER + inset() + aside("right"),
+    bottom: 0,
+  });
   const place = () => placeOf(player, frame().compact);
   const apart = () => (frame().compact ? Math.max(12, insets().bottom) : APART);
   const around = () => above() + BELOW;
@@ -283,7 +326,7 @@ function Box(props: DialogueBoxProps) {
       style={{ pointerEvents: "box-none", paddingHorizontal: frame().compact ? 12 : 60, paddingBottom: apart() }}
     >
       <View class="w-full" style={{ pointerEvents: "box-none", maxWidth: theme().dialogue_width_px }}>
-        <View class="pointer-events-none z-1 justify-end px-6" style={{ height: NAMEPLATE }}>
+        <View class="pointer-events-none z-1 justify-end px-6" style={{ height: NAMEPLATE, marginLeft: aside("left") }}>
           <Each of={shown()?.speaker ? [shown()!.speaker!] : []} key={(speaker) => speaker.name}>
             {(speaker) => (
               <View class="translate-y-3.5">
@@ -303,7 +346,25 @@ function Box(props: DialogueBoxProps) {
               </View>
             )}
           </If>
-          <View class="pointer-events-none" style={{ paddingTop: above(), paddingBottom: BELOW, paddingHorizontal: inset() }}>
+          <Each of={face() ? [face()!] : []} key={faceKey}>
+            {(who) => (
+              <View
+                class="pointer-events-none absolute"
+                style={{ bottom: edge() + ACTIONS + FOOT, [theme().face_side]: inset() }}
+              >
+                <Face player={player} face={who()} size={faceSize()} />
+              </View>
+            )}
+          </Each>
+          <View
+            style={{
+              pointerEvents: wordPresses(player, props.rehearsal),
+              paddingTop: above(),
+              paddingBottom: BELOW,
+              paddingLeft: inset() + aside("left"),
+              paddingRight: inset() + aside("right"),
+            }}
+          >
             <View
               class={reel.over() > 0 ? "-mx-2 overflow-hidden px-2" : ""}
               style={reel.over() > 0 ? { height: most() } : { minHeight: Math.min(wordsHeight(player, lines()), most()) }}
@@ -400,7 +461,7 @@ export function DialoguePage(props: { player: Player; rehearsal?: boolean; retou
           >
             <Each of={page().slice(0, -1)} key="index">
               {(line, index) => (
-                <View class="pointer-events-none">
+                <View style={{ pointerEvents: wordPresses(player, props.rehearsal) }}>
                   {speaker(line)}
                   <Line player={player} settled={line()} read={player.readOnPage(index())} />
                 </View>
@@ -412,7 +473,7 @@ export function DialoguePage(props: { player: Player; rehearsal?: boolean; retou
                   {speaker(newest)}
                 </View>
                 <View style={{ pointerEvents: "box-none" }} onLayout={({ bounds }) => reel.measure(bounds.size.height)}>
-                  <View class="pointer-events-none">
+                  <View style={{ pointerEvents: wordPresses(player, props.rehearsal) }}>
                     <If
                       when={draftOf(props.retouch) === null}
                       else={<Room player={player} draft={draftOf(props.retouch) ?? ""} below={below()} />}

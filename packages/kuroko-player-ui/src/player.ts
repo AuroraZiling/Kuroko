@@ -4,12 +4,15 @@ import { t } from "nsh/i18n";
 import { openFile, saveFile } from "./files";
 import { showPiece } from "./media";
 import { type CustomUi, NO_CUSTOM_UI, type Parts } from "./runtime/custom";
-import type { PageName } from "./runtime/game-ui";
+import type { PageName, TimeLeft } from "./runtime/game-ui";
 import type {
   Beat,
   CallBeat,
+  ChoiceBeat,
   Frame,
   GameInfo,
+  Glossary,
+  GlossaryEntry,
   Import,
   InterfaceSound,
   Json,
@@ -26,6 +29,7 @@ import { spritesOf } from "./runtime/protocol";
 import type { Sound } from "./runtime/sound";
 import type { StageState } from "./stage/StageRenderer";
 import { graphemes, plain } from "./text";
+import { motion } from "./theme";
 import { Typewriter } from "./typewriter";
 
 export type { PageName };
@@ -44,6 +48,25 @@ export interface Question {
   field?: { label: string; value: string; most: number };
   /** `text` is what they wrote. */
   run: (text: string) => void;
+}
+
+/** An entry of the glossary the player looks at. */
+export interface Lookup {
+  key: string;
+  /** The entries that `next` and `previous` lead to: those of the line, or of the whole page. */
+  among: readonly string[];
+  /** The one whose text led here. */
+  from: Lookup | null;
+}
+
+/** The time for a choice, in milliseconds. */
+interface Clock {
+  total: number;
+  left: number;
+  /** When it was last counted, on the clock of `performance.now()`. */
+  at: number;
+  /** The option that is taken at the end. */
+  fallback: number;
 }
 
 export interface PlayerOptions {
@@ -86,6 +109,8 @@ const MISSING_VIDEO_MS = 2000;
 const READING_SPEED = 25;
 /** How soon the profile is kept after it changed. */
 const FLUSH_MS = 2000;
+/** How often the time for a choice is counted. */
+const CLOCK_MS = 100;
 /** After another sound of the interface, coming to a control makes none: the focus moves by itself then. */
 const QUIET_MS = 150;
 /** Of what happens at once, the later here is heard. */
@@ -129,7 +154,10 @@ export class Player {
   readonly #saves = signal<ReadonlyMap<string, SaveInfo>>(new Map());
   readonly #notice = signal<{ id: number; text: string } | null>(null);
   readonly #question = signal<Question | null>(null);
+  readonly #lookup = signal<Lookup | null>(null);
   readonly #music = signal<Piece | null>(null);
+  readonly #time = signal<TimeLeft | null>(null);
+  readonly #fallback = signal<number | null>(null);
   readonly #reading = computed(() => {
     const beat = this.#view()?.beat.type;
     return beat === "line" || beat === "wait" || beat === "video";
@@ -158,6 +186,9 @@ export class Player {
   #closed: (() => void)[] = [];
   #flushTimer: number | undefined;
   #skipTimer: number | undefined;
+  #clock: Clock | null = null;
+  #clockTimer: number | undefined;
+  #away = false;
 
   constructor(options: PlayerOptions) {
     this.url = options.url;
@@ -237,6 +268,22 @@ export class Player {
   get question(): Accessor<Question | null> {
     return this.#question;
   }
+  /** The entry of the glossary that lies over everything else. */
+  get lookup(): Accessor<Lookup | null> {
+    return this.#lookup;
+  }
+  /** What is left of the time for the choice; `null` without a limit. */
+  get time(): Accessor<TimeLeft | null> {
+    return this.#time;
+  }
+  /** The option that is being taken, as the time is over. */
+  get fallback(): Accessor<number | null> {
+    return this.#fallback;
+  }
+  /** Something lies over the story: a page of the menu, a question or an entry of the glossary. */
+  covered(): boolean {
+    return this.#page() !== null || this.#question() !== null || this.#lookup() !== null;
+  }
   /** What the music room plays. */
   get music(): Accessor<Piece | null> {
     return this.#music;
@@ -313,6 +360,7 @@ export class Player {
     batch(() => {
       this.#screen.set("title");
       this.#page.set(null);
+      this.#lookup.set(null);
       this.#stage.set(null);
       this.#view.set(null);
       this.#staging.set(false);
@@ -334,7 +382,7 @@ export class Player {
 
   /** A press on the stage, Space or Enter. */
   press(): void {
-    if (this.#covered || this.#step === null) return;
+    if (this.covered() || this.#step === null) return;
     if (this.#hidden()) {
       this.#hidden.set(false);
       return;
@@ -363,7 +411,14 @@ export class Player {
     } else if (type === "line" || type === "wait" || type === "video") this.#command(() => this.#session.advance());
   }
 
+  /** The player has made up their mind: the time for the choice no longer counts. */
+  decided(): void {
+    clearTimeout(this.#clockTimer);
+    this.#clock = null;
+  }
+
   choose(index: number): void {
+    if (this.#fallback() !== null && index !== this.#fallback()) return;
     const skipped = this.#skippedTo !== null && this.#skippedTo === this.#step;
     if (!this.#command(() => this.#session.choose(index))) return;
     const { skip_after_choice, skip_unread } = this.#preferences();
@@ -501,6 +556,56 @@ export class Player {
     this.#page.set(page);
   }
 
+  /** Shows an entry of the glossary. `among` are those it stands with. */
+  look(key: string, among: readonly string[] = [key]): void {
+    this.stopSkip();
+    this.#hidden.set(false);
+    this.sound(this.#lookup() === null ? "open" : "press");
+    this.#lookup.set({ key, among, from: null });
+  }
+
+  /** Follows a word in the text of the entry that is open. */
+  followTerm(key: string): void {
+    const from = this.#lookup();
+    if (key === from?.key) return;
+    this.sound("press");
+    this.#lookup.set({ key, among: [key], from });
+  }
+
+  /** Back to the entry that led here, or else to what the glossary lies over. */
+  lookBack(): void {
+    this.sound("close");
+    this.#lookup.update((lookup) => lookup?.from ?? null);
+    this.#release();
+  }
+
+  closeLookup(): void {
+    if (this.#lookup() !== null) this.sound("close");
+    this.#lookup.set(null);
+    this.#release();
+  }
+
+  /** The words of the current beat that can be looked up, each once. */
+  termsHere(): string[] {
+    const beat = this.#view()?.beat;
+    const said = beat?.type === "line" ? [beat] : beat?.type === "choice" ? [beat.prompt, ...beat.options] : [];
+    const terms = said.flatMap((words) => words?.runs ?? []).flatMap(({ term }) => (term === undefined ? [] : [term]));
+    return [...new Set(terms)];
+  }
+
+  /** What the key and the quick action for it do: explains the words of the current beat, or opens the page. */
+  openGlossary(): void {
+    if (!this.#game().glossary) return;
+    const here = this.termsHere();
+    if (here.length > 0) this.look(here[0]!, here);
+    else this.openPage("glossary");
+  }
+
+  /** Whether the player is somewhere else, as in another window. The time for a choice waits for them. */
+  setAway(away: boolean): void {
+    this.#away = away;
+  }
+
   closePage(): void {
     if (this.#page() !== null) this.sound("close");
     this.playMusic(null);
@@ -565,6 +670,16 @@ export class Player {
     return this.#session.gallery();
   }
 
+  glossary(): Glossary {
+    return this.#session.glossary();
+  }
+
+  /** An entry of the glossary, in the language of the story. */
+  entry(key: string): GlossaryEntry {
+    this.#game();
+    return this.#session.term(key);
+  }
+
   variables(): { [name: string]: Json } {
     return this.#session.variables();
   }
@@ -575,12 +690,13 @@ export class Player {
   }
 
   setPreferences(change: Partial<Preferences>): void {
-    const { language, subtitles } = this.#preferences();
+    const { language, subtitles, choice_time } = this.#preferences();
     this.#session.setPreferences({ ...this.#preferences(), ...change });
     const now = this.#session.preferences();
     this.#preferences.set(now);
     this.#sound.configure(this.#session.audioConfig());
     if (now.language !== language || now.subtitles !== subtitles) this.#retell();
+    if (now.choice_time !== choice_time) this.#restartClock(choice_time);
     this.#flushSoon();
   }
 
@@ -814,6 +930,9 @@ export class Player {
   /** Ends what the last turn was doing and starts a new one. */
   #take(): number {
     this.#line()?.stop();
+    this.decided();
+    this.#time.set(null);
+    this.#fallback.set(null);
     this.#turn += 1;
     return this.#turn;
   }
@@ -826,10 +945,11 @@ export class Player {
     this.#entered = false;
     this.#finished.set(false);
     this.#flushSoon();
-    if (this.#screen() !== "story" || this.#page() !== null) {
+    if (this.#screen() !== "story" || this.#page() !== null || this.#lookup() !== null) {
       batch(() => {
         this.#screen.set("story");
         this.#page.set(null);
+        this.#lookup.set(null);
         this.#hidden.set(false);
       });
       this.#release();
@@ -908,6 +1028,8 @@ export class Player {
       else if (beat.path === null) void this.#pause(MISSING_VIDEO_MS, false, turn);
     } else if (beat.type === "call" && beat.kind === "logic") {
       void this.#runFunction(beat, turn);
+    } else if (beat.type === "choice") {
+      this.#startClock(beat);
     }
     if (beat.type === "ended") {
       this.#endedAt = performance.now();
@@ -989,6 +1111,46 @@ export class Player {
     if (view?.beat.type === "line" && !view.seen) this.#say(t("notice.unread"));
   }
 
+  // The time for a choice
+
+  /** Starts the time of a menu that has a limit, with `part` of it left. */
+  #startClock({ limit }: ChoiceBeat, part = 1): void {
+    const total = (limit?.timeout_ms ?? 0) * this.#preferences().choice_time;
+    if (limit === undefined || total <= 0) return;
+    this.#clock = { total, left: total * part, at: performance.now(), fallback: limit.default };
+    this.#tick(this.#clock);
+  }
+
+  /** Counts what passed. It stands still while the player does not see the menu. */
+  #tick(clock: Clock): void {
+    const now = performance.now();
+    if (!this.covered() && !this.#hidden() && !this.#away) clock.left = Math.max(0, clock.left - (now - clock.at));
+    clock.at = now;
+    const [seconds, part] = [Math.ceil(clock.left / 1000), clock.left / clock.total];
+    if (part !== this.#time()?.part) this.#time.set({ seconds, part });
+    if (clock.left > 0) {
+      this.#clockTimer = setTimeout(() => this.#tick(clock), Math.min(CLOCK_MS, Math.ceil(clock.left)));
+      return;
+    }
+    this.#clock = null;
+    // It is seen for a moment, as an option the player chose.
+    this.#fallback.set(clock.fallback);
+    this.#clockTimer = setTimeout(() => this.choose(clock.fallback), motion.base);
+  }
+
+  /** Gives a menu that is open as much of the new time as was left of the old. */
+  #restartClock(before: number): void {
+    const beat = this.#entered ? this.#step?.view.beat : null;
+    const clock = this.#clock;
+    if (beat?.type !== "choice" || beat.limit === undefined || this.#fallback() !== null) return;
+    const part = clock === null ? 1 : clock.left / clock.total;
+    // One that no longer counts, as an option was chosen, does not start again.
+    if (clock === null && before > 0) return;
+    this.decided();
+    this.#time.set(null);
+    this.#startClock(beat, part);
+  }
+
   async #runFunction(call: CallBeat, turn: number): Promise<void> {
     const name = call.target;
     const run = this.custom.functions.get(name);
@@ -1022,18 +1184,14 @@ export class Player {
 
   // Waiting
 
-  /** Time stands still while a menu page or a question covers the story. */
+  /** Time stands still while something covers the story. */
   #pagesClosed(): Promise<void> | undefined {
-    if (!this.#covered) return undefined;
+    if (!this.covered()) return undefined;
     return new Promise((resolve) => this.#closed.push(resolve));
   }
 
-  get #covered(): boolean {
-    return this.#page() !== null || this.#question() !== null;
-  }
-
   #release(): void {
-    if (this.#covered) return;
+    if (this.covered()) return;
     for (const resolve of this.#closed.splice(0)) resolve();
   }
 

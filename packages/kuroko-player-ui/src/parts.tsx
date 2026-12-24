@@ -82,6 +82,7 @@ export type QuickName =
   | "auto"
   | "skip"
   | "backlog"
+  | "glossary"
   | "hide"
   | "settings";
 
@@ -97,6 +98,7 @@ export function quickActions(player: Player): (Action & { id: QuickName })[] {
     action(player, "auto", t("quick.auto"), () => player.toggleAuto(), { on: player.auto() }),
     action(player, "skip", t("quick.skip"), () => player.toggleSkip(), { on: player.skipping() }),
     open(player, "backlog"),
+    ...(player.game().glossary ? [action(player, "glossary", t("quick.glossary"), () => player.openGlossary())] : []),
     action(player, "hide", t("quick.hide"), () => player.toggleHidden()),
     open(player, "settings", t("quick.settings")),
   ];
@@ -106,6 +108,7 @@ export function quickActions(player: Player): (Action & { id: QuickName })[] {
 /** The pages of the menu, where it is open now. */
 export function menuPages(player: Player): (Action & { id: PageName })[] {
   const story: PageName[] = player.screen() === "story" ? ["save", "load", "backlog", "settings"] : ["load", "settings"];
-  const pages: PageName[] = player.game().gallery ? [...story, "gallery"] : story;
+  const { gallery, glossary } = player.game();
+  const pages: PageName[] = [...story, ...(gallery ? (["gallery"] as const) : []), ...(glossary ? (["glossary"] as const) : [])];
   return pages.map((page) => open(player, page)) as (Action & { id: PageName })[];
 }

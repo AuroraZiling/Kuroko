@@ -174,5 +174,20 @@
   "settings.pack.other_game": "Not used: it is for another game.",
   "settings.pack.other_version": "Not used: it is for another version of this game.",
   "settings.pack.newer": "Not used: it needs a newer version of this game.",
-  "settings.pack.broken": "Not used: it is damaged. Get it again."
+  "settings.pack.broken": "Not used: it is damaged. Get it again.",
+  "page.glossary": "Glossary",
+  "quick.glossary": "Terms",
+  "story.timeLeft": "%{count} s left to choose",
+  "glossary.empty": "You have not met any of these words yet.",
+  "glossary.nothing": "Nothing is written here yet.",
+  "glossary.back": "Back to the last entry",
+  "glossary.previous": "Previous entry",
+  "glossary.next": "Next entry",
+  "glossary.close": "Close the entry",
+  "settings.choiceTime": "Time for choices",
+  "settings.choiceTime.1": "As in the game",
+  "settings.choiceTime.2": "Twice",
+  "settings.choiceTime.4": "Four times",
+  "settings.choiceTime.0": "No limit",
+  "keys.glossary": "Explain the words of a line"
 }

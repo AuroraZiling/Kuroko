@@ -35,6 +35,10 @@ export interface GameInfo {
   cast: { id: string; name: string; color: string }[];
   voiced: boolean;
   gallery: boolean;
+  /** There are words to look up. */
+  glossary: boolean;
+  /** A menu gives the player only so much time. */
+  timed: boolean;
   /** What lies beside the game to change it or add to it, used or not. */
   packs: PackState[];
   /** The game says where newer versions of it are. */
@@ -76,6 +80,11 @@ export interface ThemeInfo {
   boxes: Boxes;
   /** Other families or font files the player can read the story in. */
   reader_fonts: string[];
+  /** What scripts set words in with `{font=<name>}`: families or font files, by name. */
+  fonts: { [name: string]: string };
+  /** Where the face of who speaks stands beside the words, and how large it is. */
+  face_side: "left" | "right";
+  face_size_px: number;
   /** Under what is said. */
   shadow: { color: string; x: number; y: number; blur: number } | null;
   /** Around what is said; never beside a shadow. */
@@ -206,6 +215,12 @@ export interface TextRun {
   shake?: boolean;
   wave?: boolean;
   ruby?: string;
+  bold?: boolean;
+  italic?: boolean;
+  /** One of the theme's `fonts`. */
+  font?: string;
+  /** The entry of the glossary it leads to. */
+  term?: string;
 }
 
 /** Something between two characters; `at` counts Unicode scalar values. */
@@ -215,6 +230,23 @@ export interface Voice {
   key: string;
   path: string | null;
   character: string | null;
+}
+
+/** The face of who speaks, beside what they say. */
+export interface FaceView {
+  /** The character's id. */
+  character: string;
+  expression: string;
+  /** From bottom to top; none means a placeholder. */
+  layers: string[];
+  /** The square of them that is the face; all of it without one. */
+  cut?: {
+    /** Its middle, from 0 to 1 of the picture. */
+    x: number;
+    y: number;
+    /** How high it is, as a part of the picture's height. */
+    size: number;
+  };
 }
 
 /** What is said, and the same in the player's second language where there is one. */
@@ -232,6 +264,7 @@ export interface LineBeat extends Said {
   speaker: Speaker | null;
   marks: TextMark[];
   voice: Voice | null;
+  face?: FaceView;
   /** The story goes on by itself once the line is shown. */
   auto_advance: boolean;
 }
@@ -249,7 +282,11 @@ export interface OptionView extends Said {
 export interface ChoiceBeat {
   type: "choice";
   prompt: PageLine | null;
+  /** The face beside the prompt. */
+  face?: FaceView;
   options: OptionView[];
+  /** How long the player has, before their own setting, and the `index` of the option that is taken then. */
+  limit?: { timeout_ms: number; default: number };
 }
 
 export interface CallBeat {
@@ -335,6 +372,22 @@ export interface Gallery {
   music: Piece[];
   /** How many pieces there are. */
   music_count: number;
+}
+
+/** An entry of the glossary, in the player's language. */
+export interface GlossaryEntry {
+  /** What a run's `term` calls it. */
+  key: string;
+  title: string;
+  /** None while it is still to be written. */
+  paragraphs: TextRun[][];
+}
+
+export interface Glossary {
+  /** Those the player has met, by title. */
+  entries: GlossaryEntry[];
+  /** How many there are. */
+  count: number;
 }
 
 /** A piece of the music room. */
@@ -425,6 +478,8 @@ export interface Session {
   setPreferences(preferences: Preferences): void;
   backlog(): BacklogEntry[];
   gallery(): Gallery;
+  glossary(): Glossary;
+  term(key: string): GlossaryEntry;
   upcoming(): string[];
   variables(): { [name: string]: Json };
   mockReturn(target: string): Json;

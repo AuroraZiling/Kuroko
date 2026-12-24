@@ -5,17 +5,18 @@ import { t } from "nsh/i18n";
 import { headingFont } from "../fonts";
 import { menuPages, OwnPart, partProps } from "../parts";
 import type { PageName, Player } from "../player";
-import type { GalleryView, MenuProps as OwnMenuProps, PastLine, SavedGame } from "../runtime/game-ui";
+import type { GalleryView, GlossaryView, MenuProps as OwnMenuProps, PastLine, SavedGame } from "../runtime/game-ui";
 import { StageRenderer } from "../stage/StageRenderer";
 import { plain } from "../text";
 import { motion } from "../theme";
 import { Button, FrameContext, IconButton, type IconName, InterfaceFrame, Presence, Settle, Tabs, Toaster, useInsets } from "../ui";
 import { Backlog } from "./Backlog";
 import { Gallery } from "./Gallery";
+import { Glossary } from "./Glossary";
 import { Saves, stageOf } from "./Saves";
 import { Settings } from "./Settings";
 
-const ICONS: Readonly<Record<PageName, IconName>> = { save: "save", load: "load", backlog: "backlog", settings: "settings", gallery: "gallery" };
+const ICONS: Readonly<Record<PageName, IconName>> = { save: "save", load: "load", backlog: "backlog", settings: "settings", gallery: "gallery", glossary: "glossary" };
 const nameOf = (page: PageName) => t(`page.${page}`);
 
 export interface MenuProps {
@@ -46,6 +47,8 @@ export function Menu(props: MenuProps) {
         return <Settings player={player} ownWindow={props.ownWindow} />;
       case "gallery":
         return <Gallery player={player} />;
+      case "glossary":
+        return <Glossary player={player} />;
     }
   };
   // Of its own, not read in the dialog: a dialog told again that it is open makes everything in it anew.
@@ -155,6 +158,16 @@ function OwnMenu(props: { player: Player; page: () => PageName; content: () => J
       })),
     };
   };
+  const glossary = (): GlossaryView => {
+    player.view();
+    player.game();
+    const { entries, count } = player.glossary();
+    const keys = entries.map(({ key }) => key);
+    return {
+      count,
+      entries: entries.map(({ key, title, paragraphs }) => ({ title, text: paragraphs.map(plain), open: () => player.look(key, keys) })),
+    };
+  };
   const actions: Pick<OwnMenuProps, "close" | "toTitle" | "save" | "load" | "remove" | "mark" | "playMusic" | "setPreferences"> = {
     close: () => player.closePage(),
     toTitle: () => player.askTitle(),
@@ -176,6 +189,7 @@ function OwnMenu(props: { player: Player; page: () => PageName; content: () => J
       saves={saves}
       backlog={backlog}
       gallery={gallery}
+      glossary={glossary}
       playing={() => player.music()?.key ?? null}
       preferences={() => player.preferences()}
     />

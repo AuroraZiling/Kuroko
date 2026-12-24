@@ -3,7 +3,7 @@ import { t } from "nsh/i18n";
 
 import type { Player } from "../player";
 import type { BacklogEntry } from "../runtime/protocol";
-import { readerFont } from "../story/look";
+import { plainLook } from "../story/look";
 import { RichText } from "../story/RichText";
 import { Subtitle } from "../story/Subtitle";
 import { plain } from "../text";
@@ -16,7 +16,7 @@ function Entry(props: { player: Player; entry: BacklogEntry }) {
   const { player } = props;
   const frame = FrameContext();
   const size = () => SIZE * player.textScale;
-  const look = () => ({ font: readerFont(player) });
+  const look = () => plainLook(player);
   const entry = () => props.entry;
   const says = () => plain(entry().runs);
   return (
@@ -31,7 +31,14 @@ function Entry(props: { player: Player; entry: BacklogEntry }) {
         <Each of={[entry()]} key={(item) => item.runs}>
           {(item) => (
             <>
-              <RichText runs={item().runs} size={size()} lineHeight={1.55} color="text-foreground" look={look()} />
+              <RichText
+                runs={item().runs}
+                size={size()}
+                lineHeight={1.55}
+                color="text-foreground"
+                look={look()}
+                onTerm={(key) => player.look(key)}
+              />
               <Subtitle runs={item().subtitle} size={size()} color="text-muted-foreground" look={look()} />
             </>
           )}

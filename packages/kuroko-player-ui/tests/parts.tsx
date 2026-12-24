@@ -48,6 +48,7 @@ function DialogueBox(props: DialogueProps) {
       <Text class="text-card-foreground">{`${props.speaker()?.name ?? "Narrator"} (${props.finished() ? "over" : "speaking"}, ${props.text().length})`}</Text>
       <Text class="text-card-foreground">{`${props.read() ? "known" : "new"}, ${props.opacity()}`}</Text>
       {props.words({ color: "text-card-foreground", size: 30, mark: false })}
+      <If when={props.face()}>{(draw) => <View testID="own-face">{draw()(90)}</View>}</If>
       <View class="flex-row gap-2" style={{ pointerEvents: "box-none" }}>
         <Each of={props.actions()} key={(action) => action.id}>
           {(action) => <Does action={action()} />}
@@ -60,11 +61,13 @@ function DialogueBox(props: DialogueProps) {
 function ChoiceList(props: ChoiceProps) {
   return (
     <View class="absolute right-10 top-10 gap-2">
+      <If when={props.time()}>{(time) => <Text class="text-foreground">{`own clock ${time().seconds}`}</Text>}</If>
       {props.options.map((option) => (
         <Button accessibilityLabel={`own ${option.text}`} disabled={!option.enabled} onPress={option.choose} class="bg-card p-3">
           {option.words({ color: "text-card-foreground" })}
           {option.hint !== null && <Text class="text-muted-foreground">{option.hint}</Text>}
           {option.chosen && <Text class="text-muted-foreground">{`${option.text}, as before`}</Text>}
+          {option.fallback && <Text class="text-muted-foreground">{`${option.text}, at the end`}</Text>}
         </Button>
       ))}
     </View>
@@ -113,6 +116,14 @@ function GameMenu(props: MenuProps) {
           )}
         </Each>
         <Text class="text-foreground">{`${props.gallery().endings.length} endings`}</Text>
+        <Text class="text-foreground">{`${props.glossary().entries.length} of ${props.glossary().count} words`}</Text>
+        <Each of={props.glossary().entries} key={(entry) => entry.title}>
+          {(entry) => (
+            <Button accessibilityLabel={`own entry ${entry().title}`} onPress={() => entry().open()}>
+              <Text class="text-foreground">{`${entry().title}: ${entry().text.join(" / ")}`}</Text>
+            </Button>
+          )}
+        </Each>
       </If>
     </View>
   );

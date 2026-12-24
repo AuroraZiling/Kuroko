@@ -10,8 +10,9 @@ import { plain } from "../text";
 import { motion } from "../theme";
 import { FrameContext, Icon, useSounds } from "../ui";
 import { BoxPicture, edgeOf } from "./BoxPicture";
+import { Countdown } from "./Countdown";
 import { blur, boxHeight, placeOf } from "./Dialogue";
-import { readerFont } from "./look";
+import { plainLook } from "./look";
 import { RichText } from "./RichText";
 import { Subtitle } from "./Subtitle";
 
@@ -19,7 +20,7 @@ import { Subtitle } from "./Subtitle";
 function OptionWords(props: { player: Player; option: OptionView; style?: WordsStyle; centered?: boolean }) {
   const size = () => (props.style?.size ?? props.player.game().theme.dialogue_font_size * 0.92) * props.player.textScale;
   const place = () => (props.centered ? "text-center" : "");
-  const look = () => ({ font: readerFont(props.player) });
+  const look = () => plainLook(props.player);
   return (
     <>
       <RichText
@@ -107,7 +108,7 @@ const menuOf = (player: Player) => {
 };
 
 /** What lies over the story takes the keys. */
-const covered = (player: Player) => player.page() !== null || player.question() !== null || player.hidden();
+const covered = (player: Player) => player.covered() || player.hidden();
 
 /** Has the keys 1 to 9 choose from `options`. */
 function bindNumbers(player: Player, options: readonly OptionView[], choose: (option: OptionView) => void): void {
@@ -136,10 +137,11 @@ export function Choices(props: ChoicesProps) {
         enabled: option.enabled,
         hint: option.hint,
         chosen: option.chosen,
+        fallback: option.index === choice.limit?.default,
         choose: () => choose(option),
       }),
     );
-    return <Own {...own} options={options} />;
+    return <Own {...own} options={options} time={() => player.time()} />;
   };
   return (
     <OwnPart player={player} part="choices" fallback={() => <Options {...props} inline={false} />}>
@@ -161,10 +163,13 @@ function Options(props: ChoicesProps) {
     return placeOf(player, frame().compact) === "bottom" ? { top: 0, bottom: taken } : { top: taken, bottom: 0 };
   };
   const menu = (choice: ChoiceBeat) => {
-    const chosen = signal<number | null>(null);
+    const picked = signal<number | null>(null);
+    /** What the player chose, or what is taken as their time is over. */
+    const chosen = () => picked() ?? player.fallback();
     const choose = (option: OptionView) => {
       if (chosen() !== null || !option.enabled) return;
-      chosen.set(option.index);
+      picked.set(option.index);
+      player.decided();
       player.sound("press");
       // The chosen option stays a moment while the others leave.
       setTimeout(() => beat() === choice && player.choose(option.index), motion.base);
@@ -194,6 +199,7 @@ function Options(props: ChoicesProps) {
         class="w-full max-w-160 gap-3 self-center"
         style={{ pointerEvents: chosen() === null ? "box-none" : "none" }}
       >
+        <If when={player.time()}>{(time) => <Countdown time={time()} />}</If>
         <Each of={choice.options} key={(option) => option.index}>
           {(option, position) => (
             <Option

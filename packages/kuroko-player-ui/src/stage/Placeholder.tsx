@@ -109,6 +109,52 @@ export function SpritePlaceholder(props: SpritePlaceholderProps) {
   );
 }
 
+export interface FacePlaceholderProps {
+  name: string;
+  color: string;
+  expression: string;
+  /** How wide and high it is, in points. */
+  size: number;
+}
+
+/** A face that has no picture yet, beside what they say. */
+export function FacePlaceholder(props: FacePlaceholderProps) {
+  const unit = () => props.size / 100;
+  const color = () => props.color;
+  const line = () => Math.max(1, unit() * 1.2);
+  return (
+    <View
+      class="flex-1 items-center overflow-hidden rounded-(--radius)"
+      style={{ borderWidth: line(), borderColor: color(), backgroundColor: darken(color(), 0.2) }}
+    >
+      <View
+        style={{
+          width: unit() * 42,
+          height: unit() * 42,
+          marginTop: unit() * 12,
+          borderRadius: unit() * 21,
+          backgroundColor: darken(color(), 0.52),
+        }}
+      />
+      <View
+        class="flex-1 items-center justify-end"
+        style={{
+          width: unit() * 84,
+          marginTop: unit() * 4,
+          paddingBottom: unit() * 8,
+          borderTopLeftRadius: unit() * 40,
+          borderTopRightRadius: unit() * 40,
+          backgroundColor: darken(color(), 0.38),
+        }}
+      >
+        <Text class="font-semibold text-stage-foreground" style={{ fontSize: Math.max(10, unit() * 11), numberOfLines: 1 }}>
+          {props.expression}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
 function FigurePlaceholder(props: SpritePlaceholderProps) {
   const unit = () => props.height / 100;
   const color = () => props.character.color;

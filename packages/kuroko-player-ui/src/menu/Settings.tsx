@@ -3,7 +3,7 @@ import { currentWindow } from "nsh/desktop";
 import { t } from "nsh/i18n";
 
 import { familyOf, fontName } from "../fonts";
-import { isFree, type KeyEntry, keyName, keyOf, KEYS, shares, withKey } from "../keys";
+import { isFree, type KeyEntry, keyName, keyOf, keysOf, shares, withKey } from "../keys";
 import type { Player } from "../player";
 import type { Preferences } from "../runtime/protocol";
 import { HAS_WINDOWS } from "../system";
@@ -31,6 +31,9 @@ const VOLUMES: readonly VolumeKey[] = ["master_volume", "bgm_volume", "bgs_volum
 const NONE = "";
 /** What a player calls the fonts that every system has. */
 const FONTS = { sans: "settings.sans", serif: "settings.serif", mono: "settings.mono" } as const;
+
+/** The time for a choice, as multiples of the script's; 0 is as long as they like. */
+const TIMES = [1, 2, 4, 0] as const;
 
 /** The heights a window can have, for a stage that fills it. */
 const HEIGHTS = [720, 900, 1080, 1440, 1800, 2160];
@@ -79,6 +82,7 @@ function Display(props: { player: Player }) {
 function Keys(props: { player: Player }) {
   const { player } = props;
   const preferences = () => player.preferences();
+  const entries = keysOf(player.game());
   /** The key that was not taken, and by what. */
   const refused = signal<{ entry: KeyEntry; key: string } | null>(null);
   const change = (entry: KeyEntry, key: string) => {
@@ -92,13 +96,13 @@ function Keys(props: { player: Player }) {
   const warning = (entry: KeyEntry) => {
     const not = refused();
     if (not?.entry === entry) return t("settings.keyKept", { key: keyName(not.key) });
-    const others = shares(preferences(), entry);
+    const others = shares(preferences(), entry, entries);
     return others.length > 0 ? t("settings.keyShared", { actions: others.map((other) => t(`keys.${other}`)).join(", ") }) : undefined;
   };
   return (
     <Section title={t("settings.keys")}>
       <Text class="py-1 text-sm text-muted-foreground">{t("settings.keysHint")}</Text>
-      {KEYS.map((entry) => (
+      {entries.map((entry) => (
         <KeyField
           label={t(`keys.${entry.action}`)}
           value={keyOf(preferences(), entry)}
@@ -153,7 +157,7 @@ export function Settings(props: { player: Player; ownWindow: boolean }) {
   const frame = FrameContext();
   const preferences = () => player.preferences();
   const change = (change: Partial<Preferences>) => player.setPreferences(change);
-  const { cast, voiced, languages, theme } = player.game();
+  const { cast, voiced, languages, theme, timed } = player.game();
   const sounds = Object.keys(theme.sounds).length > 0;
 
   const volume = (label: () => string, value: () => number, set: (value: number) => void) => (
@@ -219,6 +223,14 @@ export function Settings(props: { player: Player; ownWindow: boolean }) {
         checked={preferences().autosave}
         onChange={(autosave) => change({ autosave })}
       />
+      {timed && (
+        <Choice
+          label={t("settings.choiceTime")}
+          options={TIMES.map((time) => ({ value: String(time), title: t(`settings.choiceTime.${time}`) }))}
+          value={String(preferences().choice_time)}
+          onChange={(time) => change({ choice_time: Number(time) })}
+        />
+      )}
     </Section>
   );
 

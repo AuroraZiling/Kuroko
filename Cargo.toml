@@ -13,6 +13,7 @@ publish = false
 # Kuroko crates
 kuroko-audio = { path = "crates/kuroko-audio" }
 kuroko-files = { path = "crates/kuroko-files" }
+kuroko-input = { path = "crates/kuroko-input" }
 kuroko-project = { path = "crates/kuroko-project" }
 kuroko-runtime = { path = "crates/kuroko-runtime" }
 kuroko-script = { path = "crates/kuroko-script" }
@@ -58,6 +59,9 @@ serde-saphyr = { version = "3.1", default-features = false, features = ["deseria
 
 # Audio: OGG, MP3, WAV and FLAC through Symphonia
 kira = { version = "0.12", default-features = false, features = ["cpal", "mp3", "ogg", "vorbis", "flac", "wav", "pcm"] }
+
+# Game controllers of desktops
+gilrs = "0.11"
 
 # Exports: pictures as WebP, and the signatures of packs, updates and players
 ed25519-dalek = "3"

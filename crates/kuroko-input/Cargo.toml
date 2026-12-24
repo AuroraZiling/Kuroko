@@ -1,0 +1,19 @@
+[package]
+name = "kuroko-input"
+description = "Game controllers for Kuroko's player: what is pressed on them, the same on every system."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true
+
+# A browser hands its controllers to the page.
+[target.'cfg(any(windows, target_os = "macos", target_os = "linux"))'.dependencies]
+gilrs.workspace = true
+thiserror.workspace = true

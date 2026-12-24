@@ -23,6 +23,7 @@ mod extensions;
 mod freeze;
 mod glossary;
 mod graph;
+mod layout;
 mod locals;
 mod lore;
 mod manifest;
@@ -43,6 +44,7 @@ pub use crate::{
     freeze::{FrozenScene, freeze_ids},
     glossary::GlossaryEntry,
     graph::{Edge, EdgeKind, EndingRef, Node, NodeId, Scenery, StoryGraph},
+    layout::{Layout, Spacing},
     lore::LoreEntry,
     manifest::{
         AudioSettings, CgGroup, FitMode, GallerySettings, LOCAL_PREFIX, Locales, Manifest,

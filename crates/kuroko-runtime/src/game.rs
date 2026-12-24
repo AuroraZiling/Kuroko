@@ -113,6 +113,8 @@ pub struct GameInfo {
     pub locale: String,
     /// The language the story is told in.
     pub language: String,
+    /// The words the game has for the menus in that language, by key.
+    pub menu: BTreeMap<String, String>,
     /// The languages it can be told in, the scripts' first.
     pub languages: Vec<LanguageInfo>,
     /// The logical stage.
@@ -135,8 +137,11 @@ pub struct GameInfo {
     pub cast: Vec<CastInfo>,
     /// Whether there are voice files.
     pub voiced: bool,
-    /// Whether there is anything for the gallery: CGs, endings or music.
+    /// Whether there is anything for the gallery: CGs, endings, music or scenes
+    /// to read again.
     pub gallery: bool,
+    /// Whether there is a map of the story.
+    pub flowchart: bool,
     /// Whether there are words to look up.
     pub glossary: bool,
     /// Whether a menu gives the player only so much time.
@@ -168,7 +173,7 @@ pub struct StageInfo {
 }
 
 /// A character, as the settings list them.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct CastInfo {
     /// The id.
     pub id: String,
@@ -176,6 +181,8 @@ pub struct CastInfo {
     pub name: String,
     /// The nameplate's color.
     pub color: String,
+    /// Where a bubble points to on their sprite, from 0 at its left and top to 1.
+    pub bubble: (f64, f64),
 }
 
 impl Game {
@@ -327,6 +334,15 @@ impl Game {
         game
     }
 
+    /// The words the game has for the menus in `language`, by key.
+    pub fn menu_words(&self, language: &str) -> BTreeMap<String, String> {
+        let translation = self.story.project().translation(language).into_iter();
+        let words = translation.flat_map(kuroko_project::Translation::menu_words);
+        words
+            .map(|(key, text)| (key.to_owned(), text.to_owned()))
+            .collect()
+    }
+
     /// What the player shows of the game, in the words of its scripts.
     pub fn info(&self) -> GameInfo {
         let project = self.story.project();
@@ -342,6 +358,7 @@ impl Game {
             id: card.id.clone(),
             name: card.name.clone(),
             color: card.theme_color.clone(),
+            bubble: card.bubble_point(),
         });
         GameInfo {
             id: manifest.id.clone(),
@@ -349,6 +366,7 @@ impl Game {
             version: manifest.version.clone(),
             locale: manifest.locales.default.clone(),
             language: manifest.locales.default.clone(),
+            menu: self.menu_words(&manifest.locales.default),
             languages: languages.collect(),
             stage: StageInfo {
                 width: manifest.stage.width,
@@ -368,7 +386,9 @@ impl Game {
                 .any(|path| path.starts_with("assets/audio/voice/")),
             gallery: !self.story.gallery().is_empty()
                 || !self.story.endings().is_empty()
+                || !manifest.replays.is_empty()
                 || self.music().next().is_some(),
+            flowchart: manifest.flowchart.is_on(),
             glossary: !project.glossary.is_empty(),
             timed: self.story.timed(),
             packs: self.packs.clone(),

@@ -2,7 +2,7 @@
 
 use std::{collections::BTreeMap, time::Duration};
 
-use kuroko_vm::VmError;
+use kuroko_vm::{Visits, VmError};
 use nsh_core::{JsonValue, element::Later, prelude::*, storage::Storage, time::unix_ms};
 use serde::{Serialize, de::DeserializeOwned};
 
@@ -235,6 +235,35 @@ impl KurokoSession {
         json(&self.player.backlog())
     }
 
+    /// The map of the story as far as the player may see it, or `null` in a
+    /// game without one.
+    pub fn story_map(&self) -> JsonValue {
+        json(&self.player.story_map())
+    }
+
+    /// Goes back to the last visit to `part`, the `id` of a part of the map.
+    pub fn revisit(&mut self, part: String) -> Result<JsonValue, String> {
+        result(self.player.revisit(&part))
+    }
+
+    /// Reads a scene of the gallery again, by its place in `replays`. The story
+    /// waits, and nothing that happens there is kept.
+    pub fn replay(&mut self, replay: u32) -> Result<JsonValue, String> {
+        result(self.player.replay(replay as usize, unix_ms() as u64 as u32))
+    }
+
+    /// Whether a scene of the gallery is being read again.
+    #[getter]
+    pub fn replaying(&self) -> bool {
+        self.player.replaying()
+    }
+
+    /// Goes back from a replay to where the story waits, or gives `null` when
+    /// that is the title screen: then call `title`.
+    pub fn end_replay(&mut self) -> JsonValue {
+        json(&self.player.end_replay())
+    }
+
     /// The CGs, the endings and the music, and which of them the player has
     /// found.
     pub fn gallery(&self) -> JsonValue {
@@ -284,6 +313,8 @@ impl KurokoSession {
         let Some(profile) = Storage::get_item(&keys.profile()) else {
             return true;
         };
+        let visits = Storage::get_item(&keys.visits());
+        let visits = visits.and_then(|visits| save::read_visits(&visits));
         let whole = this.with_mut(|session| session.player.restore(&profile));
         if !whole {
             let key = keys.damaged_profile();
@@ -292,22 +323,33 @@ impl KurokoSession {
                 log::error!("the damaged profile was not kept: {error}");
             }
         }
+        if let Some(visits) = visits {
+            this.with_mut(|session| session.player.restore_visits(visits));
+        }
         whole
     }
 
     /// Keeps the player's profile on the device, if it changed.
     pub async fn flush(this: Instance<Self>) -> Result<(), String> {
-        let (key, profile) = this.with_mut(|session| {
-            let profile = session.player.take_profile();
-            (session.player.keys().profile(), profile)
+        let (keys, profile, visits) = this.with_mut(|session| {
+            let player = &mut session.player;
+            let (profile, visits) = (player.take_profile(), player.take_visits());
+            (player.keys().clone(), profile, visits)
         });
-        let Some(profile) = profile else {
-            return Ok(());
-        };
-        Storage::set_item(key, profile).map_err(|error| {
+        if let Some(profile) = profile
+            && let Err(error) = Storage::set_item(keys.profile(), profile)
+        {
             this.with_mut(|session| session.player.keep_profile());
-            message(error)
-        })
+            return Err(message(error));
+        }
+        if let Some(visits) = visits
+            && let Some(visits) = pack_visits(visits).await
+            && let Err(error) = Storage::set_item(keys.visits(), visits)
+        {
+            // The saves need the room more, and what is there is older.
+            log::warn!("the ways back from the map are not kept: {error}");
+        }
+        Ok(())
     }
 
     /// Saves the current beat in `slot`; what the slot then shows, or `null`
@@ -477,7 +519,13 @@ fn unlocked(keys: &Keys, slot: &str) -> Result<(), String> {
 /// Writes a save, and says whether the device had room for it.
 fn keep(keys: &Keys, slot: &str, stored: &StoredSave) -> Result<bool, String> {
     let text = stored.write().map_err(message)?;
-    let kept = Storage::set_item(keys.save(slot), text);
+    let (key, visits) = (keys.save(slot), keys.visits());
+    let mut kept = Storage::set_item(key.clone(), text.clone());
+    if kept.is_err() && Storage::get_item(&visits).is_some() {
+        // A save is worth more than the ways back from the map.
+        Storage::remove_item(&visits);
+        kept = Storage::set_item(key, text);
+    }
     if let Err(error) = &kept {
         log::warn!("slot {slot}: {error}");
     }
@@ -512,6 +560,17 @@ fn import(keys: &Keys, game: &str, text: &str, slots: &[String]) -> Result<Impor
         added: new.len(),
         known,
     })
+}
+
+/// Packs the visits, which may be many, where nobody waits for it.
+#[cfg(not(target_arch = "wasm32"))]
+async fn pack_visits(visits: Visits) -> Option<String> {
+    blocking(move || save::write_visits(visits)).await.ok()?
+}
+
+#[cfg(target_arch = "wasm32")]
+async fn pack_visits(visits: Visits) -> Option<String> {
+    save::write_visits(visits)
 }
 
 #[cfg(target_arch = "wasm32")]

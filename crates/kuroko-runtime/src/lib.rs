@@ -16,11 +16,13 @@ mod language;
 mod link;
 #[cfg(not(target_arch = "wasm32"))]
 mod packs;
+mod pads;
 mod player;
 mod remote;
 mod save;
 mod session;
 mod sound;
+mod speech;
 
 use nsh_core::prelude::*;
 
@@ -30,6 +32,7 @@ pub use crate::{
         PackProblemKind, PackState, StageInfo,
     },
     link::{KurokoLink, STUDIO_VARIABLE},
+    pads::KurokoPads,
     player::{
         Click, EndingEntry, Frame, Gallery, GalleryEntry, GalleryGroup, Glossary, InterfaceSound,
         MusicEntry, Player, RemoteError, Step,
@@ -37,6 +40,7 @@ pub use crate::{
     remote::{COMMAND_EVENT, REPORT_EVENT, RemoteCommand, RemoteEvent},
     save::{Import, Mark, SaveError, SaveInfo, StoredSave},
     session::KurokoSession,
+    speech::KurokoSpeech,
 };
 
 /// What TSX imports from `kuroko/runtime`.
@@ -44,6 +48,8 @@ pub use crate::{
 fn native(registry: &mut Registry) {
     registry.class::<KurokoSession>();
     registry.class::<KurokoLink>();
+    registry.class::<KurokoPads>();
+    registry.class::<KurokoSpeech>();
     #[cfg(not(target_arch = "wasm32"))]
     {
         use kuroko_stage_gpu::{STAGE_VIEW, StageView};

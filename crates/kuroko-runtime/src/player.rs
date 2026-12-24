@@ -6,8 +6,8 @@ use kuroko_audio::AudioBusConfig;
 use kuroko_project::{AssetKind, MatchLevel, Sounds, TITLE_KEY};
 use kuroko_vm::{
     AudioCommand, BacklogEntry, Beat, Decision, EntryView, Interrupt, MusicPiece, PersistentStore,
-    Preferences, SavedBeat, StageCue, StageFrame, StageSnapshot, Transition, View, Vm, VmError,
-    VoiceView,
+    Preferences, ReplayView, SavedBeat, StageCue, StageFrame, StageSnapshot, StoryMap, Transition,
+    View, Visits, Vm, VmError, VoiceView,
 };
 use serde::{Deserialize, Serialize};
 
@@ -34,6 +34,9 @@ const MOST_TIME: f64 = 10.0;
 pub struct Player {
     game: Game,
     vm: Vm,
+    /// The player's own playthrough and profile while a scene is replayed in
+    /// `vm`.
+    aside: Option<Box<Vm>>,
     sound: Sound,
     /// The files of the interface's sounds.
     sounds: Sounds,
@@ -49,6 +52,8 @@ pub struct Player {
     kept: Option<(SavedBeat, Vec<Decision>)>,
     /// The profile changed since it was last handed out for storing.
     dirty: bool,
+    /// What [`Visits::changes`] was when they were.
+    visits: u32,
     /// Whether the current beat was reached the way the story goes.
     exact: bool,
 }
@@ -106,6 +111,8 @@ pub enum Click {
 /// What the gallery shows.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Gallery {
+    /// The scenes that can be read again, those not open yet included.
+    pub replays: Vec<ReplayView>,
     /// The CGs, in script order.
     pub images: Vec<GalleryEntry>,
     /// The CGs as the gallery lays them out. Every one is in exactly one group.
@@ -197,7 +204,9 @@ impl Player {
             scene: None,
             kept: None,
             dirty: false,
+            visits: 0,
             exact: true,
+            aside: None,
             vm,
             game,
         }
@@ -213,6 +222,11 @@ impl Player {
         &self.vm
     }
 
+    /// The VM with the player's own playthrough and profile.
+    fn own(&self) -> &Vm {
+        self.aside.as_deref().unwrap_or(&self.vm)
+    }
+
     /// What the player shows of the game, in their language.
     pub fn info(&self) -> GameInfo {
         let mut info = self.game.info();
@@ -224,6 +238,7 @@ impl Player {
         let known = |tag: &&String| info.languages.iter().any(|known| known.tag == **tag);
         if let Some(language) = chosen.filter(known) {
             info.language.clone_from(language);
+            info.menu = self.game.menu_words(language);
         }
         info
     }
@@ -268,6 +283,9 @@ impl Player {
     /// Shows the title screen: ends the story and plays the title's music.
     pub fn title(&mut self) -> Vec<AudioCommand> {
         let story = Arc::clone(&self.game.story);
+        if let Some(own) = self.aside.take() {
+            self.vm = *own;
+        }
         let persistent = std::mem::take(self.vm.persistent_mut());
         self.vm = Vm::new(story, persistent);
         self.exact = true;
@@ -291,6 +309,7 @@ impl Player {
 
     /// Starts a new game with the `@random` numbers that `seed` leads to.
     pub fn start_with(&mut self, seed: u32) -> Result<Step, VmError> {
+        self.not_replaying("start a new game")?;
         let transition = self.vm.start_with(seed)?;
         Ok(self.arrive(transition))
     }
@@ -349,6 +368,7 @@ impl Player {
 
     /// Goes on from a save.
     pub fn load(&mut self, stored: &StoredSave) -> Result<Step, VmError> {
+        self.not_replaying("load")?;
         let outcome = self.vm.load(&stored.save)?;
         self.exact = true;
         self.keep(stored);
@@ -357,10 +377,84 @@ impl Player {
         Ok(step)
     }
 
+    /// The map of the story, as far as the player may see it. `None` in a game
+    /// without one.
+    pub fn story_map(&self) -> Option<StoryMap> {
+        self.own().story_map()
+    }
+
+    /// Goes back to the last visit to `part`, a
+    /// [`MapPart::id`](kuroko_vm::MapPart::id), as if a save made there was
+    /// loaded.
+    pub fn revisit(&mut self, part: &str) -> Result<Step, VmError> {
+        self.not_replaying("go back")?;
+        let outcome = self.vm.revisit(part)?;
+        self.exact = true;
+        self.kept = None;
+        let mut step = self.arrive(outcome.transition);
+        step.level = Some(outcome.level);
+        Ok(step)
+    }
+
+    /// Reads the scene at this place of [`Gallery::replays`] again. The story
+    /// waits meanwhile, and nothing that happens there is kept: neither what it
+    /// changes nor what it finds. See [`end_replay`](Self::end_replay).
+    pub fn replay(&mut self, replay: usize, seed: u32) -> Result<Step, VmError> {
+        let missing = || VmError::UnknownAnchor(format!("the replay {replay}"));
+        let mut vm = self.own().replay(replay).ok_or_else(missing)?;
+        let transition = vm.start_with(seed)?;
+        let own = std::mem::replace(&mut self.vm, vm);
+        self.aside.get_or_insert_with(|| Box::new(own));
+        let mut step = self.arrive(transition);
+        step.autosave = false;
+        Ok(step)
+    }
+
+    /// Whether a scene is being read again.
+    pub fn replaying(&self) -> bool {
+        self.aside.is_some()
+    }
+
+    /// Goes back from a replay to where the player was in the story. `None` when
+    /// that was the title screen: then call [`title`](Self::title).
+    pub fn end_replay(&mut self) -> Option<Step> {
+        let own = *self.aside.take()?;
+        let replay = std::mem::replace(&mut self.vm, own);
+        if matches!(self.vm.view().beat, Beat::Ready) {
+            return None;
+        }
+        let transition = self.vm.come_back(&replay);
+        Some(self.arrive(transition))
+    }
+
+    /// Ends a replay for a command that puts the story somewhere else.
+    fn drop_replay(&mut self) {
+        if let Some(mut own) = self.aside.take() {
+            own.hear(&self.vm);
+            self.vm = *own;
+        }
+    }
+
+    /// A replay changes nothing the player has, and stays apart from it.
+    fn not_replaying(&self, command: &'static str) -> Result<(), VmError> {
+        let state = "a scene that is replayed";
+        match self.aside {
+            Some(_) => Err(VmError::WrongState { command, state }),
+            None => Ok(()),
+        }
+    }
+
     /// Does what Studio asks. `None` when nothing on stage changes, as when a
     /// project is reloaded on the title screen. Studio's steps are not the
     /// player's: the game does not save for them.
     pub fn remote(&mut self, command: RemoteCommand) -> Result<Option<Step>, RemoteError> {
+        let moves = matches!(
+            command,
+            RemoteCommand::Start | RemoteCommand::Jump { .. } | RemoteCommand::Reload { .. }
+        );
+        if moves {
+            self.drop_replay();
+        }
         let mut step = match command {
             RemoteCommand::Start => self.start()?,
             RemoteCommand::Advance => self.advance()?,
@@ -405,7 +499,7 @@ impl Player {
         let before = self.scene.clone();
         let mut step = self.arrive(transition);
         let menu = matches!(step.view.beat, Beat::Choice(_));
-        step.autosave = menu || self.scene != before;
+        step.autosave = self.aside.is_none() && (menu || self.scene != before);
         step
     }
 
@@ -577,7 +671,7 @@ impl Player {
 
     /// The title screen's music plays before anything is heard.
     fn has_heard(&self, key: &str) -> bool {
-        key == TITLE_KEY || self.vm.persistent().heard_bgm.contains(key)
+        key == TITLE_KEY || self.own().persistent().heard_bgm.contains(key)
     }
 
     /// The settings of the audio layer.
@@ -619,8 +713,12 @@ impl Player {
         preferences.text_speed = preferences.text_speed.clamp(0.0, 1000.0);
         preferences.auto_delay_ms = preferences.auto_delay_ms.min(60_000);
         preferences.choice_time = preferences.choice_time.clamp(0.0, MOST_TIME);
-        self.vm.persistent_mut().preferences = preferences;
-        self.vm.retell();
+        let voicing = &mut preferences.self_voicing;
+        voicing.speed = voicing.speed.clamp(0.5, 3.0);
+        for vm in self.aside.as_deref_mut().into_iter().chain([&mut self.vm]) {
+            vm.persistent_mut().preferences = preferences.clone();
+            vm.retell();
+        }
         self.dirty = true;
         self.sound.configure(self.audio_config());
     }
@@ -654,7 +752,7 @@ impl Player {
 
     /// The CGs and endings, and which of them the player has found.
     pub fn gallery(&self) -> Gallery {
-        let profile = self.vm.persistent();
+        let profile = self.own().persistent();
         let images = self.game.story.gallery().iter().map(|image| {
             let unlocked = profile.unlocked_cgs.contains(&image.key);
             GalleryEntry {
@@ -692,6 +790,7 @@ impl Player {
             }
         });
         Gallery {
+            replays: self.own().replays(),
             groups: self.gallery_groups(),
             images: images.collect(),
             endings: endings.collect(),
@@ -718,7 +817,7 @@ impl Player {
         for group in &self.game.story.project().manifest.gallery.groups {
             let places = group.cgs.iter().filter_map(place);
             let places: Vec<usize> = places.filter(|place| placed.insert(*place)).collect();
-            let unlocked = &self.vm.persistent().unlocked_cgs;
+            let unlocked = &self.own().persistent().unlocked_cgs;
             let seen = places
                 .iter()
                 .any(|place| unlocked.contains(&images[*place].key));
@@ -763,7 +862,26 @@ impl Player {
         if !std::mem::take(&mut self.dirty) {
             return None;
         }
-        serde_json::to_string(self.vm.persistent()).ok()
+        serde_json::to_string(self.own().persistent()).ok()
+    }
+
+    /// Takes what the device has of the last visits to the labels of the story.
+    pub(crate) fn restore_visits(&mut self, visits: Visits) {
+        self.vm.persistent_mut().visits = visits;
+        self.visits = 0;
+    }
+
+    /// The last visits to the labels of the story, if there was one since the
+    /// last time.
+    pub(crate) fn take_visits(&mut self) -> Option<Visits> {
+        let visits = &self.own().persistent().visits;
+        let changes = visits.changes();
+        if changes == self.visits {
+            return None;
+        }
+        let visits = visits.clone();
+        self.visits = changes;
+        Some(visits)
     }
 
     /// Says that what [`take_profile`](Self::take_profile) gave could not be
@@ -774,6 +892,7 @@ impl Player {
 
     /// Saves the current beat.
     pub fn save(&self, timestamp_ms: u64) -> Result<StoredSave, VmError> {
+        self.not_replaying("save")?;
         let save = self.vm.save(kuroko_vm::SaveInfo {
             timestamp_ms,
             thumbnail: None,

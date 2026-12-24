@@ -13,6 +13,7 @@ workspace = true
 [dependencies]
 base64.workspace = true
 kuroko-audio.workspace = true
+kuroko-input.workspace = true
 kuroko-project.workspace = true
 kuroko-vm.workspace = true
 log.workspace = true
@@ -25,6 +26,7 @@ thiserror.workspace = true
 # The web draws its stage with views.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 kuroko-files.workspace = true
+kuroko-speech.workspace = true
 kuroko-stage-gpu.workspace = true
 nsh-gpu.workspace = true
 semver.workspace = true

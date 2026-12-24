@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use base64::{Engine as _, engine::general_purpose::STANDARD_NO_PAD};
-use kuroko_vm::{SAVE_FORMAT, SaveSlot, StageSnapshot};
+use kuroko_vm::{SAVE_FORMAT, SaveSlot, StageSnapshot, Visits};
 use miniz_oxide::{deflate::compress_to_vec_zlib, inflate::decompress_to_vec_zlib_with_limit};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
@@ -14,6 +14,9 @@ const PACKED: &str = "zlib:";
 const EFFORT: u8 = 6;
 /// The largest text a packed save may hold: far more than a device keeps.
 const LARGEST: usize = 64 * 1024 * 1024;
+/// The most the last visits to labels take: a fifth of what a device keeps for
+/// the game, so that they fit beside its saves.
+const LARGEST_VISITS: usize = 1024 * 1024;
 /// The version of a file of saves.
 const FILE_FORMAT: u32 = 1;
 /// The largest file of saves that is read: a device keeps less than that.
@@ -142,8 +145,7 @@ impl StoredSave {
         for earlier in history {
             earlier.retain(|name, value| vars.get(name) != Some(value));
         }
-        let packed = compress_to_vec_zlib(&serde_json::to_vec(&stored)?, EFFORT);
-        Ok(format!("{PACKED}{}", STANDARD_NO_PAD.encode(packed)))
+        Ok(pack(&serde_json::to_vec(&stored)?))
     }
 
     /// Reads what [`write`](Self::write) made, or the JSON alone. The error is
@@ -152,12 +154,7 @@ impl StoredSave {
         let damaged = |error: &dyn std::fmt::Display| SaveError::Damaged(error.to_string());
         let mut stored: Value = match text.strip_prefix(PACKED) {
             None => serde_json::from_str(text),
-            Some(packed) => {
-                let packed = STANDARD_NO_PAD.decode(packed);
-                let packed = packed.map_err(|error| damaged(&error))?;
-                let text = decompress_to_vec_zlib_with_limit(&packed, LARGEST);
-                serde_json::from_slice(&text.map_err(|error| damaged(&error))?)
-            }
+            Some(packed) => serde_json::from_slice(&unpack(packed).map_err(SaveError::Damaged)?),
         }
         .map_err(|error| damaged(&error))?;
         // The format is compared before the rest, so that a newer save is refused
@@ -190,6 +187,37 @@ impl StoredSave {
             locked: self.locked,
         }
     }
+}
+
+/// Packs what the device keeps of something large.
+fn pack(text: &[u8]) -> String {
+    let packed = compress_to_vec_zlib(text, EFFORT);
+    format!("{PACKED}{}", STANDARD_NO_PAD.encode(packed))
+}
+
+/// Unpacks what follows [`PACKED`].
+fn unpack(packed: &str) -> Result<Vec<u8>, String> {
+    let packed = STANDARD_NO_PAD.decode(packed);
+    let packed = packed.map_err(|error| error.to_string())?;
+    decompress_to_vec_zlib_with_limit(&packed, LARGEST).map_err(|error| error.to_string())
+}
+
+/// The last visits to labels as the device keeps them. Where there are too many
+/// for that, the oldest are not among them.
+pub(crate) fn write_visits(mut visits: Visits) -> Option<String> {
+    loop {
+        let text = pack(&serde_json::to_vec(&visits).ok()?);
+        if text.len() <= LARGEST_VISITS || visits.is_empty() {
+            return Some(text);
+        }
+        visits.keep_newest(visits.len() * 3 / 4);
+    }
+}
+
+/// Reads what [`write_visits`] made. `None` when it is damaged or newer: then
+/// nothing is lost but the ways back.
+pub(crate) fn read_visits(text: &str) -> Option<Visits> {
+    Visits::read(&unpack(text.strip_prefix(PACKED)?).ok()?)
 }
 
 /// Whether `slot` is one the game itself writes over: such a save can be
@@ -345,6 +373,11 @@ impl Keys {
         format!("{}:profile:damaged", self.game)
     }
 
+    /// Where the last visits to labels are.
+    pub(crate) fn visits(&self) -> String {
+        format!("{}:visits", self.game)
+    }
+
     pub(crate) fn save(&self, slot: &str) -> String {
         format!("{}:save:{slot}", self.game)
     }
@@ -369,6 +402,21 @@ mod tests {
     /// A save in the middle of a game with this many variables, each with a value
     /// of its own.
     fn save(variables: usize) -> StoredSave {
+        let lines = (0..60).map(|n| format!("@set chapter.variable_0 += {n}\nLine {n}.\n\n"));
+        let mut vm = vm(
+            variables,
+            &format!("## start\n{}", lines.collect::<String>()),
+        );
+        for _ in 0..50 {
+            vm.step_advance().expect("it goes on");
+        }
+        let slot = vm.save(kuroko_vm::SaveInfo::default()).expect("a save");
+        StoredSave::new(slot, &vm.snapshot())
+    }
+
+    /// A game with this many variables, each with a value of its own, at the
+    /// start of `scene`.
+    fn vm(variables: usize, scene: &str) -> Vm {
         let mut random = 7_u64;
         let mut variable = |number: usize| {
             random = random
@@ -384,23 +432,43 @@ mod tests {
         let variables: serde_json::Map<_, _> = (0..variables).map(&mut variable).collect();
         let manifest = json!({
             "schema_version": 1, "id": "a.b", "title": "T", "version": "1", "entry_scene": "a",
-            "variables": variables,
+            "variables": variables, "flowchart": "visited",
         });
-        let lines = (0..60).map(|n| format!("@set chapter.variable_0 += {n}\nLine {n}.\n\n"));
         let source = MemorySource::new()
             .with("kuroko.json", manifest.to_string())
-            .with(
-                "scenes/a.scene.md",
-                format!("## start\n{}", lines.collect::<String>()),
-            );
+            .with("scenes/a.scene.md", scene);
         let story = Story::new(Project::load(&source).expect("a game").project);
         let mut vm = Vm::new(Arc::new(story), PersistentStore::default());
         vm.start().expect("it starts");
-        for _ in 0..50 {
+        vm
+    }
+
+    #[test]
+    fn the_visits_of_a_large_game_fit_beside_its_saves() {
+        // As many labels as a long novel has, each with some change of its own.
+        const LABELS: usize = 1500;
+        let labels = (0..LABELS).map(|n| {
+            format!(
+                "## l{n} | Part {n}\n@set chapter.variable_0 += {n}\n@set chapter.variable_2 = \"{n}\"\n\
+                 @bg place_{n}\n@show rin\n**rin**: This is the {n}th thing that is said.\n\n"
+            )
+        });
+        let scene = format!("## start\n{}", labels.collect::<String>());
+        let mut vm = vm(3000, &scene);
+        while vm.ending().is_none() {
             vm.step_advance().expect("it goes on");
         }
-        let slot = vm.save(kuroko_vm::SaveInfo::default()).expect("a save");
-        StoredSave::new(slot, &vm.snapshot())
+        let visits = vm.persistent().visits.clone();
+        assert_eq!(visits.len(), LABELS);
+        let text = write_visits(visits).expect("packed");
+        assert!(text.len() <= LARGEST_VISITS, "{} bytes", text.len());
+        let read = read_visits(&text).expect("whole");
+        assert_eq!(read.len(), LABELS, "{} bytes", text.len());
+        vm.persistent_mut().visits = read;
+        vm.revisit("a#l700").expect("it is known");
+        let value = vm.vars().get("chapter.variable_2").map(ToString::to_string);
+        assert_eq!(value.as_deref(), Some("700"));
+        assert!(read_visits(&text[..text.len() - 9]).is_none() && read_visits("{}").is_none());
     }
 
     #[test]
@@ -557,6 +625,7 @@ mod tests {
         assert_eq!(keys.slot(&keys.save("3")), Some("3"));
         assert_eq!(keys.slot(&keys.profile()), None);
         assert_eq!(keys.slot(&keys.damaged_profile()), None);
+        assert_eq!(keys.slot(&keys.visits()), None);
         assert_eq!(keys.slot(&Keys::new("com.example.ab").save("3")), None);
     }
 }

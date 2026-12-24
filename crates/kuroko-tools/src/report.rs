@@ -2,9 +2,11 @@
 //! and how it plays. The command prints these with `--json`, and agents get
 //! them from the MCP server.
 
-use std::{path::Path, sync::Arc};
+use std::{collections::BTreeMap, path::Path, sync::Arc};
 
+use anyhow::Context as _;
 use kuroko_project::{Project, StoryGraph, UnresolvedAsset};
+use kuroko_script::ValueType;
 use kuroko_vm::{PlaytestRunner, RouteReport, Story, SweepReport};
 use serde::Serialize;
 use serde_json::Value;
@@ -77,6 +79,41 @@ impl Graph {
     }
 }
 
+/// How to play a game without a window.
+#[derive(Debug, Clone, Default)]
+pub struct Playthrough {
+    /// The options to choose, one per menu; every way is tried without it.
+    pub route: Option<Vec<usize>>,
+    /// What the calls on the route return, in turn, before their mocks.
+    pub returns: Vec<Value>,
+    /// What `@random` gives on the route, in turn, before the lowest it can.
+    pub rolls: Vec<i64>,
+    /// What variables start as, by their names in scripts, instead of what the
+    /// manifest says.
+    pub set: BTreeMap<String, Value>,
+}
+
+/// Lets the variable `path` of `project` start as `value`. Where that is a
+/// string and the variable is something else, the string is read as JSON, as it
+/// comes from a command line.
+fn start_with(project: &mut Project, path: &str, value: Value) -> anyhow::Result<()> {
+    let manifest = &mut project.manifest;
+    let declared = match path.strip_prefix("persistent.") {
+        Some(name) => manifest.persistent_variables.get_mut(name),
+        None => manifest.variables.get_mut(path),
+    };
+    let declared = declared.with_context(|| format!("the game has no variable `{path}`"))?;
+    let expected = declared.value_type;
+    let read = match &value {
+        Value::String(text) if expected != ValueType::String => serde_json::from_str(text).ok(),
+        _ => Some(value.clone()),
+    };
+    let read = read.and_then(|value| serde_json::from_value::<kuroko_script::Value>(value).ok());
+    let read = read.and_then(|value| value.coerce(expected));
+    declared.default = read.with_context(|| format!("`{path}` is {expected}, not `{value}`"))?;
+    Ok(())
+}
+
 /// How a game plays without a window.
 #[derive(Debug, Clone, Serialize)]
 #[serde(untagged)]
@@ -122,17 +159,20 @@ pub struct Sweep {
 }
 
 impl Playtest {
-    /// Plays `game`: by the options of `route`, with calls returning `returns`
-    /// in turn and then their mocks, and `@random` giving `rolls` in turn and
-    /// then the lowest it can; or every way there is.
-    pub fn run(game: Game, route: Option<Vec<usize>>, returns: &[Value], rolls: &[i64]) -> Self {
+    /// Plays `game` in one way or in every way there is. Fails when `how` sets
+    /// a variable that the game does not have, or to what it cannot be.
+    pub fn run(game: Game, how: Playthrough) -> anyhow::Result<Self> {
+        let mut project = game.loaded.project.clone();
+        for (path, value) in how.set {
+            start_with(&mut project, &path, value)?;
+        }
         if !game.report.is_playable() {
-            return Self::Unplayable {
+            return Ok(Self::Unplayable {
                 ok: false,
                 diagnostics: game.errors(),
-            };
+            });
         }
-        Self::play(game.loaded.project, route, returns, rolls)
+        Ok(Self::play(project, how.route, &how.returns, &how.rolls))
     }
 
     fn play(project: Project, route: Option<Vec<usize>>, returns: &[Value], rolls: &[i64]) -> Self {

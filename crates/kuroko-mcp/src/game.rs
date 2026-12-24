@@ -12,7 +12,7 @@ use kuroko_project::{
 };
 use kuroko_tools::{
     Finding, Game, check, import,
-    report::{Check, Graph, Playtest},
+    report::{Check, Graph, Playtest, Playthrough},
 };
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -145,6 +145,11 @@ struct PlaytestRun {
     /// What `@random` gives on the route, in turn, such as `[6, 1]`; those after
     /// it give the lowest they can. Needs `route`.
     rolls: Option<Vec<i64>>,
+    /// What variables start as, by their names in scripts, such as
+    /// `{ "affection.rin": 5 }`, instead of what `kuroko.json` says. Nothing
+    /// is written.
+    #[serde(default)]
+    set: BTreeMap<String, Value>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -596,8 +601,13 @@ fn playtest(dir: &Path, asked: PlaytestRun) -> anyhow::Result<Answer> {
         asked.route.is_some() || (returns.is_empty() && rolls.is_empty()),
         "`returns` and `rolls` go with a `route`"
     );
-    let game = Game::open(dir)?;
-    Answer::new(&Playtest::run(game, asked.route, &returns, &rolls))
+    let how = Playthrough {
+        route: asked.route,
+        returns,
+        rolls,
+        set: asked.set,
+    };
+    Answer::new(&Playtest::run(Game::open(dir)?, how)?)
 }
 
 fn register(dir: &Path, asked: AssetRegister) -> anyhow::Result<Answer> {

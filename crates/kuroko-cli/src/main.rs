@@ -94,6 +94,10 @@ enum Command {
             conflicts_with = "sweep"
         )]
         rolls: Vec<i64>,
+        /// What a variable starts as, such as `affection.rin=5`; may be given
+        /// more than once
+        #[arg(long, value_name = "NAME=VALUE", value_parser = playtest::assignment)]
+        set: Vec<(String, String)>,
         /// Try every option and see which endings can be reached (the default)
         #[arg(long)]
         sweep: bool,
@@ -230,8 +234,9 @@ fn main() -> ExitCode {
             route,
             returns,
             rolls,
+            set,
             sweep: _,
-        } => playtest::run(&output, &dir, route, returns.as_deref(), &rolls),
+        } => playtest::run(&output, &dir, route, returns.as_deref(), rolls, set),
         Command::Render {
             dir,
             scene,

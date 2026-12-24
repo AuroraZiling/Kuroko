@@ -5,7 +5,7 @@ use std::path::Path;
 use anyhow::Context as _;
 use kuroko_tools::{
     Finding, Game,
-    report::{Playtest, Sweep},
+    report::{Playtest, Playthrough, Sweep},
 };
 use kuroko_vm::RouteReport;
 use serde_json::Value;
@@ -17,17 +17,33 @@ pub(crate) fn run(
     dir: &Path,
     route: Option<Vec<usize>>,
     returns: Option<&str>,
-    rolls: &[i64],
+    rolls: Vec<i64>,
+    set: Vec<(String, String)>,
 ) -> anyhow::Result<Outcome> {
     let returns: Vec<Value> = serde_json::from_str(returns.unwrap_or("[]"))
         .context("`--returns` takes a JSON list, such as `[true, 3]`")?;
-    let report = Playtest::run(Game::open(dir)?, route, &returns, rolls);
+    let set = set.into_iter();
+    let how = Playthrough {
+        route,
+        returns,
+        rolls,
+        set: set.map(|(name, value)| (name, value.into())).collect(),
+    };
+    let report = Playtest::run(Game::open(dir)?, how)?;
     output.result(&report, |report| match report {
         Playtest::Unplayable { diagnostics, .. } => output::findings(diagnostics),
         Playtest::Route(route) => describe_route(&route.report),
         Playtest::Sweep(sweep) => describe_sweep(sweep),
     })?;
     Ok(Outcome::of(report.ok()))
+}
+
+/// Reads `name=value`.
+pub(crate) fn assignment(text: &str) -> Result<(String, String), String> {
+    let (name, value) = text
+        .split_once('=')
+        .ok_or("it takes `name=value`, such as `affection.rin=5`")?;
+    Ok((name.trim().to_owned(), value.to_owned()))
 }
 
 fn describe_route(report: &RouteReport) -> String {

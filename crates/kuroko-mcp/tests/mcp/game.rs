@@ -162,6 +162,13 @@ fn the_story_is_played() {
     let named = json!({ "route": [0, 0], "returns": ["Mio"] });
     let route = client.call("playtest_run", named);
     assert_eq!(route["vars"]["player.name"], "Mio");
+    let set = json!({ "route": [0, 0], "set": { "affection.rin": 40 } });
+    let route = client.call("playtest_run", set);
+    let affection = route["vars"]["affection.rin"].as_i64();
+    assert!(
+        affection.is_some_and(|affection| affection >= 40),
+        "{route}"
+    );
 }
 
 #[test]

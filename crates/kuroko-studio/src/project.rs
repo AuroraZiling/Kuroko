@@ -5,12 +5,14 @@ use std::path::{Path, PathBuf};
 use kuroko_project::{AssetKind, BeatAnchor, Dress, Keyframes, PRESETS, ProjectBundle, Theme};
 use kuroko_runtime::{Game, KurokoSession, Player, RemoteCommand};
 use kuroko_script::Shorthands;
+use kuroko_stage_gpu::StageExtras;
 use kuroko_tools::{
     cache, change, import,
     init::{self, Template},
     live::Place,
     player::Target,
 };
+use kuroko_vm::StageSnapshot;
 use nsh_core::{JsonValue, prelude::*};
 use serde::{Serialize, de::DeserializeOwned};
 use serde_json::json;
@@ -263,17 +265,37 @@ impl StudioProject {
         agent::describe(self.workspace.project(), &file, at)
     }
 
-    /// Writes a picture of a part of the window into the game's cache:
-    /// `{ file, width, height }`.
-    pub async fn capture(this: Instance<Self>, part: JsonValue) -> Result<JsonValue, String> {
-        const FILE: &str = "stage.png";
-        let part: Part = parse(part)?;
-        let folder = this.with(|project| project.workspace.cache());
-        let to = folder.map_err(message)?.join(FILE);
-        let taken = blocking(move || capture::write(part, &to)).await;
-        let (width, height) = taken.map_err(message)??;
-        let file = format!("{}/{FILE}", cache::CACHE);
-        Ok(json!({ "file": file, "width": width, "height": height }))
+    /// Writes a picture of the window into the game's cache, or of a part of
+    /// it: `{ file, width, height }`.
+    pub async fn capture(
+        this: Instance<Self>,
+        part: Option<JsonValue>,
+    ) -> Result<JsonValue, String> {
+        let part: Option<Part> = part.filter(|part| !part.is_null()).map(parse).transpose()?;
+        let to = this.with(StudioProject::picture)?;
+        let taken = blocking(move || capture::window(part, &to)).await;
+        captured(taken.map_err(message)??)
+    }
+
+    /// Draws the stage of `snapshot` into the game's cache, at most `width`
+    /// pixels wide: `{ file, width, height }`. It needs no window for it.
+    pub async fn draw_stage(
+        this: Instance<Self>,
+        snapshot: JsonValue,
+        width: u32,
+    ) -> Result<JsonValue, String> {
+        let snapshot: StageSnapshot = parse(snapshot)?;
+        let to = this.with(StudioProject::picture)?;
+        let (root, extras) = this.with(|project| {
+            let workspace = &project.workspace;
+            (
+                workspace.root().to_owned(),
+                StageExtras::of(workspace.project()),
+            )
+        });
+        let width = width.min(snapshot.width);
+        let drawn = blocking(move || capture::stage(&root, extras, snapshot, width, &to)).await;
+        captured(drawn.map_err(message)??)
     }
 
     // New files and single values, saved as they are made
@@ -715,6 +737,11 @@ impl StudioProject {
 
 /// For Rust.
 impl StudioProject {
+    /// Where pictures for agents are put, one in place of the other.
+    fn picture(&self) -> Result<PathBuf, String> {
+        Ok(self.workspace.cache().map_err(message)?.join(PICTURE))
+    }
+
     fn change_prop(
         &self,
         anchor: JsonValue,
@@ -922,6 +949,14 @@ fn changed((file, text): stage::Changed) -> JsonValue {
 fn json(value: &impl Serialize) -> JsonValue {
     // These types have string keys and no failing serializers.
     serde_json::to_value(value).expect("it is JSON")
+}
+
+/// The picture agents asked for last, in the game's cache.
+const PICTURE: &str = "stage.png";
+
+fn captured((width, height): (u32, u32)) -> Result<JsonValue, String> {
+    let file = format!("{}/{PICTURE}", cache::CACHE);
+    Ok(json!({ "file": file, "width": width, "height": height }))
 }
 
 fn parse<T: DeserializeOwned>(value: JsonValue) -> Result<T, String> {

@@ -57,7 +57,23 @@ wasm-bindgen-futures = "0.4"
 wasm-bindgen-shared = "0.2"
 web-sys = "0.3"
 
-# Pictures of Studio's window
+# Pictures of Studio's window: libc finds GTK's functions in the running program
+libc = "0.2"
+objc2-core-foundation = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "CFArray",
+    "CFCGTypes",
+    "CFData",
+    "CFDictionary",
+    "CFNumber",
+    "CFString",
+] }
+objc2-core-graphics = { version = "0.3.2", default-features = false, features = [
+    "std",
+    "CGDataProvider",
+    "CGImage",
+    "CGWindow",
+] }
 windows = "0.62"
 
 # Data formats

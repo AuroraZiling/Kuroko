@@ -66,7 +66,7 @@ fn an_agent_edits_and_looks() {
     let game = starter();
     let studio = Studio::open(game.path());
     let mut client = Client::new(game.path());
-    assert!(wait(|| client.tools().len() == 12), "Studio never listened");
+    assert!(wait(|| client.tools().len() == 18), "Studio never listened");
 
     // Studio opens the first scene a moment after it listens.
     let mut focus = Value::Null;
@@ -103,14 +103,33 @@ fn an_agent_edits_and_looks() {
     let focus = client.call("studio_get_focus", json!({}));
     assert_eq!(focus["place"]["line"], line, "{focus}");
 
-    let answer = client.ask("tools/call", json!({ "name": "studio_capture_stage" }));
+    let (words, stage) = (picture(&mut client, "words"), picture(&mut client, "stage"));
+    assert_eq!(stage, (1280, 720));
+    let window = picture(&mut client, "window");
+    assert!(
+        window.0 > words.0 && window.1 > words.1,
+        "{window:?} {words:?}"
+    );
+
+    // It leaves nothing behind that says it is there.
+    assert!(studio.close(), "Studio did not close");
+    assert!(!game.path().join(".cache/studio-ipc.json").exists());
+    assert!(wait(|| client.tools().len() == 14));
+}
+
+/// Has the server take a picture, and returns its size. It is in the folder for
+/// temporary files afterwards, to be looked at.
+fn picture(client: &mut Client, show: &str) -> (u32, u32) {
+    let answer = client.ask(
+        "tools/call",
+        json!({ "name": "studio_capture_stage", "arguments": { "show": show } }),
+    );
     let result = &answer["result"];
     assert_eq!(result["isError"], false, "{answer}");
     let picture = result["content"][0]["data"].as_str().expect("a picture");
     let picture = STANDARD.decode(picture).expect("Base64");
-    // To look at afterwards.
     fs::write(
-        Path::new(env!("CARGO_TARGET_TMPDIR")).join("stage.png"),
+        Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{show}.png")),
         &picture,
     )
     .expect("written");
@@ -130,11 +149,7 @@ fn an_agent_edits_and_looks() {
     colors.sort_unstable();
     colors.dedup();
     assert!(colors.len() > 100, "{} colors are no scene", colors.len());
-
-    // It leaves nothing behind that says it is there.
-    assert!(studio.close(), "Studio did not close");
-    assert!(!game.path().join(".cache/studio-ipc.json").exists());
-    assert!(wait(|| client.tools().len() == 8));
+    (info.width, info.height)
 }
 
 fn number(value: &Value) -> u32 {

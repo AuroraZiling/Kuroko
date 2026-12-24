@@ -36,9 +36,10 @@ fn the_tools_come_and_go_with_studio() {
         Ask::Focus => Ok(json!({ "view": "scenes", "scene": "ch02_dusk" })),
         Ask::Jump(place) if place.scene == "ch09" => Err("there is no scene `ch09`".to_owned()),
         Ask::Jump(place) => Ok(json!({ "scene": place.scene, "line": place.line })),
-        Ask::Capture => {
+        Ask::Capture { show, width } => {
             fs::write(folder.join(".cache/stage.png"), b"a picture").expect("written");
-            Ok(json!({ "file": ".cache/stage.png", "width": 8, "height": 4 }))
+            let asked = json!({ "show": show, "width": width });
+            Ok(json!({ "file": ".cache/stage.png", "width": 8, "height": 4, "asked": asked }))
         }
         Ask::Reload => Ok(json!({ "changed": [] })),
     });
@@ -85,8 +86,15 @@ fn the_tools_come_and_go_with_studio() {
         client.call("studio_reload", json!({})),
         json!({ "changed": [] })
     );
-    let picture = client.ask("tools/call", json!({ "name": "studio_capture_stage" }));
-    let picture = &picture["result"];
+    let mut capture = |arguments: Value| {
+        let call = json!({ "name": "studio_capture_stage", "arguments": arguments });
+        client.ask("tools/call", call)["result"].clone()
+    };
+    let words = capture(json!({ "show": "words" }));
+    assert_eq!(words["structuredContent"]["asked"]["show"], "words");
+    let picture = capture(json!({ "width": 640 }));
+    let asked = &picture["structuredContent"]["asked"];
+    assert_eq!(asked, &json!({ "show": "stage", "width": 640 }));
     assert_eq!(picture["content"][0]["type"], "image");
     assert_eq!(picture["content"][0]["mimeType"], "image/png");
     assert_eq!(picture["content"][0]["data"], "YSBwaWN0dXJl");

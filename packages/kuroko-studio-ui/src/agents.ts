@@ -17,7 +17,7 @@ interface Place {
 }
 
 /** What an agent's tool asks: `Ask` of `kuroko_tools::live`, with what its answer is given with. */
-type Question = { id: number } & ({ ask: "focus" } | ({ ask: "jump" } & Place) | { ask: "capture" } | { ask: "reload" });
+type Question = { id: number } & ({ ask: "focus" } | ({ ask: "jump" } & Place) | { ask: "capture"; show: "stage" | "words" | "window"; width?: number } | { ask: "reload" });
 
 
 /**
@@ -66,7 +66,7 @@ export class Agents {
       case "jump":
         return this.#jump(question);
       case "capture":
-        return this.#capture();
+        return this.#capture(question.show, question.width);
       case "reload":
         return this.#studio.readDisk();
     }
@@ -117,24 +117,38 @@ export class Agents {
     return studio.project.describePlace(file, at.line, at.column);
   }
 
-  async #capture(): Promise<unknown> {
+  async #capture(show: "stage" | "words" | "window", width = 1280): Promise<unknown> {
     this.#undisturbed();
-    const studio = this.#studio;
+    const picture = show === "stage" ? await this.#drawn(width) : await this.#seen(show);
+    return { ...(picture as object), place: this.#rehearsal.place() };
+  }
+
+  /** The stage alone, drawn once more: it is not in the way that the window is minimized or shows something else. */
+  async #drawn(width: number): Promise<unknown> {
+    const stage = this.#rehearsal.draft()?.snapshot ?? this.#rehearsal.scene();
+    if (stage === null) throw new Error("the stage is empty: go to a place with `studio_jump_to` first");
+    return this.#studio.project.drawStage(stage as never, width);
+  }
+
+  /** Studio's window, or the stage in it. */
+  async #seen(show: "words" | "window"): Promise<unknown> {
+    const { project } = this.#studio;
+    const state = this.#window.state();
+    if (state?.minimized) throw new Error("Studio's window is minimized: `show: stage` works without it");
+    if (show === "window") return project.capture(null);
     const stage: ViewRef | null = this.#rehearsal.view;
     if (!this.#rehearsal.inView() || stage === null) {
       throw new Error("the stage is not on the screen: go to a place with `studio_jump_to` first");
     }
-    const [measured, state] = [await stage.measure(), this.#window.state()];
+    const measured = await stage.measure();
     if (measured === null || state === null) throw new Error("the stage is not on the screen");
-    if (state.minimized) throw new Error("Studio's window is minimized");
     const { bounds, pagePosition } = measured;
-    const picture = await studio.project.capture({
+    return project.capture({
       x: pagePosition.x,
       y: pagePosition.y,
       width: bounds.size.width,
       height: bounds.size.height,
       scale: state.scaleFactor,
     });
-    return { ...(picture as object), place: this.#rehearsal.place() };
   }
 }

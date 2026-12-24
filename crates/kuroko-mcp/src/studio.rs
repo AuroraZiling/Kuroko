@@ -5,7 +5,7 @@ use std::{fs, path::Path};
 use anyhow::Context as _;
 use kuroko_tools::{
     files,
-    live::{self, Ask, Place},
+    live::{self, Ask, Place, Show},
 };
 use schemars::JsonSchema;
 use serde::Deserialize;
@@ -44,10 +44,12 @@ pub(crate) fn tools() -> Vec<Tool> {
         Tool::new(
             "studio_capture_stage",
             "Picture of the stage",
-            "A picture of the stage as Kuroko Studio shows it now, with the dialogue box and \
-             the characters, to look at framing, overlaps and legibility. Go to the beat with \
-             `studio_jump_to` first.",
-            |dir, _: Nothing| capture(dir),
+            "A picture of the stage where Kuroko Studio is now, to look at framing and \
+             overlaps. Go to the beat with `studio_jump_to` first. `show` is `stage` for the \
+             stage alone, drawn off screen, so that Studio may be minimized; `words` for the \
+             stage as it is in Studio's window, with the dialogue box and the choices, to look \
+             at legibility; or `window` for all of Studio.",
+            |dir, of: Capture| capture(dir, of),
         ),
         Tool::new(
             "studio_reload",
@@ -58,6 +60,37 @@ pub(crate) fn tools() -> Vec<Tool> {
             |dir, _: Nothing| ask(dir, Ask::Reload),
         ),
     ]
+}
+
+/// What to picture.
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct Capture {
+    /// `stage`, `words` or `window`; `stage` without it.
+    #[serde(default)]
+    show: Shown,
+    /// How many pixels wide the stage alone is drawn; 1280 without it.
+    #[schemars(range(min = 64, max = 3840))]
+    width: Option<u32>,
+}
+
+#[derive(Default, Deserialize, JsonSchema)]
+#[serde(rename_all = "snake_case")]
+enum Shown {
+    #[default]
+    Stage,
+    Words,
+    Window,
+}
+
+impl From<Shown> for Show {
+    fn from(shown: Shown) -> Self {
+        match shown {
+            Shown::Stage => Self::Stage,
+            Shown::Words => Self::Words,
+            Shown::Window => Self::Window,
+        }
+    }
 }
 
 /// One place: a line, else a beat, else a label, else the scene's start.
@@ -96,8 +129,10 @@ fn ask(dir: &Path, question: Ask) -> anyhow::Result<Answer> {
     Answer::new(&say(dir, question)?)
 }
 
-fn capture(dir: &Path) -> anyhow::Result<Answer> {
-    let said = say(dir, Ask::Capture)?;
+fn capture(dir: &Path, Capture { show, width }: Capture) -> anyhow::Result<Answer> {
+    let width = width.map(|width| width.clamp(64, 3840));
+    let show = show.into();
+    let said = say(dir, Ask::Capture { show, width })?;
     let file = said["file"].as_str().context("Studio took no picture")?;
     let path = files::inside(dir, file).context("the picture is not in the game's folder")?;
     let png = fs::read(&path).with_context(|| format!("cannot read `{file}`"))?;

@@ -58,10 +58,30 @@ pub enum Ask {
     Focus,
     /// To go to a place of the script, on the page and on the stage.
     Jump(Place),
-    /// For a picture of the stage.
-    Capture,
+    /// For a picture.
+    Capture {
+        /// Of what.
+        #[serde(default)]
+        show: Show,
+        /// How many pixels wide the stage alone is drawn.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        width: Option<u32>,
+    },
     /// To read the files again now.
     Reload,
+}
+
+/// What a picture shows.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Show {
+    /// The stage alone, drawn for the picture, whatever is on the screen.
+    #[default]
+    Stage,
+    /// The stage in Studio's window, with the words and choices on it.
+    Words,
+    /// All of Studio's window.
+    Window,
 }
 
 /// A place in the script.
@@ -333,7 +353,16 @@ mod tests {
         let jumped = ask(&studio, Ask::Jump(place)).expect("an answer");
         assert_eq!(jumped, json!({ "scene": "a", "line": 3 }));
         assert_eq!(ask(&studio, Ask::Focus).expect("an answer"), "人物");
-        let refused = ask(&studio, Ask::Capture).expect_err("a refusal");
+        let bare = serde_json::from_str::<Ask>(r#"{ "ask": "capture" }"#);
+        let capture = bare.expect("a question without what may be left out");
+        assert_eq!(
+            capture,
+            Ask::Capture {
+                show: Show::Stage,
+                width: None
+            }
+        );
+        let refused = ask(&studio, capture).expect_err("a refusal");
         assert_eq!(refused.to_string(), "not now");
         let stranger = Endpoint {
             token: "guessed".to_owned(),

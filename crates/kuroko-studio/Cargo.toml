@@ -16,19 +16,28 @@ kuroko-audio.workspace = true
 kuroko-project.workspace = true
 kuroko-runtime.workspace = true
 kuroko-script.workspace = true
+kuroko-stage-gpu.workspace = true
 kuroko-tools.workspace = true
+kuroko-vm.workspace = true
 log.workspace = true
 nsh-base.workspace = true
 nsh-core.workspace = true
 notify.workspace = true
+png.workspace = true
 rusqlite.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 
+[target.'cfg(target_os = "linux")'.dependencies]
+libc.workspace = true
+
+[target.'cfg(target_os = "macos")'.dependencies]
+objc2-core-foundation.workspace = true
+objc2-core-graphics.workspace = true
+
 [target.'cfg(windows)'.dependencies]
-png.workspace = true
 windows = { workspace = true, features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",

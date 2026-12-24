@@ -68,6 +68,8 @@ export interface Manifest {
   stage: { width: number; height: number };
   variables: { [name: string]: VariableDecl };
   persistent_variables: { [name: string]: VariableDecl };
+  /** What an export makes of the files. */
+  export?: { keep?: string[]; webp?: boolean; pack?: boolean };
 }
 
 export type HudPosition = "top-left" | "top-right" | "bottom-left" | "bottom-right";

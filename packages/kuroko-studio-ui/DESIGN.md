@@ -142,8 +142,10 @@ for whom.
 
 - **Ready** is said before anything is exported: problems that keep it from being exported, what is worth a look, files that
   are still to be made. Each leads to its list. Only problems of the first kind disable the export.
+- **The files of the game** have two switches, for smaller pictures and for all in one file. Each says that nothing is lost,
+  or that it is no lock.
 - **An export** says what it is for, and into which folder it goes. When it is done it says what is left to do until
-  somebody else can play it, and shows the folder.
+  somebody else can play it, what it weighs, the most first, and which files stayed behind, and shows the folder.
 
 ## The start screen
 

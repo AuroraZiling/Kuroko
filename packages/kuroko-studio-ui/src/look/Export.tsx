@@ -8,8 +8,8 @@ import { remember, settings } from "../settings";
 import { Cover } from "../shell/Cover";
 import { openChecks } from "../shell/drawer";
 import type { ChecksPart, Studio } from "../studio";
-import { Button, counted, Field, Icon, type IconName, RING, TextInput, Tooltip } from "../ui";
-import { type Exports, nextStep, outcome, showFolder, TARGETS } from "./exports";
+import { Button, counted, Field, Icon, type IconName, RING, Switch, TextInput, Tooltip } from "../ui";
+import { type Exports, leftOut, nextStep, outcome, showFolder, TARGETS, weights } from "./exports";
 
 export interface ExportPanelProps {
   studio: Studio;
@@ -25,6 +25,7 @@ export function ExportPanel(props: ExportPanelProps): JSX.Element {
     <View class="gap-4">
       <About studio={studio} onLeave={props.onLeave} />
       <Ready studio={studio} onLeave={props.onLeave} />
+      <Files studio={studio} />
       <View class="gap-2.5">
         <Each of={StudioProject.targets()} key={(target) => target}>
           {(target) => <Target studio={studio} exports={exports} target={target()} />}
@@ -124,6 +125,29 @@ function Ready(props: { studio: Studio; onLeave: () => void }): JSX.Element {
   );
 }
 
+/** How the game's files travel. Those in its folder stay as they are. */
+function Files(props: { studio: Studio }): JSX.Element {
+  const { studio } = props;
+  const set = (what: "webp" | "pack", on: boolean) => studio.setManifest(["export", what], on || null);
+  const settings = () => studio.snapshot().manifest.export ?? {};
+  return (
+    <View role="group" accessibilityLabel="Files of the game" class="gap-1.5">
+      <Switch
+        label="Smaller pictures"
+        hint="Kept as WebP, without any loss. Your own files stay as they are."
+        checked={settings().webp ?? false}
+        onChange={(on) => set("webp", on)}
+      />
+      <Switch
+        label="All files in one"
+        hint="In a program, players do not come across a picture before its scene. It is no lock."
+        checked={settings().pack ?? false}
+        onChange={(on) => set("pack", on)}
+      />
+    </View>
+  );
+}
+
 function Target(props: { studio: Studio; exports: Exports; target: string }): JSX.Element {
   const { studio, exports, target } = props;
   const { title, hint, icon } = TARGETS[target] ?? { title: target, hint: "", icon: "export" };
@@ -178,6 +202,19 @@ function Target(props: { studio: Studio; exports: Exports; target: string }): JS
               <Text class="text-note font-medium text-foreground">{outcome(done())}</Text>
               <If when={done().ok}>
                 <Text class="text-note text-muted-foreground">{nextStep(target, done())}</Text>
+                <View role="group" accessibilityLabel="What it weighs" class="gap-0.5 py-1.5">
+                  <Each of={weights(done())} key={({ title }) => title}>
+                    {(weight) => (
+                      <View class="flex-row justify-between gap-3">
+                        <Text class="text-note text-muted-foreground">{weight().title}</Text>
+                        <Text class="text-note text-foreground tabular-nums">
+                          {weight().before === null ? weight().size : `${weight().size}, was ${weight().before}`}
+                        </Text>
+                      </View>
+                    )}
+                  </Each>
+                </View>
+                <If when={leftOut(done())}>{(files) => <Text class="text-note text-faint">{files()}</Text>}</If>
               </If>
             </View>
             <If when={done().ok}>

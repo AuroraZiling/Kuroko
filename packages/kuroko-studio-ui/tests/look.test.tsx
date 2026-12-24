@@ -283,6 +283,20 @@ test("sharing says what players would come across", async () => {
   expect(app.shows("label:Title of the game")).toBe(false);
 });
 
+test("how the files of an export travel", async () => {
+  const { app } = studio;
+  const settings = async () => JSON.parse(await studio.read("kuroko.json")).export ?? {};
+  await app.press("Share");
+  await app.press("role:switch[Smaller pictures]");
+  await app.press("role:switch[All files in one]");
+  await app.wait(200);
+  expect(await settings()).toEqual({ webp: true, pack: true });
+  expect(app.accessibility("role:switch[Smaller pictures]")!.checked).toBe("true");
+  await app.press("role:switch[Smaller pictures]");
+  await app.wait(200);
+  expect(await settings()).toEqual({ pack: true });
+});
+
 test("the title of the game", async () => {
   const { app } = studio;
   await app.press("Share");

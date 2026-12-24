@@ -90,12 +90,10 @@ impl StudioProject {
         json(&themes)
     }
 
-    /// What games are exported for on this computer: the web and its own
-    /// system.
+    /// What games can be exported for: with a release of Kuroko every system,
+    /// from its source the web and the system of this computer.
     pub fn targets() -> Vec<String> {
-        let targets = Target::ALL
-            .into_iter()
-            .filter(|target| target.builds_here());
+        let targets = kuroko_tools::player::offered().into_iter();
         targets.map(|target| target.name().to_owned()).collect()
     }
 

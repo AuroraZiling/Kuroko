@@ -14,6 +14,7 @@ publish = false
 kuroko-audio = { path = "crates/kuroko-audio" }
 kuroko-files = { path = "crates/kuroko-files" }
 kuroko-input = { path = "crates/kuroko-input" }
+kuroko-model = { path = "crates/kuroko-model" }
 kuroko-project = { path = "crates/kuroko-project" }
 kuroko-runtime = { path = "crates/kuroko-runtime" }
 kuroko-script = { path = "crates/kuroko-script" }

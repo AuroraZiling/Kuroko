@@ -1924,6 +1924,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "kuroko-model"
+version = "0.1.0"
+dependencies = [
+ "bytemuck",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "kuroko-project"
 version = "0.1.0"
 dependencies = [

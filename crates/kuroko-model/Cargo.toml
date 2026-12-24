@@ -1,0 +1,26 @@
+[package]
+name = "kuroko-model"
+description = "Characters that are models rather than pictures: reads them, and says what there is to draw of them at a moment."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# A small model that tests and pictures of them can use.
+sample = []
+
+[dependencies]
+bytemuck.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[[test]]
+name = "model"
+path = "tests/model/main.rs"
+required-features = ["sample"]

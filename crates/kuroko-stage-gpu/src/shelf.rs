@@ -1,34 +1,35 @@
 //! The pictures of a stage: read and drawn on threads of their own, kept on
 //! the graphics card, and let go when others need the room.
 
+#[cfg(not(target_arch = "wasm32"))]
+use std::time::Duration;
 use std::{
     collections::HashMap,
     io::Cursor,
-    path::{Path, PathBuf},
+    path::PathBuf,
     sync::{
-        Arc, Mutex, PoisonError,
-        mpsc::{Receiver, Sender, channel},
+        Arc,
+        mpsc::{Receiver, channel},
     },
-    thread,
-    time::Duration,
 };
 
 use image::{
     AnimationDecoder, DynamicImage, ImageFormat,
     codecs::{png::PngDecoder, webp::WebPDecoder},
 };
-use kuroko_files::Archive;
 use nsh_gpu::{GpuWaker, wgpu};
 
-use crate::card::Card;
+use crate::{card::Card, read::Readers};
 
 /// How much the pictures of one stage take before the oldest go: some twenty
-/// of the size of a 4K screen.
-const ROOM: u64 = 768 << 20;
+/// of the size of a 4K screen. A page has less, as it shares with others.
+const ROOM: u64 = if cfg!(target_arch = "wasm32") {
+    384 << 20
+} else {
+    768 << 20
+};
 /// How much the pictures of one that moves take at most.
 const FILM: usize = 128 << 20;
-/// Threads that read pictures.
-const READERS: usize = 2;
 
 /// One picture.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -63,23 +64,26 @@ pub(crate) struct Pixels {
     pub(crate) width: u32,
     pub(crate) height: u32,
     pub(crate) rgba: Vec<u8>,
+    /// What the browser read, in place of the rows.
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) bitmap: Option<web_sys::ImageBitmap>,
 }
 
 /// A picture that moves, and until when each of its pictures is seen, in
 /// seconds.
-type Film<T> = Vec<(T, f64)>;
+pub(crate) type Film<T> = Vec<(T, f64)>;
 
-type Size = (u32, u32);
+pub(crate) type Size = (u32, u32);
 
-struct Job {
-    art: Art,
-    size: Size,
+pub(crate) struct Job {
+    pub(crate) art: Art,
+    pub(crate) size: Size,
 }
 
-struct Done {
-    art: Art,
-    size: Size,
-    pixels: Result<Film<Pixels>, String>,
+pub(crate) struct Done {
+    pub(crate) art: Art,
+    pub(crate) size: Size,
+    pub(crate) pixels: Result<Film<Pixels>, String>,
 }
 
 struct Entry {
@@ -103,7 +107,7 @@ impl Entry {
 
 pub(crate) struct Shelf {
     entries: HashMap<Art, Entry>,
-    jobs: Sender<Job>,
+    readers: Readers,
     done: Receiver<Done>,
     /// Jobs that have not come back.
     out: usize,
@@ -114,32 +118,10 @@ impl Shelf {
     /// Reads files that have no address of their own in `root`, none larger
     /// than `largest` on a side, and calls `waker` for each that is there.
     pub(crate) fn new(root: Option<PathBuf>, largest: u32, waker: GpuWaker) -> Self {
-        let (jobs, inbox) = channel::<Job>();
         let (outbox, done) = channel();
-        let inbox = Arc::new(Mutex::new(inbox));
-        for _ in 0..READERS {
-            let (inbox, outbox) = (Arc::clone(&inbox), outbox.clone());
-            let (root, waker) = (root.clone(), waker.clone());
-            let read = move || {
-                let mut archives = Vec::new();
-                loop {
-                    let job = inbox.lock().unwrap_or_else(PoisonError::into_inner).recv();
-                    let Ok(Job { art, size }) = job else { return };
-                    let pixels = make(&art, size, root.as_deref(), largest, &mut archives);
-                    if outbox.send(Done { art, size, pixels }).is_err() {
-                        return;
-                    }
-                    waker.wake();
-                }
-            };
-            let thread = thread::Builder::new().name("kuroko pictures".to_owned());
-            if let Err(error) = thread.spawn(read) {
-                log::error!("no thread to read pictures: {error}");
-            }
-        }
         Self {
             entries: HashMap::new(),
-            jobs,
+            readers: Readers::new(root, largest, waker, outbox),
             done,
             out: 0,
             turn: 0,
@@ -188,7 +170,7 @@ impl Shelf {
             art: art.clone(),
             size,
         };
-        let asked = !matches!(art, Art::Stack(_)) && self.jobs.send(job).is_ok();
+        let asked = !matches!(art, Art::Stack(_)) && self.readers.ask(job);
         if !asked {
             return None;
         }
@@ -254,6 +236,7 @@ impl Shelf {
 
     /// Waits until every picture asked for is there, at most `patience` for
     /// each.
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn wait(&mut self, patience: Duration, mut upload: impl FnMut(&Pixels) -> Texture) {
         while self.out > 0 {
             match self.done.recv_timeout(patience) {
@@ -282,37 +265,21 @@ impl Shelf {
     }
 }
 
-fn make(
-    art: &Art,
-    size: Size,
-    root: Option<&Path>,
-    largest: u32,
-    archives: &mut Vec<Archive>,
-) -> Result<Film<Pixels>, String> {
-    match art {
-        Art::File(source) => {
-            let bytes = kuroko_files::read(source, root, archives);
-            let read = bytes
-                .map_err(Into::into)
-                .and_then(|bytes| decode(&bytes, largest));
-            read.map_err(|error| format!("{source}: {error}"))
-        }
-        Art::Card(card) => {
-            let fits = |side: u32| side.clamp(1, largest);
-            let card = card.draw(fits(size.0), fits(size.1));
-            let pixels = Pixels {
-                width: card.width(),
-                height: card.height(),
-                rgba: card.take(),
-            };
-            Ok(vec![(pixels, 0.0)])
-        }
-        Art::Stack(_) => Err("a stack is put together by the painter".to_owned()),
+/// A card as large as it was asked for.
+pub(crate) fn drawn(card: &Card, size: Size, largest: u32) -> Pixels {
+    let fits = |side: u32| side.clamp(1, largest);
+    let card = card.draw(fits(size.0), fits(size.1));
+    Pixels {
+        width: card.width(),
+        height: card.height(),
+        rgba: card.take(),
+        #[cfg(target_arch = "wasm32")]
+        bitmap: None,
     }
 }
 
 /// The picture of a file, or the pictures of one that moves.
-fn decode(bytes: &[u8], largest: u32) -> image::ImageResult<Film<Pixels>> {
+pub(crate) fn decode(bytes: &[u8], largest: u32) -> image::ImageResult<Film<Pixels>> {
     let reader = || Cursor::new(bytes);
     match image::guess_format(bytes) {
         Ok(ImageFormat::Png) => {
@@ -388,6 +355,8 @@ fn pixels(mut picture: DynamicImage, largest: u32) -> Pixels {
         width: picture.width(),
         height: picture.height(),
         rgba: picture.into_raw(),
+        #[cfg(target_arch = "wasm32")]
+        bitmap: None,
     }
 }
 
@@ -413,23 +382,5 @@ mod tests {
         assert_eq!(pixels.rgba[8..12], [100, 50, 25, 128]);
         assert_eq!(decode(&bytes, 2).expect("pixels")[0].0.width, 2);
         assert!(decode(&bytes[..9], 2).is_err());
-    }
-
-    #[test]
-    fn pictures_are_read_from_files_and_archives() {
-        let folder = tempfile::tempdir().expect("a folder");
-        let picture = folder.path().join("a.png");
-        image::RgbaImage::new(3, 1).save(&picture).expect("saved");
-        let archive = folder.path().join("assets.pack");
-        let files = [("assets/bg/a.png".to_owned(), picture)].into();
-        Archive::write(&archive, &files).expect("an archive");
-        let packed = format!("{}#assets/bg/a.png", kuroko_files::url(&archive));
-        let mut archives = Vec::new();
-        for (source, there) in [("a.png", true), (&packed, true), ("b.png", false)] {
-            let art = Art::File(source.to_owned());
-            let made = make(&art, (0, 0), Some(folder.path()), 4096, &mut archives);
-            assert_eq!(made.ok().map(|made| made[0].0.width), there.then_some(3));
-        }
-        assert_eq!(archives.len(), 1);
     }
 }

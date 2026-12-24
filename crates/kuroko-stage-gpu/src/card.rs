@@ -2,20 +2,15 @@
 //! readable at a glance. `src/stage/Placeholder.tsx` of the player's package
 //! makes the same cards of views; every measure here is one of its measures.
 
-use std::{
-    str::FromStr,
-    sync::{Mutex, OnceLock, PoisonError},
-};
+use std::str::FromStr;
 
-use cosmic_text::{
-    Align, Attrs, Buffer, Ellipsize, EllipsizeHeightLimit, Family, FontSystem, Metrics, Shaping,
-    SwashCache, Weight,
-};
 use nsh_core::{Hsla, Rgba};
 use tiny_skia::{
     Color, FillRule, GradientStop, LineCap, LineJoin, LinearGradient, Paint, PathBuilder, Pixmap,
     Point, Rect, SpreadMode, Stroke, Transform,
 };
+
+use crate::letters;
 
 /// Width over height of a character without a picture.
 pub(crate) const FIGURE_ASPECT: f32 = 0.52;
@@ -30,6 +25,9 @@ const INK: Rgba = Rgba {
     b: 247.0 / 255.0,
     a: 1.0,
 };
+
+/// The height of a line over the size of its letters.
+pub(crate) const LINE: f32 = 1.33;
 
 /// A card to draw.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -371,13 +369,13 @@ fn picture_icon(sheet: &mut Sheet, x: f32, y: f32, size: f32) {
 
 /// How words are written.
 #[derive(Debug, Clone, Copy)]
-struct Words {
-    size: f32,
-    weight: u16,
-    color: Rgba,
-    centered: bool,
+pub(crate) struct Words {
+    pub(crate) size: f32,
+    pub(crate) weight: u16,
+    pub(crate) color: Rgba,
+    pub(crate) centered: bool,
     /// The most lines there are.
-    lines: usize,
+    pub(crate) lines: usize,
 }
 
 impl Default for Words {
@@ -392,46 +390,11 @@ impl Default for Words {
     }
 }
 
-/// The system's fonts. Reading them all takes a moment, so they are read once,
-/// and only when there is a card to write.
-struct Pen {
-    fonts: FontSystem,
-    glyphs: SwashCache,
-}
-
-fn pen() -> &'static Mutex<Pen> {
-    static PEN: OnceLock<Mutex<Pen>> = OnceLock::new();
-    PEN.get_or_init(|| {
-        let mut fonts = FontSystem::new();
-        // What NSH writes with where a theme names no font.
-        if cfg!(windows) {
-            fonts.db_mut().set_sans_serif_family("Segoe UI");
-        } else if cfg!(target_os = "macos") {
-            fonts.db_mut().set_sans_serif_family("Helvetica Neue");
-        }
-        Mutex::new(Pen {
-            fonts,
-            glyphs: SwashCache::new(),
-        })
-    })
-}
-
-impl Pen {
-    fn lay_out(&mut self, words: &Words, text: &str, width: f32) -> Buffer {
-        let metrics = Metrics::new(words.size.max(1.0), words.size.max(1.0) * 1.33);
-        let mut buffer = Buffer::new(&mut self.fonts, metrics);
-        buffer.set_size(Some(width.max(1.0)), None);
-        if words.lines != usize::MAX {
-            let limit = EllipsizeHeightLimit::Lines(words.lines);
-            buffer.set_ellipsize(Ellipsize::End(limit));
-        }
-        let attrs = Attrs::new()
-            .family(Family::SansSerif)
-            .weight(Weight(words.weight));
-        let align = words.centered.then_some(Align::Center);
-        buffer.set_text(text, &attrs, Shaping::Advanced, align);
-        buffer.shape_until_scroll(&mut self.fonts, false);
-        buffer
+/// Lays the color `over` with `alpha` of 255 on the pixel `under`.
+pub(crate) fn lay(under: &mut [u8], over: [u8; 4], alpha: u32) {
+    for (under, over) in under.iter_mut().zip(over) {
+        let sum = u32::from(over) * alpha + u32::from(*under) * (255 - alpha);
+        *under = ((sum + 127) / 255) as u8;
     }
 }
 
@@ -463,48 +426,14 @@ impl Sheet {
 
     /// How long and high `text` is.
     fn measure(&self, words: &Words, text: &str, width: f32) -> (f32, f32) {
-        let mut pen = pen().lock().unwrap_or_else(PoisonError::into_inner);
-        extent(&pen.lay_out(words, text, width))
+        letters::measure(words, text, width)
     }
 
     /// Writes `text` with its upper left corner at `x`, `y`, broken into lines
     /// of at most `width`, and returns its height.
     fn write(&mut self, words: &Words, text: &str, x: f32, y: f32, width: f32) -> f32 {
-        let mut pen = pen().lock().unwrap_or_else(PoisonError::into_inner);
-        let mut buffer = pen.lay_out(words, text, width);
-        let (_, high) = extent(&buffer);
-        let Pen { fonts, glyphs } = &mut *pen;
-        let part = |value: f32| (value * 255.0).round() as u8;
-        let Rgba { r, g, b, a } = words.color;
-        let ink = cosmic_text::Color::rgba(part(r), part(g), part(b), part(a));
-        let (columns, rows) = (self.pixels.width() as i32, self.pixels.height() as i32);
-        let (left, top) = (x.round() as i32, y.round() as i32);
-        let pixels = self.pixels.data_mut();
-        buffer.draw(fonts, glyphs, ink, |x, y, width, height, color| {
-            for (dx, dy) in
-                (0..height as i32).flat_map(|dy| (0..width as i32).map(move |dx| (dx, dy)))
-            {
-                let (x, y) = (left + x + dx, top + y + dy);
-                if (0..columns).contains(&x) && (0..rows).contains(&y) {
-                    let at = (y * columns + x) as usize * 4;
-                    let under = &mut pixels[at..at + 4];
-                    let alpha = u32::from(color.a());
-                    let over = [color.r(), color.g(), color.b(), 255];
-                    for (under, over) in under.iter_mut().zip(over) {
-                        let sum = u32::from(over) * alpha + u32::from(*under) * (255 - alpha);
-                        *under = ((sum + 127) / 255) as u8;
-                    }
-                }
-            }
-        });
-        high
+        letters::write(&mut self.pixels, words, text, (x, y), width)
     }
-}
-
-fn extent(buffer: &Buffer) -> (f32, f32) {
-    buffer.layout_runs().fold((0.0, 0.0), |(long, high), run| {
-        (f32::max(long, run.line_w), high + run.line_height)
-    })
 }
 
 #[cfg(test)]

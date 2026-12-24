@@ -12,19 +12,29 @@
 //!
 //! A stage drawn here looks like one drawn by
 //! `packages/kuroko-player-ui/src/stage`, which takes over where there is no
-//! graphics card and on the web. That package's `tests/stage.test.tsx` compares
-//! the pictures of both.
+//! graphics card and in browsers without WebGPU. That package's
+//! `tests/stage.test.tsx` compares the pictures of both.
+//!
+//! In a browser there are no threads, no files and no fonts to read. The
+//! `_web` modules have the browser do it: `read` fetches pictures, `letters`
+//! writes on cards and `alarm` waits.
 //!
 //! A video is not drawn here: the interface has it under the view, which is
 //! clear wherever the video is to be seen.
 
 mod actor;
+#[cfg_attr(target_arch = "wasm32", path = "alarm_web.rs")]
 mod alarm;
 mod card;
 mod gpu;
+#[cfg_attr(target_arch = "wasm32", path = "letters_web.rs")]
+mod letters;
+#[cfg(not(target_arch = "wasm32"))]
 mod offscreen;
 mod painter;
 mod play;
+#[cfg_attr(target_arch = "wasm32", path = "read_web.rs")]
+mod read;
 mod scene;
 mod shelf;
 mod strength;
@@ -33,9 +43,10 @@ mod view;
 
 pub use nsh_gpu::wgpu;
 
+#[cfg(not(target_arch = "wasm32"))]
+pub use crate::offscreen::{Offscreen, OffscreenError};
 pub use crate::{
     actor::{ActorFrame, DynamicActorFactory, DynamicActorRenderer},
-    offscreen::{Offscreen, OffscreenError},
     painter::StageExtras,
     scene::StageState,
     view::StageView,

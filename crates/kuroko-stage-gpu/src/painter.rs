@@ -146,6 +146,8 @@ pub(crate) struct Painter {
     /// The effects and the transitions the game brings itself, by name.
     effects: HashMap<String, shader::Shader>,
     transitions: HashMap<String, shader::Shader>,
+    /// A browser has not said yet whether it takes all of them.
+    unsure: bool,
     particles: BTreeMap<String, Particles>,
     /// When someone will look different, on the clock of the stage, and how
     /// long a file that moves shows the picture it does.
@@ -167,14 +169,20 @@ impl Painter {
     ) -> Self {
         let largest = device.limits().max_texture_dimension_2d;
         Self {
+            gpu: Gpu::new(
+                device,
+                queue,
+                #[cfg(target_arch = "wasm32")]
+                waker.clone(),
+            ),
             shelf: Shelf::new(root, largest, waker),
-            gpu: Gpu::new(device, queue),
             factory: None,
             actors: HashMap::new(),
             rooms: Default::default(),
             alone: HashMap::new(),
             effects: HashMap::new(),
             transitions: HashMap::new(),
+            unsure: false,
             particles: BTreeMap::new(),
             until: None,
             next: None,
@@ -238,8 +246,13 @@ impl Painter {
             transitions,
             ..
         } = self;
+        self.unsure = false;
         for programs in [effects, transitions] {
-            programs.retain(|_, program| gpu.effect_ready(program, format));
+            programs.retain(|_, program| {
+                let taken = gpu.takes(program, format);
+                self.unsure |= taken.is_none();
+                taken != Some(false)
+            });
         }
         self.view = view;
         self.shelf.turn();
@@ -289,10 +302,11 @@ impl Painter {
         for (art, size) in &arts {
             self.shelf.get(art, *size);
         }
-        arts.iter().all(|(art, _)| self.shelf.settled(art))
+        !self.unsure && arts.iter().all(|(art, _)| self.shelf.settled(art))
     }
 
     /// Waits for everything that was asked for.
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn wait(&mut self, patience: Duration) {
         let Self { shelf, gpu, .. } = self;
         shelf.wait(patience, |pixels| gpu.upload(pixels));
@@ -501,7 +515,8 @@ impl Painter {
         });
         let mut own = Vec::new();
         for (name, amount) in effects {
-            if let Some(effect) = self.effects.get(*name).filter(|_| *amount > FAINT) {
+            let seen = *amount > FAINT && !self.unsure;
+            if let Some(effect) = self.effects.get(*name).filter(|_| seen) {
                 let effect = effect.clone();
                 own.push(self.own(effect, moment, 0.0, *amount));
             }
@@ -536,7 +551,7 @@ impl Painter {
         let Passage::Own(name) = crossing.passage else {
             return None;
         };
-        let program = self.transitions.get(name)?.clone();
+        let program = self.transitions.get(name).filter(|_| !self.unsure)?.clone();
         let own = self.own(program, moment, crossing.progress, 1.0);
         let to = shot.snapshot.backdrop.as_ref();
         let to = to.filter(|_| !plays(shot.snapshot));

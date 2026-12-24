@@ -1,10 +1,16 @@
 //! The programs of the stage on one device, and drawing with them.
 
-use std::{collections::HashMap, num::NonZeroU64, sync::Arc};
+use std::{
+    collections::HashMap,
+    num::NonZeroU64,
+    sync::{Arc, OnceLock},
+};
 
 use bytemuck::{Pod, Zeroable};
 use kuroko_vm::Blend;
 use nsh_core::shader::Shader;
+#[cfg(target_arch = "wasm32")]
+use nsh_gpu::GpuWaker;
 use nsh_gpu::wgpu;
 
 use crate::shelf::{Pixels, Texture};
@@ -183,6 +189,13 @@ pub(crate) struct Sources {
     pub(crate) to: Option<Arc<Texture>>,
 }
 
+/// An effect that the graphics card was asked to take.
+struct Asked {
+    pipeline: wgpu::RenderPipeline,
+    /// Its answer, once there is one.
+    taken: Arc<OnceLock<bool>>,
+}
+
 /// The programs and what they share.
 pub(crate) struct Gpu {
     pub(crate) device: wgpu::Device,
@@ -193,8 +206,11 @@ pub(crate) struct Gpu {
     pipelines: HashMap<(Program, wgpu::TextureFormat), wgpu::RenderPipeline>,
     /// What the effects of games are drawn with, as NSH's shaders are.
     effect_layout: wgpu::BindGroupLayout,
-    /// By the program's hash; `None` for what the graphics card refused.
-    effects: HashMap<(u64, wgpu::TextureFormat), Option<wgpu::RenderPipeline>>,
+    /// By the program's hash.
+    effects: HashMap<(u64, wgpu::TextureFormat), Asked>,
+    /// Calls for a picture once a browser has said more.
+    #[cfg(target_arch = "wasm32")]
+    waker: GpuWaker,
     /// Stands in where there is no picture: a clear one.
     blank: Texture,
     params: wgpu::Buffer,
@@ -202,7 +218,11 @@ pub(crate) struct Gpu {
 }
 
 impl Gpu {
-    pub(crate) fn new(device: wgpu::Device, queue: wgpu::Queue) -> Self {
+    pub(crate) fn new(
+        device: wgpu::Device,
+        queue: wgpu::Queue,
+        #[cfg(target_arch = "wasm32")] waker: GpuWaker,
+    ) -> Self {
         let picture = |binding| wgpu::BindGroupLayoutEntry {
             binding,
             visibility: wgpu::ShaderStages::FRAGMENT,
@@ -289,6 +309,8 @@ impl Gpu {
             pipelines: HashMap::new(),
             effect_layout,
             effects: HashMap::new(),
+            #[cfg(target_arch = "wasm32")]
+            waker,
             blank,
             params,
             noted: Vec::new(),
@@ -352,11 +374,11 @@ impl Gpu {
     }
 
     /// Makes the effect of a game ready to draw into `format`, and says whether
-    /// the graphics card takes it.
-    pub(crate) fn effect_ready(&mut self, shader: &Shader, format: wgpu::TextureFormat) -> bool {
+    /// the graphics card takes it. A browser does not know at once.
+    pub(crate) fn takes(&mut self, shader: &Shader, format: wgpu::TextureFormat) -> Option<bool> {
         let key = (shader.hash(), format);
-        if let Some(known) = self.effects.get(&key) {
-            return known.is_some();
+        if let Some(asked) = self.effects.get(&key) {
+            return asked.taken.get().copied();
         }
         let device = &self.device;
         // It was checked already, but the last word is the driver's.
@@ -391,12 +413,30 @@ impl Gpu {
             multiview_mask: None,
             cache: None,
         });
-        let refused = pollster::block_on(scope.pop());
-        if let Some(error) = &refused {
-            log::error!("the graphics card refuses an effect: {error}");
+        let taken = Arc::<OnceLock<bool>>::default();
+        let hears = Arc::clone(&taken);
+        // Closed here, before the next one is asked: they end in turn.
+        let refused = scope.pop();
+        let answer = async move {
+            let refused = refused.await;
+            if let Some(error) = &refused {
+                log::error!("the graphics card refuses an effect: {error}");
+            }
+            let _ = hears.set(refused.is_none());
+        };
+        #[cfg(not(target_arch = "wasm32"))]
+        pollster::block_on(answer);
+        #[cfg(target_arch = "wasm32")]
+        {
+            let waker = self.waker.clone();
+            wasm_bindgen_futures::spawn_local(async move {
+                answer.await;
+                waker.wake();
+            });
         }
-        let pipeline = refused.is_none().then_some(pipeline);
-        self.effects.insert(key, pipeline).is_none() && self.effects[&key].is_some()
+        let known = taken.get().copied();
+        self.effects.insert(key, Asked { pipeline, taken });
+        known
     }
 
     /// Draws into `target` with an effect or a transition that is ready. Its
@@ -409,7 +449,7 @@ impl Gpu {
         params: [u32; 2],
         sources: &Sources,
     ) {
-        let Some(Some(pipeline)) = self.effects.get(&(shader.hash(), format)) else {
+        let Some(Asked { pipeline, .. }) = self.effects.get(&(shader.hash(), format)) else {
             return;
         };
         let block = || {
@@ -559,6 +599,28 @@ impl Gpu {
     pub(crate) fn upload(&mut self, pixels: &Pixels) -> Texture {
         let (width, height) = (pixels.width, pixels.height);
         let (picture, whole) = self.halved(width, height);
+        #[cfg(target_arch = "wasm32")]
+        if let Some(bitmap) = &pixels.bitmap {
+            self.queue.copy_external_image_to_texture(
+                &wgpu::CopyExternalImageSourceInfo {
+                    source: wgpu::ExternalImageSource::ImageBitmap(bitmap.clone()),
+                    origin: wgpu::Origin2d::ZERO,
+                    flip_y: false,
+                },
+                wgpu::CopyExternalImageDestInfo {
+                    texture: &whole,
+                    mip_level: 0,
+                    origin: wgpu::Origin3d::ZERO,
+                    aspect: wgpu::TextureAspect::All,
+                    color_space: wgpu::PredefinedColorSpace::Srgb,
+                    premultiplied_alpha: true,
+                },
+                whole.size(),
+            );
+            bitmap.close();
+            self.halve(&whole);
+            return picture;
+        }
         self.queue.write_texture(
             whole.as_image_copy(),
             &pixels.rgba,

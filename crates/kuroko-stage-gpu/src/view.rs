@@ -127,6 +127,7 @@ impl StageView {
     /// Waits for the pictures of every state that is not shown yet, at most
     /// `patience` for each, for a picture without a clock. Call it after
     /// [`prepare`](GpuRenderer::prepare).
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn develop(
         &mut self,
         view: (u32, u32),
@@ -144,6 +145,7 @@ impl StageView {
     }
 
     /// Gets ready to draw, if it is not.
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn prepare_once(&mut self, cx: &GpuContext<'_>) {
         if self.painter.is_none() {
             self.prepare(cx);
@@ -270,11 +272,14 @@ impl GpuRenderer for StageView {
 
     fn render(&mut self, frame: &mut GpuFrame<'_>) {
         let passed = frame.time().saturating_sub(self.counted);
+        let stands = self.paused || self.calm;
+        // The first picture may come late, as a browser takes its time.
+        self.stood |= stands && self.counted.is_zero();
         self.counted = frame.time();
         if !self.stood {
             self.alive += passed;
         }
-        self.stood = self.paused || self.calm;
+        self.stood = stands;
         let now = frame.time().as_secs_f64();
         let (view, format) = ((frame.width(), frame.height()), frame.format());
         let scale = frame.scale();

@@ -37,7 +37,9 @@ pub fn lint_scene(
         .and_then(|f| f.default_mode)
         .unwrap_or_default();
     let limit = match mode {
-        DialogueMode::Adv => config.max_beat_width,
+        DialogueMode::Adv | DialogueMode::Chat => config.max_beat_width,
+        // It lies beside who speaks.
+        DialogueMode::Bubble => config.max_beat_width * 3 / 4,
         DialogueMode::Nvl => config.max_beat_width * 2,
     };
     let mut diagnostics = Vec::new();

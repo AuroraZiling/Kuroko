@@ -649,7 +649,7 @@ impl<'a> Reducer<'a> {
             expression: view.face.as_ref().map(|face| face.expression.clone()),
         };
         let stage = &mut self.session.stage;
-        if stage.mode == DialogueMode::Nvl {
+        if matches!(stage.mode, DialogueMode::Nvl | DialogueMode::Chat) {
             stage.page.push(line.clone());
         }
         stage.last_line = Some(line);
@@ -1007,15 +1007,17 @@ impl<'a> Reducer<'a> {
                 self.effect(effect, intensity.unwrap_or(1.0), *duration_ms, *clear);
             }
             Directive::Hud { visible } => self.session.stage.hud = *visible,
-            Directive::Mode { mode } => {
+            Directive::Mode { mode, own } => {
+                let own = own
+                    .as_ref()
+                    .map(|name| self.known(name, op).unwrap_or_else(|| name.clone()));
                 let stage = &mut self.session.stage;
-                if *mode != ModeChange::Nvl {
+                // Only `nvl` goes on with a page, and only with one of its own.
+                if *mode != ModeChange::Nvl || stage.mode != DialogueMode::Nvl {
                     stage.page.clear();
                 }
-                stage.mode = match mode {
-                    ModeChange::Adv => DialogueMode::Adv,
-                    ModeChange::Nvl | ModeChange::NvlClear => DialogueMode::Nvl,
-                };
+                stage.mode = mode.mode();
+                stage.own = own;
             }
             Directive::Voice { key, character } => {
                 let character = character.as_ref().and_then(|name| self.known(name, op));

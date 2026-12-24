@@ -10,7 +10,7 @@ use std::fmt::Write;
 use crate::{
     ast::{
         Action, Animation, Block, BlockKind, ChoiceOption, Dialogue, Directive, Inline, InlineKind,
-        ModeChange, Placement, SceneAst, StopTarget,
+        Placement, SceneAst, StopTarget,
     },
     expr::{Expr, ExprKind, UnaryOp},
     scan::quote,
@@ -504,11 +504,10 @@ pub fn format_directive(directive: &Directive) -> String {
             }
             line.duration("fade", fade_ms);
         }
-        Directive::Mode { mode } => line.word(match mode {
-            ModeChange::Adv => "adv",
-            ModeChange::Nvl => "nvl",
-            ModeChange::NvlClear => "nvl_clear",
-        }),
+        Directive::Mode { mode, own } => {
+            line.word(mode.name());
+            line.option("as", own);
+        }
         Directive::Hud { visible } => line.word(if *visible { "show" } else { "hide" }),
         Directive::Wait { duration_ms, lock } => {
             line.word(&format_duration(*duration_ms));

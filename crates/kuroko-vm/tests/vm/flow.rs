@@ -1,5 +1,5 @@
 use kuroko_script::Value;
-use kuroko_vm::{Beat, Decision, EndedView, PersistentStore, Vm, VmError};
+use kuroko_vm::{Beat, Decision, EndedView, PersistentStore, SaveInfo, Vm, VmError};
 
 use crate::{go_on, int, source, started, story_of, text, vm};
 
@@ -93,6 +93,51 @@ fn labels_fall_through_and_scenes_connect() {
         seen.push(format!("{} {:?}", text(&vm), vm.view().mode));
     }
     assert_eq!(seen, ["One.", "Two. Adv", "Three. Nvl", "Two. Adv"]);
+}
+
+#[test]
+fn bubbles_and_messages_are_modes_of_their_own() {
+    let (mut vm, _) = started(
+        "@mode bubble\nOne.\n\n@mode chat as=Rin\n**Rin**: Two.\n\nThree.\n\n\
+         @mode nvl\nFour.\n\n@mode chat\nFive.\n\nSix.\n",
+    );
+    let mut seen = Vec::new();
+    let mut saves = Vec::new();
+    loop {
+        let view = vm.view();
+        let own = view.own.as_deref().unwrap_or("-");
+        seen.push(format!("{:?} {own} {}", view.mode, view.page.len()));
+        saves.push(vm.save(SaveInfo::default()).unwrap());
+        vm.step_advance().unwrap();
+        if vm.ending().is_some() {
+            break;
+        }
+    }
+    assert_eq!(
+        seen,
+        [
+            "Bubble - 0",
+            "Chat rin 1",
+            "Chat rin 2",
+            "Nvl - 1",
+            "Chat - 1",
+            "Chat - 2"
+        ]
+    );
+    // Going back, and loading, bring all of it back.
+    for (at, save) in saves.iter().enumerate().rev() {
+        vm.rollback(1).unwrap();
+        let mut loaded = Vm::new(vm.story().clone(), PersistentStore::default());
+        loaded.load(save).unwrap();
+        for vm in [&vm, &loaded] {
+            let view = vm.view();
+            let own = view.own.as_deref().unwrap_or("-");
+            assert_eq!(
+                format!("{:?} {own} {}", view.mode, view.page.len()),
+                seen[at]
+            );
+        }
+    }
 }
 
 #[test]

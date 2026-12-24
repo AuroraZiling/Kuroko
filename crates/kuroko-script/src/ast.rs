@@ -34,6 +34,10 @@ pub enum DialogueMode {
     Adv,
     /// Beats accumulate over the full screen.
     Nvl,
+    /// One beat at a time in a bubble beside who speaks.
+    Bubble,
+    /// Beats are the messages of a conversation on a phone.
+    Chat,
 }
 
 /// The YAML header of a scene.
@@ -408,6 +412,47 @@ pub enum ModeChange {
     Nvl,
     /// Full-screen text, starting a fresh page.
     NvlClear,
+    /// Bubbles beside who speaks.
+    Bubble,
+    /// Messages on a phone, starting a new conversation.
+    Chat,
+}
+
+impl ModeChange {
+    /// Every one of them, as scripts write them.
+    pub const NAMES: [(&'static str, ModeChange); 5] = [
+        ("adv", ModeChange::Adv),
+        ("nvl", ModeChange::Nvl),
+        ("nvl_clear", ModeChange::NvlClear),
+        ("bubble", ModeChange::Bubble),
+        ("chat", ModeChange::Chat),
+    ];
+
+    /// How scripts write it.
+    pub fn name(self) -> &'static str {
+        let named = Self::NAMES.iter().find(|(_, mode)| *mode == self);
+        named.map_or("adv", |(name, _)| name)
+    }
+
+    /// The mode it leads to.
+    pub fn mode(self) -> DialogueMode {
+        match self {
+            ModeChange::Adv => DialogueMode::Adv,
+            ModeChange::Nvl | ModeChange::NvlClear => DialogueMode::Nvl,
+            ModeChange::Bubble => DialogueMode::Bubble,
+            ModeChange::Chat => DialogueMode::Chat,
+        }
+    }
+
+    /// What a scene begins with whose `default_mode` is `mode`.
+    pub fn starting(mode: DialogueMode) -> Self {
+        match mode {
+            DialogueMode::Adv => ModeChange::Adv,
+            DialogueMode::Nvl => ModeChange::NvlClear,
+            DialogueMode::Bubble => ModeChange::Bubble,
+            DialogueMode::Chat => ModeChange::Chat,
+        }
+    }
 }
 
 /// Assignment operators of `@set`.
@@ -598,6 +643,9 @@ pub enum Directive {
     },
     Mode {
         mode: ModeChange,
+        /// Whose phone the messages of a `chat` are on.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        own: Option<String>,
     },
     Hud {
         visible: bool,

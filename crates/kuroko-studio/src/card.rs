@@ -652,19 +652,14 @@ fn fields(directive: &Directive, own: &Shorthands) -> Vec<Field> {
                 time("fade", fade_ms),
             ]
         }
-        Directive::Mode { mode } => {
-            let mode = match mode {
-                ModeChange::Adv => "adv",
-                ModeChange::Nvl => "nvl",
-                ModeChange::NvlClear => "nvl_clear",
-            };
-            let options = names(&["adv", "nvl", "nvl_clear"]);
-            vec![field(
-                "mode",
-                Kind::Choice { options },
-                Some(mode.to_owned()),
-                true,
-            )]
+        Directive::Mode { mode, own } => {
+            let options = ModeChange::NAMES.iter().map(|(name, _)| *name).collect();
+            let named = Some(mode.name().to_owned());
+            let mut fields = vec![field("mode", Kind::Choice { options }, named, true)];
+            if *mode == ModeChange::Chat {
+                fields.push(field("as", Kind::Character, own.clone(), false));
+            }
+            fields
         }
         Directive::Hud { visible } => {
             let options = names(&["show", "hide"]);
@@ -777,6 +772,7 @@ mod tests {
         "@voice v1 char=rin",
         "@stop bgs:air fade=1s",
         "@mode nvl_clear",
+        "@mode chat as=rin",
         "@hud hide",
         "@wait 0.5s lock",
         "@set affection.rin += 2",

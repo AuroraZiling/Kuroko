@@ -57,7 +57,7 @@ const USAGE: [(&str, &str); 29] = [
     ("se", "@se <key> [volume=<f>] [rate=<f>]"),
     ("voice", "@voice <key> [char=<id>]"),
     ("stop", "@stop bgm|bgs[:<id>]|voice|all [fade=<dur>]"),
-    ("mode", "@mode adv|nvl|nvl_clear"),
+    ("mode", "@mode adv|nvl|nvl_clear|bubble|chat [as=<char>]"),
     ("hud", "@hud show|hide"),
     ("wait", "@wait <dur> [lock]"),
     ("set", "@set <var> =|+=|-=|*= <expr>"),
@@ -379,16 +379,23 @@ fn parse_named(name: &str, name_span: Span, rest: &str, base: usize) -> Result<D
             }
         }
         "mode" => {
-            let word = args.word("`adv`, `nvl` or `nvl_clear`")?;
-            let mode = match word.text {
-                "adv" => ModeChange::Adv,
-                "nvl" => ModeChange::Nvl,
-                "nvl_clear" => ModeChange::NvlClear,
-                other => {
-                    return Err(Problem::new(word.span, format!("unknown mode `{other}`")));
-                }
+            let word = args.word("`adv`, `nvl`, `nvl_clear`, `bubble` or `chat`")?;
+            let known = ModeChange::NAMES.iter();
+            let Some((_, mode)) = known.clone().find(|(name, _)| *name == word.text) else {
+                let problem = Problem::new(word.span, format!("unknown mode `{}`", word.text));
+                return Err(
+                    match did_you_mean(word.text, known.map(|(name, _)| *name)) {
+                        Some(name) => problem.help(format!("did you mean `{name}`?")),
+                        None => problem,
+                    },
+                );
             };
-            Directive::Mode { mode }
+            let own = args.named_id("as")?;
+            if own.is_some() && *mode != ModeChange::Chat {
+                let message = "only `@mode chat` has `as=`: it says whose phone it is";
+                return Err(Problem::new(word.span, message));
+            }
+            Directive::Mode { mode: *mode, own }
         }
         "hud" => {
             let word = args.word("`show` or `hide`")?;

@@ -34,8 +34,13 @@ pub struct View {
     pub beat: Beat,
     /// How dialogue is shown.
     pub mode: DialogueMode,
-    /// The full-screen page in `nvl` mode, the current line included.
+    /// The full-screen page in `nvl` mode, or the messages in `chat` mode, the
+    /// current line included.
     pub page: Vec<PageLine>,
+    /// Whose phone the messages are on: a character's id, or the name of
+    /// somebody without a card.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub own: Option<String>,
     /// The built-in HUD's values, or `None` while it is hidden.
     pub hud: Option<Vec<HudValue>>,
     /// Whether the player has read this beat before.

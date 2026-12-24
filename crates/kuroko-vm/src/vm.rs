@@ -107,6 +107,7 @@ impl Vm {
                 beat: Beat::Ready,
                 mode: DialogueMode::Adv,
                 page: Vec::new(),
+                own: None,
                 hud: None,
                 seen: false,
                 rollback: 0,
@@ -674,6 +675,7 @@ impl Vm {
         let hud = self.hud(&teller);
         self.view.beat = beat;
         self.view.page = page;
+        self.view.own.clone_from(&self.session.stage.own);
         self.view.hud = hud;
         &self.view
     }

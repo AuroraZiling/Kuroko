@@ -40,7 +40,10 @@ pub struct StageState {
     pub bgs: BTreeMap<String, Bgs>,
     /// How dialogue is shown.
     pub mode: DialogueMode,
-    /// The lines of the current full-screen page.
+    /// Whose phone a `chat` is on, as the script names them.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub own: Option<String>,
+    /// The lines of the current full-screen page, or of the conversation.
     pub page: Vec<PageLine>,
     /// The last line shown, which a choice menu answers.
     pub last_line: Option<PageLine>,
@@ -64,6 +67,7 @@ impl Default for StageState {
             bgm: None,
             bgs: BTreeMap::new(),
             mode: DialogueMode::Adv,
+            own: None,
             page: Vec::new(),
             last_line: None,
             voice: None,

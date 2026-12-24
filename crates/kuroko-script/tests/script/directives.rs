@@ -361,9 +361,19 @@ fn mode_hud_and_wait() {
     assert_eq!(
         directive("@mode nvl_clear"),
         Directive::Mode {
-            mode: ModeChange::NvlClear
+            mode: ModeChange::NvlClear,
+            own: None,
         }
     );
+    assert_eq!(
+        directive("@mode chat as=mio"),
+        Directive::Mode {
+            mode: ModeChange::Chat,
+            own: Some("mio".into()),
+        }
+    );
+    assert!(problem("@mode bubble as=mio").contains("only `@mode chat`"));
+    assert!(problem("@mode buble").contains("unknown mode `buble`"));
     assert_eq!(directive("@hud hide"), Directive::Hud { visible: false });
     assert_eq!(
         directive("@wait 1.5s lock"),

@@ -453,11 +453,8 @@ impl Compiler<'_> {
             Directive::Jump(target) => {
                 let (target, mode) = self.target(target);
                 if let Some(mode) = mode {
-                    let mode = match mode {
-                        DialogueMode::Adv => ModeChange::Adv,
-                        DialogueMode::Nvl => ModeChange::NvlClear,
-                    };
-                    self.push(Op::Stage(Directive::Mode { mode }), offset);
+                    let mode = ModeChange::starting(mode);
+                    self.push(Op::Stage(Directive::Mode { mode, own: None }), offset);
                 }
                 let op = self.push(Op::Goto(PENDING), offset);
                 self.jumps.push((op, target));

@@ -627,6 +627,12 @@ impl Checker<'_> {
                     self.character(scene, character, span);
                 }
             }
+            Directive::Mode {
+                own: Some(character),
+                ..
+            } => {
+                self.character(scene, character, span);
+            }
             Directive::Prop {
                 key: Some(key),
                 description,
@@ -690,7 +696,7 @@ impl Checker<'_> {
             | Directive::Prop { .. }
             | Directive::Camera { .. }
             | Directive::Stop { .. }
-            | Directive::Mode { .. }
+            | Directive::Mode { own: None, .. }
             | Directive::Hud { .. }
             | Directive::Wait { .. }
             | Directive::Ending { .. }

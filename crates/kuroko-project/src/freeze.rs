@@ -8,6 +8,8 @@ use kuroko_script::{
     parse_scene_with,
 };
 
+use crate::project::Project;
+
 /// A script with an id on every beat.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FrozenScene {
@@ -15,6 +17,28 @@ pub struct FrozenScene {
     pub source: String,
     /// The ids that were added, in order.
     pub added: Vec<String>,
+}
+
+impl Project {
+    /// The scenes that lack ids, by their files, with the ids they need: see
+    /// [`freeze_ids`].
+    pub fn freeze_ids(&self) -> Vec<(String, FrozenScene)> {
+        let mut taken: BTreeSet<String> = self
+            .scenes()
+            .flat_map(|scene| scene.beats())
+            .flat_map(|label| &label.beats)
+            .filter_map(|beat| beat.id.clone())
+            .collect();
+        let mut changed = Vec::new();
+        for scene in self.scenes() {
+            let frozen = freeze_ids(&scene.id, &scene.source, &taken, &self.shorthands);
+            if !frozen.added.is_empty() {
+                taken.extend(frozen.added.iter().cloned());
+                changed.push((scene.file.clone(), frozen));
+            }
+        }
+        changed
+    }
 }
 
 /// Writes `<!-- @id <scene>_<NNN> -->` above every beat of `source` that has

@@ -31,9 +31,12 @@ mod manifest;
 mod menu;
 mod particles;
 mod project;
+mod recording;
 mod revisit;
 mod shipping;
 mod source;
+mod stats;
+mod table;
 mod theme;
 mod translation;
 
@@ -63,17 +66,20 @@ pub use crate::{
     project::{
         EFFECT_UNIFORMS, LoadError, LoadedProject, MANIFEST_FILE, Project, Scene, THEME_FILE,
     },
+    recording::VoiceLine,
     revisit::{Flowchart, FlowchartView, Replay},
     shipping::{ExportSettings, UpdateSettings},
     source::{MemorySource, ProjectSource, SourceError},
+    stats::{Amount, CountUnit, LanguageAmount, SceneAmount, SpeakerAmount, Stats},
+    table::{TextKind, TextRow, TextState},
     theme::{
         BoxImage, Boxes, DialogueLayout, DialoguePosition, FaceLayout, FaceSide, Hud, HudItem,
         HudPosition, MenuColors, PRESETS, ResolvedTheme, Sounds, TextGlow, TextOutline, TextShadow,
         Theme, ThemeTokens, Typography,
     },
     translation::{
-        BeatText, EntryText, OptionText, Progress, TRANSLATION_VERSION, Translation, Unused, Words,
-        is_language, language_name, translation_file,
+        BeatText, EntryText, LANGUAGES, OptionText, Progress, TRANSLATION_VERSION, Translation,
+        Unused, Words, is_language, language_name, translation_file,
     },
 };
 

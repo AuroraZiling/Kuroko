@@ -454,7 +454,7 @@ impl Checker<'_> {
         let mut unnamed: BTreeMap<&str, (Span, usize)> = BTreeMap::new();
         for said in Texts::of(project).beats.iter().filter(|said| !said.menu) {
             let card = said.speaker.and_then(|name| project.cast.resolve(name));
-            let wanted = !said.voiced && card.is_some_and(|card| card.voiced);
+            let wanted = said.voice.is_none() && card.is_some_and(|card| card.voiced);
             let span = said.texts[0].first().map_or(Span::default(), |i| *i.span);
             let Some(id) = said.id else {
                 if wanted {

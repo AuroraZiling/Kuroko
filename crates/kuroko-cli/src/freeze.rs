@@ -1,9 +1,7 @@
 //! `kuroko freeze-ids`.
 
-use std::collections::BTreeSet;
 use std::path::Path;
 
-use kuroko_project::freeze_ids;
 use serde::Serialize;
 
 use crate::output::{self, Outcome, Output};
@@ -46,23 +44,11 @@ pub(crate) fn run(output: &Output, dir: &Path) -> anyhow::Result<Outcome> {
         output.result(&report, |report| output::findings(&report.diagnostics))?;
         return Ok(Outcome::Problems);
     }
-    let project = game.project();
-    let mut taken: BTreeSet<String> = project
-        .scenes()
-        .flat_map(|scene| scene.beats())
-        .flat_map(|label| &label.beats)
-        .filter_map(|beat| beat.id.clone())
-        .collect();
     let mut changed = Vec::new();
-    for scene in project.scenes() {
-        let frozen = freeze_ids(&scene.id, &scene.source, &taken, &project.shorthands);
-        if frozen.added.is_empty() {
-            continue;
-        }
-        files::write(&dir.join(&scene.file), &frozen.source)?;
-        taken.extend(frozen.added.iter().cloned());
+    for (file, frozen) in game.project().freeze_ids() {
+        files::write(&dir.join(&file), &frozen.source)?;
         changed.push(Changed {
-            file: scene.file.clone(),
+            file,
             added: frozen.added,
         });
     }

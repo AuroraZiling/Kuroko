@@ -6,17 +6,16 @@ use indexmap::IndexMap;
 use kuroko_script::{
     Code, Diagnostic, Span,
     ast::{Block, BlockKind, Directive, Inline, InlineKind},
-    format_line, parse_text_with,
+    format_line,
 };
 use serde::{Deserialize, Serialize};
 
 use crate::{
     assets::AssetUse,
     data::DataFile,
-    glossary::each,
-    manifest::LOCAL_PREFIX,
     menu::{MenuText, MenuWords, menus_speak, merged, problems},
     project::{Project, Scene},
+    table::wrong_in_text,
 };
 
 /// The version of the format of `locales/*.json`.
@@ -277,51 +276,53 @@ pub fn is_language(text: &str) -> bool {
         })
 }
 
+/// The languages Kuroko knows, by their tags, with what each calls itself.
+pub const LANGUAGES: &[(&str, &str)] = &[
+    ("ar", "العربية"),
+    ("bg", "Български"),
+    ("ca", "Català"),
+    ("cs", "Čeština"),
+    ("da", "Dansk"),
+    ("de", "Deutsch"),
+    ("el", "Ελληνικά"),
+    ("en", "English"),
+    ("es", "Español"),
+    ("fa", "فارسی"),
+    ("fi", "Suomi"),
+    ("fr", "Français"),
+    ("he", "עברית"),
+    ("hi", "हिन्दी"),
+    ("hu", "Magyar"),
+    ("id", "Bahasa Indonesia"),
+    ("it", "Italiano"),
+    ("ja", "日本語"),
+    ("ko", "한국어"),
+    ("ms", "Bahasa Melayu"),
+    ("nb", "Norsk bokmål"),
+    ("nl", "Nederlands"),
+    ("pl", "Polski"),
+    ("pt", "Português"),
+    ("pt-BR", "Português (Brasil)"),
+    ("ro", "Română"),
+    ("ru", "Русский"),
+    ("sv", "Svenska"),
+    ("th", "ไทย"),
+    ("tr", "Türkçe"),
+    ("uk", "Українська"),
+    ("ur", "اردو"),
+    ("vi", "Tiếng Việt"),
+    ("zh", "中文"),
+    ("zh-CN", "简体中文"),
+    ("zh-HK", "繁體中文（香港）"),
+    ("zh-Hans", "简体中文"),
+    ("zh-Hant", "繁體中文"),
+    ("zh-TW", "繁體中文"),
+];
+
 /// What a language calls itself; its tag when Kuroko does not know it.
 pub fn language_name(tag: &str) -> String {
-    const NAMES: &[(&str, &str)] = &[
-        ("ar", "العربية"),
-        ("bg", "Български"),
-        ("ca", "Català"),
-        ("cs", "Čeština"),
-        ("da", "Dansk"),
-        ("de", "Deutsch"),
-        ("el", "Ελληνικά"),
-        ("en", "English"),
-        ("es", "Español"),
-        ("fa", "فارسی"),
-        ("fi", "Suomi"),
-        ("fr", "Français"),
-        ("he", "עברית"),
-        ("hi", "हिन्दी"),
-        ("hu", "Magyar"),
-        ("id", "Bahasa Indonesia"),
-        ("it", "Italiano"),
-        ("ja", "日本語"),
-        ("ko", "한국어"),
-        ("ms", "Bahasa Melayu"),
-        ("nb", "Norsk bokmål"),
-        ("nl", "Nederlands"),
-        ("pl", "Polski"),
-        ("pt", "Português"),
-        ("pt-BR", "Português (Brasil)"),
-        ("ro", "Română"),
-        ("ru", "Русский"),
-        ("sv", "Svenska"),
-        ("th", "ไทย"),
-        ("tr", "Türkçe"),
-        ("uk", "Українська"),
-        ("ur", "اردو"),
-        ("vi", "Tiếng Việt"),
-        ("zh", "中文"),
-        ("zh-CN", "简体中文"),
-        ("zh-HK", "繁體中文（香港）"),
-        ("zh-Hans", "简体中文"),
-        ("zh-Hant", "繁體中文"),
-        ("zh-TW", "繁體中文"),
-    ];
     let known = |tag: &str| {
-        let found = NAMES
+        let found = LANGUAGES
             .iter()
             .find(|(name, _)| name.eq_ignore_ascii_case(tag));
         found.map(|(_, own)| (*own).to_owned())
@@ -351,12 +352,16 @@ pub(crate) struct Texts<'a> {
 pub(crate) struct Said<'a> {
     pub(crate) scene: &'a Scene,
     pub(crate) id: Option<&'a str>,
+    /// Who says it, as the script writes them, and as players see them.
     pub(crate) speaker: Option<&'a str>,
+    pub(crate) name: Option<&'a str>,
+    /// The expression they change to.
+    pub(crate) expression: Option<&'a str>,
     /// One text for a line, one for each option of a menu.
     pub(crate) texts: Vec<&'a [Inline]>,
     pub(crate) menu: bool,
-    /// Whether the script gives it a voice.
-    pub(crate) voiced: bool,
+    /// The voice the script gives it.
+    pub(crate) voice: Option<&'a str>,
 }
 
 impl<'a> Texts<'a> {
@@ -398,7 +403,7 @@ impl<'a> Texts<'a> {
             texts.titles.extend(title);
             for label in &scene.ast.labels {
                 texts.titles.extend(label.title.as_deref());
-                texts.blocks(project, scene, &label.body, &mut false);
+                texts.blocks(project, scene, &label.body, &mut None);
             }
         }
         // A name or a title may be empty, and says nothing then.
@@ -413,36 +418,41 @@ impl<'a> Texts<'a> {
         texts
     }
 
-    /// `voiced`: an `@voice` belongs to the next line.
+    /// `voice`: an `@voice` belongs to the next line.
     fn blocks(
         &mut self,
         project: &'a Project,
         scene: &'a Scene,
         blocks: &'a [Block],
-        voiced: &mut bool,
+        voice: &mut Option<&'a str>,
     ) {
         for block in blocks {
             let mut said = Said {
                 scene,
                 id: block.id.as_ref().map(|id| id.id.as_str()),
                 speaker: None,
+                name: None,
+                expression: None,
                 texts: Vec::new(),
                 menu: false,
-                voiced: false,
+                voice: None,
             };
             match &block.kind {
                 BlockKind::Dialogue(dialogue) => {
                     let card = project.cast.resolve(&dialogue.speaker);
                     let name = dialogue.display_as.as_deref();
                     let name = name.or(card.map(|card| card.name.as_str()));
-                    self.names.insert(name.unwrap_or(&dialogue.speaker));
+                    let name = name.unwrap_or(&dialogue.speaker);
+                    self.names.insert(name);
                     said.speaker = Some(&dialogue.speaker);
+                    said.name = Some(name);
+                    said.expression = dialogue.expression.as_deref();
                     said.texts.push(&dialogue.text);
-                    said.voiced = dialogue.voice.is_some() | std::mem::take(voiced);
+                    said.voice = dialogue.voice.as_deref().or(voice.take());
                 }
                 BlockKind::Narration(text) => {
                     said.texts.push(text);
-                    said.voiced = std::mem::take(voiced);
+                    said.voice = voice.take();
                 }
                 BlockKind::Choice(choice) => {
                     said.menu = true;
@@ -455,14 +465,14 @@ impl<'a> Texts<'a> {
                 }
                 BlockKind::If(block) => {
                     for branch in &block.branches {
-                        self.blocks(project, scene, &branch.body, voiced);
+                        self.blocks(project, scene, &branch.body, voice);
                     }
                     continue;
                 }
                 BlockKind::Directive(directive) => {
                     for part in directive.parts() {
                         match part {
-                            Directive::Voice { .. } => *voiced = true,
+                            Directive::Voice { key, .. } => *voice = Some(key),
                             Directive::Ending { title, .. } => {
                                 self.titles.extend(title.as_deref());
                             }
@@ -497,21 +507,18 @@ fn written(text: &[Inline]) -> String {
     format_line(&without_notes(text))
 }
 
-/// The variables a text shows.
-fn variables(text: &[Inline]) -> BTreeSet<&str> {
-    let mut found = BTreeSet::new();
-    each(text, &mut |inline| {
-        if let InlineKind::Var(path) = &inline.kind {
-            found.insert(path.as_str());
-        }
-    });
-    found
-}
-
 impl Project {
     /// The translation into `language`.
     pub fn translation(&self, language: &str) -> Option<&Translation> {
         self.translations.get(language)
+    }
+
+    /// The languages with a file that could not be read: nothing the project
+    /// says of them has what is in it, and whoever writes the file anew loses
+    /// that.
+    pub fn damaged_translations(&self) -> impl Iterator<Item = &str> {
+        let languages = self.files.iter().filter_map(|file| language_of(file));
+        languages.filter(|language| is_language(language) && self.translation(language).is_none())
     }
 
     /// Every translation, by language.
@@ -639,7 +646,7 @@ impl Said<'_> {
             was: outdated(&text, &before, had.was, &source),
             source: Some(source),
             text: Some(text),
-            voice: had.voice.or_else(|| self.voiced.then(String::new)),
+            voice: had.voice.or_else(|| self.voice.map(|_| String::new())),
             options: Vec::new(),
         }
     }
@@ -889,39 +896,14 @@ impl Checker<'_> {
 
     /// Checks the tags and variables of one translated text.
     fn text(&self, id: &str, source: &[Inline], made: &str, found: &mut Vec<Diagnostic>) {
-        let made = match parse_text_with(made, &self.project.shorthands) {
-            Ok(made) => made,
-            Err(problems) => {
-                for problem in problems {
-                    let message = format!("in `{id}`: {}", problem.message);
-                    let mut wrong = self.file.at_key(Code::Syntax, id, message);
-                    wrong.help = problem.help;
-                    found.push(wrong);
-                }
-                return;
-            }
-        };
-        for (_, message, help) in self.project.unknown_names(&made) {
-            let message = format!("in `{id}`: {message}");
-            let mut wrong = self.file.at_key(Code::UnknownReference, id, message);
-            wrong.help = help;
-            found.push(wrong);
-        }
-        let (shown, wanted) = (variables(&made), variables(source));
-        for variable in &shown {
-            // What is local is there where the line has it too.
-            let known = match variable.starts_with(LOCAL_PREFIX) {
-                true => wanted.contains(variable),
-                false => self.project.manifest.variable_type(variable).is_some(),
+        for wrong in wrong_in_text(self.project, source, made) {
+            let message = match wrong.leaves_out {
+                true => format!("`{id}` {}", wrong.message),
+                false => format!("in `{id}`: {}", wrong.message),
             };
-            if !known {
-                let message = format!("in `{id}`: undeclared variable `{variable}`");
-                found.push(self.file.at_key(Code::Variable, id, message));
-            }
-        }
-        for variable in wanted.difference(&shown) {
-            let message = format!("`{id}` leaves out `{{{{{variable}}}}}`");
-            found.push(self.file.at_key(Code::Translation, id, message));
+            let mut said = self.file.at_key(wrong.code, id, message);
+            said.help = wrong.help;
+            found.push(said);
         }
     }
 }

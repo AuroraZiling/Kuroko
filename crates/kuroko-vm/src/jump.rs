@@ -56,6 +56,23 @@ impl Way {
         reducer.with_chance(Chance::Ask).run(pc)
     }
 
+    /// Gives the beats the values that were set by hand, as `were` has them,
+    /// whose last is the beat the way leads to.
+    fn keep_set(&mut self, were: &VecDeque<Checkpoint>) {
+        let mut were = were.iter().rev();
+        let Some(target) = were.next() else { return };
+        let beats = self.history.iter_mut().rev();
+        let beats = beats.map(|beat| (beat.op, &mut beat.before)).zip(were);
+        let same = beats.take_while(|((op, _), was)| *op == was.op);
+        let pairs = same.map(|((_, now), was)| (now, &was.before));
+        for (now, was) in std::iter::once((&mut self.before, &target.before)).chain(pairs) {
+            if was.by_hand {
+                now.vars = was.vars.clone();
+                now.by_hand = true;
+            }
+        }
+    }
+
     fn pass(&mut self, op: usize, before: Session, beat: &Beat) {
         if beat.is_kept() {
             let decisions = self.decisions.len();
@@ -119,8 +136,9 @@ impl Vm {
     /// Goes on with an edited `story` at the current beat, as Studio does
     /// after every change: what was decided so far is played through it again,
     /// so that changes before the beat show too. Where that no longer leads to
-    /// the beat, the state stays as it was and the outcome is not `exact`. A
-    /// story that has not started stays so.
+    /// the beat, the state stays as it was and the outcome is not `exact`.
+    /// Variables that were [set by hand](Self::set_variable) keep their values.
+    /// A story that has not started stays so.
     pub fn reload(&mut self, story: Arc<Story>) -> Result<Option<JumpOutcome>, VmError> {
         let slot = self.save(SaveInfo::default()).ok();
         let mut fresh = Self::new(story, self.persistent.clone());
@@ -141,7 +159,8 @@ impl Vm {
             });
             let exact = way.is_some();
             let transition = match (way, fresh.at) {
-                (Some(way), Some(op)) => {
+                (Some(mut way), Some(op)) => {
+                    way.keep_set(&fresh.history);
                     fresh.session.stage = self.session.stage.clone();
                     fresh.settle(op, way.before, way.history, way.decisions)?
                 }

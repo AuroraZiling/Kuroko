@@ -75,6 +75,8 @@ pub(crate) struct Session {
     pub(crate) dice: Dice,
     /// The story came into the label it is in, and nothing of that was shown yet.
     pub(crate) fresh: bool,
+    /// Whether somebody who tests the game set a variable on the way here.
+    pub(crate) by_hand: bool,
 }
 
 /// A call of a label that is not over.

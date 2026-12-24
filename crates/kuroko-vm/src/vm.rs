@@ -5,8 +5,11 @@ use std::{
     sync::Arc,
 };
 
-use kuroko_project::BeatAnchor;
-use kuroko_script::ast::{AssignOp, DialogueMode};
+use kuroko_project::{BeatAnchor, PERSISTENT_PREFIX};
+use kuroko_script::{
+    Value,
+    ast::{AssignOp, DialogueMode},
+};
 
 use crate::{
     audio::{AudioCommand, restore},
@@ -303,6 +306,71 @@ impl Vm {
             self.decisions.pop();
         }
         result
+    }
+
+    /// Gives a variable another value at the current beat, for whoever tests the
+    /// game: the beat is shown as it is with that, and the story goes on from
+    /// there. Going back before the beat restores the value it had, except for
+    /// `persistent.` ones, which never go back.
+    pub fn set_variable(&mut self, path: &str, value: Value) -> Result<Transition, VmError> {
+        let manifest = &self.story.project.manifest;
+        let unknown = || VmError::UnknownVariable(path.to_owned());
+        let expected = manifest.variable_type(path).ok_or_else(unknown)?;
+        let kept = path.strip_prefix(PERSISTENT_PREFIX);
+        let wrong = || VmError::WrongValue {
+            name: path.to_owned(),
+            expected,
+            found: value.to_string(),
+        };
+        let value = value.clone().coerce(expected).ok_or_else(wrong)?;
+        if matches!(self.view.beat, Beat::Ready | Beat::Ended(_)) {
+            return Err(VmError::WrongState {
+                command: "set a variable",
+                state: self.view.beat.state(),
+            });
+        }
+        let set = |session: &mut Session| {
+            if kept.is_none() {
+                session.vars.0.insert(path.to_owned(), value.clone());
+            }
+            session.by_hand = true;
+        };
+        let mut history = self.history.clone();
+        let current = history.pop_back().filter(|_| self.recorded);
+        let was = kept.map(|name| {
+            let vars = &mut self.persistent.vars;
+            (name, vars.insert(name.to_owned(), value.clone()))
+        });
+        let shown = current.map(|checkpoint| {
+            let mut before = checkpoint.before;
+            set(&mut before);
+            let decisions = self.decisions[..checkpoint.decisions].to_vec();
+            self.settle(checkpoint.op, before, history, decisions)
+        });
+        let transition = match shown {
+            Some(Err(error)) => {
+                if let Some((name, Some(was))) = was {
+                    self.persistent.vars.insert(name.to_owned(), was);
+                }
+                return Err(error);
+            }
+            Some(Ok(transition)) => transition,
+            // A pause and a video show nothing that hangs on it.
+            None => self.settled(Vec::new()),
+        };
+        // The words of the beat may have changed it once more.
+        set(&mut self.session);
+        self.retell();
+        Ok(Transition {
+            view: self.view.clone(),
+            ..transition
+        })
+    }
+
+    /// Whether a variable was [set](Self::set_variable) on the way to the
+    /// current beat.
+    pub fn is_by_hand(&self) -> bool {
+        self.session.by_hand
     }
 
     /// Goes back `steps` beats, or as far as possible.

@@ -59,6 +59,19 @@ pub enum VmError {
     /// Labels call labels that call labels, without coming back (`KRK-E005`).
     #[error("{0}: too many calls are waiting to be gone back to")]
     TooDeep(Location),
+    /// The game has no such variable.
+    #[error("the game has no variable `{0}`")]
+    UnknownVariable(String),
+    /// The variable is of another type.
+    #[error("`{name}` is {expected}, not `{found}`")]
+    WrongValue {
+        /// The variable, as scripts write it.
+        name: String,
+        /// Its declared type.
+        expected: ValueType,
+        /// What it was to be.
+        found: String,
+    },
     /// There is no earlier beat to go back to.
     #[error("there is no earlier beat to go back to")]
     NothingToRollBack,

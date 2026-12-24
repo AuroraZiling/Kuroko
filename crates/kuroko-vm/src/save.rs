@@ -98,6 +98,9 @@ pub struct SavedBeat {
     /// Whether it is the first of its label that this visit there shows.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub fresh: bool,
+    /// Whether somebody who tests the game set a variable on the way there.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub by_hand: bool,
 }
 
 /// A call of a label that is not over, in terms that survive editing the
@@ -187,6 +190,7 @@ impl SavedBeat {
             locals,
             dice,
             fresh,
+            by_hand,
         } = checkpoint.before.clone();
         let anchor = story.anchor(checkpoint.op);
         Self {
@@ -200,6 +204,7 @@ impl SavedBeat {
             locals,
             dice,
             fresh,
+            by_hand,
         }
     }
 
@@ -231,6 +236,7 @@ impl SavedBeat {
             locals: self.locals.clone(),
             dice: self.dice,
             fresh: self.fresh,
+            by_hand: self.by_hand,
         };
         (session, whole)
     }

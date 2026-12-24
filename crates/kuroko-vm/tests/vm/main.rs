@@ -2,6 +2,7 @@
 #![allow(missing_docs)]
 
 mod audio;
+mod by_hand;
 mod calls;
 mod choices;
 mod determinism;

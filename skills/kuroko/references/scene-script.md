@@ -147,8 +147,12 @@ It has stood still since the flood. {i}Nobody says why.{/i}
 | Write | For |
 |---|---|
 | `@mode nvl`, `@mode adv`, `@mode nvl_clear` | Full-screen pages; the box again; a fresh page |
+| `@mode bubble` | Speech bubbles beside who speaks. What is told, and who is not on the stage, stands at its foot |
+| `@mode chat as=haru` | Messages on a phone. `as` says whose phone it is: their messages are at the other side |
 | `@wait 0.8s`, `@wait 2s lock` | A pause; one that a click does not cut short |
 | `@hud hide`, `@hud show` | The values in the corner |
 | `@call ui:Name(key=value) -> variable` | A screen of the game's own ([custom-ui.md](custom-ui.md)) |
 
-Durations have a unit: `300ms`, `0.8s`.
+Durations have a unit: `300ms`, `0.8s`. `default_mode` in the frontmatter says how a scene begins: `adv`, `nvl`, `bubble`
+or `chat`. Keep the lines of a bubble short: `check` warns earlier there. Where a bubble points on somebody is
+`bubble_anchor` on their card ([staging.md](staging.md)).

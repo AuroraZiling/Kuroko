@@ -68,9 +68,35 @@ export default function NameInput(props: CallProps) {
 - The screen stands over the dimmed stage. Lay it out for 1280 × 720; the player scales it.
 - Colors come from the game's theme: `bg-card`, `text-card-foreground`, `bg-muted`, `text-muted-foreground`,
   `border-border`, `bg-primary`, `text-primary-foreground`, `outline-ring`, `rounded-(--radius)`.
+- `props.reach(run, options)` puts a control within reach of a game controller, and `props.say(text)` reads something
+  aloud: see below.
 - Pictures and fonts of a screen's own are files in `ui/` that it imports: `import map from "./map.png"` for
   `<Image src={map} />`, `import brush from "./Brush.ttf"` for `style={{ fontFamily: brush }}`. Every export has them.
 - Every screen has a way out by keyboard and by touch.
+
+### With a controller, and read aloud
+
+The player cannot see what a screen is made of, so the screen says which of its controls a game controller goes to. Call
+`reach` once for each, in the body of the component, and spread its `props` on the control:
+
+```tsx
+const dial = signal(50);
+const turn = props.reach(() => {}, {
+  slide: (by) => dial.update((at) => at + by),   // left and right change it
+  label: () => "Dial",
+  state: () => `${dial()} percent`,
+});
+const done = props.reach(() => props.complete(dial()), { label: () => "Done" });
+// …
+<Button {...done.props} onPress={done.press} class={`h-11 bg-primary ${done.marked() ? "outline-2 outline-ring" : ""}`}>
+  <Text class="text-primary-foreground">Done</Text>
+</Button>
+```
+
+- `marked()` is true while a controller is at the control: show a ring then.
+- `label` and `state` are what is heard by players who have the game read aloud. Say what the screen is about, and what
+  happens on it, with `say`. It does nothing for everybody else.
+- The parts of the player below have `reach` and `say` too. `actions()` in them need `reach` as well.
 
 ## A function
 
@@ -96,6 +122,8 @@ A file with one of these names takes the place of a part. No manifest names it, 
 | `ui/ChoiceList.tsx` | The options of a menu | `ChoiceProps`: `options`, each with `text`, `words(style)`, `enabled`, `hint`, `chosen`, `fallback`, `choose()`; `time()` |
 | `ui/GameMenu.tsx` | The menu with saves, settings, backlog, gallery and glossary | `MenuProps`: `page()`, `pages()`, `content()`, `close()`, `toTitle()`, and what pages of its own need |
 | `ui/HudOverlay.tsx` | The values in the corner | `HudProps` |
+| `ui/SpeechBubble.tsx` | A bubble of `@mode bubble`, which the player puts beside who speaks | `BubbleProps`: as `DialogueProps`, without `face()` and `actions()`; `tail()` says where its tail goes |
+| `ui/ChatScreen.tsx` | The conversation of `@mode chat` | `ChatProps`: `messages()`, each with `speaker`, `own`, `words(style)`; `others()`, `finished()`, `opacity()` |
 
 All of them get `variables()`, `language()` and `room()` (`width`, `height`, `compact` on an upright phone). Every prop is
 described in `.kuroko/ui/kuroko-ui.d.ts`, which `kuroko check` writes.
@@ -133,7 +161,7 @@ export default function DialogueBox(props: DialogueProps) {
 - `words()` have the size and the font the player reads in, up to twice the theme's: let the box grow, or scroll. Give
   the box the `opacity()` they set.
 - `content()` is the open page as the player draws it: put it in a frame of your own, or build the page from `saves()`,
-  `backlog()`, `gallery()`, `glossary()` and `preferences()`. A page of saves shows each one's `note` and whether it is `locked`, and
+  `backlog()`, `gallery()`, `map()`, `glossary()` and `preferences()`. A page of saves shows each one's `note` and whether it is `locked`, and
   changes them with `mark()`. `playMusic(key)` plays a piece of the gallery, `playMusic(null)` ends it.
 - `face()` is `null` or a function that draws the face of who speaks as a square: `{props.face()?.(120)}`.
 - `time()` is what is left of a choice with a limit, as `seconds` and as `part` from 1 to 0, else `null`. Show it, and

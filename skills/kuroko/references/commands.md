@@ -13,7 +13,7 @@ stdout. The same input prints the same output. Exit codes: 0 well, 1 the game ha
 | `kuroko playtest [dir] --route 0,2,1` | Plays one way; the numbers are options of the menus in order, from 0 as written. `--returns` takes the results of its calls, `--rolls` the numbers of its `@random` |
 | `kuroko render [dir] --scene ch01 --beat <place> --out frame.png` | Takes a picture of the stage at a beat |
 | `kuroko freeze-ids [dir]` | Writes an id over every beat that has none |
-| `kuroko i18n extract [dir]` | Writes the texts to translate into `locales/<language>.json`. `--lang ja,zh-CN` names languages |
+| `kuroko i18n extract [dir]` | Writes the texts to translate into `locales/<language>.json`. `--lang ja,zh-CN` names languages, `--menu` adds the words of the player's menus |
 | `kuroko export [dir] --target web --out <dir>` | A folder to give to players. Also `windows`, `macos`, `linux` |
 | `kuroko export [dir] --patch-from <export> --key <file> --out <dir>` | A pack with what changed since an export: a patch, or with `--extra <id>` extra content |
 | `kuroko release [dir] --target windows,web --out <dir>` | The archives of a version, and with `--key <file>` what tells installed games of it |
@@ -67,6 +67,9 @@ that names `other_mock_returns` says that only the mock was there to try: what i
 Where the story goes by an `@random`, a sweep tries every number, or 100 of a longer range with both ends, and then says
 so in `notices`. An ending that needs a certain one has `rolls`, in turn: `--route 0 --rolls 6,2`. Rolls after the last of
 them give the lowest they can.
+
+A game with `replays` ([look.md](look.md)) has them played as well: `replays` says of each whether it gets to its end, and
+the `problem` where it does not.
 
 ## `render`
 

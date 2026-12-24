@@ -56,5 +56,26 @@ A player starts in the language of their device if the game offers it, and chang
 line too. There they can also have a second language shown small under the first: in the dialogue, the choices, full-screen
 pages and the backlog. Saves belong to no language.
 
-The player's own menus are in English, Simplified Chinese and Japanese, and in English for every other language. A screen
-of the game's own gets the language in its props ([custom-ui.md](custom-ui.md)). Text in pictures is not translated.
+A screen of the game's own gets the language in its props ([custom-ui.md](custom-ui.md)). Text in pictures is not
+translated.
+
+Arabic, Hebrew, Persian and Urdu are read from the right: the menus and the dialogue turn around by themselves, the stage
+does not.
+
+## The words of the menus
+
+The player's own menus speak English, Japanese, Simplified and Traditional Chinese, Korean, Spanish, French, German,
+Brazilian Portuguese and Russian. For another language, or to call something by another name, a language file has `menu`:
+
+```json
+"menu": {
+  "page.save": { "source": "Save", "text": "שמירה" },
+  "gallery.count": { "source": "%{seen} of %{all}", "text": "%{seen} מתוך %{all}" }
+}
+```
+
+- `kuroko i18n extract --lang he --menu` writes all of them, with the English words as `source`. Fill in `text`; what
+  stays empty is what the player has itself, or English.
+- Keep what stands as `%{seen}`: the player puts a value there. `check` finds one that is missing or unknown.
+- The language of the scripts can have such a file too, with nothing but `menu`.
+- Keep them short: the row of quick actions shows icons alone where its words do not fit.

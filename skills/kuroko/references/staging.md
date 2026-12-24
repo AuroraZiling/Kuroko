@@ -175,6 +175,10 @@ face: "assets/chars/haru/{outfit}/face_{expression}.png"
 
 Where it stands and how large it is, is said in the theme ([look.md](look.md)). Somebody without a `face` has none.
 
+In `@mode bubble` a bubble points at the mouth: a little under the middle of a face that is cut out, else where the head
+of somebody who stands usually is. `bubble_anchor: [0.48, 0.2]` on the card names another place on the picture, from its
+top left corner (0 to 1).
+
 ## Working without art
 
 Nothing breaks without a file. A background shows its description, a character shows a figure in their color with the

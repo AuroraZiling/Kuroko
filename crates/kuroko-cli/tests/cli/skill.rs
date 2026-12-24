@@ -214,8 +214,8 @@ fn the_directives_of_a_game_are_read() {
 
 #[test]
 fn the_theme_and_the_effect_are_read() {
-    let [theme, clear, gallery] = &blocks("references/look.md", "json")[..] else {
-        panic!("two themes and a part of the manifest")
+    let [theme, clear, gallery, replays] = &blocks("references/look.md", "json")[..] else {
+        panic!("two themes and two parts of the manifest")
     };
     for theme in [theme, clear] {
         let found = codes("theme.json", theme);
@@ -231,6 +231,14 @@ fn the_theme_and_the_effect_are_read() {
         found.iter().all(|found| found.contains("no script")),
         "{found:#?}"
     );
+    let replays = replays
+        .replace("ch04_roof", "ch01_post_office")
+        .replace("\"confess\"", "\"start\"")
+        .replace("\"answer\"", "\"read\"")
+        .replace("\"met\"", "\"read_letter\"");
+    let found = manifest_codes(&format!("{{ {replays} }}"));
+    let sound = found.iter().all(|found| found.starts_with("KRK-W001"));
+    assert!(sound, "{found:#?}");
     let [effect] = &blocks("references/look.md", "wgsl")[..] else {
         panic!("one effect")
     };
@@ -269,11 +277,22 @@ fn the_cards_and_the_calls_are_read() {
             "{found:#?}"
         );
     }
-    let [translation] = &blocks("references/translations.md", "json")[..] else {
-        panic!("one translation")
+    let [translation, menu] = &blocks("references/translations.md", "json")[..] else {
+        panic!("one translation, and the words of the menus")
     };
     let found = syntax_errors("locales/ja.json", translation);
     assert!(found.is_empty(), "{found:#?}");
+    let menu = format!(r#"{{ "schema_version": 1, "language": "he", {menu} }}"#);
+    let found = codes("locales/he.json", &menu);
+    // Nobody can choose the language, and nothing else is wrong with it.
+    assert!(
+        found.iter().all(|found| !found.contains("menu")),
+        "{found:#?}"
+    );
+    assert!(
+        found.iter().all(|found| found.starts_with("KRK-W0")),
+        "{found:#?}"
+    );
     let [calls] = &blocks("references/custom-ui.md", "json")[..] else {
         panic!("one manifest")
     };

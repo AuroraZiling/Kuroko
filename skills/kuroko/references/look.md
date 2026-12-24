@@ -82,6 +82,29 @@ say more:
   what is no piece of music. The music of the title screen is `title`.
 - `kuroko check` reports a key that no script uses. Titles are texts of the game: `i18n extract` finds them.
 
+### Scenes to play again
+
+```json
+"replays": [
+  { "title": "The confession", "scene": "ch04_roof", "first": "confess", "last": "answer", "variables": { "met": true } }
+]
+```
+
+- A page of the gallery lists them. One opens once it was read to the end of `last` (by default `first` itself), and
+  plays from `first` to there. It cannot be saved in, and changes nothing that the game remembers.
+- It starts with the values of a new game: `variables` are those that have to be others for the scene to make sense.
+- `check` finds a label that does not exist, and `playtest` plays each of them.
+
+## The map of the story
+
+`"flowchart": "visited"` in `kuroko.json` gives the menu a map of the labels that were read, the ways between them, the
+endings, and how much is left. From a label players can read on again, with the variables of their latest visit.
+`"full"` also shows the parts not read yet, without their names. The default is `"off"`.
+
+- Labels need titles that spoil nothing: `## roof | On the roof`.
+- `"flowchart": { "show": "visited", "hidden": ["ch04_roof#check"] }` leaves out labels that are only there for the
+  script. The ways through them are drawn as if they were not there.
+
 ## Effects of the game's own
 
 `@fx` knows, besides its own, every shader in `assets/effects/`: `ripple.wgsl` is `@fx ripple intensity=0.8`.

@@ -13,6 +13,8 @@ screens of their own; `KUROKO_NSH` names another one.
   From Windows, give a game for Linux away as the archive that `kuroko release` makes: a zip made on Windows does not
   say what in it is a program.
 - The `icon` of `kuroko.json` is on the program, its window and the page's tab ([look.md](look.md)).
+- On Linux, reading aloud needs `spd-say` of Speech Dispatcher, which most desktops have. Without it the settings do not
+  offer it. A game controller needs nothing.
 - An export replaces an earlier export in the same folder and refuses any other folder with files in it.
 
 ### What goes along

@@ -1,8 +1,30 @@
-import { type AnimatedNode, type AnimatedValue, Animated, cleanup, createAnimatedValue, type JSX, reduceMotion, Text, View } from "nsh";
+import {
+  type AnimatedNode,
+  type AnimatedValue,
+  Animated,
+  cleanup,
+  createAnimatedValue,
+  type JSX,
+  reduceMotion,
+  Text,
+  type TextShadowLayer,
+  View,
+} from "nsh";
 
 import type { TextRun } from "../runtime/protocol";
 import { type Unit, units } from "../text";
 import type { Typewriter } from "../typewriter";
+
+/** What the words have beside their size and color. */
+export interface TextLook {
+  /** Another font than the interface's, as `fontFamily` takes it. */
+  font?: string;
+  /** The size of words the shadow and the outline are made for. Smaller and larger ones have them in proportion. */
+  base?: number;
+  shadow?: TextShadowLayer;
+  /** A line around each letter. */
+  outline?: { color: string; width: number };
+}
 
 export interface RichTextProps {
   runs: readonly TextRun[];
@@ -15,6 +37,7 @@ export interface RichTextProps {
   class?: string;
   /** What follows the last character. */
   end?: JSX.Element;
+  look?: TextLook;
 }
 
 const WAVE_MS = 1100;
@@ -73,17 +96,82 @@ function shake(clock: AnimatedValue, index: number, size: number, axis: number):
   return clock.interpolate({ inputRange: at, outputRange: at.map((_, step) => jitter(step)) });
 }
 
+/** Where the words lie again for their outline. Each casts one more of itself to the other side, as a shadow. */
+const RING = [
+  [-1, 0],
+  [0, -1],
+  [-Math.SQRT1_2, -Math.SQRT1_2],
+  [Math.SQRT1_2, -Math.SQRT1_2],
+] as const;
+
 /**
  * One paragraph. It is laid out whole and never again: the typewriter only turns the visibility of its characters, so
  * no word moves to another line while it is written.
  */
-export function RichText(props: RichTextProps) {
+export function RichText(props: RichTextProps): JSX.Element {
+  const scale = () => props.size / (props.look?.base ?? props.size);
+  const shadow = () => props.look?.shadow && scaled(props.look.shadow, scale());
+  const font = () => props.look?.font;
+  // NSH draws no outlines: the same words lie behind these in the outline's color, a little to every side.
+  const under = ({ color, width }: { color: string; width: number }, x: number, y: number, cast: TextShadowLayer) => (
+    <View class="absolute inset-0" accessibilityElementsHidden style={{ transform: [{ translateX: x * width }, { translateY: y * width }] }}>
+      <Words {...props} end={null} ink={color} away={{ x: x * width, y: y * width }} look={{ font: font(), shadow: cast }} />
+    </View>
+  );
+  return (
+    <If when={props.look?.outline} else={<Words {...props} look={{ font: font(), shadow: shadow() }} />}>
+      {(outline) => {
+        const line = () => ({ color: outline().color, width: outline().width * scale() });
+        const ring = (x: number, y: number) => {
+          const { color, width } = line();
+          return under(line(), x, y, { x: -2 * x * width, y: -2 * y * width, blur: 0, color });
+        };
+        return (
+          <View>
+            {shadow() && under(line(), 0, 0, shadow()!)}
+            {RING.map(([x, y]) => ring(x, y))}
+            <Words {...props} look={{ font: font() }} />
+          </View>
+        );
+      }}
+    </If>
+  );
+}
+
+const scaled = (shadow: TextShadowLayer, by: number): TextShadowLayer => ({
+  ...shadow,
+  x: (shadow.x ?? 0) * by,
+  y: (shadow.y ?? 0) * by,
+  blur: (shadow.blur ?? 0) * by,
+});
+
+/** How large a reading is beside the letters it stands over. */
+const NOTE = 0.5;
+
+interface WordsProps extends RichTextProps {
+  /** All of them are in it if there is one, whatever colors the writer gave them. */
+  ink?: string;
+  /** How far these lie from the words they are the outline of. */
+  away?: { x: number; y: number };
+}
+
+/** The words once. */
+function Words(props: WordsProps) {
   const list = props.typewriter?.units ?? units(props.runs);
   const visible = (index: number) => props.typewriter?.shown(index) ?? true;
   const moves = props.runs.some((run) => run.wave || run.shake) && !reduceMotion();
   const waves = moves ? useClock(WAVE_MS) : null;
   const shakes = moves ? useClock(SHAKE_MS) : null;
   const sizeOf = (run: TextRun) => props.size * (run.size ?? 1);
+  const colorOf = (run: TextRun) => {
+    const color = props.ink ?? run.color;
+    return color ? { color } : {};
+  };
+  /** What text in a box of its own does not take from the paragraph. */
+  const look = () => ({
+    ...(props.look?.font ? { fontFamily: props.look.font } : {}),
+    ...(props.look?.shadow ? { textShadow: [props.look.shadow] } : {}),
+  });
 
   const letter = ({ unit, index }: Piece["units"][number]) => {
     const size = sizeOf(unit.run);
@@ -94,7 +182,7 @@ export function RichText(props: RichTextProps) {
     }
     return (
       <View style={{ visibility: visible(index) ? "visible" : "hidden", transform: steps }}>
-        <Text class={props.color} style={{ fontSize: size, ...(unit.run.color ? { color: unit.run.color } : {}) }}>
+        <Text class={props.color} style={{ ...look(), fontSize: size, ...colorOf(unit.run) }}>
           {unit.text}
         </Text>
       </View>
@@ -103,31 +191,41 @@ export function RichText(props: RichTextProps) {
 
   const piece = ({ kind, units: parts }: Piece): JSX.Element => {
     const { run } = parts[0]!.unit;
-    const style = {
-      ...(run.color ? { color: run.color } : {}),
+    const style = () => ({
+      ...colorOf(run),
       ...(run.size ? { fontSize: sizeOf(run) } : {}),
-    };
+    });
     if (kind === "word") return <View class="flex-row">{parts.map(letter)}</View>;
     if (kind === "ruby") {
       const { unit, index } = parts[0]!;
-      const size = sizeOf(run);
-      const note = <Text class={props.color} style={{ ...style, fontSize: size * 0.5, lineHeight: size * 0.6 }}>{run.ruby}</Text>;
+      const size = () => sizeOf(run);
+      const small = () => ({
+        ...look(),
+        ...(props.look?.shadow ? { textShadow: [scaled(props.look.shadow, NOTE)] } : {}),
+        ...colorOf(run),
+        fontSize: size() * NOTE,
+        lineHeight: size() * 0.6,
+      });
+      // Its outline is as fine as its letters: it lies less far away than that of the words.
+      const back = () => (props.away ? [{ translateX: props.away.x * (NOTE - 1) }, { translateY: props.away.y * (NOTE - 1) }] : []);
       return (
         <View class="items-center" style={{ visibility: visible(index) ? "visible" : "hidden" }}>
-          <Text class={props.color} style={{ ...style, fontSize: size }}>{unit.text}</Text>
+          <Text class={props.color} style={{ ...look(), ...colorOf(run), fontSize: size() }}>{unit.text}</Text>
           {/* As wide as the note, but no taller than nothing. */}
-          <View class="invisible h-0 overflow-hidden" accessibilityElementsHidden>{note}</View>
-          <View class="absolute items-center" style={{ bottom: "100%", marginBottom: -size * 0.22 }}>
-            <Text class={props.color} style={{ ...style, fontSize: size * 0.5, lineHeight: size * 0.6 }}>{run.ruby}</Text>
+          <View class="invisible h-0 overflow-hidden" accessibilityElementsHidden>
+            <Text class={props.color} style={small()}>{run.ruby}</Text>
+          </View>
+          <View class="absolute items-center" style={{ bottom: "100%", marginBottom: -size() * 0.22, transform: back() }}>
+            <Text class={props.color} style={small()}>{run.ruby}</Text>
           </View>
         </View>
       );
     }
     // NSH joins neighbors of one look and measures a text again when the joints move, which each character that shows
     // would do. The thickness of a line nobody draws keeps neighbors apart, so the text is measured once.
-    if (props.typewriter === undefined) return <Text style={style}>{parts.map(({ unit }) => unit.text).join("")}</Text>;
+    if (props.typewriter === undefined) return <Text style={style()}>{parts.map(({ unit }) => unit.text).join("")}</Text>;
     return (
-      <Text style={style}>
+      <Text style={style()}>
         {parts.map(({ unit, index }) => (
           <Text style={{ visibility: visible(index) ? "visible" : "hidden", textDecorationThickness: 1 + (index % 2) }}>
             {unit.text}
@@ -138,7 +236,10 @@ export function RichText(props: RichTextProps) {
   };
 
   return (
-    <Text class={`${props.color} ${props.class ?? ""}`} style={{ fontSize: props.size, lineHeight: props.size * props.lineHeight }}>
+    <Text
+      class={`${props.color} ${props.class ?? ""}`}
+      style={{ ...look(), fontSize: props.size, lineHeight: props.size * props.lineHeight, ...(props.ink ? { color: props.ink } : {}) }}
+    >
       {pieces(list).map(piece)}
       {props.end}
     </Text>

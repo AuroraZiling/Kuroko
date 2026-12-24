@@ -116,6 +116,9 @@ export function contrast(a: string, b: string): number {
   return (light + 0.05) / (dark + 0.05);
 }
 
+/** How strong the edge of the dialogue is, in the color of its words. */
+const BORDER = 0.16;
+
 const LIGHT_TEXT = "#ffffff";
 const DARK_TEXT = "#14141b";
 
@@ -164,6 +167,29 @@ function paletteOf(theme: ThemeInfo): Palette {
   };
 }
 
+/** Whether a theme has its words without a box: that is clear, and they have an edge of their own. */
+export function unboxed(theme: ThemeInfo): boolean {
+  const edged = theme.outline !== null || theme.shadow !== null || theme.glow !== null;
+  return edged && theme.boxes.dialogue === undefined && (parseColor(theme.dialogue_bg)?.[3] ?? 1) < 0.1;
+}
+
+/** How solid the ground is that options and quick actions have where the words have none. */
+const GROUND = 0.78;
+
+/** What the dialogue lies on, as solid as the player wants it, from 0 to 1. At 0 only the words are left. */
+export function surfaceOf(theme: ThemeInfo, opacity: number) {
+  const blur = theme.backdrop_blur_px * opacity;
+  const none = unboxed(theme);
+  return {
+    class: opacity > 0.5 && !none ? "shadow-lg" : "",
+    style: {
+      backgroundColor: opacity === 1 ? theme.dialogue_bg : fade(theme.dialogue_bg, opacity),
+      borderColor: fade(theme.dialogue_text, none ? 0 : BORDER * opacity),
+      backdropFilter: blur > 0 ? `blur(${blur}px)` : "none",
+    },
+  };
+}
+
 /** The app theme of a game. It follows the game's fonts as they are read. */
 export function gameTheme(theme: ThemeInfo): Theme {
   const palette = paletteOf(theme);
@@ -182,7 +208,9 @@ export function gameTheme(theme: ThemeInfo): Theme {
     dialogue: theme.dialogue_bg,
     "dialogue-foreground": theme.dialogue_text,
     "dialogue-muted": fade(theme.dialogue_text, 0.65),
-    "dialogue-border": fade(theme.dialogue_text, 0.16),
+    "dialogue-border": fade(theme.dialogue_text, BORDER),
+    "dialogue-read": theme.read_text ?? theme.dialogue_text,
+    "dialogue-ground": unboxed(theme) ? fade(textOn(theme.dialogue_text), GROUND) : theme.dialogue_bg,
     nameplate: theme.nameplate_bg,
     "nameplate-foreground": textOn(theme.nameplate_bg),
     stage: palette.stage,

@@ -63,7 +63,7 @@ function Values(props: HudProps) {
             <View
               accessible
               accessibilityLabel={`${item().label}: ${display(item().value)}`}
-              class="h-9 flex-row items-center gap-2.5 rounded-(--radius) border border-dialogue-border bg-dialogue px-3.5"
+              class="h-9 flex-row items-center gap-2.5 rounded-(--radius) border border-dialogue-border bg-dialogue-ground px-3.5"
               style={{ backdropFilter: blur(player) }}
             >
               <Text class="text-sm text-dialogue-muted">{item().label}</Text>

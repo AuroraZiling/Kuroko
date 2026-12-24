@@ -2,7 +2,7 @@ import { View } from "nsh";
 
 import type { TextRun } from "../runtime/protocol";
 import { plain } from "../text";
-import { RichText } from "./RichText";
+import { RichText, type TextLook } from "./RichText";
 
 export interface SubtitleProps {
   /** None where there is no second language, or nothing in it. */
@@ -12,6 +12,7 @@ export interface SubtitleProps {
   /** Its color, as a `text-*` class. */
   color?: string;
   class?: string;
+  look?: TextLook;
 }
 
 /** The same words in the player's second language: whole at once, and quieter than the first. */
@@ -26,6 +27,7 @@ export function Subtitle(props: SubtitleProps) {
             lineHeight={1.45}
             color={props.color ?? "text-dialogue-muted"}
             class={props.class}
+            look={props.look}
           />
         </View>
       )}

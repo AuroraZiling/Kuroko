@@ -3,13 +3,20 @@ import { t } from "nsh/i18n";
 
 import type { Player } from "../player";
 import type { BacklogEntry } from "../runtime/protocol";
+import { readerFont } from "../story/look";
 import { RichText } from "../story/RichText";
 import { Subtitle } from "../story/Subtitle";
 import { plain } from "../text";
 import { FrameContext, IconButton } from "../ui";
 
+/** The size of what was said, for who reads at the theme's own. */
+const SIZE = 18;
+
 function Entry(props: { player: Player; entry: BacklogEntry }) {
+  const { player } = props;
   const frame = FrameContext();
+  const size = () => SIZE * player.textScale;
+  const look = () => ({ font: readerFont(player) });
   const entry = () => props.entry;
   const says = () => plain(entry().runs);
   return (
@@ -24,8 +31,8 @@ function Entry(props: { player: Player; entry: BacklogEntry }) {
         <Each of={[entry()]} key={(item) => item.runs}>
           {(item) => (
             <>
-              <RichText runs={item().runs} size={18} lineHeight={1.55} color="text-foreground" />
-              <Subtitle runs={item().subtitle} size={18} color="text-muted-foreground" />
+              <RichText runs={item().runs} size={size()} lineHeight={1.55} color="text-foreground" look={look()} />
+              <Subtitle runs={item().subtitle} size={size()} color="text-muted-foreground" look={look()} />
             </>
           )}
         </Each>
@@ -33,10 +40,10 @@ function Entry(props: { player: Player; entry: BacklogEntry }) {
       {/* Taller than a line of text: centered on the first one. */}
       <View class="-mt-1.5 flex-row">
         <If when={entry().voice?.path ? entry().voice : null}>
-          {(voice) => <IconButton icon="voice" label={t("backlog.voice", { line: says() })} onPress={() => props.player.replayVoice(voice())} />}
+          {(voice) => <IconButton icon="voice" label={t("backlog.voice", { line: says() })} onPress={() => player.replayVoice(voice())} />}
         </If>
         <If when={entry().steps > 0}>
-          <IconButton icon="rewind" label={t("backlog.back", { line: says() })} onPress={() => props.player.rollback(entry().steps)} />
+          <IconButton icon="rewind" label={t("backlog.back", { line: says() })} onPress={() => player.rollback(entry().steps)} />
         </If>
       </View>
     </View>

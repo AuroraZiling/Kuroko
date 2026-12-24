@@ -86,13 +86,23 @@ export interface Speaker {
 export interface DialogueProps extends PartProps {
   /** Who speaks; `null` while the story is told. */
   speaker: () => Speaker | null;
-  /** The words, written at the player's speed, with the second language under them. Put them where they belong. */
+  /**
+   * The words, written at the player's speed, with the second language under them. Put them where they belong. The
+   * player may have them up to twice as large as the theme or `style` says: leave them room to grow.
+   */
   words: (style?: WordsStyle) => JSX.Element;
   /** The whole line without its styles. */
   text: () => string;
   /** The line is written and waits for the player. */
   finished: () => boolean;
-  /** The quick actions: `save`, `load`, `quickSave`, `quickLoad`, `auto`, `skip`, `backlog`, `hide`, `settings`. */
+  /** The player has read this line before. */
+  read: () => boolean;
+  /** How solid the player wants what lies under the words, from 0 to 1. */
+  opacity: () => number;
+  /**
+   * The quick actions: `save`, `load`, `quickSave`, `quickLoad`, `previousChoice`, `nextChoice`, `auto`, `skip`,
+   * `backlog`, `hide`, `settings`.
+   */
   actions: () => Action[];
 }
 
@@ -106,6 +116,8 @@ export interface ChoiceOption {
   enabled: boolean;
   /** Why it is not enabled. */
   hint: string | null;
+  /** The player has chosen it before. */
+  chosen: boolean;
   /** Takes it. Only the first counts. */
   choose: () => void;
 }

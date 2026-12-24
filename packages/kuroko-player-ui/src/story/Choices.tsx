@@ -1,4 +1,4 @@
-import { type AnimatedNode, createMotion, keymap, platform, reduceMotion, signal, Text, View, type ViewRef } from "nsh";
+import { type AnimatedNode, createMotion, keymap, platform, reduceMotion, Scroll, signal, Text, View, type ViewRef } from "nsh";
 import { Button } from "nsh/base";
 import { t } from "nsh/i18n";
 
@@ -8,26 +8,29 @@ import type { ChoiceOption, WordsStyle } from "../runtime/game-ui";
 import type { ChoiceBeat, OptionView } from "../runtime/protocol";
 import { plain } from "../text";
 import { motion } from "../theme";
-import { FrameContext, Icon } from "../ui";
+import { FrameContext, Icon, useSounds } from "../ui";
 import { BoxPicture, edgeOf } from "./BoxPicture";
 import { blur, boxHeight, placeOf } from "./Dialogue";
+import { readerFont } from "./look";
 import { RichText } from "./RichText";
 import { Subtitle } from "./Subtitle";
 
 /** The words of an option, with the second language under them. */
 function OptionWords(props: { player: Player; option: OptionView; style?: WordsStyle; centered?: boolean }) {
-  const size = () => props.style?.size ?? props.player.game().theme.dialogue_font_size * 0.92;
+  const size = () => (props.style?.size ?? props.player.game().theme.dialogue_font_size * 0.92) * props.player.textScale;
   const place = () => (props.centered ? "text-center" : "");
+  const look = () => ({ font: readerFont(props.player) });
   return (
     <>
       <RichText
         runs={props.option.runs}
         size={size()}
         lineHeight={props.style?.lineHeight ?? 1.4}
-        color={props.style?.color ?? "text-dialogue-foreground"}
+        color={props.style?.color ?? (props.option.chosen ? "text-dialogue-read" : "text-dialogue-foreground")}
         class={place()}
+        look={look()}
       />
-      <Subtitle runs={props.option.subtitle} size={size()} color={props.style?.color} class={place()} />
+      <Subtitle runs={props.option.subtitle} size={size()} color={props.style?.color} class={place()} look={look()} />
     </>
   );
 }
@@ -48,7 +51,10 @@ function Option(props: OptionProps) {
   const look = () =>
     picture()
       ? "hover:scale-102 motion-reduce:hover:scale-100"
-      : "rounded-(--radius) border border-dialogue-border bg-dialogue shadow-md hover:border-primary focus-visible:border-primary";
+      : "rounded-(--radius) border border-dialogue-border bg-dialogue-ground shadow-md hover:border-primary focus-visible:border-primary";
+  const { moved } = useSounds(() => option.enabled);
+  /** What the color of a theme says without words. */
+  const chosen = () => option.chosen && player.game().theme.read_text !== null;
   const moves = createMotion({
     enter: reduceMotion() ? "fadeIn" : { keyframes: { opacity: [0, 1], translateY: [16, 0] }, spring: motion.settle },
     delay: reduceMotion() ? 0 : props.position * motion.stagger,
@@ -57,8 +63,10 @@ function Option(props: OptionProps) {
   return (
     <View style={{ opacity: moves.opacity as AnimatedNode, transform: moves.transform }}>
       <Button
+        {...moved}
         ref={props.onReady}
         accessibilityLabel={option.hint ? `${plain(option.runs)}. ${option.hint}` : plain(option.runs)}
+        accessibilityDescription={chosen() ? t("story.chosen") : undefined}
         disabled={!option.enabled}
         onPress={props.onChoose}
         class={`group min-h-14 flex-row items-center gap-4 py-3 transition duration-200 active:scale-98 focus-visible:outline-2 focus-visible:outline-ring motion-reduce:active:scale-100 ${look()} ${props.passed ? "opacity-0" : ""}`}
@@ -88,6 +96,8 @@ export interface ChoicesProps {
   inline?: boolean;
   /** The window's keys are not the game's: the options are reached with Tab. */
   rehearsal?: boolean;
+  /** How much of the stage the dialogue box takes, as it was measured. */
+  taken?: number;
 }
 
 /** The menu the story waits at. */
@@ -102,7 +112,7 @@ const covered = (player: Player) => player.page() !== null || player.question() 
 /** Has the keys 1 to 9 choose from `options`. */
 function bindNumbers(player: Player, options: readonly OptionView[], choose: (option: OptionView) => void): void {
   options.slice(0, 9).forEach((option, at) => {
-    keymap.bind(String(at + 1), () => !covered(player) && choose(option), { scope: "window", when: "notEditing" });
+    keymap.bind(String(at + 1), () => !covered(player) && choose(option), { when: "notEditing" });
   });
 }
 
@@ -114,7 +124,9 @@ export function Choices(props: ChoicesProps) {
   const own = partProps(player, FrameContext());
   const list = (choice: ChoiceBeat) => {
     const choose = (option: OptionView) => {
-      if (option.enabled && menuOf(player) === choice) player.choose(option.index);
+      if (!option.enabled || menuOf(player) !== choice) return;
+      player.sound("press");
+      player.choose(option.index);
     };
     bindNumbers(player, choice.options, choose);
     const options = choice.options.map(
@@ -123,6 +135,7 @@ export function Choices(props: ChoicesProps) {
         words: (style) => <OptionWords player={player} option={option} style={style} />,
         enabled: option.enabled,
         hint: option.hint,
+        chosen: option.chosen,
         choose: () => choose(option),
       }),
     );
@@ -144,7 +157,7 @@ function Options(props: ChoicesProps) {
   const beat = () => menuOf(player);
   // The room of what the menu answers stays free.
   const room = () => {
-    const taken = beat()?.prompt ? boxHeight(player) : 0;
+    const taken = beat()?.prompt ? Math.max(boxHeight(player, frame().height), props.taken ?? 0) : 0;
     return placeOf(player, frame().compact) === "bottom" ? { top: 0, bottom: taken } : { top: taken, bottom: 0 };
   };
   const menu = (choice: ChoiceBeat) => {
@@ -152,6 +165,7 @@ function Options(props: ChoicesProps) {
     const choose = (option: OptionView) => {
       if (chosen() !== null || !option.enabled) return;
       chosen.set(option.index);
+      player.sound("press");
       // The chosen option stays a moment while the others leave.
       setTimeout(() => beat() === choice && player.choose(option.index), motion.base);
     };
@@ -164,10 +178,12 @@ function Options(props: ChoicesProps) {
       const at = open.indexOf(focused);
       const to = at < 0 ? (by > 0 ? 0 : open.length - 1) : (at + by + open.length) % open.length;
       focused = open[to] ?? -1;
-      buttons.get(focused)?.focus();
+      const button = buttons.get(focused);
+      button?.focus();
+      button?.reveal({ vertical: "nearest" });
     };
     if (!props.rehearsal) {
-      const options = { scope: "window", when: "notEditing" } as const;
+      const options = { when: "notEditing" } as const;
       keymap.bind({ down: () => step(1), up: () => step(-1) }, options);
       bindNumbers(player, choice.options, choose);
     }
@@ -193,14 +209,28 @@ function Options(props: ChoicesProps) {
       </View>
     );
   };
+  const menus = () => (
+    <Each of={beat() ? [beat()!] : []} key={(choice) => choice}>
+      {(choice) => menu(choice())}
+    </Each>
+  );
+  if (props.inline) return <View style={{ pointerEvents: "box-none" }}>{menus()}</View>;
+  // Many options, or large ones, scroll.
+  const [height, whole] = [signal(0), signal(0)];
+  const over = () => whole() - height() > 1;
   return (
-    <View
-      class={props.inline ? "" : "absolute inset-x-0 justify-center px-6"}
-      style={props.inline ? { pointerEvents: "box-none" } : { pointerEvents: "box-none", ...room() }}
+    <Scroll
+      class="absolute inset-x-0"
+      style={{ pointerEvents: over() ? "auto" : "box-none", ...room() }}
+      scrollable={over()}
+      bounces={false}
+      contentClass="grow justify-center px-6"
+      contentStyle={{ pointerEvents: "box-none" }}
+      onLayout={({ bounds }) => height.set(bounds.size.height)}
     >
-      <Each of={beat() ? [beat()!] : []} key={(choice) => choice}>
-        {(choice) => menu(choice())}
-      </Each>
-    </View>
+      <View style={{ pointerEvents: "box-none", paddingVertical: over() ? 16 : 0 }} onLayout={({ bounds }) => whole.set(bounds.size.height)}>
+        {menus()}
+      </View>
+    </Scroll>
   );
 }

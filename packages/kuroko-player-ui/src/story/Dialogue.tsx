@@ -1,16 +1,18 @@
-import { type Accessor, computed, type Edges, type JSX, Text, View } from "nsh";
+import { type Accessor, computed, type Edges, type JSX, signal, Text, View } from "nsh";
 
 import { OwnPart, partProps, quickActions } from "../parts";
 import type { Player } from "../player";
 import type { WordsStyle } from "../runtime/game-ui";
 import type { PageLine, Speaker, TextRun } from "../runtime/protocol";
 import { plain } from "../text";
-import { textOn } from "../theme";
+import { surfaceOf, textOn } from "../theme";
 import type { Typewriter } from "../typewriter";
 import { FrameContext, Icon, useInsets } from "../ui";
 import { BoxPicture, edgeOf } from "./BoxPicture";
 import { Choices } from "./Choices";
+import { bare, wordsLook } from "./look";
 import { QuickBar } from "./QuickBar";
+import { REEL_MOTION, useReel } from "./reel";
 import { RichText } from "./RichText";
 import { Subtitle } from "./Subtitle";
 
@@ -44,14 +46,35 @@ function Nameplate(props: { player: Player; speaker: Speaker }) {
 /** The line waits for the player: at its end, or at a pause in it. */
 const ends = (player: Player) => player.finished() || player.line()?.state() === "waiting";
 
-/** The mark that says the line is over. It keeps its place while hidden, so the text never moves for it. */
+/** The sign that a press goes on. */
+function Mark(props: { player: Player }) {
+  return (
+    <View
+      class={`animate-bounce motion-reduce:animate-none ${bare(props.player) ? "rounded-full bg-dialogue-ground" : ""}`}
+      style={{ animationDuration: 1600 }}
+    >
+      <Icon name="more" class="tint-dialogue-foreground" />
+    </View>
+  );
+}
+
+/** Says that the line is over. It keeps its place while hidden, so the text never moves for it. */
 function EndMark(props: { player: Player }) {
   return (
     <View class="pl-1.5" style={{ visibility: ends(props.player) ? "visible" : "hidden" }} accessibilityElementsHidden>
-      <View class="animate-bounce motion-reduce:animate-none" style={{ animationDuration: 1600 }}>
-        <Icon name="more" class="tint-dialogue-foreground" />
-      </View>
+      <Mark player={props.player} />
     </View>
+  );
+}
+
+/** Says that a line goes on below, at the foot of the words. */
+function MoreMark(props: { player: Player; more: boolean; below: number }) {
+  return (
+    <If when={props.more && ends(props.player)}>
+      <View class="pointer-events-none absolute inset-x-0 items-center" style={{ bottom: props.below }} accessibilityElementsHidden>
+        <Mark player={props.player} />
+      </View>
+    </If>
   );
 }
 
@@ -62,6 +85,8 @@ interface LineProps {
   typewriter?: Typewriter;
   /** The same in the player's second language. */
   subtitle?: readonly TextRun[];
+  /** The player had read it before. */
+  read?: boolean;
   /** The looks a box of the game's own asks for. */
   style?: WordsStyle;
 }
@@ -70,7 +95,8 @@ function Line(props: LineProps) {
   const { player } = props;
   const theme = () => player.game().theme;
   const runs = () => props.settled?.runs ?? props.typewriter?.runs ?? [];
-  const size = () => props.style?.size ?? theme().dialogue_font_size;
+  const size = () => (props.style?.size ?? theme().dialogue_font_size) * player.textScale;
+  const color = () => props.style?.color ?? (props.read ? "text-dialogue-read" : "text-dialogue-foreground");
   return (
     <View>
       <View accessible accessibilityLabel={plain(runs())} accessibilityLiveRegion={props.typewriter ? "polite" : "none"}>
@@ -79,11 +105,12 @@ function Line(props: LineProps) {
           typewriter={props.typewriter}
           size={size()}
           lineHeight={props.style?.lineHeight ?? theme().line_height}
-          color={props.style?.color ?? "text-dialogue-foreground"}
+          color={color()}
           end={props.typewriter && props.style?.mark !== false ? <EndMark player={player} /> : null}
+          look={wordsLook(player)}
         />
       </View>
-      <Subtitle runs={props.subtitle ?? props.settled?.subtitle} size={size()} color={props.style?.color} />
+      <Subtitle runs={props.subtitle ?? props.settled?.subtitle} size={size()} color={props.style?.color} look={wordsLook(player)} />
     </View>
   );
 }
@@ -104,7 +131,7 @@ const draftOf = (retouch: Retouch | undefined) => retouch?.draft() ?? null;
 /** The room that words take which are typed over it: whoever types them sees them, and their box grows with them. */
 function Room(props: { player: Player; draft: string; below?: number }) {
   const theme = () => props.player.game().theme;
-  const size = () => theme().dialogue_font_size;
+  const size = () => theme().dialogue_font_size * props.player.textScale;
   return (
     <Text
       accessibilityElementsHidden
@@ -130,12 +157,15 @@ function current(player: Player): Shown | null {
   const { beat } = view;
   const typewriter = player.line();
   if (beat.type === "line" && typewriter !== null) {
-    const line = (style?: WordsStyle) => <Line player={player} typewriter={typewriter} subtitle={beat.subtitle} style={style} />;
+    const line = (style?: WordsStyle) => (
+      <Line player={player} typewriter={typewriter} subtitle={beat.subtitle} read={view.seen} style={style} />
+    );
     return { key: typewriter, speaker: beat.speaker, runs: beat.runs, line };
   }
   if (beat.type === "choice" && beat.prompt !== null) {
     const { prompt } = beat;
-    return { key: beat, speaker: prompt.speaker, runs: prompt.runs, line: (style) => <Line player={player} settled={prompt} style={style} /> };
+    const read = player.read();
+    return { key: beat, speaker: prompt.speaker, runs: prompt.runs, line: (style) => <Line player={player} settled={prompt} read={read} style={style} /> };
   }
   return null;
 }
@@ -160,14 +190,37 @@ export function placeOf(player: Player, compact: boolean): "bottom" | "center" |
   return place === "center" && player.view()?.beat.type === "choice" ? "top" : place;
 }
 
-const wordsHeight = (player: Player, lines: number) => {
+const wordsHeight = (player: Player, lines: number, scale = player.textScale) => {
   const { dialogue_font_size, line_height } = player.game().theme;
-  return dialogue_font_size * line_height * lines;
+  return dialogue_font_size * scale * line_height * lines;
 };
 
+/** All of the box but its words. */
+const AROUND = NAMEPLATE + BORDER + ACTIONS + APART;
+/** How much of the stage's height a box may take that has many or large words, alone and beside a menu. */
+const [ALONE, BESIDE] = [0.94, 0.45];
+
+/** As much of `room` as whole rows fill, so that none is cut through. */
+function wholeRows(player: Player, room: number): number {
+  const row = wordsHeight(player, 1);
+  return Math.max(1, Math.floor(room / row + 0.01)) * row;
+}
+
+/**
+ * How high the words may stand in a frame of this height, with `around` above and below them. What a theme asks for at
+ * the size it was made for is always there.
+ */
+function mostWords(player: Player, height: number, lines: number, around: number): number {
+  const share = player.view()?.beat.type === "choice" && player.textScale > 1 ? BESIDE : ALONE;
+  return wholeRows(player, Math.max(wordsHeight(player, lines, 1), height * share - AROUND - around));
+}
+
+
 /** How much of the stage's height the box takes, before it is there to be measured. */
-export function boxHeight(player: Player): number {
-  return NAMEPLATE + BORDER + ABOVE + wordsHeight(player, player.game().theme.dialogue_lines) + BELOW + ACTIONS + APART;
+export function boxHeight(player: Player, height: number): number {
+  const { dialogue_lines } = player.game().theme;
+  const around = ABOVE + BELOW;
+  return AROUND + around + Math.min(wordsHeight(player, dialogue_lines), mostWords(player, height, dialogue_lines, around));
 }
 
 /** What is said now, or was last: the words stay while their box goes away. */
@@ -196,6 +249,8 @@ export function DialogueBox(props: DialogueBoxProps) {
         words={words}
         text={() => plain(shown()?.runs ?? [])}
         finished={() => ends(player)}
+        read={() => player.read()}
+        opacity={() => player.preferences().box_opacity}
         actions={() => quickActions(player)}
       />
     </OwnPart>
@@ -217,6 +272,10 @@ function Box(props: DialogueBoxProps) {
   const words = () => ({ top: NAMEPLATE + BORDER + above(), left: BORDER + inset(), right: BORDER + inset(), bottom: 0 });
   const place = () => placeOf(player, frame().compact);
   const apart = () => (frame().compact ? Math.max(12, insets().bottom) : APART);
+  const around = () => above() + BELOW;
+  const most = () => mostWords(player, frame().height, lines(), around());
+  const reel = useReel(player, { room: most, step: () => wordsHeight(player, 1) });
+  const look = () => surfaceOf(theme(), player.preferences().box_opacity);
   return (
     <View
       onLayout={({ bounds }) => props.onHeight?.(bounds.size.height)}
@@ -234,20 +293,35 @@ function Box(props: DialogueBoxProps) {
           </Each>
         </View>
         <View
-          class={`border ${picture() ? "border-transparent" : "rounded-(--radius-lg) border-dialogue-border bg-dialogue shadow-lg"}`}
-          style={{ pointerEvents: "box-none", backdropFilter: picture() ? "none" : blur(player), paddingBottom: edge() }}
+          class={`border ${picture() ? "border-transparent" : `rounded-(--radius-lg) ${look().class}`}`}
+          style={{ pointerEvents: "box-none", ...(picture() ? {} : look().style), paddingBottom: edge() }}
         >
-          <If when={picture()}>{(box) => <BoxPicture player={player} box={box()} />}</If>
-          <View
-            class="pointer-events-none"
-            style={{ minHeight: wordsHeight(player, lines()) + above() + BELOW, paddingTop: above(), paddingBottom: BELOW, paddingHorizontal: inset() }}
-          >
-            <If when={draftOf(props.retouch) === null} else={<Room player={player} draft={draftOf(props.retouch) ?? ""} />}>
-              <Each of={shown() ? [shown()!] : []} key={(item) => item.key}>
-                {(item) => item().line()}
-              </Each>
-            </If>
+          <If when={picture()}>
+            {(box) => (
+              <View class="pointer-events-none absolute inset-0" style={{ opacity: player.preferences().box_opacity }}>
+                <BoxPicture player={player} box={box()} />
+              </View>
+            )}
+          </If>
+          <View class="pointer-events-none" style={{ paddingTop: above(), paddingBottom: BELOW, paddingHorizontal: inset() }}>
+            <View
+              class={reel.over() > 0 ? "-mx-2 overflow-hidden px-2" : ""}
+              style={reel.over() > 0 ? { height: most() } : { minHeight: Math.min(wordsHeight(player, lines()), most()) }}
+            >
+              <View
+                onLayout={({ bounds }) => reel.measure(bounds.size.height)}
+                class="motion-reduce:duration-0"
+                style={{ ...REEL_MOTION, transform: [{ translateY: -reel.passed() }] }}
+              >
+                <If when={draftOf(props.retouch) === null} else={<Room player={player} draft={draftOf(props.retouch) ?? ""} />}>
+                  <Each of={shown() ? [shown()!] : []} key={(item) => item.key}>
+                    {(item) => item().line()}
+                  </Each>
+                </If>
+              </View>
+            </View>
           </View>
+          <MoreMark player={player} more={reel.more()} below={edge() + ACTIONS} />
           <View style={{ pointerEvents: "box-none", paddingHorizontal: edge() / 2 }}>
             <QuickBar player={player} drawn={props.rehearsal} />
           </View>
@@ -266,6 +340,8 @@ function Box(props: DialogueBoxProps) {
 
 /** How high a note under the newest line of a page is, in the window's own points. */
 const NOTE = 28;
+/** The room under the words of a page. */
+const PAGE_FOOT = 24;
 
 /** The full-screen page of `@mode nvl`: earlier lines stay above the current one. */
 export function DialoguePage(props: { player: Player; rehearsal?: boolean; retouch?: Retouch }) {
@@ -281,54 +357,93 @@ export function DialoguePage(props: { player: Player; rehearsal?: boolean; retou
   const speaker = (line: () => PageLine) => (
     <If when={line().speaker}>{(who) => <Text class="pb-0.5 text-base font-semibold text-dialogue-muted">{who().name}</Text>}</If>
   );
+  const height = signal(Number.POSITIVE_INFINITY);
+  const name = signal(0);
+  /** The name over the newest line. */
+  const named = () => (newest().speaker ? name() : 0);
+  const rows = () => (Number.isFinite(height()) ? wholeRows(player, height() - named()) : height());
+  const reel = useReel(player, { room: rows, step: () => wordsHeight(player, 1) });
+  const look = () => surfaceOf(player.game().theme, player.preferences().box_opacity);
+  /** Where a line is higher than the page, the cut goes around the rows of it that show. */
+  const cut = () => beat()?.type === "line" && reel.over() > 0;
   return (
     <View
-      class="absolute inset-0 justify-end bg-dialogue"
-      style={{ pointerEvents: "box-none", backdropFilter: blur(player), paddingHorizontal: frame().compact ? 24 : 120, paddingTop: 48, paddingBottom: 16 }}
+      class="absolute inset-0 justify-end"
+      style={{
+        pointerEvents: "box-none",
+        backgroundColor: look().style.backgroundColor,
+        backdropFilter: look().style.backdropFilter,
+        paddingHorizontal: frame().compact ? 24 : 120,
+        paddingTop: 48,
+        paddingBottom: 16,
+      }}
     >
       {/* The newest line is always in sight; what no longer fits leaves at the top. */}
-      <View class="-mx-3 flex-1 justify-end overflow-hidden px-3" style={{ pointerEvents: "box-none" }}>
-        <View class="gap-4 pb-6" style={{ pointerEvents: "box-none", minHeight: "100%" }}>
-          <Each of={page().slice(0, -1)} key="index">
-            {(line) => (
-              <View class="pointer-events-none">
-                {speaker(line)}
-                <Line player={player} settled={line()} />
-              </View>
-            )}
-          </Each>
-          <If when={page().length > 0}>
-            <View style={{ pointerEvents: "box-none" }}>
-              {speaker(newest)}
-              <View style={{ pointerEvents: "box-none" }}>
+      <View class="-mx-3 flex-1" style={{ pointerEvents: "box-none" }} onLayout={({ bounds }) => height.set(bounds.size.height - PAGE_FOOT)}>
+        <View
+          class="flex-1 justify-end overflow-hidden px-3"
+          style={{
+            pointerEvents: "box-none",
+            ...(cut() ? { marginTop: height() - rows() - (reel.passed() === 0 ? named() : 0), marginBottom: PAGE_FOOT } : {}),
+          }}
+        >
+          <View
+            class="gap-4 motion-reduce:duration-0"
+            style={{
+              pointerEvents: "box-none",
+              minHeight: "100%",
+              paddingBottom: cut() ? 0 : PAGE_FOOT,
+              // A line higher than the page starts at the top of it.
+              ...REEL_MOTION,
+              transform: [{ translateY: beat()?.type === "line" ? reel.over() - reel.passed() : 0 }],
+            }}
+          >
+            <Each of={page().slice(0, -1)} key="index">
+              {(line, index) => (
                 <View class="pointer-events-none">
-                  <If
-                    when={draftOf(props.retouch) === null}
-                    else={<Room player={player} draft={draftOf(props.retouch) ?? ""} below={below()} />}
-                  >
-                    <If when={typewriter() === null}>
-                      <Line player={player} settled={newest()} />
+                  {speaker(line)}
+                  <Line player={player} settled={line()} read={player.readOnPage(index())} />
+                </View>
+              )}
+            </Each>
+            <If when={page().length > 0}>
+              <View style={{ pointerEvents: "box-none" }}>
+                <View class="pointer-events-none" onLayout={({ bounds }) => name.set(bounds.size.height)}>
+                  {speaker(newest)}
+                </View>
+                <View style={{ pointerEvents: "box-none" }} onLayout={({ bounds }) => reel.measure(bounds.size.height)}>
+                  <View class="pointer-events-none">
+                    <If
+                      when={draftOf(props.retouch) === null}
+                      else={<Room player={player} draft={draftOf(props.retouch) ?? ""} below={below()} />}
+                    >
+                      <If when={typewriter() === null}>
+                        <Line player={player} settled={newest()} read={player.readOnPage(page().length - 1)} />
+                      </If>
+                      <Each of={typewriter() ? [typewriter()!] : []} key={(item) => item}>
+                        {(item) => (
+                          <Line player={player} typewriter={item()} subtitle={newest().subtitle} read={player.readOnPage(page().length - 1)} />
+                        )}
+                      </Each>
                     </If>
-                    <Each of={typewriter() ? [typewriter()!] : []} key={(item) => item}>
-                      {(item) => <Line player={player} typewriter={item()} subtitle={newest().subtitle} />}
-                    </Each>
+                  </View>
+                  <If when={props.retouch}>
+                    {(retouch) => (
+                      <View class="absolute -inset-x-3 inset-y-0" style={{ pointerEvents: "box-none" }}>
+                        {retouch().over(words)}
+                      </View>
+                    )}
                   </If>
                 </View>
-                <If when={props.retouch}>
-                  {(retouch) => (
-                    <View class="absolute -inset-x-3 inset-y-0" style={{ pointerEvents: "box-none" }}>
-                      {retouch().over(words)}
-                    </View>
-                  )}
-                </If>
               </View>
-            </View>
-          </If>
-          {/* The game's own list of choices stands over the page instead. */}
-          <If when={beat()?.type === "choice" && player.custom.choices === null}>
-            <Choices player={player} inline rehearsal={props.rehearsal} />
-          </If>
+            </If>
+            {/* The game's own list of choices stands over the page instead. */}
+            <If when={beat()?.type === "choice" && player.custom.choices === null}>
+              <Choices player={player} inline rehearsal={props.rehearsal} />
+            </If>
+          </View>
         </View>
+        <MoreMark player={player} more={reel.more()} below={0} />
       </View>
       <QuickBar player={player} drawn={props.rehearsal} />
     </View>

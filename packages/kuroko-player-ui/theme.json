@@ -17,6 +17,8 @@
       "dialogue-foreground": "#f8fafc",
       "dialogue-muted": "#f8fafca6",
       "dialogue-border": "#f8fafc29",
+      "dialogue-read": "#f8fafc",
+      "dialogue-ground": "rgba(18, 18, 24, 0.78)",
       "nameplate": "#ec4899",
       "nameplate-foreground": "#14141b",
       "stage": "#0b0b10",

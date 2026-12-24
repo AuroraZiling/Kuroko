@@ -70,7 +70,7 @@ export function Story(props: StoryProps): JSX.Element {
           <DialogueBox player={player} rehearsal={props.rehearsal} retouch={props.retouch} onHeight={taken.set} />
         </Presence>
         <If when={open() && beat()?.type === "choice" && (!nvl() || player.custom.choices !== null)}>
-          <Choices player={player} rehearsal={props.rehearsal} />
+          <Choices player={player} rehearsal={props.rehearsal} taken={taken()} />
         </If>
         <CallHost player={player} />
         <Ending player={player} />

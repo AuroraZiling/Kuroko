@@ -3,7 +3,8 @@ import { Button } from "nsh/base";
 
 import { type QuickName, quickActions } from "../parts";
 import type { Player } from "../player";
-import { FrameContext, Icon, type IconName, PRESSABLE } from "../ui";
+import { FrameContext, Icon, type IconName, PRESSABLE, useSounds } from "../ui";
+import { bare } from "./look";
 
 const ICONS: Readonly<Record<QuickName, IconName>> = {
   save: "save",
@@ -30,8 +31,10 @@ interface QuickActionProps {
 
 function QuickAction(props: QuickActionProps) {
   const frame = FrameContext();
+  const { moved } = useSounds(() => !props.disabled);
   return (
     <Button
+      {...moved}
       accessibilityLabel={props.label}
       selected={props.on}
       disabled={props.disabled}
@@ -58,21 +61,26 @@ export function QuickBar(props: { player: Player; /** Only a drawing of itself. 
   const frame = FrameContext();
   return (
     <View
-      class={`flex-row px-3 pb-2 ${frame().compact ? "justify-between" : "justify-end gap-0.5"}`}
+      class="flex-row justify-end px-3 pb-2"
       accessibilityElementsHidden={props.drawn}
       style={{ pointerEvents: props.drawn ? "none" : "box-none" }}
     >
-      <Each of={quickActions(player)} key={(action) => action.id}>
-        {(action) => (
-          <QuickAction
-            icon={ICONS[action().id]}
-            label={action().label}
-            on={ON.has(action().id) ? action().on : undefined}
-            disabled={!action().enabled}
-            onPress={() => action().run()}
-          />
-        )}
-      </Each>
+      <View
+        class={`flex-row ${frame().compact ? "flex-1 justify-between" : "gap-0.5"} ${bare(player) ? "rounded-(--radius) bg-dialogue-ground" : ""}`}
+        style={{ pointerEvents: "box-none" }}
+      >
+        <Each of={quickActions(player)} key={(action) => action.id}>
+          {(action) => (
+            <QuickAction
+              icon={ICONS[action().id]}
+              label={action().label}
+              on={ON.has(action().id) ? action().on : undefined}
+              disabled={!action().enabled}
+              onPress={() => action().run()}
+            />
+          )}
+        </Each>
+      </View>
     </View>
   );
 }

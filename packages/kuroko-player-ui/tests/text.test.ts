@@ -1,6 +1,6 @@
 import { expect, test } from "nsh/test";
 
-import { contrast, gameTheme, textOn } from "../src/theme";
+import { contrast, gameTheme, parseColor, surfaceOf, textOn } from "../src/theme";
 import { loadFonts } from "../src/fonts";
 import { timeline, units } from "../src/text";
 import type { ThemeInfo } from "../src/runtime/protocol";
@@ -26,6 +26,23 @@ test("marks stand between the characters around them", () => {
     { at: 2, kind: "pause", ms: null },
   ]);
   expect(beats.map((beat) => beat.do)).toEqual(["show", "cue", "show", "pause"]);
+});
+
+test("words without a box leave what is beside them a ground", () => {
+  const tokens = (theme: ThemeInfo) => gameTheme(theme).cssVars!.light as { [token: string]: string };
+  // An edge alone changes nothing beside the words, and neither does a clear box alone: such games look as they did.
+  const outline = { color: "#000000", width: 2 };
+  const clear = "rgba(8, 8, 10, 0)";
+  expect(tokens({ ...info, outline })["dialogue-ground"]).toBe(info.dialogue_bg);
+  expect(tokens({ ...info, dialogue_bg: clear })["dialogue-ground"]).toBe(clear);
+  expect(surfaceOf({ ...info, dialogue_bg: clear }, 1).class).toBe("shadow-lg");
+
+  const bare = { ...info, outline, dialogue_bg: clear };
+  const [red, green, blue, alpha] = parseColor(tokens(bare)["dialogue-ground"]!)!;
+  // On the brightest picture there is.
+  const over = `rgb(${[red, green, blue].map((part) => part * alpha + 255 * (1 - alpha)).join(", ")})`;
+  expect(contrast(over, bare.dialogue_text)).toBeGreaterThan(4.5);
+  expect(surfaceOf(bare, 1).class).toBe("");
 });
 
 test("text on a color can be read", () => {

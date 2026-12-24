@@ -205,6 +205,41 @@ The first of each is how they come on. `@show haru outfit=uniform` changes it, a
 until another `@show` says otherwise. Each expression has a picture for every outfit and pose; `kuroko check` lists those
 that are still to be drawn. Use expressions for the face, outfits and poses for the rest: not `school_shy` and `casual_shy`.
 
+### Pictures that lie over each other
+
+Where only the face and the clothes change, the card has `layers`, from the bottom up, and the expressions need nothing
+after their name:
+
+```yaml
+expressions:
+  normal:
+  smile:
+  laugh:
+layers:
+  - assets/chars/haru/body.png
+  - image: assets/chars/haru/outfit/{outfit}.png
+    offset: [12, 210]
+  - image: assets/chars/haru/face/{expression}.png
+    offset: [40, 71]
+  - image: assets/chars/haru/tie.png
+    offset: [58, 220]
+    when: { outfit: uniform, expression: [smile, laugh] }
+```
+
+- The lowest layer is the size of the whole. `offset` is where the left and the top of another one are on it, in its
+  pixels; without one it lies over all of it.
+- `{expression}`, `{outfit}` and `{pose}` stand for a picture for each. `when` has a layer only with some of them, one or
+  a list.
+- An expression that has a picture or `layers` of its own keeps those.
+
+A PSD file becomes such a card with `kuroko psd haru.psd <dir>`, or `character_from_psd`. Folders in it say what is in
+them: every layer in `faces` is an expression, in `outfits` something to wear, in `poses` a way to stand, and `mouth` and
+`blink` have what moves (also in Japanese and Chinese, such as `表情` or `服装`). What else is shown is always there. The
+card remembers the file under `psd`, with `names` for layers that the game calls something else: run it again when the
+drawing changed, and those stay. Masks and blend modes are drawn into the pictures. Read what it `left_out`:
+hidden layers, effects and adjustments that only the program it was drawn in knows, and a layer that blends with one that
+is another picture in the game. Merge those there.
+
 ### The face beside the words
 
 `face` shows whoever speaks in the dialogue box as well, with the expression and the clothes of the line, also when they

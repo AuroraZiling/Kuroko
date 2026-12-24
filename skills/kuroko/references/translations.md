@@ -50,6 +50,35 @@ A game is written in one language and can be read in many. The scripts stay as t
 - Text that is not translated is shown in the scripts' language, so a game can ship half translated.
 - `"name"` beside `"language"` is what the language calls itself, for one Kuroko does not know.
 
+## With a spreadsheet or a translator
+
+`kuroko i18n export <dir> --lang ja --out ja.csv` writes the same texts as a table, `--out ja.po` for programs that
+translators use. `kuroko i18n import <dir> --lang ja --from ja.csv` takes the translations back in. It never empties a
+text, and says which ones lost a variable or a tag, or were made from words the script no longer says.
+
+| Column | Has |
+|---|---|
+| `kuroko 1` | The key of the text, which finds it again: do not change it. The number is the version of the columns |
+| `where` | The scene and the line |
+| `speaker` | Who says it |
+| `source` | The words of the script |
+| `translation` | The translation: the column to write in |
+| `state` | `missing`, `outdated` or `done`. Write `done` where an outdated translation is still right |
+
+Save it as CSV in UTF-8. In a PO file the key is `msgctxt`, and an outdated text is `fuzzy`.
+
+Agents have `translation_read` and `translation_write` for the same ([agent-tools.md](agent-tools.md)), and Studio has a table
+under Languages.
+
+## Voices
+
+1. `kuroko voice script <dir> --out scripts/` writes a sheet for each character who has lines: the id of each, the line
+   before it, the expression, and what they say. `--lang ja` takes the translation, `--speaker rin` one of them, `--missing`
+   only what has no recording.
+2. Recordings are called after the id of their line: `ch01_003.ogg`, or `ch01_003_take2.wav` for a later take.
+3. `kuroko voice import <dir> --from takes/` copies the last take of each into the game, where the line finds it by itself.
+   It says which files belong to no line.
+
 ## In the game
 
 A player starts in the language of their device if the game offers it, and changes it in the settings, in the middle of a

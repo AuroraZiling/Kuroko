@@ -228,10 +228,10 @@ fn the_directives_of_a_game_are_read() {
 
 #[test]
 fn the_theme_and_the_effect_are_read() {
-    let [theme, clear, gallery, replays] = &blocks("references/look.md", "json")[..] else {
-        panic!("two themes and two parts of the manifest")
+    let [theme, layout, clear, gallery, replays] = &blocks("references/look.md", "json")[..] else {
+        panic!("three themes and two parts of the manifest")
     };
-    for theme in [theme, clear] {
+    for theme in [theme, &format!("{{ {layout} }}"), clear] {
         let found = codes("theme.json", theme);
         assert!(
             found.iter().all(|found| found.starts_with("KRK-W001")),
@@ -285,20 +285,22 @@ fn the_settings_of_releases_are_read() {
 #[test]
 fn the_cards_and_the_calls_are_read() {
     let blocks_of = blocks("references/staging.md", "yaml");
-    let [nod, _, rin, haru, cut, pictures, moving] = &blocks_of[..] else {
-        panic!("a movement, directives, two cards, two faces and pictures that move")
+    let [nod, _, rin, haru, layers, cut, pictures, moving] = &blocks_of[..] else {
+        panic!("a movement, directives, two cards, layers, two faces and pictures that move")
     };
     let found = codes("animations/nod.yaml", nod);
     assert!(found.is_empty(), "{found:#?}");
     let with = |face: &str| format!("{haru}{face}voiced: true\n");
-    // It has expressions of its own.
+    // These have expressions of their own.
     let moving = format!("id: haru\nname: Haru\n{moving}");
+    let layers = format!("id: haru\nname: Haru\noutfits: [casual, uniform]\n{layers}");
     for (file, card) in [
         ("rin", rin),
         ("haru", haru),
         ("haru", &with(cut)),
         ("haru", &with(pictures)),
         ("haru", &moving),
+        ("haru", &layers),
     ] {
         let found = codes(&format!("characters/{file}.yaml"), card);
         assert!(

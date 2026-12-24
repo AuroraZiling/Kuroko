@@ -10,10 +10,16 @@ stdout. The same input prints the same output. Exit codes: 0 well, 1 the game ha
 | `kuroko check [dir]` | Finds problems in scripts, cards, theme, assets and `ui/` |
 | `kuroko graph [dir]` | Labels, the ways between them, their conditions, endings |
 | `kuroko playtest [dir] --sweep` | Tries every option; which endings are reached, and by which route |
-| `kuroko playtest [dir] --route 0,2,1` | Plays one way; the numbers are options of the menus in order, from 0 as written. `--returns` takes the results of its calls, `--rolls` the numbers of its `@random` |
+| `kuroko playtest [dir] --route 0,2,1` | Plays one way; the numbers are options of the menus in order, from 0 as written. `--returns` takes the results of its calls, `--rolls` the numbers of its `@random`, `--set affection.rin=5` starts it with other values |
 | `kuroko render [dir] --scene ch01 --beat <place> --out frame.png` | Takes a picture of the stage at a beat |
 | `kuroko freeze-ids [dir]` | Writes an id over every beat that has none |
 | `kuroko i18n extract [dir]` | Writes the texts to translate into `locales/<language>.json`. `--lang ja,zh-CN` names languages, `--menu` adds the words of the player's menus |
+| `kuroko i18n export [dir] --lang ja --out ja.csv` | A translation for a spreadsheet, or as `.po` for a translator's program |
+| `kuroko i18n import [dir] --lang ja --from ja.csv` | Takes it back in, and says what it lost on the way: [translations.md](translations.md) |
+| `kuroko voice script [dir] --out <folder>` | What each voice actor reads, with the names their files get. `--missing` leaves out what is recorded |
+| `kuroko voice import [dir] --from <folder>` | Takes recordings into the game |
+| `kuroko psd <file> [dir] [--character rin]` | Makes a character of the layers of a PSD file: [staging.md](staging.md) |
+| `kuroko stats [dir]` | Counts what there is to read, by scene, character and language |
 | `kuroko export [dir] --target web --out <dir>` | A folder to give to players. Also `windows`, `macos`, `linux` |
 | `kuroko export [dir] --patch-from <export> --key <file> --out <dir>` | A pack with what changed since an export: a patch, or with `--extra <id>` extra content |
 | `kuroko release [dir] --target windows,web --out <dir>` | The archives of a version, and with `--key <file>` what tells installed games of it |
@@ -85,6 +91,12 @@ line of the scene's file, and the first beat when it is left out; `--width` is t
 `exact` is false when no way through the story leads to the beat: variables and the stage are then a guess. Missing
 pictures are drawn as the same storyboard cards the player shows, and a card stands in for a video. Movements that play
 once are at their end; what repeats, and pictures that move, are as they start.
+
+## `stats --json`
+
+`unit` says what `count` counts: `words`, or `characters` in Chinese and Japanese. `total`, each of `scenes`, `speakers`
+(without a `name` it is the narrator) and `languages` have a `count`, their lines and the `minutes` it takes to read
+them. Tags and variables are not counted. All routes are in it, so one playthrough has less.
 
 ## Freezing
 

@@ -13,6 +13,7 @@
   "menu": { "background": "#2b1d14", "card": "#382b22" },
   "dialogue": { "position": "bottom", "width_px": 1160, "lines": 3, "face": { "side": "left", "size_px": 132 } },
   "boxes": { "dialogue": { "image": "paper", "slice_px": 48, "edge_px": 24 }, "choice": { "image": "ribbon", "slice_px": 32 } },
+  "layout": { "title": { "anchor": "top", "offset": [0, 72], "width": 900 }, "menu": { "anchor": "right" } },
   "hud": { "enabled": true, "position": "top-right", "items": [{ "label": "Rin", "expr": "affection.rin" }] },
   "sounds": { "press": "ui/press", "open": "ui/page" }
 }
@@ -21,17 +22,42 @@
 | Part | Says |
 |---|---|
 | `preset` | What the rest starts from: `glass-light`, `noir-suspense`, `paper-novel`, `cyber-neon` |
-| `tokens` | The accent of buttons, and the dialogue: its box, its text, the nameplate of somebody without a color, corners, the blur behind. `read_text` is the color of lines the player read before and of options they chose before; without it nothing is marked |
-| `typography` | `sans`, `serif`, `mono`, a family the player's computer has, or a font file. `title_font_family` is for the game's title and headings, `reader_fonts` are others the player may read in instead. `fonts` names those that `{font=letter}` sets single words in; a player who chose a font of their own reads all in that one. `shadow`, `glow` and `outline` are below |
-| `menu` | The pages for saves, settings and gallery: `background`, `foreground`, `card`, `muted`, `muted_foreground`, `border`. What is left out follows from `background` |
+| `tokens` | The accent of buttons, and the dialogue: its box, its text, the nameplate of somebody without a color, corners, the blur behind. `read_text` is the color of lines the player read before and of options they chose before; without it nothing is marked. `title_text` colors the game's name on the title screen, `choice_bg` and `choice_text` the options of a menu |
+| `typography` | `sans`, `serif`, `mono`, a family the player's computer has, or a font file. `title_font_family` is for the game's title and headings, `reader_fonts` are others the player may read in instead. `fonts` names those that `{font=letter}` sets single words in; a player who chose a font of their own reads all in that one. `title_font_size` (12 to 200) is for the name on the title screen. `shadow`, `glow` and `outline` are below |
+| `menu` | The pages for saves, settings and gallery: `background`, `foreground`, `card`, `muted`, `muted_foreground`, `border`. What is left out follows from `background`. `picture` lies behind these pages |
 | `dialogue` | `position` is `bottom`, `center` or `top`; `width_px` (240 to 2400) is the most it takes of a window 1280 wide; `lines` (1 to 12) is the room it always has; `face` is where the face of who speaks stands, `left` or `right`, and how large (32 to 480), for characters whose card has one ([staging.md](staging.md)) |
-| `boxes` | Pictures in place of the drawn boxes: `dialogue`, `nameplate`, `choice` |
+| `boxes` | Pictures in place of the drawn boxes: `dialogue`, `nameplate`, `choice`, `button` (what the title screen offers). `logo` is a picture in place of the game's name there |
+| `layout` | Where the parts of the screens are: below |
 | `hud` | Values in a corner: `top-left`, `top-right`, `bottom-left`, `bottom-right`. `expr` is an expression like those of `@if` |
 | `sounds` | Sounds of the interface, by the keys of `@se`: `move` (to a control), `press`, `open` and `close` (the menu or a question). Without them it is silent. Take short, soft ones, and leave `move` out if in doubt |
 
 Colors are `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb()` or `rgba()`. Look at the text on its box, before a bright picture and a
 dark one, whenever you change either. Players set the text's size, how much the box covers, and the volume of these sounds
 themselves. Where they let the box go, the words get an outline of their own.
+
+## Where things are
+
+`layout` moves the parts of the player's screens. One that is left out is where the player has it by itself.
+
+```json
+"layout": {
+  "title": { "anchor": "bottom-right", "offset": [80, 300], "width": 560 },
+  "title_menu": { "anchor": "bottom-right", "offset": [80, 72], "width": 280 },
+  "dialogue": { "anchor": "left", "offset": [48, 40], "width": 560 },
+  "nameplate": { "anchor": "top-left", "offset": [20, 0] },
+  "choices": { "anchor": "right", "offset": [72, 0], "width": 460 },
+  "menu": { "anchor": "right", "width": 260 }
+}
+```
+
+- `anchor` is what a part keeps to: `top-left`, `top`, `top-right`, `left`, `center`, `right`, `bottom-left`, `bottom` or
+  `bottom-right`. `offset` is how far it is from the edges there, or to the right of and below the middle. `width` is 80
+  to 2400. All in points of a window of 1280 × 720.
+- `nameplate` sits on the upper edge of the dialogue box: only the three at the top, and no `width`. `menu`, the list
+  beside saves and settings, is at the `left`, the `right` or the `top`, and has no `offset`.
+- It is made for a wide window. In an upright one the distances shrink, the dialogue box is at the foot, and what would
+  lie over another part goes under it.
+- Look at the title screen, a line and a menu after changing it. In Studio, Look > Arrangement has the parts to drag.
 
 ## Words without a box
 

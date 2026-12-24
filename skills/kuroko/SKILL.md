@@ -53,13 +53,13 @@ dialogue on it: [agent-tools.md](references/agent-tools.md) has the steps.
 | Work | Page |
 |---|---|
 | Writing or changing a script; parts that are called, chance, time limits, the glossary | [scene-script.md](references/scene-script.md) |
-| Characters, their clothes and faces, props, pictures, sound, voices, camera, placeholders, directives of the game's own | [staging.md](references/staging.md) |
-| Colors, fonts, the dialogue box and the face in it, the gallery, scenes to play again, the players' map of the story, the icon, effects of the game's own | [look.md](references/look.md) |
+| Characters, their clothes, faces and layers, PSD files, props, pictures, sound, voices, camera, placeholders, directives of the game's own | [staging.md](references/staging.md) |
+| Colors, fonts, where the parts of the screens are, the dialogue box and the face in it, the gallery, scenes to play again, the players' map of the story, the icon, effects of the game's own | [look.md](references/look.md) |
 | Commands, their JSON, diagnostics | [commands.md](references/commands.md) |
 | Exports and their size, releases, updates, patches, extra content | [releasing.md](references/releasing.md) |
 | A screen or function of the game's own (`@call`), or its own title, dialogue, choices, menu, HUD, bubbles or chat | [custom-ui.md](references/custom-ui.md) |
 | The MCP tools, and seeing the stage through Studio | [agent-tools.md](references/agent-tools.md) |
-| Other languages: extracting, translating, checking, the words of the menus | [translations.md](references/translations.md) |
+| Other languages: extracting, translating, spreadsheets, checking, the words of the menus; recording voices | [translations.md](references/translations.md) |
 
 ## Rules
 

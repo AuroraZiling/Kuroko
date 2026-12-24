@@ -1,0 +1,20 @@
+[package]
+name = "kuroko-speech"
+description = "The voice of the system for Kuroko's player: reads text aloud on desktops."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+serde.workspace = true
+thiserror.workspace = true
+
+# Linux speaks through the program `spd-say`: linking its library would keep
+# the player from starting where there is none.
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+tts.workspace = true

@@ -17,6 +17,7 @@ kuroko-input = { path = "crates/kuroko-input" }
 kuroko-project = { path = "crates/kuroko-project" }
 kuroko-runtime = { path = "crates/kuroko-runtime" }
 kuroko-script = { path = "crates/kuroko-script" }
+kuroko-speech = { path = "crates/kuroko-speech" }
 kuroko-stage-gpu = { path = "crates/kuroko-stage-gpu" }
 kuroko-tools = { path = "crates/kuroko-tools" }
 kuroko-vm = { path = "crates/kuroko-vm" }
@@ -62,6 +63,9 @@ kira = { version = "0.12", default-features = false, features = ["cpal", "mp3", 
 
 # Game controllers of desktops
 gilrs = "0.11"
+
+# The voice of the system
+tts = { version = "0.26.3", default-features = false }
 
 # Exports: pictures as WebP, and the signatures of packs, updates and players
 ed25519-dalek = "3"

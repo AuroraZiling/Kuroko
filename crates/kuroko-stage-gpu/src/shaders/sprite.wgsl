@@ -21,12 +21,7 @@ struct Params {
 
 @vertex
 fn vertex(@builtin(vertex_index) index: u32) -> Quad {
-  let uv = corner(index);
-  let away = (params.box.xy + uv * params.box.zw - params.pivot) * params.view;
-  let c = params.turn.x;
-  let s = params.turn.y;
-  let turned = vec2f(away.x * c - away.y * s, away.x * s + away.y * c);
-  return Quad(on_view(params.pivot + turned / params.view), uv);
+  return boxed_turned(params.box, index, params.pivot, params.turn, params.view);
 }
 
 fn face(picture: texture_2d<f32>, fit: vec4f, uv: vec2f) -> vec4f {

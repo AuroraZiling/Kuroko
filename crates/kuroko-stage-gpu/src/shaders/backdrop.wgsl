@@ -9,13 +9,17 @@ struct Params {
   mask_fit: vec4f,
   progress: f32,
   passage: u32,
+  // The view's size in pixels, its middle, and the camera's cosine and sine.
+  view: vec2f,
+  pivot: vec2f,
+  turn: vec2f,
 }
 
 @group(0) @binding(0) var<uniform> params: Params;
 
 @vertex
 fn vertex(@builtin(vertex_index) index: u32) -> Quad {
-  return boxed(params.box, index);
+  return boxed_turned(params.box, index, params.pivot, params.turn, params.view);
 }
 
 fn covering(picture: texture_2d<f32>, fit: vec4f, uv: vec2f) -> vec4f {

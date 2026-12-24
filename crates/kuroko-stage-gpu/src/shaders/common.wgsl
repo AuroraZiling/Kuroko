@@ -27,6 +27,15 @@ fn boxed(box: vec4f, vertex: u32) -> Quad {
   return Quad(on_view(box.xy + uv * box.zw), uv);
 }
 
+/// The same box, turned about a point of the view. `turn` is the cosine and
+/// the sine, and `view` the view's size in pixels.
+fn boxed_turned(box: vec4f, vertex: u32, pivot: vec2f, turn: vec2f, view: vec2f) -> Quad {
+  let uv = corner(vertex);
+  let away = (box.xy + uv * box.zw - pivot) * view;
+  let turned = vec2f(away.x * turn.x - away.y * turn.y, away.x * turn.y + away.y * turn.x);
+  return Quad(on_view(pivot + turned / view), uv);
+}
+
 /// A picture, clear beyond its edges. The bias keeps small ones crisp.
 fn within(picture: texture_2d<f32>, uv: vec2f) -> vec4f {
   let color = textureSampleBias(picture, smooth_sampler, uv, -0.5);

@@ -530,6 +530,7 @@ pub(crate) struct Scene {
     zoom: Tween,
     pan_x: Tween,
     pan_y: Tween,
+    roll: Tween,
     jolt: Option<Jolt>,
     /// What the camera does once, and what it does again and again.
     played: Option<Played>,
@@ -546,6 +547,7 @@ impl Default for Scene {
             zoom: Tween::still(1.0),
             pan_x: Tween::still(0.0),
             pan_y: Tween::still(0.0),
+            roll: Tween::still(0.0),
             jolt: None,
             played: None,
             repeated: Repeated::default(),
@@ -573,6 +575,7 @@ impl Scene {
             self.zoom = Tween::still(snapshot.camera.zoom);
             self.pan_x = Tween::still(snapshot.camera.x);
             self.pan_y = Tween::still(snapshot.camera.y);
+            self.roll = Tween::still(snapshot.camera.roll);
         }
         self.change_backdrop(&snapshot, &cues, now, how);
         self.move_camera(&snapshot, &cues, clock, how);
@@ -637,6 +640,7 @@ impl Scene {
             (&mut self.zoom, next.camera.zoom),
             (&mut self.pan_x, next.camera.x),
             (&mut self.pan_y, next.camera.y),
+            (&mut self.roll, next.camera.roll),
         ] {
             if value.target() != to || motion == AT_ONCE {
                 value.go(to, now, motion);
@@ -765,7 +769,7 @@ impl Scene {
     /// Whether the picture will be another one a moment later. What never ends
     /// does not count.
     pub(crate) fn moving(&self, now: f64) -> bool {
-        let camera = [&self.zoom, &self.pan_x, &self.pan_y];
+        let camera = [&self.zoom, &self.pan_x, &self.pan_y, &self.roll];
         self.change.is_some()
             || self.jolt.is_some()
             || self.sprites.iter().any(|s| s.leaving || s.moving(now))
@@ -805,7 +809,7 @@ impl Scene {
         };
         let played = self.played.as_ref();
         let played = played.map_or(Pose::REST, |played| played.at(now));
-        let pan = |tween: &Tween, played: f64, pose: f64| (tween.at(now) + played + pose) as f32;
+        let sum = |tween: &Tween, played: f64, pose: f64| (tween.at(now) + played + pose) as f32;
         Some(Shot {
             snapshot,
             before: change.and_then(|change| change.from.as_ref()),
@@ -817,9 +821,10 @@ impl Scene {
             sprites,
             zoom: (self.zoom.at(now) * played.scale * pose.scale) as f32,
             pan: (
-                pan(&self.pan_x, played.x, pose.x),
-                pan(&self.pan_y, played.y, pose.y),
+                sum(&self.pan_x, played.x, pose.x),
+                sum(&self.pan_y, played.y, pose.y),
             ),
+            roll: sum(&self.roll, played.rotate, pose.rotate),
             shake: self.jolt.map_or((0.0, 0.0), |jolt| {
                 let (x, y) = jolt.at(now);
                 (x as f32, y as f32)
@@ -842,6 +847,8 @@ pub(crate) struct Shot<'a> {
     pub(crate) sprites: Vec<SpriteShot<'a>>,
     pub(crate) zoom: f32,
     pub(crate) pan: (f32, f32),
+    /// In degrees: how far the camera leans to the right.
+    pub(crate) roll: f32,
     /// Against the stage's height.
     pub(crate) shake: (f32, f32),
     /// Those over the whole stage that are on, by name.

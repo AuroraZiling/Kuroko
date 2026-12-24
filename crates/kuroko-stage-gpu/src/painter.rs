@@ -82,9 +82,48 @@ struct Lens {
     zoom: f32,
     pan: (f32, f32),
     shake: (f32, f32),
+    /// How far the picture is turned, in radians, clockwise.
+    roll: f32,
 }
 
 impl Lens {
+    fn new(view: (u32, u32), shot: &Shot<'_>) -> Self {
+        let stage = stage_size(view, shot.snapshot);
+        let view = (view.0 as f32, view.1 as f32);
+        // The camera leans to one side, and what it sees to the other.
+        let roll = -shot.roll.to_radians();
+        Self {
+            view,
+            stage,
+            zoom: near_enough(shot.zoom.max(0.05), shot.pan, roll, view, stage),
+            pan: shot.pan,
+            shake: shot.shake,
+            roll,
+        }
+    }
+
+    /// The point the picture is turned about, as a part of the view.
+    fn middle(&self) -> [f32; 2] {
+        let shake = (self.shake.0 * self.stage.1, self.shake.1 * self.stage.1);
+        [0.5 + shake.0 / self.view.0, 0.5 + shake.1 / self.view.1]
+    }
+
+    /// The cosine and the sine of what is turned by `angle` on the stage.
+    fn turn(&self, angle: f32) -> [f32; 2] {
+        let (sin, cos) = (self.roll + angle).sin_cos();
+        [cos, sin]
+    }
+
+    /// Where a point of the view is once the camera has turned the picture.
+    fn rolled(&self, [x, y]: [f32; 2]) -> [f32; 2] {
+        let ([cos, sin], [mx, my]) = (self.turn(0.0), self.middle());
+        let away = ((x - mx) * self.view.0, (y - my) * self.view.1);
+        [
+            mx + (away.0 * cos - away.1 * sin) / self.view.0,
+            my + (away.0 * sin + away.1 * cos) / self.view.1,
+        ]
+    }
+
     /// A box given in pixels of the stage at rest, as a part of the view.
     fn place(&self, x: f32, y: f32, width: f32, height: f32) -> [f32; 4] {
         let (stage, view) = (self.stage, self.view);
@@ -335,14 +374,7 @@ impl Painter {
         shot: &Shot<'_>,
         moment: Moment,
     ) {
-        let size = (self.view.0 as f32, self.view.1 as f32);
-        let lens = Lens {
-            view: size,
-            stage: stage_size(self.view, shot.snapshot),
-            zoom: shot.zoom.max(0.05),
-            pan: shot.pan,
-            shake: shot.shake,
-        };
+        let lens = Lens::new(self.view, shot);
         self.until = shot.until;
         self.next = None;
         self.cast(encoder, shot, &lens, moment.time);
@@ -682,7 +714,9 @@ impl Painter {
             mask_fit: fit(mask),
             progress,
             passage,
-            rest: [0.0; 2],
+            view: lens.view.into(),
+            pivot: lens.middle(),
+            turn: lens.turn(0.0),
         });
         Draw {
             program: Program::Backdrop,
@@ -695,11 +729,21 @@ impl Painter {
     fn video_card(&mut self, shot: &Shot<'_>, lens: &Lens) -> Option<Draw> {
         let art = self.video_art(shot.snapshot)?;
         let card = self.shelf.get(&art, self.view)?;
-        let params = self.gpu.note(&whole_view(lens));
+        let params = self.gpu.note(&SpriteParams {
+            place: whole_view(lens),
+            from_fit: [1.0, 1.0, 0.0, 0.0],
+            to_fit: [1.0, 1.0, 0.0, 0.0],
+            light: [1.0; 4],
+            pivot: lens.middle(),
+            turn: lens.turn(0.0),
+            view: lens.view.into(),
+            mix: 1.0,
+            flip: 0.0,
+        });
         Some(Draw {
-            program: Program::Layer,
+            program: Program::Sprite(Blend::Normal),
             params,
-            pictures: [Some(card), None, None],
+            pictures: [None, Some(card), None],
             instances: 1,
         })
     }
@@ -791,15 +835,19 @@ impl Painter {
             false => [1.0, 1.0, 0.0, 0.0],
         };
         let [red, green, blue] = sprite.light;
+        // Turned about their feet, which the camera turns about the middle.
         let [left, top, ..] = lens.place(x, y, 0.0, 0.0);
-        let (sin, cos) = sprite.rotate.to_radians().sin_cos();
+        let pivot = lens.rolled([left, top]);
+        let mut place = lens.place(x - anchor.0 * width, y - anchor.1 * height, width, height);
+        place[0] += pivot[0] - left;
+        place[1] += pivot[1] - top;
         let params = self.gpu.note(&SpriteParams {
-            place: lens.place(x - anchor.0 * width, y - anchor.1 * height, width, height),
+            place,
             from_fit: fit(from_width),
             to_fit: fit(to_width),
             light: [red, green, blue, sprite.opacity],
-            pivot: [left, top],
-            turn: [cos, sin],
+            pivot,
+            turn: lens.turn(sprite.rotate.to_radians()),
             view: lens.view.into(),
             mix,
             flip: if character.flip { 1.0 } else { 0.0 },
@@ -939,7 +987,8 @@ impl Painter {
                     PieceShape::Petal => 2,
                     PieceShape::Mote => 3,
                 },
-                rest: [0; 3],
+                roll: lens.roll,
+                rest: [0; 2],
             });
             let mut pictures = pictures.into_iter();
             draws.push(Draw {
@@ -1026,6 +1075,21 @@ fn card_size(stage: (f32, f32), character: &CharacterSnapshot, zoom: f64) -> (u3
     (width.round().max(1.0) as u32, height.round() as u32)
 }
 
+/// How near a camera goes that is turned by `roll`: `zoom`, or as near as it
+/// takes for the backdrop to fill the corners of the view. What it sees was
+/// never outside of what it would see upright.
+/// `packages/kuroko-player-ui/src/stage/lens.ts` has the same for views.
+fn near_enough(zoom: f32, pan: (f32, f32), roll: f32, view: (f32, f32), stage: (f32, f32)) -> f32 {
+    let (sin, cos) = (roll.sin().abs(), roll.cos().abs());
+    // How much wider and higher than the view a box is that holds it turned.
+    let wide = cos + sin * view.1 / view.0;
+    let high = cos + sin * view.0 / view.1;
+    // How much of the backdrop is left around the place the camera looks at.
+    let left = |pan: f32, stage: f32, view: f32| (1.0 - 2.0 * pan.abs() * stage / view).max(1e-3);
+    let filled = (wide / left(pan.0, stage.0, view.0)).max(high / left(pan.1, stage.1, view.1));
+    zoom.max(filled.min(zoom * wide.max(high)))
+}
+
 fn whole_view(lens: &Lens) -> [f32; 4] {
     let ((width, height), stage) = (lens.view, lens.stage);
     let (left, top) = ((stage.0 - width) / 2.0, (stage.1 - height) / 2.0);
@@ -1059,9 +1123,28 @@ mod tests {
             zoom: 2.0,
             pan: (0.25, 0.0),
             shake: (0.0, 0.0),
+            roll: 0.0,
         };
         // The place the camera looks at is in the middle of the view.
         let place = lens.place(1200.0, 450.0, 160.0, 90.0);
         assert_eq!(place, [0.5, 0.5, 0.2, 0.2]);
+    }
+
+    #[test]
+    fn a_turned_camera_goes_as_near_as_it_must() {
+        let size = (1600.0, 900.0);
+        let near =
+            |zoom, pan, degrees: f32| near_enough(zoom, pan, degrees.to_radians(), size, size);
+        assert_eq!(near(1.0, (0.0, 0.0), 0.0), 1.0);
+        // An upright one that sees an edge is how the story wants it.
+        assert_eq!(near(1.1, (0.2, 0.0), 0.0), 1.1);
+        let ten = near(1.0, (0.0, 0.0), 10.0);
+        assert!((ten - 1.2935).abs() < 1e-3, "{ten}");
+        // One that is near enough stays where it is, and one that looks to the
+        // side needs more.
+        assert_eq!(near(1.5, (0.0, 0.0), -10.0), 1.5);
+        assert!(near(1.5, (0.2, 0.0), 10.0) > 1.5);
+        assert!((near(1.0, (0.0, 0.0), 90.0) - 16.0 / 9.0).abs() < 1e-4);
+        assert!((near(1.0, (0.0, 0.0), 180.0) - 1.0).abs() < 1e-4);
     }
 }

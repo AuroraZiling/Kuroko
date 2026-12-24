@@ -36,6 +36,8 @@ struct Params {
   // How many pictures there are; without any, what a piece looks like.
   pictures: u32,
   look: u32,
+  // How far the camera turns the picture, in radians.
+  roll: f32,
 }
 
 const STREAK = 0u;
@@ -70,15 +72,16 @@ fn afloat(start: vec2f, drift: vec2f, depth: f32) -> vec2f {
   return (fract(at + 0.5) - 0.5) * room * nearness(depth);
 }
 
-/// From heights of the stage around its middle to the view.
-fn seen(at: vec2f) -> vec4f {
-  return on_view(0.5 + at / vec2f(params.aspect, 1.0) * params.stage + params.shake);
-}
-
 fn turned(at: vec2f, angle: f32) -> vec2f {
   let c = cos(angle);
   let s = sin(angle);
   return vec2f(at.x * c - at.y * s, at.x * s + at.y * c);
+}
+
+/// From heights of the stage around its middle to the view.
+fn seen(at: vec2f) -> vec4f {
+  let rolled = turned(at, params.roll);
+  return on_view(0.5 + rolled / vec2f(params.aspect, 1.0) * params.stage + params.shake);
 }
 
 @vertex

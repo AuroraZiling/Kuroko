@@ -106,7 +106,10 @@ pub(crate) struct BackdropParams {
     pub(crate) mask_fit: [f32; 4],
     pub(crate) progress: f32,
     pub(crate) passage: u32,
-    pub(crate) rest: [f32; 2],
+    pub(crate) view: [f32; 2],
+    /// The middle of the view, and how far it is turned around it.
+    pub(crate) pivot: [f32; 2],
+    pub(crate) turn: [f32; 2],
 }
 
 /// The parameters of [`Program::Sprite`].
@@ -167,7 +170,9 @@ pub(crate) struct ParticleParams {
     pub(crate) shapes: [f32; 3],
     pub(crate) pictures: u32,
     pub(crate) look: u32,
-    pub(crate) rest: [u32; 3],
+    /// How far the camera turns the picture, in radians.
+    pub(crate) roll: f32,
+    pub(crate) rest: [u32; 2],
 }
 
 /// One use of a program: its parameters are already noted.

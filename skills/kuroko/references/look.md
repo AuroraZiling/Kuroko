@@ -126,8 +126,8 @@ fn shade(uv: vec2f) -> vec4f {
   `on=rin` it has only her: `uv` goes over her picture, and what is outside of her has an alpha of 0.
 - `kuroko check` compiles it, for the web as well, and reports a mistake with its line. An effect cannot be called like
   one of Kuroko's. `kuroko render` draws the stage with it.
-- Over a video it has the characters and all else, but not the video. In a web export the stage it gets has nothing that
-  is turned, mirrored or blended: look at such a place in the browser.
+- Over a video it has the characters and all else, but not the video. In a browser without WebGPU the stage it gets has
+  nothing that is turned, mirrored or blended, so do not let the story depend on it.
 - Keep it quiet: words are read over it, and flicker makes people ill.
 
 ## Transitions of the game's own

@@ -3,6 +3,7 @@ import { Button as Base } from "nsh/base";
 
 import { FrameContext } from "./frame";
 import { Icon, type IconName } from "./Icon";
+import { useSounds } from "./sounds";
 
 export interface ButtonProps {
   /** `primary`: the one main action. `secondary`: beside it. `ghost`: quiet. `danger`: takes something away. `stage`: on a picture. */
@@ -51,11 +52,16 @@ export function Button(props: ButtonProps) {
   const frame = FrameContext();
   const variant = () => props.variant ?? "secondary";
   const size = () => props.size ?? "md";
+  const { moved, pressed } = useSounds(() => !props.disabled);
   return (
     <Base
+      {...moved}
       focusable={!frame().picture}
       disabled={props.disabled}
-      onPress={props.onPress}
+      onPress={() => {
+        pressed();
+        props.onPress();
+      }}
       hitSlop={size() === "sm" ? 4 : 0}
       class={`flex-row items-center ${props.align === "start" ? "justify-start" : "justify-center"} rounded-(--radius) ${PRESSABLE} ${SURFACES[variant()]} ${SIZES[size()]} ${props.class ?? ""}`}
     >
@@ -68,22 +74,34 @@ export function Button(props: ButtonProps) {
 export interface IconButtonProps {
   icon: IconName;
   label: string;
-  /** `plain`: on a menu. `danger`: takes something away. */
-  variant?: "plain" | "danger";
+  /** `plain`: on a menu. `danger`: takes something away. `stage`: on a picture. */
+  variant?: "plain" | "danger" | "stage";
+  /** It is on, for one that stays so. */
+  on?: boolean;
   disabled?: boolean;
   onPress: () => void;
 }
 
+const ICON_SURFACES = { plain: "hover:bg-muted", danger: "hover:bg-muted", stage: "bg-scrim hover:bg-stage" } as const;
+const ICON_TINTS = { plain: "tint-foreground", danger: "tint-destructive", stage: "tint-stage-foreground" } as const;
+
 /** A button that shows only an icon; `label` is its name. */
 export function IconButton(props: IconButtonProps) {
+  const variant = () => props.variant ?? "plain";
+  const { moved, pressed } = useSounds(() => !props.disabled);
   return (
     <Base
+      {...moved}
       accessibilityLabel={props.label}
+      accessibilityState={props.on === undefined ? {} : { pressed: props.on }}
       disabled={props.disabled}
-      onPress={props.onPress}
-      class={`size-11 items-center justify-center rounded-(--radius) hover:bg-muted active:scale-94 ${PRESSABLE}`}
+      onPress={() => {
+        pressed();
+        props.onPress();
+      }}
+      class={`size-11 items-center justify-center rounded-(--radius) active:scale-94 ${ICON_SURFACES[variant()]} ${PRESSABLE}`}
     >
-      <Icon name={props.icon} class={props.variant === "danger" ? "tint-destructive" : "tint-foreground"} />
+      <Icon name={props.icon} class={props.on ? "tint-primary" : ICON_TINTS[variant()]} />
     </Base>
   );
 }

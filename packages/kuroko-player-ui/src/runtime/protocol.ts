@@ -63,7 +63,22 @@ export interface ThemeInfo {
   /** How many lines of text the box always has room for. */
   dialogue_lines: number;
   boxes: Boxes;
+  /** Other families or font files the player can read the story in. */
+  reader_fonts: string[];
+  /** Under what is said. */
+  shadow: { color: string; x: number; y: number; blur: number } | null;
+  /** Around what is said; never beside a shadow. */
+  glow: { color: string; blur: number } | null;
+  /** Around the letters of a line. */
+  outline: { color: string; width: number } | null;
+  /** The color of what was read or chosen before; `null` where it looks like the rest. */
+  read_text: string | null;
+  /** The files of the interface's sounds. */
+  sounds: Partial<Record<InterfaceSound, string>>;
 }
+
+/** What the interface makes a sound for. */
+export type InterfaceSound = "move" | "press" | "open" | "close";
 
 export interface MenuColors {
   background?: string;
@@ -216,6 +231,8 @@ export interface OptionView extends Said {
   enabled: boolean;
   /** Why it is not. */
   hint: string | null;
+  /** The player has chosen it before. */
+  chosen: boolean;
 }
 
 export interface ChoiceBeat {
@@ -283,6 +300,8 @@ export interface Step {
   notices: string[];
   /** How well a save was found again in the script. */
   level: "id" | "fingerprint" | "ordinal" | "label_start" | null;
+  /** The game saves by itself now: the player came to a menu, or into another scene. */
+  autosave: boolean;
 }
 
 export type Click = { type: "snapped"; frame: Frame } | { type: "settled" } | { type: "locked" };
@@ -298,7 +317,20 @@ export interface BacklogEntry extends Said {
 
 export interface Gallery {
   images: { key: string; description: string | null; path: string | null; unlocked: boolean }[];
+  /** How the pictures are laid out; `images` are places in the list. Every picture is in one group, many alone. */
+  groups: { title: string | null; images: number[] }[];
   endings: { title: string | null; reached: boolean }[];
+  /** The music the player has heard. */
+  music: Piece[];
+  /** How many pieces there are. */
+  music_count: number;
+}
+
+/** A piece of the music room. */
+export interface Piece {
+  key: string;
+  title: string;
+  composer: string | null;
 }
 
 export interface SaveInfo {
@@ -309,7 +341,20 @@ export interface SaveInfo {
   summary: string;
   /** The stage when it was made; anything after an update of the engine. */
   stage: unknown;
+  /** What the player wrote about it. */
+  note: string;
+  /** It can be neither replaced nor deleted. */
+  locked: boolean;
 }
+
+/** What came of reading in a file of saves. All but `added` changed nothing. */
+export type Import =
+  | { result: "added"; added: number; /** The device had these already. */ known: number }
+  | { result: "damaged" }
+  | { result: "foreign"; /** The game it is from. */ title: string }
+  | { result: "newer" }
+  | { result: "no_slots"; free: number; needed: number }
+  | { result: "full" };
 
 /** What Studio asks for, as the host event `kuroko.command`. */
 export type RemoteCommand =
@@ -340,6 +385,10 @@ export interface Session {
   choose(index: number): Step;
   resumeCall(id: number, value: unknown): Step;
   rollback(steps: number): Step;
+  /** On to the next menu, call, ending or unread line. */
+  nextChoice(): Step;
+  /** Back to the last menu; `null` where the way back does not reach one. */
+  previousChoice(): Step | null;
   remote(command: unknown): Step | null;
   report(): Json;
   nextFrame(): Frame | null;
@@ -348,6 +397,9 @@ export interface Session {
   interrupt(): Click;
   voiceEnd(): Promise<void>;
   replayVoice(voice: Voice): AudioCommand[];
+  /** Plays a piece in the place of the usual music, or gives that back. */
+  playMusic(key: string | null): AudioCommand[];
+  interfaceSound(of: InterfaceSound): AudioCommand[];
   audioConfig(): AudioBusConfig;
   preferences(): Preferences;
   setPreferences(preferences: Preferences): void;
@@ -361,9 +413,22 @@ export interface Session {
   /** Whether the player's profile was whole; of a damaged one they keep what could be read. */
   restore(): Promise<boolean>;
   flush(): Promise<void>;
-  /** What the slot then shows, or `null` when the device has no room for it. */
+  /** What the slot then shows, or `null` when the device has no room for it. Not over a locked save. */
   save(slot: string): Promise<SaveInfo | null>;
+  /**
+   * The game saves the moment of this call by itself: what the slot then shows, or `null` with nothing new to save.
+   * Fails without room.
+   */
+  autosave(): Promise<SaveInfo | null>;
+  /** The slot the game saved in at the menu the player chose at last. */
+  choiceSave(): Promise<string | null>;
+  markSave(slot: string, mark: { note?: string; locked?: boolean }): Promise<SaveInfo>;
+  /** Every save as the text of one file; `null` without any. */
+  exportSaves(): Promise<string | null>;
+  /** Takes the saves of a file into slots that are empty: their own, or else the first free of `slots`. */
+  importSaves(text: string, slots: string[]): Promise<Import>;
   load(slot: string): Promise<Step>;
   saves(): Promise<SaveInfo[]>;
+  /** Not a locked one. */
   deleteSave(slot: string): Promise<void>;
 }

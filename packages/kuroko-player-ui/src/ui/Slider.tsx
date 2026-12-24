@@ -1,6 +1,8 @@
 import { Text, View } from "nsh";
 import { Slider as Base } from "nsh/base";
 
+import { useSounds } from "./sounds";
+
 export interface SliderProps {
   label: string;
   value: number;
@@ -15,10 +17,12 @@ export interface SliderProps {
 
 /** A labeled slider with its value. */
 export function Slider(props: SliderProps) {
+  const { moved } = useSounds(() => !props.disabled);
   return (
     <View class="h-11 flex-row items-center gap-4">
       <Text class="w-48 text-base text-foreground">{props.label}</Text>
       <Base
+        {...moved}
         accessibilityLabel={props.label}
         value={props.value}
         min={props.min ?? 0}

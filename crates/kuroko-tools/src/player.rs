@@ -27,6 +27,7 @@ const NOT_IN_THE_PLAYER: &[&str] = &[
     "kuroko-studio",
     "kuroko-studio-ui",
     "kuroko-tools",
+    "xtask",
 ];
 
 /// Where an exported game runs.

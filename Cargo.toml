@@ -14,6 +14,7 @@ publish = false
 kuroko-audio = { path = "crates/kuroko-audio" }
 kuroko-files = { path = "crates/kuroko-files" }
 kuroko-input = { path = "crates/kuroko-input" }
+kuroko-live2d = { path = "crates/kuroko-live2d" }
 kuroko-model = { path = "crates/kuroko-model" }
 kuroko-project = { path = "crates/kuroko-project" }
 kuroko-runtime = { path = "crates/kuroko-runtime" }
@@ -109,6 +110,7 @@ tar = { version = "0.4", default-features = false }
 zip = { version = "9", default-features = false, features = ["deflate"] }
 
 # Logging
+libloading = "0.8"
 log = "0.4"
 
 # Command line

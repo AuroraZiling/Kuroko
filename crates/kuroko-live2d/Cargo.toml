@@ -1,0 +1,20 @@
+[package]
+name = "kuroko-live2d"
+description = "Live2D models for Kuroko, with the core library that a developer has from Live2D."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+kuroko-model.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+libloading.workspace = true

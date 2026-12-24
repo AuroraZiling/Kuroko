@@ -1907,6 +1907,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "kuroko-live2d"
+version = "0.1.0"
+dependencies = [
+ "kuroko-model",
+ "libloading",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "kuroko-mcp"
 version = "0.1.0"
 dependencies = [

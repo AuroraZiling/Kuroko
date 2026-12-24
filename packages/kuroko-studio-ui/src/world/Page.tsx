@@ -4,6 +4,7 @@ import { TextView } from "nsh/base";
 import type { Studio } from "../studio";
 import { TextEditor } from "../text/TextEditor";
 import { Tabs } from "../ui";
+import { t } from "../words";
 
 /** The front matter of a page is for Studio, not for its reader. */
 function body(text: string): string {
@@ -20,13 +21,13 @@ export function Page(props: { studio: Studio; file: string }): JSX.Element {
     <View class="flex-1">
       <View class="h-12 flex-row items-center px-3">
         <Tabs
-          label="How the page is shown"
+          label={t("How the page is shown")}
           value={view()}
           onChange={view.set}
           items={[
-            { value: "edit", label: "Edit" },
-            { value: "both", label: "Side by side" },
-            { value: "read", label: "Read" },
+            { value: "edit", label: t("Edit") },
+            { value: "both", label: t("Side by side") },
+            { value: "read", label: t("Read") },
           ]}
         />
       </View>
@@ -34,7 +35,7 @@ export function Page(props: { studio: Studio; file: string }): JSX.Element {
       <View class="@container flex-1 border-t border-border">
         <View class="flex-1 flex-row @max-[560px]:flex-col">
           <View class={view() === "read" ? "hidden" : "flex-1"}>
-            <TextEditor studio={studio} buffer={buffer} label="Page" language="markdown" shown={() => view() !== "read"} />
+            <TextEditor studio={studio} buffer={buffer} label={t("Page")} language="markdown" shown={() => view() !== "read"} />
           </View>
           <View class={view() === "edit" ? "hidden" : `flex-1 ${view() === "both" ? "border-border @max-[560px]:border-t @min-[560px]:border-l" : ""}`}>
             <Scroll class="flex-1">

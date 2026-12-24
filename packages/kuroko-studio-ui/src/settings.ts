@@ -1,6 +1,7 @@
 import { setColorScheme, signal, Storage } from "nsh";
 
 import type { Section } from "./studio";
+import { type Language, speakStudio } from "./words";
 
 /** A game that was open before. */
 export interface Recent {
@@ -18,6 +19,8 @@ export interface Settings {
   recents: Recent[];
   /** The look, or the system's. */
   scheme: "light" | "dark" | "system";
+  /** The language Studio speaks; `null` for the computer's. */
+  language: Language | null;
   /** Whether the list of a section is open, where the writer chose. */
   lists: { [section in Section]?: boolean };
   /** The stage stands beside the page. */
@@ -38,6 +41,7 @@ const RECENTS = 8;
 const NONE: Settings = {
   recents: [],
   scheme: "system",
+  language: null,
   lists: {},
   stage: true,
   problems: false,
@@ -61,11 +65,13 @@ export async function loadSettings(): Promise<void> {
     console.warn("Studio's settings were not read:", error);
   }
   setColorScheme(state().scheme);
+  speakStudio(state().language);
 }
 
 export function remember(change: Partial<Settings>): void {
   state.update((settings) => ({ ...settings, ...change }));
   if (change.scheme !== undefined) setColorScheme(change.scheme);
+  if (change.language !== undefined) speakStudio(change.language);
   Storage.setItem(KEY, JSON.stringify(state())).catch((error: unknown) =>
     console.warn("Studio's settings were not kept:", error),
   );

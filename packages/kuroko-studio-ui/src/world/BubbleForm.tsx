@@ -3,12 +3,13 @@ import { type Accessor, type JSX, View } from "nsh";
 import type { CharacterCard } from "../native/types";
 import type { Studio } from "../studio";
 import { Field, Slider, Switch } from "../ui";
+import { t, w } from "../words";
 import { FacePreview } from "./FaceForm";
 
 /** How much of the picture stands around the point: of its height. */
 const AROUND = 0.3;
 const percent = (value: number) => `${Math.round(value * 100)}%`;
-const SLIDERS = ["Across", "Down"] as const;
+const SLIDERS = [w("Across"), w("Down")] as const;
 
 /** Where a bubble points without a word about it: as the engine has it, `Character::bubble_point`. */
 function usual({ face }: CharacterCard): [number, number] {
@@ -23,15 +24,15 @@ export function BubbleForm(props: { studio: Studio; character: Accessor<Characte
   return (
     <View class="gap-3">
       <Switch
-        label="Speech bubbles point at a place of its own"
-        hint="Else at the mouth of somebody who stands, or of the face that is cut out."
+        label={t("Speech bubbles point at a place of its own")}
+        hint={t("Else at the mouth of somebody who stands, or of the face that is cut out.")}
         checked={character().bubble_anchor !== undefined}
         onChange={(own) => set(own ? usual(character()) : null)}
       />
       <If when={character().bubble_anchor}>
         {(point) => (
           <View class="flex-row items-center gap-6">
-            <FacePreview studio={studio} character={character()} cut={{ x: point()[0], y: point()[1], size: AROUND }} label="What a bubble points at">
+            <FacePreview studio={studio} character={character()} cut={{ x: point()[0], y: point()[1], size: AROUND }} label={t("What a bubble points at")}>
               <View class="absolute inset-0 items-center justify-center">
                 <View class="size-3 rounded-full border-2 border-stage-foreground bg-accent shadow-sm" />
               </View>
@@ -39,9 +40,9 @@ export function BubbleForm(props: { studio: Studio; character: Accessor<Characte
             <View class="min-w-0 flex-1">
               <Each of={SLIDERS} key={(label) => label}>
                 {(label, at) => (
-                  <Field layout="row" label={label()}>
+                  <Field layout="row" label={t(label())}>
                     <Slider
-                      label={`${label()}, of the bubble's point`}
+                      label={t("%{label}, of the bubble's point", { label: t(label()) })}
                       min={0}
                       max={1}
                       step={0.01}

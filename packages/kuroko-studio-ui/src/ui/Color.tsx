@@ -2,6 +2,7 @@ import { signal, Text, View } from "nsh";
 import { Button as Base, ColorArea, ColorPicker, ColorSlider } from "nsh/base";
 import { parseColor } from "kuroko-player-ui";
 
+import { t } from "../words";
 import { TextInput } from "./Input";
 import { Popover } from "./Popover";
 import { FIELD, RING } from "./surface";
@@ -75,7 +76,7 @@ export function ColorInput(props: ColorInputProps) {
         class="w-56 gap-3"
       >
         <ColorArea
-          accessibilityLabel="Saturation and brightness"
+          accessibilityLabel={t("Saturation and brightness")}
           class="h-36"
           panelClass="rounded-(--radius-control)"
           thumbClass={`size-4 ${THUMB}`}
@@ -83,7 +84,7 @@ export function ColorInput(props: ColorInputProps) {
         />
         <ColorSlider
           channel="hue"
-          accessibilityLabel="Hue"
+          accessibilityLabel={t("Hue")}
           class="h-4 justify-center px-2"
           trackClass="h-2.5 rounded-full"
           thumbClass={`size-4 ${THUMB}`}
@@ -92,17 +93,17 @@ export function ColorInput(props: ColorInputProps) {
         <If when={props.alpha}>
           <ColorSlider
             channel="alpha"
-            accessibilityLabel="Opacity"
+            accessibilityLabel={t("Opacity")}
             class="h-4 justify-center px-2"
             trackClass="h-2.5 rounded-full"
             thumbClass={`size-4 ${THUMB}`}
             fillThumb
           />
         </If>
-        <TextInput label={`${props.label} as text`} mono value={value()} onChange={props.onChange} />
+        <TextInput label={t("%{label} as text", { label: props.label })} mono value={value()} onChange={props.onChange} />
         <If when={(props.swatches?.length ?? 0) > 0}>
           <View class="gap-1.5">
-            <Text class="text-note text-faint">In this game</Text>
+            <Text class="text-note text-faint">{t("In this game")}</Text>
             <View class="flex-row flex-wrap gap-1.5">
               <Each of={props.swatches as Swatch[]} key={({ color }) => color}>
                 {(swatch) => (

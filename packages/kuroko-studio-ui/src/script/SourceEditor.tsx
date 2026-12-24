@@ -6,6 +6,7 @@ import { sourceOf } from "../library/items";
 import type { CompletionItem } from "../native/types";
 import type { Studio } from "../studio";
 import { TextEditor } from "../text/TextEditor";
+import { t } from "../words";
 import { writeBelow } from "./passage";
 
 /** The characters after which something of the game can follow: `complete.rs` knows what. */
@@ -19,7 +20,7 @@ export function SourceEditor(props: { studio: Studio; buffer: Buffer; shown: () 
   // The editor does not say which line is under the pointer.
   cleanup(
     studio.hand.place({
-      over: (_, page) => (props.shown() && spot.has(page) ? { lands: true, says: "Below the line at the caret" } : null),
+      over: (_, page) => (props.shown() && spot.has(page) ? { lands: true, says: t("Below the line at the caret") } : null),
       leave: () => {},
       drop: (item) => {
         studio.toScript();
@@ -37,7 +38,7 @@ export function SourceEditor(props: { studio: Studio; buffer: Buffer; shown: () 
       <TextEditor
         studio={studio}
         buffer={buffer}
-        label="Script"
+        label={t("Script")}
         language="scene"
         code
         shown={props.shown}

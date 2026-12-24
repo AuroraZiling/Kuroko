@@ -6,6 +6,7 @@ import { openChecks } from "../shell/drawer";
 import type { Studio } from "../studio";
 import { storyFont } from "../theme";
 import { Button, Empty, IconButton, RING } from "../ui";
+import { t } from "../words";
 import { Handles } from "./Handles";
 import { stagePlace } from "./landing";
 import type { Rehearsal } from "./rehearsal";
@@ -45,26 +46,26 @@ export function Stage(props: { rehearsal: Rehearsal }): JSX.Element {
           </If>
         </View>
       </View>
-      <View role="toolbar" accessibilityLabel="Rehearsal" class="h-14 flex-row items-center px-4">
+      <View role="toolbar" accessibilityLabel={t("Rehearsal")} class="h-14 flex-row items-center px-4">
         <View class="flex-1" />
         <View class="flex-row items-center gap-1.5">
-          <IconButton icon="restart" label="From the beginning" placement="top" onPress={() => rehearsal.restart()} />
+          <IconButton icon="restart" label={t("From the beginning")} placement="top" onPress={() => rehearsal.restart()} />
           <IconButton
             icon="previous"
-            label="Back one line"
+            label={t("Back one line")}
             placement="top"
             disabled={(rehearsal.player()?.view()?.rollback ?? 0) < 1}
             onPress={() => rehearsal.back()}
           />
           <IconButton
             icon={rehearsal.playing() ? "stop" : "play"}
-            label={rehearsal.playing() ? "Stop" : "Play from here"}
+            label={rehearsal.playing() ? t("Stop") : t("Play from here")}
             placement="top"
             onPress={() => rehearsal.play()}
           />
           <IconButton
             icon="next"
-            label="On to the next line"
+            label={t("On to the next line")}
             placement="top"
             disabled={!started() || rehearsal.ended()}
             onPress={() => rehearsal.step()}
@@ -73,13 +74,13 @@ export function Stage(props: { rehearsal: Rehearsal }): JSX.Element {
         <View class="flex-1 flex-row items-center justify-end gap-1">
           <IconButton
             icon={settings().sound ? "sound" : "mute"}
-            label={settings().sound ? "Mute" : "Let it be heard"}
+            label={settings().sound ? t("Mute") : t("Let it be heard")}
             placement="top"
             onPress={() => remember({ sound: !settings().sound })}
           />
           <IconButton
             icon="frame"
-            label="Safe area"
+            label={t("Safe area")}
             placement="top"
             pressed={settings().safeArea}
             onPress={() => remember({ safeArea: !settings().safeArea })}
@@ -94,8 +95,8 @@ export function Stage(props: { rehearsal: Rehearsal }): JSX.Element {
 export function Dark(props: { studio: Studio }): JSX.Element {
   return (
     <View class="flex-1 rounded-(--radius-card) bg-muted">
-      <Empty icon="play" title="The stage is dark" hint="It lights up once the game can be read.">
-        <Button icon="warning" onPress={() => openChecks(props.studio, "problems")}>See what is in the way</Button>
+      <Empty icon="play" title={t("The stage is dark")} hint={t("It lights up once the game can be read.")}>
+        <Button icon="warning" onPress={() => openChecks(props.studio, "problems")}>{t("See what is in the way")}</Button>
       </Empty>
     </View>
   );
@@ -131,8 +132,8 @@ function Scene(props: { rehearsal: Rehearsal; player: Player }): JSX.Element {
           focusable
           role="group"
           testID="stage"
-          accessibilityLabel="Stage"
-          accessibilityHint="Space goes on, Page Up goes back. What is on it can be changed"
+          accessibilityLabel={t("Stage")}
+          accessibilityHint={t("Space goes on, Page Up goes back. What is on it can be changed")}
           class={`absolute overflow-hidden rounded-(--radius-card) bg-stage ${font()} ${RING}`}
           style={{
             left: picture().x,

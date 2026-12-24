@@ -3,6 +3,7 @@ import { type JSX, signal, Text, View } from "nsh";
 import type { Condition, Test } from "../native/types";
 import type { Studio } from "../studio";
 import { Button, complain, IconButton, NumberInput, Select, Suggest, TextInput } from "../ui";
+import { t } from "../words";
 import { COMPARED, expressionProblem, firstTest, numberOf, readCondition, testOf, typeOf, unquoted, writeCondition } from "./conditions";
 import { variableOptions } from "./variables";
 
@@ -25,7 +26,7 @@ export function ConditionInput(props: ConditionInputProps): JSX.Element {
     try {
       props.onChange(writeCondition(next));
     } catch (error) {
-      complain("That is no condition", error);
+      complain(t("That is no condition"), error);
     }
   };
   const tests = () => condition()?.tests ?? [];
@@ -55,10 +56,10 @@ export function ConditionInput(props: ConditionInputProps): JSX.Element {
                     <Select
                       variant="plain"
                       class="self-start"
-                      label="How they go together"
+                      label={t("How they go together")}
                       options={[
-                        { value: "and", title: "and" },
-                        { value: "or", title: "or" },
+                        { value: "and", title: t("and") },
+                        { value: "or", title: t("or") },
                       ]}
                       value={condition()?.any ? "or" : "and"}
                       onChange={(join) => write({ any: join === "or", tests: tests() })}
@@ -78,11 +79,11 @@ export function ConditionInput(props: ConditionInputProps): JSX.Element {
                 <Text class="pr-1 text-body text-faint">{props.none}</Text>
               </If>
               <Button size="sm" icon="plus" onPress={add}>
-                {tests().length === 0 ? "Add a condition" : "Add another"}
+                {tests().length === 0 ? t("Add a condition") : t("Add another")}
               </Button>
               <If when={tests().length > 0}>
                 <Button size="sm" variant="ghost" onPress={() => typed.set(true)}>
-                  As text
+                  {t("As text")}
                 </Button>
               </If>
             </View>
@@ -102,7 +103,7 @@ export function ConditionInput(props: ConditionInputProps): JSX.Element {
         </If>
         <If when={props.value === "" || condition() !== null}>
           <Button size="sm" variant="ghost" class="self-start" onPress={() => typed.set(false)}>
-            Step by step
+            {t("Step by step")}
           </Button>
         </If>
       </If>
@@ -111,7 +112,7 @@ export function ConditionInput(props: ConditionInputProps): JSX.Element {
 }
 
 const NUMBERS: Test["op"][] = [">=", ">", "==", "!=", "<=", "<"];
-const compared = (ops: readonly Test["op"][]) => ops.map((op) => ({ value: op, title: COMPARED[op] }));
+const compared = (ops: readonly Test["op"][]) => ops.map((op) => ({ value: op, title: t(COMPARED[op]) }));
 
 interface TestInputProps {
   studio: Studio;
@@ -133,13 +134,13 @@ function TestInput(props: TestInputProps): JSX.Element {
       <View class="flex-row items-center gap-1">
         <Suggest
           class="flex-1"
-          label="Variable"
+          label={t("Variable")}
           options={variableOptions(studio.snapshot())}
           value={props.test.variable}
           onChange={(variable) => props.onChange(testOf(studio.snapshot(), variable.trim()))}
         />
         <If when={props.onRemove}>
-          {(remove) => <IconButton size="sm" icon="close" label="Take this away" onPress={() => remove()()} />}
+          {(remove) => <IconButton size="sm" icon="close" label={t("Take this away")} onPress={() => remove()()} />}
         </If>
       </View>
       <View class="flex-row gap-1.5">
@@ -148,7 +149,7 @@ function TestInput(props: TestInputProps): JSX.Element {
           else={
             <Select
               class="flex-1"
-              label="Compared"
+              label={t("Compared")}
               options={compared(type() === "string" ? ["==", "!="] : NUMBERS)}
               value={props.test.op}
               onChange={(op) => op !== null && set({ op: op as Test["op"] })}
@@ -157,10 +158,10 @@ function TestInput(props: TestInputProps): JSX.Element {
         >
           <Select
             class="flex-1"
-            label="It is"
+            label={t("It is")}
             options={[
-              { value: "true", title: "is yes" },
-              { value: "false", title: "is no" },
+              { value: "true", title: t("is yes") },
+              { value: "false", title: t("is no") },
             ]}
             value={(props.test.value === "true") === (props.test.op === "==") ? "true" : "false"}
             onChange={(value) => value !== null && set({ op: "==", value })}
@@ -169,19 +170,19 @@ function TestInput(props: TestInputProps): JSX.Element {
         <If when={number() !== null}>
           <NumberInput
             class="flex-1"
-            label="Value"
+            label={t("Value")}
             step={1}
             value={number()}
             onChange={(value) => value !== null && set({ value: String(value) })}
           />
         </If>
         <If when={words() !== null}>
-          <TextInput class="flex-1" label="Value" value={words()!} onChange={(value) => set({ value: JSON.stringify(value) })} />
+          <TextInput class="flex-1" label={t("Value")} value={words()!} onChange={(value) => set({ value: JSON.stringify(value) })} />
         </If>
         <If when={!yes() && number() === null && words() === null}>
           <TextInput
             class="flex-1"
-            label="Value"
+            label={t("Value")}
             mono
             value={props.test.value}
             onChange={(value) => value.trim() !== "" && set({ value: value.trim() })}

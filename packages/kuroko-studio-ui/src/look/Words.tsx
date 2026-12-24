@@ -6,19 +6,20 @@ import { AssetSelect } from "../script/CardForm";
 import type { Json } from "../native/types";
 import type { Studio } from "../studio";
 import { Button, ColorInput, Field, IconButton, type Option, Section, Slider, Suggest, Switch, Tabs, TextInput } from "../ui";
+import { t, told, w } from "../words";
 import { colorsOf } from "./colors";
 
 /** What an edge starts as: dark around light words, and the other way round. */
 const START = { width: 2, below: { x: 0, y: 2, blur: 6 }, around: { blur: 8 } };
 
 const SHADOWS = [
-  { value: "none", label: "None" },
-  { value: "shadow", label: "Below" },
-  { value: "glow", label: "Around" },
+  { value: "none", label: w("None") },
+  { value: "shadow", label: w("Below") },
+  { value: "glow", label: w("Around") },
 ] as const;
 type Shadow = (typeof SHADOWS)[number]["value"];
 
-const points = (value: number) => (value === 0 ? "None" : `${value} pt`);
+const points = (value: number) => (value === 0 ? t("None") : `${value} pt`);
 
 /** What the letters have around them, for words that stand on the picture itself. `ink` can be read behind them. */
 export function Edges(props: { studio: Studio; ink: string }): JSX.Element {
@@ -40,12 +41,12 @@ export function Edges(props: { studio: Studio; ink: string }): JSX.Element {
     if (now !== null) set(look().shadow ? "shadow" : "glow", { ...now, ...change });
   };
   return (
-    <Section title="Edge of the words" hint="For words right on the picture: let all of it through the dialogue box, and give the letters an edge.">
+    <Section title={t("Edge of the words")} hint={t("For words right on the picture: let all of it through the dialogue box, and give the letters an edge.")}>
       <View class="gap-1.5">
-        <Field layout="row" label="Outline">
+        <Field layout="row" label={t("Outline")}>
           <View class="pr-8">
             <Slider
-              label="Outline"
+              label={t("Outline")}
               min={0}
               max={6}
               step={0.5}
@@ -57,10 +58,10 @@ export function Edges(props: { studio: Studio; ink: string }): JSX.Element {
         </Field>
         <If when={look().outline}>
           {(outline) => (
-            <Field layout="row" label="Color of the outline">
+            <Field layout="row" label={t("Color of the outline")}>
               <View class="pr-8">
                 <ColorInput
-                  label="Color of the outline"
+                  label={t("Color of the outline")}
                   swatches={colorsOf(studio.snapshot())}
                   value={outline().color}
                   onChange={(color) => set("outline", { ...outline(), color })}
@@ -69,18 +70,18 @@ export function Edges(props: { studio: Studio; ink: string }): JSX.Element {
             </Field>
           )}
         </If>
-        <Field layout="row" label="Shadow">
+        <Field layout="row" label={t("Shadow")}>
           <View class="flex-row pr-8">
-            <Tabs label="Shadow of the words" items={SHADOWS} value={kind()} onChange={take} />
+            <Tabs label={t("Shadow of the words")} items={told(SHADOWS)} value={kind()} onChange={take} />
           </View>
         </Field>
         <If when={shadow()}>
           {(now) => (
             <>
-              <Field layout="row" label="Color of the shadow">
+              <Field layout="row" label={t("Color of the shadow")}>
                 <View class="pr-8">
                   <ColorInput
-                    label="Color of the shadow"
+                    label={t("Color of the shadow")}
                     alpha
                     swatches={colorsOf(studio.snapshot())}
                     value={now().color}
@@ -88,10 +89,10 @@ export function Edges(props: { studio: Studio; ink: string }): JSX.Element {
                   />
                 </View>
               </Field>
-              <Field layout="row" label="Softness">
+              <Field layout="row" label={t("Softness")}>
                 <View class="pr-8">
                   <Slider
-                    label="Softness of the shadow"
+                    label={t("Softness of the shadow")}
                     min={0}
                     max={24}
                     format={(value) => `${value} pt`}
@@ -118,7 +119,7 @@ export function ReaderFonts(props: { studio: Studio; fonts: readonly Option[] })
   };
   const others = () => props.fonts.filter(({ value }) => value !== studio.snapshot().look.font_family);
   return (
-    <Section title="Fonts for the player" hint="Some read one font better than another. Players find these in the settings, beside the game's own.">
+    <Section title={t("Fonts for the player")} hint={t("Some read one font better than another. Players find these in the settings, beside the game's own.")}>
       <View class="gap-0.5">
         <Each of={others()} key={({ value }) => value}>
           {(font) => (
@@ -149,34 +150,34 @@ export function ScriptFonts(props: { studio: Studio; fonts: readonly Option[] })
     if (name !== "" && name !== before) change(at, free(name), family);
   };
   return (
-    <Section title="Fonts for single words" hint="A letter in handwriting, or the voice of a machine: select words in the script, and choose one of these under “Font”.">
+    <Section title={t("Fonts for single words")} hint={t("A letter in handwriting, or the voice of a machine: select words in the script, and choose one of these under “Font”.")}>
       <View class="gap-1.5">
         <Each of={named()} key={(_, index) => index}>
           {(font, index) => (
-            <View class="flex-row items-center gap-1.5" role="group" accessibilityLabel={`Font ${font()[0]}`}>
-              <TextInput class="w-40" label={`Name of ${font()[0]}`} value={font()[0]} onChange={(name) => rename(index(), name)} />
+            <View class="flex-row items-center gap-1.5" role="group" accessibilityLabel={t("Font %{font}", { font: font()[0] })}>
+              <TextInput class="w-40" label={t("Name of %{font}", { font: font()[0] })} value={font()[0]} onChange={(name) => rename(index(), name)} />
               <Suggest
                 class="flex-1"
-                label={`Font for ${font()[0]}`}
+                label={t("Font for %{font}", { font: font()[0] })}
                 options={props.fonts}
                 value={font()[1]}
                 onChange={(family) => family.trim() && change(index(), font()[0], family.trim())}
               />
-              <IconButton size="sm" icon="close" label={`Remove ${font()[0]}`} onPress={() => write(named().filter((_, other) => other !== index()))} />
+              <IconButton size="sm" icon="close" label={t("Remove %{font}", { font: font()[0] })} onPress={() => write(named().filter((_, other) => other !== index()))} />
             </View>
           )}
         </Each>
-        <Button size="sm" icon="plus" class="self-start" onPress={() => write([...named(), [free("letter"), "serif"]])}>Add a font</Button>
+        <Button size="sm" icon="plus" class="self-start" onPress={() => write([...named(), [free("letter"), "serif"]])}>{t("Add a font")}</Button>
       </View>
     </Section>
   );
 }
 
 const SOUNDS: { name: InterfaceSound; title: string }[] = [
-  { name: "press", title: "Pressing a button" },
-  { name: "move", title: "Coming to one" },
-  { name: "open", title: "Opening the menu" },
-  { name: "close", title: "Closing it" },
+  { name: "press", title: w("Pressing a button") },
+  { name: "move", title: w("Coming to one") },
+  { name: "open", title: w("Opening the menu") },
+  { name: "close", title: w("Closing it") },
 ];
 
 /** What is heard of the game's own buttons and menus. */
@@ -185,19 +186,19 @@ export function InterfaceSounds(props: { studio: Studio }): JSX.Element {
   const key = (name: InterfaceSound) => studio.snapshot().theme.sounds?.[name] ?? null;
   const set = (name: InterfaceSound, value: string | null) => studio.setTheme(["sounds", name], value || null);
   return (
-    <Section title="Sounds of the menus" hint="Silent until you choose some. Short and soft ones wear off least. Players have a volume for them.">
+    <Section title={t("Sounds of the menus")} hint={t("Silent until you choose some. Short and soft ones wear off least. Players have a volume for them.")}>
       <View class="gap-1.5">
         <Each of={SOUNDS} key={({ name }) => name}>
           {(sound) => (
-            <Field layout="row" label={sound().title}>
+            <Field layout="row" label={t(sound().title)}>
               <View class="flex-row items-center gap-1">
                 <View class="min-w-0 flex-1">
                   <AssetSelect
                     studio={studio}
-                    label={sound().title}
+                    label={t(sound().title)}
                     kind="se"
                     value={key(sound().name)}
-                    placeholder="Silent"
+                    placeholder={t("Silent")}
                     onChange={(value) => set(sound().name, value)}
                   />
                 </View>
@@ -205,7 +206,7 @@ export function InterfaceSounds(props: { studio: Studio }): JSX.Element {
                   <IconButton
                     size="sm"
                     icon="restart"
-                    label={`${sound().title}: silent again`}
+                    label={t("%{title}: silent again", { title: t(sound().title) })}
                     disabled={!key(sound().name)}
                     onPress={() => set(sound().name, null)}
                   />

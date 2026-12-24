@@ -2,6 +2,7 @@ import { Image, type JSX, Text, untracked, View } from "nsh";
 import { Radio } from "nsh/base";
 
 import { Icon, RING } from "../ui";
+import { t } from "../words";
 
 export interface PictureOptionProps {
   /** What the script calls it. */
@@ -33,7 +34,7 @@ export function PictureOption(props: PictureOptionProps): JSX.Element {
         if (first) queueMicrotask(() => view.focus());
       }}
       checked={props.checked}
-      accessibilityLabel={`${props.name}${drawn() ? "" : ", still to be drawn"}`}
+      accessibilityLabel={`${props.name}${drawn() ? "" : t(", still to be drawn")}`}
       onChange={props.onChoose}
       class={`group gap-1 rounded-(--radius-card) p-1 transition-colors duration-120 hover:bg-hover active:bg-press checked:bg-chosen ${SIZES[props.shape].option} ${RING}`}
     >

@@ -2,6 +2,8 @@
 
 import type { Key, Keyframes } from "kuroko-player-ui";
 
+import { w } from "../words";
+
 export type TrackName = "x" | "y" | "scale" | "rotate" | "opacity" | "tint";
 
 export interface Track {
@@ -21,21 +23,21 @@ export interface Track {
 }
 
 export const TRACKS: readonly Track[] = [
-  { name: "x", title: "Sideways", rest: 0, unit: 0.01, sign: "%", min: -300, max: 300, step: 1, camera: true },
-  { name: "y", title: "Up and down", rest: 0, unit: 0.01, sign: "%", min: -300, max: 300, step: 1, camera: true },
-  { name: "scale", title: "Size", rest: 1, unit: 0.01, sign: "%", min: 1, max: 1000, step: 5, camera: true },
-  { name: "rotate", title: "Turn", rest: 0, unit: 1, sign: "°", min: -3600, max: 3600, step: 5, camera: false },
-  { name: "opacity", title: "Opacity", rest: 1, unit: 0.01, sign: "%", min: 0, max: 100, step: 5, camera: false },
-  { name: "tint", title: "Color", rest: "#ffffff", unit: 1, sign: "", min: 0, max: 0, step: 1, camera: false },
+  { name: "x", title: w("Sideways"), rest: 0, unit: 0.01, sign: "%", min: -300, max: 300, step: 1, camera: true },
+  { name: "y", title: w("Up and down"), rest: 0, unit: 0.01, sign: "%", min: -300, max: 300, step: 1, camera: true },
+  { name: "scale", title: w("Size"), rest: 1, unit: 0.01, sign: "%", min: 1, max: 1000, step: 5, camera: true },
+  { name: "rotate", title: w("Turn"), rest: 0, unit: 1, sign: "°", min: -3600, max: 3600, step: 5, camera: false },
+  { name: "opacity", title: w("Opacity"), rest: 1, unit: 0.01, sign: "%", min: 0, max: 100, step: 5, camera: false },
+  { name: "tint", title: w("Color"), rest: "#ffffff", unit: 1, sign: "", min: 0, max: 0, step: 1, camera: false },
 ];
 
 export const trackOf = (name: TrackName): Track => TRACKS.find((track) => track.name === name)!;
 
 export const CURVES: readonly { value: string; title: string }[] = [
-  { value: "linear", title: "Evenly" },
-  { value: "ease_in", title: "Slowly first" },
-  { value: "ease_out", title: "Slowly last" },
-  { value: "ease_in_out", title: "Softly" },
+  { value: "linear", title: w("Evenly") },
+  { value: "ease_in", title: w("Slowly first") },
+  { value: "ease_out", title: w("Slowly last") },
+  { value: "ease_in_out", title: w("Softly") },
 ];
 
 /** Keys stand on a grid this fine, in milliseconds, and never on one another. */

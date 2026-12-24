@@ -3,6 +3,7 @@ import { type JSX, View } from "nsh";
 import type { Rehearsal } from "../stage/rehearsal";
 import type { Studio } from "../studio";
 import { Tabs } from "../ui";
+import { t } from "../words";
 import { Again } from "./Again";
 import { HudPanel } from "./Hud";
 import { Theme } from "./Theme";
@@ -16,14 +17,14 @@ export function Look(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Eleme
     <View class="flex-1">
       <View class="h-12 flex-row items-center border-b border-border px-3">
         <Tabs
-          label="Part of the look"
+          label={t("Part of the look")}
           value={part()}
           onChange={part.set}
           items={[
-            { value: "theme", label: "Theme" },
-            { value: "title", label: "Title screen" },
-            { value: "screen", label: "Values on screen" },
-            { value: "again", label: "Reading again" },
+            { value: "theme", label: t("Theme") },
+            { value: "title", label: t("Title screen") },
+            { value: "screen", label: t("Values on screen") },
+            { value: "again", label: t("Reading again") },
           ]}
         />
       </View>

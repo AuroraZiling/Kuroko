@@ -4,12 +4,13 @@ import { revealPath } from "nsh/desktop";
 import { settings } from "../settings";
 import type { Studio } from "../studio";
 import { complain, counted, type IconName, say } from "../ui";
+import { t, tn, w } from "../words";
 
 export const TARGETS: { readonly [target: string]: { title: string; hint: string; icon: IconName } } = {
-  web: { title: "Web", hint: "To play in a browser: on itch.io, or any web server.", icon: "globe" },
-  windows: { title: "Windows", hint: "A program that needs nothing to be installed.", icon: "screen" },
-  macos: { title: "macOS", hint: "An application.", icon: "screen" },
-  linux: { title: "Linux", hint: "A program that needs nothing to be installed.", icon: "screen" },
+  web: { title: w("Web"), hint: w("To play in a browser: on itch.io, or any web server."), icon: "globe" },
+  windows: { title: w("Windows"), hint: w("A program that needs nothing to be installed."), icon: "screen" },
+  macos: { title: "macOS", hint: w("An application."), icon: "screen" },
+  linux: { title: w("Linux"), hint: w("A program that needs nothing to be installed."), icon: "screen" },
 };
 
 /** `Report` of `kuroko-tools`. */
@@ -30,10 +31,10 @@ const size = (bytes: number) => (bytes < 1e6 ? `${Math.ceil(bytes / 1000)} kB` :
 
 /** What a writer calls the kinds of files; those of one line belong together. */
 const KINDS: readonly (readonly [title: string, kinds: readonly string[]])[] = [
-  ["Pictures", ["bg", "cg", "sprite", "face", "prop", "mask"]],
-  ["Music and sounds", ["bgm", "bgs", "se"]],
-  ["Voices", ["voice"]],
-  ["Videos", ["video"]],
+  [w("Pictures"), ["bg", "cg", "sprite", "face", "prop", "mask"]],
+  [w("Music and sounds"), ["bgm", "bgs", "se"]],
+  [w("Voices"), ["voice"]],
+  [w("Videos"), ["video"]],
 ];
 
 /** A line of what an export weighs. */
@@ -54,11 +55,11 @@ export function weights(report: Report): Weight[] {
     return { title, bytes: add("bytes"), before: add("before") };
   };
   const all = [
-    ...KINDS.map(([title, kinds]) => sum(title, (kind) => kinds.includes(kind))),
-    sum("Other files", (kind) => !named.includes(kind)),
+    ...KINDS.map(([title, kinds]) => sum(t(title), (kind) => kinds.includes(kind))),
+    sum(t("Other files"), (kind) => !named.includes(kind)),
   ];
   const program = report.bytes - all.reduce((sum, { bytes }) => sum + bytes, 0);
-  return [...all, { title: "The player", bytes: program, before: program }]
+  return [...all, { title: t("The player"), bytes: program, before: program }]
     .filter(({ bytes }) => bytes > 0)
     .sort((a, b) => b.bytes - a.bytes)
     .map(({ title, bytes, before }) => ({ title, size: size(bytes), before: before > bytes * 1.02 ? size(before) : null }));
@@ -69,28 +70,29 @@ export function leftOut(report: Report): string | null {
   const files = report.left_out ?? [];
   if (files.length === 0) return null;
   const names = files.slice(0, 3).map((file) => file.slice(file.lastIndexOf("/") + 1));
-  const more = files.length > names.length ? ` and ${files.length - names.length} more` : "";
-  return `Left out, because no scene uses ${files.length === 1 ? "it" : "them"}: ${names.join(", ")}${more}`;
+  const more = files.length - names.length;
+  const listed = more > 0 ? t("%{names} and %{more} more", { names: names.join(", "), more }) : names.join(", ");
+  return tn(files.length, "Left out, because no scene uses it: %{names}", "Left out, because no scene uses them: %{names}", { names: listed });
 }
 
 /** What came of an export, in words. */
 export function outcome(report: Report): string {
-  if (report.ok) return `Exported: ${counted(report.files, "file")}, ${size(report.bytes)}`;
+  if (report.ok) return tn(report.files, "Exported: %{count} file, %{size}", "Exported: %{count} files, %{size}", { size: size(report.bytes) });
   const problems = report.diagnostics ?? [];
-  return `${counted(problems.length, "problem")} to solve first: ${problems[0]?.message ?? ""}`;
+  return tn(problems.length, "%{count} problem to solve first: %{message}", "%{count} problems to solve first: %{message}", { message: problems[0]?.message ?? "" });
 }
 
 /** What is left to do with an export until others can play it. */
 export function nextStep(target: string, { entry }: Pick<Report, "entry">, here: string = platform.os): string {
-  if (target === "web") return "Zip what is in the folder and put it online. From the disk, browsers do not play it.";
-  if (target === "macos") return `Sign “${entry}” on a Mac before you hand it on. macOS opens no app that was changed after it was signed.`;
+  if (target === "web") return t("Zip what is in the folder and put it online. From the disk, browsers do not play it.");
+  if (target === "macos") return t("Sign “%{entry}” on a Mac before you hand it on. macOS opens no app that was changed after it was signed.", { entry });
   if (target === "linux" && here === "windows")
-    return `Zip the folder on Linux and hand it on. A zip made on Windows does not say that “${entry}” is a program, and players would have to allow it to run.`;
-  return `Zip the folder and hand it on. Players start “${entry}” in it.`;
+    return t("Zip the folder on Linux and hand it on. A zip made on Windows does not say that “%{entry}” is a program, and players would have to allow it to run.", { entry });
+  return t("Zip the folder and hand it on. Players start “%{entry}” in it.", { entry });
 }
 
 export function showFolder(folder: string): void {
-  void revealPath(folder).catch((error: unknown) => complain("The folder was not shown", error));
+  void revealPath(folder).catch((error: unknown) => complain(t("The folder was not shown"), error));
 }
 
 /** The exports of an open game. They go on when nobody looks at them, one at a time: they build into the same folders. */
@@ -115,28 +117,28 @@ export class Exports {
   async run(target: string): Promise<void> {
     if (this.doing() !== null) return;
     const studio = this.#studio;
-    if (!studio.save()) return complain("The game was not exported", "Some changes could not be saved.");
+    if (!studio.save()) return complain(t("The game was not exported"), t("Some changes could not be saved."));
     const { [target]: _, ...others } = this.reports();
     this.reports.set(others);
-    this.doing.set({ target, what: "Getting ready" });
+    this.doing.set({ target, what: t("Getting ready") });
     try {
       const report = (await studio.project.export(target, this.folder(target), (what) => this.doing.set({ target, what }))) as Report;
       this.reports.set({ ...others, [target]: report });
       if (!this.watched()) this.#tell(target, report);
     } catch (error) {
-      complain("The game was not exported", error);
+      complain(t("The game was not exported"), error);
     } finally {
       this.doing.set(null);
     }
   }
 
   #tell(target: string, report: Report): void {
-    const title = TARGETS[target]?.title ?? target;
+    const title = t(TARGETS[target]?.title ?? target);
     say({
       kind: report.ok ? "done" : "problem",
-      title: report.ok ? `The game is ready for ${title}` : `The game was not exported for ${title}`,
+      title: report.ok ? t("The game is ready for %{title}", { title }) : t("The game was not exported for %{title}", { title }),
       detail: outcome(report),
-      action: report.ok ? { label: "Show it", run: () => showFolder(report.out) } : undefined,
+      action: report.ok ? { label: t("Show it"), run: () => showFolder(report.out) } : undefined,
     });
   }
 }

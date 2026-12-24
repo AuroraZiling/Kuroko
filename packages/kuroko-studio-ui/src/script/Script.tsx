@@ -3,6 +3,7 @@ import { computed, type JSX, Text, untracked, View } from "nsh";
 import { toggleList } from "../shell/lists";
 import type { ScriptMode, Studio } from "../studio";
 import { Button, type Commands, Empty, Icon, Menu, RING, Tabs } from "../ui";
+import { t, told, w } from "../words";
 import { SourceEditor } from "./SourceEditor";
 import { VisualEditor } from "./VisualEditor";
 
@@ -10,8 +11,8 @@ import { VisualEditor } from "./VisualEditor";
 const KEPT = 4;
 
 const MODES: { value: ScriptMode; label: string }[] = [
-  { value: "visual", label: "Visual" },
-  { value: "source", label: "Source" },
+  { value: "visual", label: w("Visual") },
+  { value: "source", label: w("Source") },
 ];
 
 /** Where the story is written: the scene that is open, in both of its editors. */
@@ -29,11 +30,11 @@ export function Script(props: { studio: Studio }): JSX.Element {
         <View class="flex-1 flex-row">
           <ScenePicker studio={studio} />
         </View>
-        <Tabs label="Editor" items={MODES} value={studio.mode()} onChange={studio.mode.set} />
+        <Tabs label={t("Editor")} items={told(MODES)} value={studio.mode()} onChange={studio.mode.set} />
       </View>
       <If when={studio.scene() === null}>
-        <Empty icon="scene" title="Write the first scene" hint="A scene is one file of the script: who is there, what they say and what is seen.">
-          <Button variant="primary" icon="plus" onPress={() => studio.making.set("scene")}>New scene</Button>
+        <Empty icon="scene" title={t("Write the first scene")} hint={t("A scene is one file of the script: who is there, what they say and what is seen.")}>
+          <Button variant="primary" icon="plus" onPress={() => studio.making.set("scene")}>{t("New scene")}</Button>
         </Empty>
       </If>
       <Each of={opened()} key={(file) => file}>
@@ -54,9 +55,9 @@ function ScenePicker(props: { studio: Studio }): JSX.Element {
       run: () => studio.openScene(scene.file),
     })),
     null,
-    { label: "New scene…", icon: "plus", run: () => studio.making.set("scene") },
+    { label: t("New scene…"), icon: "plus", run: () => studio.making.set("scene") },
     {
-      label: "The list of scenes and their parts",
+      label: t("The list of scenes and their parts"),
       icon: "scene",
       keys: "mod+b",
       run: () => toggleList(studio),
@@ -67,7 +68,7 @@ function ScenePicker(props: { studio: Studio }): JSX.Element {
       commands={commands()}
       trigger={
         <View
-          accessibilityLabel={`Scene: ${title()}. Open another`}
+          accessibilityLabel={t("Scene: %{title}. Open another", { title: title() })}
           class={`h-8 shrink flex-row items-center gap-1.5 rounded-(--radius-control) px-2.5 transition-colors duration-120 hover:bg-hover active:bg-press ${RING}`}
         >
           <Text class="truncate shrink text-body font-semibold text-foreground">{title()}</Text>

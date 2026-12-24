@@ -7,6 +7,7 @@ import type { Play } from "./stage/play";
 import type { Rehearsal } from "./stage/rehearsal";
 import type { Studio } from "./studio";
 import { say } from "./ui";
+import { t } from "./words";
 
 /** A place as agents name it: `Place` of `kuroko_tools::live`. */
 interface Place {
@@ -108,7 +109,7 @@ export class Agents {
     const { file, at } = studio.project.findPlace({ scene, label, line, beat }) as { file: string; at: Position };
     if (!this.#introduced) {
       this.#introduced = true;
-      say({ title: "An agent opened a place in the script", detail: "It does so to look at the stage with you." });
+      say({ title: t("An agent opened a place in the script"), detail: t("It does so to look at the stage with you.") });
     }
     if (!settings().stage) remember({ stage: true });
     studio.lead(file, at);

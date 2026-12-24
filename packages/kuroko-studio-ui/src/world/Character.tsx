@@ -6,6 +6,7 @@ import { colorsOf } from "../look/colors";
 import type { CharacterCard } from "../native/types";
 import type { Studio } from "../studio";
 import { ColorInput, Field, IconButton, NumberInput, Section, Sheet, Slider, Switch, Tabs, TextInput } from "../ui";
+import { t } from "../words";
 import { BubbleForm } from "./BubbleForm";
 import { Expressions, MoreButton } from "./Expressions";
 import { FaceForm } from "./FaceForm";
@@ -32,85 +33,85 @@ export function Character(props: { studio: Studio; character: Accessor<Character
           <Text role="header" class="text-title font-semibold text-foreground">{character().name}</Text>
           <Text class="text-note text-faint">{`${character().id} · ${character().file}`}</Text>
         </View>
-        <IconButton icon="scene" label="Back to the script" onPress={() => studio.toScript()} />
+        <IconButton icon="scene" label={t("Back to the script")} onPress={() => studio.toScript()} />
         <MoreButton
-          label={`What to do with ${character().name}`}
+          label={t("What to do with %{name}", { name: character().name })}
           commands={[
-            { label: "Remove", icon: "trash", danger: true, run: () => studio.remove(character().file, character().name) },
+            { label: t("Remove"), icon: "trash", danger: true, run: () => studio.remove(character().file, character().name) },
           ]}
         />
       </View>
 
-      <Section title="Expressions" hint="Drag one into the script or onto the stage. Drop pictures on a face, or beside them to add new ones.">
+      <Section title={t("Expressions")} hint={t("Drag one into the script or onto the stage. Drop pictures on a face, or beside them to add new ones.")}>
         <Expressions studio={studio} character={character} />
       </Section>
 
       <Section
-        title="Outfits and poses"
-        hint="Names, with commas between them. The first is how they come on; the script changes it. Each expression can have a picture for every one."
+        title={t("Outfits and poses")}
+        hint={t("Names, with commas between them. The first is how they come on; the script changes it. Each expression can have a picture for every one.")}
       >
         <View class="gap-2.5">
-          <Field layout="row" label="Outfits">
-            <TextInput label="Outfits" value={listed(character().outfits)} placeholder="casual, uniform" onChange={(value) => set(["outfits"], names(value))} />
+          <Field layout="row" label={t("Outfits")}>
+            <TextInput label={t("Outfits")} value={listed(character().outfits)} placeholder={t("casual, uniform")} onChange={(value) => set(["outfits"], names(value))} />
           </Field>
-          <Field layout="row" label="Poses">
-            <TextInput label="Poses" value={listed(character().poses)} placeholder="standing, arms_crossed" onChange={(value) => set(["poses"], names(value))} />
+          <Field layout="row" label={t("Poses")}>
+            <TextInput label={t("Poses")} value={listed(character().poses)} placeholder={t("standing, arms_crossed")} onChange={(value) => set(["poses"], names(value))} />
           </Field>
         </View>
       </Section>
 
-      <Section title="Beside the words" hint="Their face in the dialogue box, while they speak. The look of the game says where, and how large.">
+      <Section title={t("Beside the words")} hint={t("Their face in the dialogue box, while they speak. The look of the game says where, and how large.")}>
         <FaceForm studio={studio} character={character} />
       </Section>
 
-      <Section title="Profile" hint="Voice, history, secrets. Players never see it.">
+      <Section title={t("Profile")} hint={t("Voice, history, secrets. Players never see it.")}>
         <TextInput
-          label="Profile"
+          label={t("Profile")}
           rows={6}
           value={character().profile}
-          placeholder="How do they speak? What do they want?"
+          placeholder={t("How do they speak? What do they want?")}
           onChange={(value) => set(["profile"], value)}
         />
       </Section>
 
       <View class="flex-row flex-wrap gap-8">
         <View class="min-w-72 flex-1">
-          <Section title="Name and color">
-            <Field layout="row" label="Name">
-              <TextInput label="Name" value={character().name} onChange={(value) => value.trim() && set(["name"], value.trim())} />
+          <Section title={t("Name and color")}>
+            <Field layout="row" label={t("Name")}>
+              <TextInput label={t("Name")} value={character().name} onChange={(value) => value.trim() && set(["name"], value.trim())} />
             </Field>
-            <Field layout="row" label="Also known as" hint="Other names scripts may use, with commas between them.">
+            <Field layout="row" label={t("Also known as")} hint={t("Other names scripts may use, with commas between them.")}>
               <TextInput
-                label="Also known as"
+                label={t("Also known as")}
                 value={character().aliases.join(", ")}
                 onChange={(value) =>
                   set(["aliases"], value.split(COMMAS).map((name) => name.trim()).filter(Boolean))
                 }
               />
             </Field>
-            <Field layout="row" label="Color">
-              <ColorInput label="Color" swatches={colorsOf(studio.snapshot())} value={character().theme_color} onChange={(value) => set(["theme_color"], value)} />
+            <Field layout="row" label={t("Color")}>
+              <ColorInput label={t("Color")} swatches={colorsOf(studio.snapshot())} value={character().theme_color} onChange={(value) => set(["theme_color"], value)} />
             </Field>
           </Section>
         </View>
         <View class="min-w-72 flex-1">
-          <Section title="On stage">
-            <Field layout="row" label="Drawn facing">
+          <Section title={t("On stage")}>
+            <Field layout="row" label={t("Drawn facing")}>
               <View class="flex-row">
                 <Tabs
-                  label="Drawn facing"
+                  label={t("Drawn facing")}
                   value={character().facing}
                   onChange={(value) => set(["facing"], value)}
                   items={[
-                    { value: "left", label: "Left" },
-                    { value: "right", label: "Right" },
+                    { value: "left", label: t("Left") },
+                    { value: "right", label: t("Right") },
                   ]}
                 />
               </View>
             </Field>
-            <Field layout="row" label="Scale">
+            <Field layout="row" label={t("Scale")}>
               <NumberInput
-                label="Scale"
+                label={t("Scale")}
                 min={0.05}
                 max={10}
                 step={0.05}
@@ -118,9 +119,9 @@ export function Character(props: { studio: Studio; character: Accessor<Character
                 onChange={(value) => value !== null && set(["default_scale"], value)}
               />
             </Field>
-            <Field layout="row" label="Voice volume">
+            <Field layout="row" label={t("Voice volume")}>
               <Slider
-                label="Voice volume"
+                label={t("Voice volume")}
                 min={0}
                 max={2}
                 step={0.05}
@@ -130,8 +131,8 @@ export function Character(props: { studio: Studio; character: Accessor<Character
               />
             </Field>
             <Switch
-              label="Every line has a voice"
-              hint="The checks then list the lines that are still to be recorded."
+              label={t("Every line has a voice")}
+              hint={t("The checks then list the lines that are still to be recorded.")}
               checked={character().voiced ?? false}
               onChange={(voiced) => set(["voiced"], voiced ? true : null)}
             />

@@ -1,6 +1,7 @@
 import { Text, View } from "nsh";
 import { Combobox as BaseCombobox, Select as Base } from "nsh/base";
 
+import { t } from "../words";
 import { focusing } from "./focus";
 import { Icon } from "./Icon";
 import { FIELD, POPUP, POPUP_ROW } from "./surface";
@@ -44,7 +45,7 @@ export function Select(props: SelectProps) {
       items={props.options as Option[]}
       value={props.value}
       searchable={props.searchable}
-      searchPlaceholder="Find"
+      searchPlaceholder={t("Find")}
       cleanable={props.clearable}
       disabled={props.disabled}
       offset={4}
@@ -56,7 +57,7 @@ export function Select(props: SelectProps) {
       groupClass={GROUP}
       searchClass={SEARCH}
       itemClass={POPUP_ROW}
-      empty={<Text class={EMPTY}>Nothing matches</Text>}
+      empty={<Text class={EMPTY}>{t("Nothing matches")}</Text>}
       renderItem={(item) => (
         <View class="h-8 flex-1 flex-row items-center gap-2">
           <Text class="truncate flex-1 text-body text-popover-foreground">{item.title}</Text>
@@ -71,7 +72,7 @@ export function Select(props: SelectProps) {
           class={`h-9 flex-row items-center gap-1.5 focus-visible:outline-2 focus-visible:outline-ring ${plain() ? "rounded-(--radius-control) px-2 hover:bg-hover active:bg-press" : `px-2.5 hover:bg-muted ${FIELD}`}`}
         >
           <Text class={`truncate flex-1 text-body ${props.value === null ? "text-faint" : "text-foreground"}`}>
-            {title() ?? props.placeholder ?? "Choose"}
+            {title() ?? props.placeholder ?? t("Choose")}
           </Text>
           <Icon name="chevronDown" size="sm" class="tint-faint" />
         </View>
@@ -127,7 +128,7 @@ export function Suggest(props: SuggestProps) {
       listClass={LIST}
       groupClass={GROUP}
       itemClass={POPUP_ROW}
-      empty={<Text class={EMPTY}>Enter takes what you typed</Text>}
+      empty={<Text class={EMPTY}>{t("Enter takes what you typed")}</Text>}
       class={`h-9 flex-row items-center gap-1.5 px-2.5 focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25 ${FIELD} ${props.class ?? ""}`}
       inputClass="flex-1 self-stretch bg-transparent text-body text-foreground placeholder:text-faint outline-none"
       triggerButton={<Icon name="chevronDown" size="sm" class="tint-faint" />}

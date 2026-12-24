@@ -7,6 +7,7 @@ import type { GlossaryPage, LorePage } from "../native/types";
 import { ListHeading } from "../shell/ListHeading";
 import type { Studio } from "../studio";
 import { ContextMenu, IconButton, RING, TextInput } from "../ui";
+import { t } from "../words";
 
 const QUIET = "px-2 text-note text-pretty text-faint";
 
@@ -25,32 +26,32 @@ export function NoteList(props: { studio: Studio }): JSX.Element {
   };
   return (
     <FileDrop class="flex-1" over="bg-chosen" onFiles={(files) => studio.importPages(files)}>
-      <ListHeading studio={studio} title="Notes" count={pages().length}>
-        <IconButton icon="export" size="sm" label="Take in a text file" onPress={() => void bring()} />
-        <IconButton icon="plus" size="sm" label="New page" onPress={() => studio.making.set("page")} />
+      <ListHeading studio={studio} title={t("Notes")} count={pages().length}>
+        <IconButton icon="export" size="sm" label={t("Take in a text file")} onPress={() => void bring()} />
+        <IconButton icon="plus" size="sm" label={t("New page")} onPress={() => studio.making.set("page")} />
       </ListHeading>
       <If when={pages().length + terms().length > 0}>
         <View class="gap-2 px-3 pb-2">
-          <TextInput label="Find a page" icon="search" placeholder="Find" value={query()} onInput={query.set} />
+          <TextInput label={t("Find a page")} icon="search" placeholder={t("Find")} value={query()} onInput={query.set} />
           <If when={found().length + explained().length === 0}>
-            <Text class="px-1 text-note text-faint">Nothing is called that.</Text>
+            <Text class="px-1 text-note text-faint">{t("Nothing is called that.")}</Text>
           </If>
         </View>
       </If>
       <Scroll class="flex-1">
         <View class="gap-1 px-2 pb-6">
           <If when={pages().length === 0}>
-            <Text class={QUIET}>Pages are here. Texts you have already can be dropped on this list: .md and .txt.</Text>
+            <Text class={QUIET}>{t("Pages are here. Texts you have already can be dropped on this list: .md and .txt.")}</Text>
           </If>
           <Each of={found()} key={(page) => page.file}>
             {(page) => <Entry studio={studio} page={page()} />}
           </Each>
           <View class="mt-4 flex-row items-center gap-1 border-t border-border pt-2 pl-2">
-            <Text role="header" class="flex-1 text-note font-semibold text-muted-foreground">Glossary</Text>
-            <IconButton icon="plus" size="sm" label="New glossary entry" onPress={() => studio.making.set("entry")} />
+            <Text role="header" class="flex-1 text-note font-semibold text-muted-foreground">{t("Glossary")}</Text>
+            <IconButton icon="plus" size="sm" label={t("New glossary entry")} onPress={() => studio.making.set("entry")} />
           </View>
           <If when={terms().length === 0}>
-            <Text class={QUIET}>Words that players can press to read what they mean. In the script, a curly bracket or “Explain” puts them in.</Text>
+            <Text class={QUIET}>{t("Words that players can press to read what they mean. In the script, a curly bracket or “Explain” puts them in.")}</Text>
           </If>
           <Each of={explained()} key={(term) => term.file}>
             {(term) => (
@@ -72,9 +73,9 @@ function Entry(props: { studio: Studio; page: LorePage | GlossaryPage }): JSX.El
   return (
     <ContextMenu
       commands={[
-        { label: "Open", icon: "book", run: open },
+        { label: t("Open"), icon: "book", run: open },
         null,
-        { label: "Remove", icon: "trash", danger: true, run: () => studio.remove(props.page.file, props.page.title) },
+        { label: t("Remove"), icon: "trash", danger: true, run: () => studio.remove(props.page.file, props.page.title) },
       ]}
     >
       <Base
@@ -89,7 +90,7 @@ function Entry(props: { studio: Studio; page: LorePage | GlossaryPage }): JSX.El
             <View class="size-2 rounded-full bg-accent" />
           </If>
         </View>
-        <Text class="line-clamp-2 text-note text-muted-foreground">{props.page.excerpt || "Nothing in it yet"}</Text>
+        <Text class="line-clamp-2 text-note text-muted-foreground">{props.page.excerpt || t("Nothing in it yet")}</Text>
         <If when={tags().length > 0}>
           <Text class="truncate text-note text-faint">{tags().join(" · ")}</Text>
         </If>

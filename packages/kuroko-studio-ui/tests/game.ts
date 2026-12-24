@@ -3,6 +3,8 @@ import { homedir, platform } from "os";
 import { fileURLToPath } from "url";
 import { type AccessibilityNode, type App, open, type OpenOptions } from "nsh/test";
 
+import { type Language, TABLES } from "../src/words";
+
 export interface Opened {
   app: App;
   /** The game's folder, with forward slashes. */
@@ -29,7 +31,9 @@ export const PICTURES = `${REPOSITORY}/packages/kuroko-player-ui/tests/stage`;
  * time. What the computer does at its own pace needs `pause` or `until`: noticing a changed file, playing a sound.
  */
 export async function openApp(options: OpenOptions = {}): Promise<App> {
-  const all: OpenOptions = { platform: "windows", width: 1480, height: 920, ...options };
+  // The tests press English words, whatever the computer speaks.
+  const storage = { studio: JSON.stringify({ language: "en" }), ...options.storage };
+  const all: OpenOptions = { platform: "windows", width: 1480, height: 920, ...options, storage };
   const quick = await open("../App.tsx", { ...all, clock: {} });
   if (!(await picture(quick, "window"))) return quick;
   quick.dispose();
@@ -43,14 +47,15 @@ export async function pause(app: App, ms: number): Promise<void> {
 }
 
 /** Opens the Studio with the starter game in a folder of its own. `kept` is what it remembers of the last time. */
-export async function openStudio(options: OpenOptions = {}, kept: object = {}): Promise<Opened> {
+export async function openStudio(options: OpenOptions = {}, kept: { language?: Language; [name: string]: unknown } = {}): Promise<Opened> {
   const place = `${GAMES}/${crypto.randomUUID()}`;
   const folder = `${place}/lantern`;
   await copy(STARTER, folder);
-  const studio = { recents: [{ folder, title: "Lantern Hill" }], scheme: options.colorScheme ?? "light", ...kept };
+  const studio: { language: Language; [name: string]: unknown } = { recents: [{ folder, title: "Lantern Hill" }], scheme: options.colorScheme ?? "light", language: "en", ...kept };
+  const t = (words: string) => (studio.language === "en" ? words : TABLES[studio.language][words]!);
   const app = await openApp({ ...options, storage: { ...options.storage, studio: JSON.stringify(studio) } });
-  await app.press("label:Open Lantern Hill");
-  await app.waitFor("label:Find anything");
+  await app.press(`label:/^${t("Open %{title}").replace("%{title}", " ?Lantern Hill")}$/`);
+  await app.waitFor(`label:${t("Find anything")}`);
   return {
     app,
     folder,

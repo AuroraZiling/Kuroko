@@ -11,6 +11,7 @@ import { Names } from "../stage/Person";
 import { PictureOption } from "../stage/PictureOption";
 import type { Studio } from "../studio";
 import { Button, type Commands, ContextMenu, Dialog, Field, Icon, Menu, RING, TextInput } from "../ui";
+import { t } from "../words";
 
 const FILES = "border-accent bg-chosen";
 
@@ -55,12 +56,12 @@ export function Expressions(props: { studio: Studio; character: Accessor<Charact
     asked.set({ kind: "add" });
   };
   const commands = (key: string): Commands => [
-    { label: "Put in at this line", icon: "enter", run: () => studio.hand.put(item(key)) },
+    { label: t("Put in at this line"), icon: "enter", run: () => studio.hand.put(item(key)) },
     null,
-    { label: "Import a picture…", icon: "image", run: () => void pick(key) },
-    { label: "Describe for the artist…", icon: "paragraph", run: () => describe(key) },
+    { label: t("Import a picture…"), icon: "image", run: () => void pick(key) },
+    { label: t("Describe for the artist…"), icon: "paragraph", run: () => describe(key) },
     null,
-    { label: "Remove", icon: "trash", danger: true, run: () => studio.setCharacter(character().id, path(key), null) },
+    { label: t("Remove"), icon: "trash", danger: true, run: () => studio.setCharacter(character().id, path(key), null) },
   ];
   const confirm = () => {
     const question = asked();
@@ -79,8 +80,8 @@ export function Expressions(props: { studio: Studio; character: Accessor<Charact
     <View class="@container gap-4" testID="expressions">
       <If when={(character().outfits?.length ?? 0) > 1 || (character().poses?.length ?? 0) > 1}>
         <View class="flex-row flex-wrap gap-x-8 gap-y-3">
-          <Names label="Outfit" names={character().outfits ?? []} value={dress().outfit ?? undefined} onChange={outfit.set} />
-          <Names label="Pose" names={character().poses ?? []} value={dress().pose ?? undefined} onChange={pose.set} />
+          <Names label={t("Outfit")} names={character().outfits ?? []} value={dress().outfit ?? undefined} onChange={outfit.set} />
+          <Names label={t("Pose")} names={character().poses ?? []} value={dress().pose ?? undefined} onChange={pose.set} />
         </View>
       </If>
       <View class="flex-row items-start gap-6 @max-[430px]:flex-col">
@@ -101,7 +102,7 @@ export function Expressions(props: { studio: Studio; character: Accessor<Charact
           idle="border-transparent"
           onFiles={add}
         >
-          <RadioGroup accessibilityLabel="Expressions" class="flex-row flex-wrap gap-1">
+          <RadioGroup accessibilityLabel={t("Expressions")} class="flex-row flex-wrap gap-1">
             <Each of={Object.keys(character().expressions)} key={(key) => key}>
               {(key) => (
                 <ContextMenu commands={commands(key())}>
@@ -121,21 +122,21 @@ export function Expressions(props: { studio: Studio; character: Accessor<Charact
               )}
             </Each>
             <Base
-              accessibilityLabel="Add an expression"
+              accessibilityLabel={t("Add an expression")}
               onPress={ask}
               class={`m-1 h-28 w-23 items-center justify-center gap-2 rounded-(--radius-control) border border-dashed border-input transition-colors duration-120 hover:border-accent hover:bg-hover active:bg-press ${RING}`}
             >
               <Icon name="plus" class="tint-faint" />
-              <Text class="text-center text-note text-muted-foreground">Add one, or drop pictures</Text>
+              <Text class="text-center text-note text-muted-foreground">{t("Add one, or drop pictures")}</Text>
             </Base>
           </RadioGroup>
         </FileDrop>
       </View>
       <Dialog
         open={asked() !== null}
-        title={asked()?.kind === "describe" ? "What should it show?" : "New expression"}
-        message={asked()?.kind === "describe" ? "The stage shows these words until there is a picture." : undefined}
-        action={asked()?.kind === "describe" ? "Describe" : "Add"}
+        title={asked()?.kind === "describe" ? t("What should it show?") : t("New expression")}
+        message={asked()?.kind === "describe" ? t("The stage shows these words until there is a picture.") : undefined}
+        action={asked()?.kind === "describe" ? t("Describe") : t("Add")}
         disabled={words().trim() === ""}
         onClose={() => asked.set(null)}
         onConfirm={confirm}
@@ -143,12 +144,12 @@ export function Expressions(props: { studio: Studio; character: Accessor<Charact
         <If
           when={asked()?.kind === "describe"}
           else={
-            <Field label="Name" hint="Scripts use it after the speaker, as in **Rin** (smile): …">
-              <TextInput label="Name" autoFocus value={words()} placeholder="smile" onInput={words.set} />
+            <Field label={t("Name")} hint={t("Scripts use it after the speaker, as in **Rin** (smile): …")}>
+              <TextInput label={t("Name")} autoFocus value={words()} placeholder={t("smile")} onInput={words.set} />
             </Field>
           }
         >
-          <TextInput label="Description" autoFocus rows={3} value={words()} onInput={words.set} />
+          <TextInput label={t("Description")} autoFocus rows={3} value={words()} onInput={words.set} />
         </If>
       </Dialog>
     </View>
@@ -189,9 +190,9 @@ function Figure(props: FigureProps): JSX.Element {
               <View class="flex-1 items-center justify-center gap-3 p-6">
                 <Icon name="person" size="lg" class="tint-faint" />
                 <Text class="line-clamp-6 text-center text-body text-pretty text-muted-foreground">
-                  {props.character.sprites[props.face]?.description ?? "Still to be drawn"}
+                  {props.character.sprites[props.face]?.description ?? t("Still to be drawn")}
                 </Text>
-                <Text class="text-center text-note text-faint">Drop its picture here</Text>
+                <Text class="text-center text-note text-faint">{t("Drop its picture here")}</Text>
               </View>
             }
           >
@@ -205,8 +206,8 @@ function Figure(props: FigureProps): JSX.Element {
       </FileDrop>
       <View class="flex-row items-center gap-1.5">
         <Text class="min-w-0 flex-1 truncate px-1 text-body font-semibold text-foreground">{props.face.replaceAll("_", " ")}</Text>
-        <Button size="sm" icon="image" onPress={props.onPick}>{drawn() ? "Replace…" : "Import…"}</Button>
-        <MoreButton label={`What to do with ${props.face}`} commands={props.commands} />
+        <Button size="sm" icon="image" onPress={props.onPick}>{drawn() ? t("Replace…") : t("Import…")}</Button>
+        <MoreButton label={t("What to do with %{face}", { face: props.face })} commands={props.commands} />
       </View>
     </View>
   );

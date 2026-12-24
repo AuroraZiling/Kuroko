@@ -4,6 +4,7 @@ import { setField } from "../native/script";
 import type { AssetKind, CharacterCard, DirectiveInfo, DocNode, Field } from "../native/types";
 import type { Studio } from "../studio";
 import type { IconName } from "../ui";
+import { t, w } from "../words";
 import { firstTest, writeCondition } from "./conditions";
 import { directiveIcon, directives, directiveTitle, ownInfos, readCard } from "./directives";
 import { labelOptions, variableOptions } from "./variables";
@@ -77,15 +78,15 @@ function freshLabel(studio: Studio): string {
 }
 
 /** What the menus call the directives of the game's own. */
-const OWN = "This game's own";
+const OWN = w("This game's own");
 
 /** Everything that can stand on a line of its own. */
 export function inserts(studio: Studio): Insert[] {
   const lines = studio.snapshot().characters.map((character) => ({
     id: `line:${character.id}`,
-    group: "Lines",
+    group: t("Lines"),
     title: character.name,
-    hint: "says something",
+    hint: t("says something"),
     swatch: character.theme_color,
     keywords: [character.id, ...character.aliases, "dialogue say"].join(" "),
     make: () => [dialogue(character)],
@@ -93,27 +94,27 @@ export function inserts(studio: Studio): Insert[] {
   const story: Insert[] = [
     {
       id: "choice",
-      group: "Story",
-      title: "Choice",
-      hint: "Let the player choose",
+      group: t("Story"),
+      title: t("Choice"),
+      hint: t("Let the player choose"),
       icon: "choice",
       keywords: "menu option branch",
       make: () => [{ type: "choice_block", content: [emptyOption(), emptyOption()] }],
     },
     {
       id: "label",
-      group: "Story",
-      title: "Label",
-      hint: "A part of the scene that can be jumped to",
+      group: t("Story"),
+      title: t("Label"),
+      hint: t("A part of the scene that can be jumped to"),
       icon: "label",
       keywords: "heading section part",
       make: () => [{ type: "label_heading", attrs: { label: freshLabel(studio), title: "" } }],
     },
     {
       id: "if",
-      group: "Story",
-      title: "Condition",
-      hint: "Lines for when something holds",
+      group: t("Story"),
+      title: t("Condition"),
+      hint: t("Lines for when something holds"),
       icon: "branch",
       keywords: "if else elif",
       make: () => {
@@ -125,62 +126,62 @@ export function inserts(studio: Studio): Insert[] {
   ];
   const others = directives.filter(({ name }) => !["choice", "if", "endif"].includes(name));
   const group = (name: string) => {
-    if (["jump", "set", "local", "random", "call", "ending", "return", "elif", "else"].includes(name)) return "Story";
-    return ["bgm", "bgs", "se", "voice", "stop"].includes(name) ? "Sound" : "Staging";
+    if (["jump", "set", "local", "random", "call", "ending", "return", "elif", "else"].includes(name)) return t("Story");
+    return ["bgm", "bgs", "se", "voice", "stop"].includes(name) ? t("Sound") : t("Staging");
   };
   const own = ownInfos();
   const staged = [...others, ...own].map((directive) => ({
     id: directive.name,
-    group: own.includes(directive) ? OWN : group(directive.name),
+    group: own.includes(directive) ? t(OWN) : group(directive.name),
     title: directiveTitle(directive.name),
-    hint: directive.about,
+    hint: t(directive.about),
     icon: directiveIcon(directive.name),
     keywords: `${directive.name} ${directive.example}`,
     make: () => [card(example(studio, directive))],
   }));
   const note: Insert = {
     id: "comment",
-    group: "Notes",
-    title: "Comment",
-    hint: "A note that players never see",
+    group: t("Notes"),
+    title: t("Comment"),
+    hint: t("A note that players never see"),
     icon: "comment",
     keywords: "note todo remark",
     make: () => [{ type: "comment_block" }],
   };
   const all = [...lines, ...staged, ...story, note];
-  const order = ["Lines", OWN, "Staging", "Sound", "Story", "Notes"];
+  const order = [t("Lines"), t(OWN), t("Staging"), t("Sound"), t("Story"), t("Notes")];
   return order.flatMap((name) => all.filter((insert) => insert.group === name));
 }
 
 const spoken = (key: string) => key.replaceAll("_", " ");
 const FOUND: { [kind in AssetKind]?: { directive: string; hint: string } } = {
-  bg: { directive: "bg", hint: "background" },
-  cg: { directive: "cg", hint: "event picture" },
-  prop: { directive: "prop", hint: "prop" },
-  bgm: { directive: "bgm", hint: "music" },
-  bgs: { directive: "bgs", hint: "ambience" },
-  se: { directive: "se", hint: "sound" },
-  video: { directive: "video", hint: "video" },
+  bg: { directive: "bg", hint: w("background") },
+  cg: { directive: "cg", hint: w("event picture") },
+  prop: { directive: "prop", hint: w("prop") },
+  bgm: { directive: "bgm", hint: w("music") },
+  bgs: { directive: "bgs", hint: w("ambience") },
+  se: { directive: "se", hint: w("sound") },
+  video: { directive: "video", hint: w("video") },
 };
 
 /** What the game has already, to be put in by its name: a background, a sound, a face, a part of the story. */
 export function ready(studio: Studio): Insert[] {
   const snapshot = studio.snapshot();
-  const group = "In the game";
+  const group = t("In the game");
   const files = [...snapshot.assets, ...snapshot.unresolved].flatMap(({ kind, key }): Insert[] => {
     const found = kind === null ? undefined : FOUND[kind];
     const directive = directives.find(({ name }) => name === found?.directive);
     if (!found || !directive) return [];
     const make = () => [card(setField(example(studio, directive), "key", key))];
     const icon = directiveIcon(directive.name);
-    return [{ id: `${kind}:${key}`, group, title: spoken(key), hint: found.hint, icon, keywords: `${found.hint} ${key}`, make }];
+    return [{ id: `${kind}:${key}`, group, title: spoken(key), hint: t(found.hint), icon, keywords: `${found.hint} ${key}`, make }];
   });
   const faces = snapshot.characters.flatMap(({ id, name, theme_color, expressions }) =>
     Object.keys(expressions).map((expression): Insert => ({
       id: `face:${id}/${expression}`,
       group,
       title: `${name} ${spoken(expression)}`,
-      hint: "comes in",
+      hint: t("comes in"),
       swatch: theme_color,
       keywords: `show ${id} ${expression}`,
       make: () => [card(`@show ${id}/${expression}`)],
@@ -190,7 +191,7 @@ export function ready(studio: Studio): Insert[] {
     id: `label:${value}`,
     group,
     title,
-    hint: "goes on there",
+    hint: t("goes on there"),
     icon: "jump",
     keywords: `jump ${value}`,
     make: () => [card(`@jump ${value}`)],
@@ -231,16 +232,16 @@ export function inlineInserts(studio: Studio): InlineInsert[] {
   const terms = studio.snapshot().glossary.map(({ key, title }): InlineInsert => ({
     source: termTag(key, title),
     title,
-    hint: "In the glossary",
+    hint: t("In the glossary"),
     icon: "book",
   }));
   return [
-    { source: "{w}", title: "Wait for a press", hint: "The line goes on when the player does", icon: "clock" },
-    { source: "{w=0.5}", title: "Short pause", hint: "The line goes on after a moment", icon: "clock" },
-    { source: "{nw}", title: "Go on by itself", hint: "At the end of a line that is cut off", icon: "next" },
-    { source: `{do: ${example(studio, sound)}}`, title: "Something happens", hint: "A sound or a move in mid-line", icon: "effect" },
-    { source: `{{${variable}}}`, title: "A variable", hint: "Its value is part of the line", icon: "variable" },
-    { source: "{ruby:word|reading}", title: "Reading", hint: "Small text above a word", icon: "paragraph" },
+    { source: "{w}", title: t("Wait for a press"), hint: t("The line goes on when the player does"), icon: "clock" },
+    { source: "{w=0.5}", title: t("Short pause"), hint: t("The line goes on after a moment"), icon: "clock" },
+    { source: "{nw}", title: t("Go on by itself"), hint: t("At the end of a line that is cut off"), icon: "next" },
+    { source: `{do: ${example(studio, sound)}}`, title: t("Something happens"), hint: t("A sound or a move in mid-line"), icon: "effect" },
+    { source: `{{${variable}}}`, title: t("A variable"), hint: t("Its value is part of the line"), icon: "variable" },
+    { source: "{ruby:word|reading}", title: t("Reading"), hint: t("Small text above a word"), icon: "paragraph" },
     ...terms,
   ];
 }

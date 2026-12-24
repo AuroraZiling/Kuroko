@@ -15,6 +15,7 @@ import { type Point, Spot } from "../library/hand";
 import { colorsOf } from "../look/colors";
 import type { Studio } from "../studio";
 import { Button, ColorInput, Icon, type IconName, Menu, Popover, POPUP, RING, Slider, Tooltip } from "../ui";
+import { t, w } from "../words";
 import { COLUMN, VIEWS } from "./Blocks";
 import { commandsOf } from "./commands";
 import { blockAt, startOf } from "./document";
@@ -185,13 +186,13 @@ export function VisualEditor(props: VisualEditorProps): JSX.Element {
           ref = made;
         }}
         editor={editor}
-        accessibilityLabel="Scene"
+        accessibilityLabel={t("Scene")}
         class="flex-1"
         classes={classes()}
         placeholders={{
-          narration_block: "Write. Tab for who says it, / for staging and choices",
-          comment_block: "A note to yourself",
-          option_text: "What the player can choose",
+          narration_block: t("Write. Tab for who says it, / for staging and choices"),
+          comment_block: t("A note to yourself"),
+          option_text: t("What the player can choose"),
           line: "…",
         }}
         includeChildren
@@ -251,7 +252,7 @@ function Grip(props: { visual: Visual; start: number }): JSX.Element {
       commands={commandsOf(visual, props.start)}
       trigger={
         <View
-          accessibilityLabel="Block"
+          accessibilityLabel={t("Block")}
           class={`h-6 w-5 items-center justify-center rounded-(--radius-control) hover:bg-hover active:bg-press ${RING}`}
           onMoveShouldSetResponder={(_, moved) => Math.hypot(moved.dx, moved.dy) > 4}
           onResponderTerminationRequest={() => false}
@@ -303,7 +304,7 @@ function suggestions(visual: Visual): Typing {
         .filter(({ title, source }: InlineInsert) => `${title} ${source}`.toLowerCase().includes(words))
         .map(({ title, hint, icon, source }) => ({
           id: source,
-          group: "In the line",
+          group: t("In the line"),
           title,
           hint,
           icon,
@@ -316,7 +317,7 @@ function suggestions(visual: Visual): Typing {
       const faces = Object.keys(who?.expressions ?? {}).filter((name) => name.replaceAll("_", " ").toLowerCase().includes(words));
       return faces.map((expression) => ({
         id: expression,
-        group: `How ${who!.name} says it`,
+        group: t("How %{name} says it", { name: who!.name }),
         title: expression.replaceAll("_", " "),
         hint: "",
         swatch: who!.theme_color,
@@ -379,7 +380,7 @@ function Suggestions(props: { typing: Typing }): JSX.Element {
   return (
     <View
       role="listbox"
-      accessibilityLabel="What to write"
+      accessibilityLabel={t("What to write")}
       class={`w-80 ${POPUP.popupClass}`}
     >
       <Scroll
@@ -505,11 +506,11 @@ function MarkBar(props: { visual: Visual }): JSX.Element {
   return (
     <View
       role="toolbar"
-      accessibilityLabel="Text"
+      accessibilityLabel={t("Text")}
       class={`flex-row items-center gap-0.5 ${POPUP.popupClass}`}
     >
-      <Toggle mark="bold" label="Bold" letter="B" class="min-w-4 text-center font-bold" />
-      <Toggle mark="italic" label="Italic" letter="I" class="min-w-4 text-center italic" />
+      <Toggle mark="bold" label={t("Bold")} letter="B" class="min-w-4 text-center font-bold" />
+      <Toggle mark="italic" label={t("Italic")} letter="I" class="min-w-4 text-center italic" />
       <If when={fonts().length > 0 || font() !== null}>
         <Menu
           commands={[
@@ -519,34 +520,34 @@ function MarkBar(props: { visual: Visual }): JSX.Element {
               run: () => editor.run(setMark("font", { font: name })),
             })),
             null,
-            { label: "As the rest", disabled: font() === null, run: () => editor.run(unsetMark("font")) },
+            { label: t("As the rest"), disabled: font() === null, run: () => editor.run(unsetMark("font")) },
           ]}
-          trigger={<Opens label={font()?.replaceAll("_", " ") ?? "Font"} on={font() !== null} />}
+          trigger={<Opens label={font()?.replaceAll("_", " ") ?? t("Font")} on={font() !== null} />}
         />
       </If>
       <View class="mx-1 h-4 w-px bg-border" />
-      <Factor mark="speed" label="Speed" min={0.1} max={4} />
-      <Factor mark="size" label="Size" min={0.5} max={2.5} />
-      <Toggle mark="shake" label="Shake" />
-      <Toggle mark="wave" label="Wave" />
+      <Factor mark="speed" label={t("Speed")} min={0.1} max={4} />
+      <Factor mark="size" label={t("Size")} min={0.5} max={2.5} />
+      <Toggle mark="shake" label={t("Shake")} />
+      <Toggle mark="wave" label={t("Wave")} />
       <View class="mx-1 h-4 w-px bg-border" />
       <Popover
-        label="Color"
+        label={t("Color")}
         trigger={
           <View
-            accessibilityLabel="Color"
+            accessibilityLabel={t("Color")}
             class={`h-8 flex-row items-center gap-1.5 rounded-(--radius-control) px-2 ${active("color") ? "bg-chosen" : "hover:bg-hover"} active:bg-press ${RING}`}
           >
             <View class="size-3 rounded-full border border-input" style={{ backgroundColor: color() }} />
-            <Text class="text-body text-popover-foreground">Color</Text>
+            <Text class="text-body text-popover-foreground">{t("Color")}</Text>
           </View>
         }
       >
         <View class="w-60 gap-3">
-          <ColorInput label="Color of the text" swatches={colorsOf(studio.snapshot())} value={color()} onChange={(value) => editor.run(setMark("color", { color: value }))} />
+          <ColorInput label={t("Color of the text")} swatches={colorsOf(studio.snapshot())} value={color()} onChange={(value) => editor.run(setMark("color", { color: value }))} />
           <If when={active("color")}>
             <Button size="sm" class="self-start" onPress={() => editor.run(unsetMark("color"))}>
-              As the rest
+              {t("As the rest")}
             </Button>
           </If>
         </View>
@@ -554,7 +555,7 @@ function MarkBar(props: { visual: Visual }): JSX.Element {
       <If when={glossary().length > 0}>
         <Menu
           commands={glossary().map(({ key, title }) => ({ label: title, icon: "book" as const, run: () => props.visual.explain(key) }))}
-          trigger={<Opens label="Explain" />}
+          trigger={<Opens label={t("Explain")} />}
         />
       </If>
     </View>

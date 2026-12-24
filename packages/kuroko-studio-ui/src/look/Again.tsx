@@ -3,11 +3,12 @@ import { type JSX, Text, View } from "nsh";
 import type { Flowchart, FlowchartView, Replay, SceneInfo } from "../native/types";
 import type { Studio } from "../studio";
 import { Button, Choice, Choose, Field, IconButton, type Option, Section, Select, Sheet, TextInput } from "../ui";
+import { t, told, w } from "../words";
 
 const VIEWS: { value: FlowchartView; title: string; about: string }[] = [
-  { value: "off", title: "No map", about: "The menu has no such page." },
-  { value: "visited", title: "What was read", about: "Only the parts somebody has been to." },
-  { value: "full", title: "The whole story", about: "What was not read yet is there, without its name." },
+  { value: "off", title: w("No map"), about: w("The menu has no such page.") },
+  { value: "visited", title: w("What was read"), about: w("Only the parts somebody has been to.") },
+  { value: "full", title: w("The whole story"), about: w("What was not read yet is there, without its name.") },
 ];
 
 /** What players can go back to: the map of the story in their menu, and the scenes their gallery plays again. */
@@ -40,9 +41,9 @@ function MapForm(props: { studio: Studio; places: readonly Option[] }): JSX.Elem
   const others = () => props.places.filter(({ value }) => !hidden().includes(value));
   const nameOf = (place: string) => props.places.find(({ value }) => value === place)?.title ?? place;
   return (
-    <Section title="Story map" hint="A page of the players' menu, with the parts of the story and the ways between them. From a part they can read on again.">
-      <Choose label="What the map shows" class="flex-row flex-wrap gap-2">
-        <Each of={VIEWS} key={({ value }) => value}>
+    <Section title={t("Story map")} hint={t("A page of the players' menu, with the parts of the story and the ways between them. From a part they can read on again.")}>
+      <Choose label={t("What the map shows")} class="flex-row flex-wrap gap-2">
+        <Each of={told(VIEWS)} key={({ value }) => value}>
           {(view) => (
             <Choice
               label={`${view().title}: ${view().about}`}
@@ -57,7 +58,7 @@ function MapForm(props: { studio: Studio; places: readonly Option[] }): JSX.Elem
         </Each>
       </Choose>
       <If when={now().show !== "off"}>
-        <Field layout="row" label="Left out" hint="A surprise, or a part that is only there for the script.">
+        <Field layout="row" label={t("Left out")} hint={t("A surprise, or a part that is only there for the script.")}>
           <View class="gap-1.5">
             <Each of={hidden()} key={(place) => place}>
               {(place) => (
@@ -66,16 +67,16 @@ function MapForm(props: { studio: Studio; places: readonly Option[] }): JSX.Elem
                   <IconButton
                     size="sm"
                     icon="close"
-                    label={`Show ${nameOf(place())} again`}
+                    label={t("Show %{place} again", { place: nameOf(place()) })}
                     onPress={() => write({ ...now(), hidden: hidden().filter((other) => other !== place()) })}
                   />
                 </View>
               )}
             </Each>
             <Select
-              label="Leave a part out"
+              label={t("Leave a part out")}
               searchable
-              placeholder="Leave a part out…"
+              placeholder={t("Leave a part out…")}
               options={others()}
               value={null}
               onChange={(place) => place && write({ ...now(), hidden: [...hidden(), place] })}
@@ -116,11 +117,11 @@ function Replays(props: { studio: Studio; scenes: readonly SceneInfo[]; places: 
     (props.scenes.find(({ id }) => id === replay.scene)?.labels ?? []).map(({ id, title }) => ({ value: id, title: title ?? id }));
   return (
     <Section
-      title="Scenes to play again"
-      hint="A page of the gallery. A scene is there once it was read to its end, and playing it again changes no save."
+      title={t("Scenes to play again")}
+      hint={t("A page of the gallery. A scene is there once it was read to its end, and playing it again changes no save.")}
       actions={
         <Button size="sm" icon="plus" disabled={props.places.length === 0} onPress={add}>
-          Add a scene
+          {t("Add a scene")}
         </Button>
       }
     >
@@ -131,7 +132,7 @@ function Replays(props: { studio: Studio; scenes: readonly SceneInfo[]; places: 
               <View class="flex-row items-center gap-1.5">
                 <View class="flex-1">
                   <TextInput
-                    label={`Name of scene ${index() + 1}`}
+                    label={t("Name of scene %{index}", { index: index() + 1 })}
                     value={replay().title}
                     onChange={(title) => title.trim() !== "" && change(index(), { ...replay(), title: title.trim() })}
                   />
@@ -139,22 +140,22 @@ function Replays(props: { studio: Studio; scenes: readonly SceneInfo[]; places: 
                 <IconButton
                   size="sm"
                   icon="close"
-                  label={`Take ${replay().title} away`}
+                  label={t("Take %{title} away", { title: replay().title })}
                   onPress={() => write(replays().filter((_, other) => other !== index()))}
                 />
               </View>
-              <Field layout="row" label="From">
+              <Field layout="row" label={t("From")}>
                 <Select
-                  label={`Where scene ${index() + 1} begins`}
+                  label={t("Where scene %{index} begins", { index: index() + 1 })}
                   searchable
                   options={props.places}
                   value={`${replay().scene}#${replay().first}`}
                   onChange={(place) => place && begin(index(), place)}
                 />
               </Field>
-              <Field layout="row" label="To the end of">
+              <Field layout="row" label={t("To the end of")}>
                 <Select
-                  label={`Where scene ${index() + 1} ends`}
+                  label={t("Where scene %{index} ends", { index: index() + 1 })}
                   options={endings(replay())}
                   value={replay().last ?? replay().first}
                   onChange={(label) => label && end(index(), label)}

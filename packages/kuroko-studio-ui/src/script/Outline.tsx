@@ -4,13 +4,14 @@ import type { LabelInfo, SceneInfo } from "../native/types";
 import { ListHeading } from "../shell/ListHeading";
 import type { Studio } from "../studio";
 import { ContextMenu, counted, IconButton, Row } from "../ui";
+import { t } from "../words";
 
 const lines = (count: number) => counted(count, "line");
 
 /** What asks for attention about a label. */
 export function labelMark(label: LabelInfo): string | undefined {
-  if (!label.reachable) return "nothing leads here";
-  return label.dead_end ? "the story stops here" : undefined;
+  if (!label.reachable) return t("nothing leads here");
+  return label.dead_end ? t("the story stops here") : undefined;
 }
 
 /** The scenes in the order of the story, and the parts of the one that is open. */
@@ -28,8 +29,8 @@ export function Outline(props: { studio: Studio }): JSX.Element {
   };
   return (
     <View class="flex-1">
-      <ListHeading studio={studio} title="Scenes" count={scenes().length}>
-        <IconButton icon="plus" size="sm" label="New scene" onPress={() => studio.making.set("scene")} />
+      <ListHeading studio={studio} title={t("Scenes")} count={scenes().length}>
+        <IconButton icon="plus" size="sm" label={t("New scene")} onPress={() => studio.making.set("scene")} />
       </ListHeading>
       <Scroll class="flex-1">
         <View class="gap-0.5 px-2 pb-3">
@@ -38,10 +39,10 @@ export function Outline(props: { studio: Studio }): JSX.Element {
               <View class="gap-0.5">
                 <ContextMenu
                   commands={[
-                    { label: "Open", icon: "scene", run: () => studio.openScene(scene().file) },
+                    { label: t("Open"), icon: "scene", run: () => studio.openScene(scene().file) },
                     null,
                     {
-                      label: "Remove",
+                      label: t("Remove"),
                       icon: "trash",
                       danger: true,
                       disabled: scene().entry,
@@ -62,7 +63,7 @@ export function Outline(props: { studio: Studio }): JSX.Element {
                           ? "unsaved"
                           : undefined
                     }
-                    markLabel={problems(scene()) > 0 ? "has problems" : "unsaved"}
+                    markLabel={problems(scene()) > 0 ? t("has problems") : t("not saved yet")}
                     onPress={() => studio.openScene(scene().file)}
                   />
                 </ContextMenu>

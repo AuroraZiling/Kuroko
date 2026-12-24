@@ -1,6 +1,7 @@
 import { type Accessor, cleanup, Overlay, signal, Text, View } from "nsh";
 import { Toast, type ToastEntry, ToastManager, ToastStack } from "nsh/base";
 
+import { t } from "../words";
 import { Button, IconButton } from "./Button";
 import { Icon } from "./Icon";
 
@@ -103,7 +104,7 @@ export function Toaster() {
                     )}
                   </If>
                 </View>
-                <IconButton icon="close" size="sm" label="Dismiss" onPress={() => dismiss(entry().id)} />
+                <IconButton icon="close" size="sm" label={t("Dismiss")} onPress={() => dismiss(entry().id)} />
               </Toast>
             );
           }}

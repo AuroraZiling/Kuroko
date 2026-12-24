@@ -3,6 +3,7 @@ import { type CharacterSnapshot, spritesOf, type StageSnapshot } from "kuroko-pl
 
 import { spaced } from "../library/items";
 import { Popover, RING } from "../ui";
+import { t } from "../words";
 import { Person } from "./Person";
 import type { Rehearsal } from "./rehearsal";
 import { HEIGHT, hold, round, seen, SLOTS, unitOf } from "./space";
@@ -147,8 +148,10 @@ function Handle(props: HandleProps): JSX.Element {
       trigger={
         <View
           role="button"
-          accessibilityLabel={`${name()}, ${props.character.prop ? "prop" : props.character.expression}`}
-          accessibilityHint={`Changes the ${props.character.prop ? "size" : "expression"}. Drag it, or press the arrow keys, to move it`}
+          accessibilityLabel={`${name()}, ${props.character.prop ? t("prop") : props.character.expression}`}
+          accessibilityHint={props.character.prop
+          ? t("Changes the size. Drag it, or press the arrow keys, to move it")
+          : t("Changes the expression. Drag it, or press the arrow keys, to move it")}
           class={`group absolute items-start rounded-sm p-1 ${props.held ? "cursor-grabbing" : "cursor-grab"} ${edge(props.held || open())} ${RING}`}
           style={{ ...box(), zIndex: props.character.z }}
           onMoveShouldSetResponder={moves}

@@ -1,5 +1,5 @@
 import { type JSX, keymap, Text, View } from "nsh";
-import { ContextMenu as BaseContextMenu, Menu as BaseMenu, MenuItem, MenuSeparator } from "nsh/base";
+import { ContextMenu as BaseContextMenu, Menu as BaseMenu, MenuItem, MenuSeparator, Submenu } from "nsh/base";
 
 import { Icon, type IconName } from "./Icon";
 import { POPUP, POPUP_ROW } from "./surface";
@@ -14,34 +14,64 @@ export interface Command {
   /** For one of a few: whether it is the one. */
   checked?: boolean;
   disabled?: boolean;
-  run: () => void;
+  /** What it opens beside it, in place of doing something. */
+  commands?: Commands;
+  run?: () => void;
 }
 
 export type Commands = readonly (Command | null)[];
 
-function Rows(props: { commands: Commands }) {
+/** What a row of a menu shows. */
+function Row(props: { command: Command }) {
+  return (
+    <>
+      <View class="w-4 items-center">
+        <If when={props.command.checked ? "check" : props.command.icon}>
+          {(icon) => (
+            <Icon
+              name={icon()}
+              size="sm"
+              class={props.command.danger ? "tint-destructive" : props.command.checked ? "tint-accent" : "tint-muted-foreground"}
+            />
+          )}
+        </If>
+      </View>
+      <Text class={`flex-1 text-body ${props.command.danger ? "text-destructive" : "text-popover-foreground"}`}>
+        {props.command.label}
+      </Text>
+      <If when={props.command.keys}>{(keys) => <Text class="pl-4 text-note text-faint">{keymap.label(keys())}</Text>}</If>
+    </>
+  );
+}
+
+function Rows(props: { commands: Commands }): JSX.Element {
   return (
     <Each of={props.commands as (Command | null)[]} key={(command, index) => command?.label ?? index}>
       {(command) => (
         <If when={command()} else={<MenuSeparator class="mx-1 my-1 h-px bg-border" />}>
           {(shown) => (
-            <MenuItem disabled={shown().disabled} checked={shown().checked} onSelect={() => shown().run()} class={POPUP_ROW}>
-              <View class="w-4 items-center">
-                <If when={shown().checked ? "check" : shown().icon}>
-                  {(icon) => (
-                    <Icon
-                      name={icon()}
-                      size="sm"
-                      class={shown().danger ? "tint-destructive" : shown().checked ? "tint-accent" : "tint-muted-foreground"}
-                    />
-                  )}
-                </If>
-              </View>
-              <Text class={`flex-1 text-body ${shown().danger ? "text-destructive" : "text-popover-foreground"}`}>
-                {shown().label}
-              </Text>
-              <If when={shown().keys}>{(keys) => <Text class="pl-4 text-note text-faint">{keymap.label(keys())}</Text>}</If>
-            </MenuItem>
+            <If
+              when={shown().commands}
+              else={
+                <MenuItem disabled={shown().disabled} checked={shown().checked} onSelect={() => shown().run?.()} class={POPUP_ROW}>
+                  <Row command={shown()} />
+                </MenuItem>
+              }
+            >
+              {(more) => (
+                <Submenu
+                  disabled={shown().disabled}
+                  trigger={
+                    <View class={POPUP_ROW}>
+                      <Row command={shown()} />
+                      <Icon name="chevronRight" size="sm" class="tint-faint" />
+                    </View>
+                  }
+                >
+                  <Rows commands={more()} />
+                </Submenu>
+              )}
+            </If>
           )}
         </If>
       )}

@@ -2,6 +2,7 @@ import { type Signal, signal } from "nsh";
 import { StudioListener } from "kuroko/studio";
 
 import { complain } from "../ui";
+import { t } from "../words";
 
 /** Plays the sounds of a game by themselves, one at a time. */
 export class Listener {
@@ -23,7 +24,7 @@ export class Listener {
       .then((ended) => ended && this.heard() === file && this.heard.set(null))
       .catch((error: unknown) => {
         if (this.heard() === file) this.heard.set(null);
-        complain("It cannot be heard", error);
+        complain(t("It cannot be heard"), error);
       });
   }
 

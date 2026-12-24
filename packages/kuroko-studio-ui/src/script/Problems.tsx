@@ -5,22 +5,27 @@ import { pickAsset } from "../files";
 import type { AssetKind, Problem } from "../native/types";
 import type { Studio } from "../studio";
 import { Button, Empty, Icon, IconButton, RING } from "../ui";
+import { t, tn, w } from "../words";
 
 const ROW = `h-9 flex-1 flex-row items-center gap-2.5 rounded-(--radius-control) px-2 transition-colors duration-120 hover:bg-hover active:bg-press ${RING}`;
 
 /** What the kinds of files are called. */
 const KINDS: Record<string, string> = {
-  bg: "Background",
-  cg: "Event picture",
-  sprite: "Character",
-  face: "Face",
-  mask: "Mask",
-  video: "Video",
-  bgm: "Music",
-  bgs: "Ambience",
-  se: "Sound",
-  voice: "Voice",
+  bg: w("Background"),
+  cg: w("Event picture"),
+  sprite: w("Character"),
+  face: w("Face"),
+  mask: w("Mask"),
+  video: w("Video"),
+  bgm: w("Music"),
+  bgs: w("Ambience"),
+  se: w("Sound"),
+  voice: w("Voice"),
 };
+
+const kindOf = (asset: { kind: string }) => t(KINDS[asset.kind] ?? asset.kind);
+
+const SEVERITY: Record<string, string> = { error: w("Error"), warning: w("Warning") };
 
 /** Pictures of a character are taken in on their card. */
 const ofSomebody = (kind: AssetKind) => kind === "sprite" || kind === "face";
@@ -51,23 +56,23 @@ export function Problems(props: { studio: Studio }): JSX.Element {
         )}
       </If>
       <If when={problems().length === 0}>
-        <Empty icon="check" title="Nothing is wrong" hint="Broken jumps, unknown names and mistakes in the script would be here.">
+        <Empty icon="check" title={t("Nothing is wrong")} hint={t("Broken jumps, unknown names and mistakes in the script would be here.")}>
           <If when={studio.snapshot().unresolved.length > 0}>
-            <Button size="sm" onPress={() => studio.checks.set("missing")}>See the files that are missing</Button>
+            <Button size="sm" onPress={() => studio.checks.set("missing")}>{t("See the files that are missing")}</Button>
           </If>
         </Empty>
       </If>
       <List
         class={problems().length === 0 ? "hidden" : "flex-1"}
         contentClass="px-1.5 py-1.5"
-        accessibilityLabel="Problems"
+        accessibilityLabel={t("Problems")}
         each={problems()}
         keyExtractor={(problem, index) => `${problem.file}:${problem.range.start.line}:${problem.code}:${index}`}
         estimatedItemSize={36}
       >
         {(problem) => (
           <Base
-            accessibilityLabel={`${problem().severity}: ${problem().message}, ${problem().file} line ${problem().range.start.line + 1}`}
+            accessibilityLabel={t("%{severity}: %{message}, %{file} line %{line}", { severity: t(SEVERITY[problem().severity] ?? problem().severity), message: problem().message, file: problem().file, line: problem().range.start.line + 1 })}
             onPress={() => studio.go(problem().file, problem().range.start)}
             class={ROW}
           >
@@ -94,12 +99,12 @@ export function Unresolved(props: { studio: Studio }): JSX.Element {
   return (
     <View class="flex-1">
       <If when={missing().length === 0}>
-        <Empty icon="check" title="Every file is there" hint="Pictures and sounds that are still to be made would be here." />
+        <Empty icon="check" title={t("Every file is there")} hint={t("Pictures and sounds that are still to be made would be here.")} />
       </If>
       <List
         class={missing().length === 0 ? "hidden" : "flex-1"}
         contentClass="px-1.5 py-1.5"
-        accessibilityLabel="Missing files"
+        accessibilityLabel={t("Missing files")}
         each={missing()}
         keyExtractor={(asset) => `${asset.kind}:${asset.key}`}
         estimatedItemSize={36}
@@ -107,23 +112,23 @@ export function Unresolved(props: { studio: Studio }): JSX.Element {
         {(asset) => (
           <View class="flex-row items-center gap-1">
             <Base
-              accessibilityLabel={`${KINDS[asset().kind] ?? asset().kind} ${asset().key}, used ${asset().uses === 1 ? "once" : `${asset().uses} times`}`}
+              accessibilityLabel={`${kindOf(asset())} ${asset().key}, ${asset().uses === 1 ? t("used once") : t("used %{uses} times", { uses: asset().uses })}`}
               onPress={() => asset().file !== null && studio.go(asset().file!, { line: asset().line, column: 0 })}
               class={ROW}
             >
-              <Text class="w-24 text-note text-muted-foreground">{KINDS[asset().kind] ?? asset().kind}</Text>
+              <Text class="w-24 text-note text-muted-foreground">{kindOf(asset())}</Text>
               <Text class="truncate shrink-0 text-body text-foreground">{asset().key}</Text>
               <Text class="truncate flex-1 text-note text-muted-foreground">{asset().description ?? ""}</Text>
               <Text class="truncate max-w-80 font-mono text-note text-faint">{asset().expected[0] ?? ""}</Text>
               <Text class="w-14 text-right text-note text-faint tabular-nums">
-                {asset().uses === 1 ? "once" : `${asset().uses} times`}
+                {tn(asset().uses, "once", "%{count} times")}
               </Text>
             </Base>
             <If when={!ofSomebody(asset().kind)} else={<View class="w-7" />}>
               <IconButton
                 size="sm"
                 icon="export"
-                label={`Import a file for ${asset().key}`}
+                label={t("Import a file for %{key}", { key: asset().key })}
                 onPress={() => {
                   const { kind, key } = asset();
                   void pickAsset(kind).then((file) => file !== null && studio.importAsset(kind, key, file));

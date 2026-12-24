@@ -4,12 +4,13 @@ import type { Point, Shift } from "kuroko-player-ui";
 import type { Flow, Opening, Part, Picture } from "../native/types";
 import type { Studio } from "../studio";
 import { type Commands, ContextMenu, counted, Icon, type IconName, RING, Tooltip } from "../ui";
+import { t } from "../words";
 
 /** What is wrong with a part, or how the story ends there. */
 export function partMark(part: Part, missing: readonly string[]): { words: string; tone: "bad" | "odd" | "end" } | null {
-  if (missing.length > 0) return { words: `${missing[0]} is missing`, tone: "bad" };
-  if (!part.reachable) return { words: "Nothing leads here", tone: "odd" };
-  if (part.dead_end) return { words: "The story stops here", tone: "odd" };
+  if (missing.length > 0) return { words: t("%{missing} is missing", { missing: missing[0] }), tone: "bad" };
+  if (!part.reachable) return { words: t("Nothing leads here"), tone: "odd" };
+  if (part.dead_end) return { words: t("The story stops here"), tone: "odd" };
   if (part.endings.length === 0) return null;
   return { words: part.endings.length === 1 ? part.endings[0]! : counted(part.endings.length, "ending"), tone: "end" };
 }
@@ -65,19 +66,19 @@ export function Card(props: CardProps): JSX.Element {
       part.title,
       part.scene,
       counted(part.beats, "line"),
-      part.entry && "The story starts here",
+      part.entry && t("The story starts here"),
       mark()?.words,
-      next().length > 0 && `leads to ${next().map((part) => part.title).join(", ")}`,
-      part.said && `begins: ${[part.said.name, part.said.words].filter(Boolean).join(": ")}`,
+      next().length > 0 && t("leads to %{next}", { next: next().map((part) => part.title).join(", ") }),
+      part.said && t("begins: %{words}", { words: [part.said.name, part.said.words].filter(Boolean).join(": ") }),
     ]
       .filter(Boolean)
       .join(", ");
   };
   const commands = (): Commands => [
-    { label: "Open in the script", icon: "speech", keys: "Enter", run: props.onOpen },
-    { label: "Play from here", icon: "play", disabled: props.part.beats === 0, run: props.onPlay },
+    { label: t("Open in the script"), icon: "speech", keys: "Enter", run: props.onOpen },
+    { label: t("Play from here"), icon: "play", disabled: props.part.beats === 0, run: props.onPlay },
     ...(next().length > 0 ? [null] : []),
-    ...next().map((part) => ({ label: `Go on to ${part.title}`, icon: "jump" as const, run: () => props.onGo(part.id) })),
+    ...next().map((part) => ({ label: t("Go on to %{title}", { title: part.title }), icon: "jump" as const, run: () => props.onGo(part.id) })),
   ];
   const by = (shift: Shift | undefined, axis: "x" | "y"): AnimatedNode | number => shift?.[axis] ?? 0;
   return (
@@ -97,7 +98,7 @@ export function Card(props: CardProps): JSX.Element {
           role="button"
           ref={props.ref}
           accessibilityLabel={label()}
-          accessibilityHint="Enter opens it in the script, the arrow keys go to its neighbours, with Alt they move it"
+          accessibilityHint={t("Enter opens it in the script, the arrow keys go to its neighbours, with Alt they move it")}
           pan={props.drag}
           onPanStart={props.onHold}
           onPanEnd={({ value }) => props.onPut({ x: value?.x ?? 0, y: value?.y ?? 0 })}
@@ -112,7 +113,7 @@ export function Card(props: CardProps): JSX.Element {
             <Seen studio={props.studio} picture={props.part.picture} far={props.far} marked={props.part.entry || mark() !== null} />
             <View class="absolute inset-x-2 bottom-2 flex-row gap-1">
               <If when={props.part.entry}>
-                <Mark tone="start" words="Start" far={props.far} />
+                <Mark tone="start" words={t("Start")} far={props.far} />
               </If>
               <If when={mark()}>{(mark) => <Mark tone={mark().tone} words={mark().words} far={props.far} />}</If>
             </View>
@@ -132,7 +133,7 @@ export function Card(props: CardProps): JSX.Element {
 function Seen(props: { studio: Studio; picture: Picture | null; far: boolean; marked: boolean }): JSX.Element {
   return (
     <View class={`absolute inset-0 items-center justify-center bg-track px-4 ${props.marked && !props.far ? "pb-8" : ""}`}>
-      <If when={props.picture} else={<Text class="text-note text-faint">{props.far ? "" : "No background yet"}</Text>}>
+      <If when={props.picture} else={<Text class="text-note text-faint">{props.far ? "" : t("No background yet")}</Text>}>
         {(picture) => (
           <If
             when={picture().file}
@@ -155,7 +156,7 @@ function Told(props: { part: Part }): JSX.Element {
   return (
     <View class="flex-1 gap-0.5 px-3 pt-2 pb-2.5">
       <Text class="truncate text-body font-semibold text-foreground">{props.part.title}</Text>
-      <If when={props.part.said} else={<Text class="flex-1 text-note text-faint">Nothing is said yet</Text>}>
+      <If when={props.part.said} else={<Text class="flex-1 text-note text-faint">{t("Nothing is said yet")}</Text>}>
         {(said) => <First said={said()} />}
       </If>
       <View class="flex-row items-center gap-2">

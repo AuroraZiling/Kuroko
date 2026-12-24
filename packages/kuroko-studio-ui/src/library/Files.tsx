@@ -8,6 +8,7 @@ import type { MissingAsset } from "../native/types";
 import { ListHeading } from "../shell/ListHeading";
 import type { Studio } from "../studio";
 import { type Commands, IconButton, RING, TextInput } from "../ui";
+import { t } from "../words";
 import { type FileKind, FILES } from "./items";
 
 /** A file of the game: one that is there, or one the script asks for. */
@@ -38,16 +39,16 @@ export async function bring(studio: Studio, kind: FileKind, key: string | null):
 
 /** What can be done with a file of a list. */
 export function commandsFor(studio: Studio, { kind, key, missing }: Entry): Commands {
-  const put = { label: "Put in at this line", icon: "enter" as const, run: () => studio.hand.put({ kind, key }) };
+  const put = { label: t("Put in at this line"), icon: "enter" as const, run: () => studio.hand.put({ kind, key }) };
   if (missing === null) {
-    return [put, null, { label: "Put another file in its place…", icon: "export", run: () => void bring(studio, kind, key) }];
+    return [put, null, { label: t("Put another file in its place…"), icon: "export", run: () => void bring(studio, kind, key) }];
   }
   const { file, line } = missing;
   return [
     put,
-    { label: "Show where it is used", icon: "scene", disabled: file === null, run: () => studio.go(file!, { line, column: 0 }) },
+    { label: t("Show where it is used"), icon: "scene", disabled: file === null, run: () => studio.go(file!, { line, column: 0 }) },
     null,
-    { label: "Import its file…", icon: "export", run: () => void bring(studio, kind, key) },
+    { label: t("Import its file…"), icon: "export", run: () => void bring(studio, kind, key) },
   ];
 }
 
@@ -100,8 +101,8 @@ export function Shelf(props: ShelfProps): JSX.Element {
     <View class="flex-1">
       <ListHeading studio={studio} title={props.title} />
       <View class="gap-2 px-3 pb-2">
-        <TextInput label="Find a file" icon="search" placeholder="Find" value={query()} onInput={query.set} />
-        <Text class="px-1 text-note text-faint">{none() ? "Nothing is called that." : props.hint}</Text>
+        <TextInput label={t("Find a file")} icon="search" placeholder={t("Find")} value={query()} onInput={query.set} />
+        <Text class="px-1 text-note text-faint">{none() ? t("Nothing is called that.") : props.hint}</Text>
       </View>
       <Scroll class="flex-1">
         <View class="gap-3 px-2 pb-6">
@@ -117,22 +118,22 @@ export function Shelf(props: ShelfProps): JSX.Element {
                     onFiles={(files) => files.forEach((file) => studio.importAsset(kind(), null, file))}
                   >
                     <View class="h-8 flex-row items-center gap-2 pr-0.5 pl-2">
-                      <Text role="header" class="text-note font-semibold text-muted-foreground">{FILES[kind()].title}</Text>
+                      <Text role="header" class="text-note font-semibold text-muted-foreground">{t(FILES[kind()].title)}</Text>
                       <Text class="flex-1 text-note text-faint tabular-nums">{entries().length || ""}</Text>
                       <IconButton
                         size="sm"
                         icon="plus"
-                        label={`Import into ${FILES[kind()].title.toLowerCase()}`}
+                        label={t("Import into %{title}", { title: t(FILES[kind()].title).toLowerCase() })}
                         onPress={() => void bring(studio, kind(), null)}
                       />
                     </View>
                     <If when={entries().length === 0} else={props.children(entries, kind())}>
                       <Base
-                        accessibilityLabel={`Import the first ${FILES[kind()].one}`}
+                        accessibilityLabel={t("Import the first %{one}", { one: t(FILES[kind()].one) })}
                         onPress={() => void bring(studio, kind(), null)}
                         class={`mx-1 mb-1 h-10 items-center justify-center rounded-(--radius-control) border border-dashed border-input transition-colors duration-120 hover:border-accent hover:bg-hover active:bg-press ${RING}`}
                       >
-                        <Text class="text-note text-faint">Drop files here, or choose them</Text>
+                        <Text class="text-note text-faint">{t("Drop files here, or choose them")}</Text>
                       </Base>
                     </If>
                   </FileDrop>

@@ -12,6 +12,7 @@ import { Dark } from "../stage/Stage";
 import type { Studio } from "../studio";
 import { storyFont } from "../theme";
 import { Button, Field, RING, Section, Sheet, TextInput, Tooltip } from "../ui";
+import { t } from "../words";
 
 /** What the files of the title screen are called, whatever their kind. */
 const TITLE = "title";
@@ -47,29 +48,29 @@ export function TitleScreen(props: { studio: Studio; rehearsal: Rehearsal }): JS
         </FileDrop>
         <Text class="text-note text-muted-foreground">
           {studio.snapshot().ui_parts.title
-            ? `The game draws its own with ${studio.snapshot().ui_parts.title}. This is the player's.`
+            ? t("The game draws its own with %{title}. This is the player's.", { title: studio.snapshot().ui_parts.title! })
             : own("bg") === null
-            ? "What a player sees first. It has no picture yet: drop one on it, or choose one."
-            : "What a player sees first. Drop another picture on it to change it."}
+            ? t("What a player sees first. It has no picture yet: drop one on it, or choose one.")
+            : t("What a player sees first. Drop another picture on it to change it.")}
         </Text>
       </View>
-      <Section title="Picture" hint="It fills the window. The title and the menu stand on its left side.">
+      <Section title={t("Picture")} hint={t("It fills the window, behind the title and the menu.")}>
         <View class="flex-row items-center gap-2">
           <Button icon="image" onPress={() => void bring(studio, "bg", TITLE)}>
-            {own("bg") === null ? "Choose a picture…" : "Choose another…"}
+            {own("bg") === null ? t("Choose a picture…") : t("Choose another…")}
           </Button>
           <If when={own("bg") !== null}>
-            <Button variant="ghost" onPress={() => studio.removeAsset("bg", TITLE, "The title picture")}>Take it away</Button>
+            <Button variant="ghost" onPress={() => studio.removeAsset("bg", TITLE, t("The title picture"))}>{t("Take it away")}</Button>
           </If>
         </View>
         <If when={others().length > 0}>
           <View class="gap-1.5">
-            <Text class="text-note text-faint">Or a copy of one that is in the game</Text>
+            <Text class="text-note text-faint">{t("Or a copy of one that is in the game")}</Text>
             <View class="flex-row flex-wrap gap-1.5">
               <Each of={others()} key={({ file }) => file}>
                 {(asset) => (
                   <Base
-                    accessibilityLabel={`${spaced(asset().key)} as the title picture`}
+                    accessibilityLabel={t("%{key} as the title picture", { key: spaced(asset().key) })}
                     onPress={() => take(`${studio.snapshot().folder}/${asset().file}`)}
                     class={`rounded-(--radius-control) p-0.5 transition-colors duration-120 hover:bg-hover active:bg-press ${RING}`}
                   >
@@ -82,25 +83,25 @@ export function TitleScreen(props: { studio: Studio; rehearsal: Rehearsal }): JS
           </View>
         </If>
       </Section>
-      <Section title="Title and music">
+      <Section title={t("Title and music")}>
         <View class="gap-2.5">
-          <Field layout="row" label="Title">
+          <Field layout="row" label={t("Title")}>
             <TextInput
-              label="Title"
+              label={t("Title")}
               value={studio.snapshot().manifest.title}
               onChange={(title) => title.trim() !== "" && studio.setManifest(["title"], title.trim())}
             />
           </Field>
-          <Field layout="row" label="Music" hint={own("bgm") === null ? "Without any, the title screen is silent." : undefined}>
+          <Field layout="row" label={t("Music")} hint={own("bgm") === null ? t("Without any, the title screen is silent.") : undefined}>
             <View class="flex-row items-center gap-2">
               <Button icon="music" onPress={() => void bring(studio, "bgm", TITLE)}>
-                {own("bgm") === null ? "Choose music…" : "Choose another…"}
+                {own("bgm") === null ? t("Choose music…") : t("Choose another…")}
               </Button>
               <If when={own("bgm")}>
                 {(file) => (
                   <>
                     <Text class="truncate shrink text-note text-muted-foreground">{split(file()).name}</Text>
-                    <Button variant="ghost" onPress={() => studio.removeAsset("bgm", TITLE, "The title music")}>Take it away</Button>
+                    <Button variant="ghost" onPress={() => studio.removeAsset("bgm", TITLE, t("The title music"))}>{t("Take it away")}</Button>
                   </>
                 )}
               </If>
@@ -108,7 +109,7 @@ export function TitleScreen(props: { studio: Studio; rehearsal: Rehearsal }): JS
           </Field>
         </View>
       </Section>
-      <Section title="Icon" hint="The picture of the exported game: its program, its window, the tab of its page. A square one of 512 pixels or more is best.">
+      <Section title={t("Icon")} hint={t("The picture of the exported game: its program, its window, the tab of its page. A square one of 512 pixels or more is best.")}>
         <FileDrop
           class="-ml-2 flex-row items-center gap-4 self-start rounded-(--radius-card) border border-dashed p-2 pr-4"
           over="border-accent bg-chosen"
@@ -117,9 +118,9 @@ export function TitleScreen(props: { studio: Studio; rehearsal: Rehearsal }): JS
         >
           <Picture whole layers={icon()} icon="image" class="size-18 rounded-(--radius-card)" />
           <View class="flex-row items-center gap-2">
-            <Button icon="image" onPress={() => void bringIcon()}>{icon().length === 0 ? "Choose an icon…" : "Choose another icon…"}</Button>
+            <Button icon="image" onPress={() => void bringIcon()}>{icon().length === 0 ? t("Choose an icon…") : t("Choose another icon…")}</Button>
             <If when={studio.snapshot().manifest.icon !== undefined}>
-              <Button variant="ghost" onPress={() => studio.setManifest(["icon"], null)}>Use Kuroko's</Button>
+              <Button variant="ghost" onPress={() => studio.setManifest(["icon"], null)}>{t("Use Kuroko's")}</Button>
             </If>
           </View>
         </FileDrop>
@@ -133,7 +134,7 @@ function Screen(props: { player: Player }): JSX.Element {
   return (
     <View
       role="image"
-      accessibilityLabel={`Title screen: ${props.player.game().title}`}
+      accessibilityLabel={t("Title screen: %{title}", { title: props.player.game().title })}
       class={`flex-1 bg-stage ${storyFont(props.player.game().theme)}`}
       onLayout={({ bounds }) => room.set({ width: bounds.size.width, height: bounds.size.height })}
     >

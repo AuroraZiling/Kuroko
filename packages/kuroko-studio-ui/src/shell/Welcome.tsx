@@ -7,9 +7,11 @@ import { pickFolder, split, urlOf } from "../files";
 import { FileDrop } from "../library/Files";
 import type { GameCover } from "../native/types";
 import { forgetGame, type Recent, settings } from "../settings";
-import { Button, complain, ContextMenu, Icon, IconButton, type IconName, RING, Tooltip } from "../ui";
+import { Button, complain, ContextMenu, Icon, IconButton, type IconName, Menu, RING, Tooltip } from "../ui";
+import { language, LANGUAGES, t } from "../words";
 import { Cover } from "./Cover";
 import { NewGame } from "./NewGame";
+import { tongues } from "./tongues";
 
 export interface WelcomeProps {
   onOpen: (folder: string) => void;
@@ -26,7 +28,7 @@ const parentOfLatest = (): string | null => {
 export function Welcome(props: WelcomeProps): JSX.Element {
   const making = signal<{ starter: boolean } | null>(null);
   const open = async () => {
-    const folder = await pickFolder("Open a game", "Open", parentOfLatest());
+    const folder = await pickFolder(t("Open a game"), t("Open"), parentOfLatest());
     if (folder !== null) props.onOpen(folder);
   };
   const recents = () => settings().recents;
@@ -37,7 +39,21 @@ export function Welcome(props: WelcomeProps): JSX.Element {
       idle="bg-panel"
       onFiles={([path]) => path !== undefined && props.onOpen(split(path).name === "kuroko.json" ? split(path).folder : path)}
     >
-      <TitleBar class="h-12" />
+      <TitleBar class="h-12 flex-row items-center pl-2">
+        <Menu
+          commands={tongues()}
+          trigger={
+            <View
+              accessibilityLabel={t("Studio's language")}
+              class={`h-8 flex-row items-center gap-1.5 rounded-(--radius-control) px-2.5 transition-colors duration-120 hover:bg-hover active:bg-press ${RING}`}
+            >
+              <Icon name="languages" size="sm" class="tint-muted-foreground" />
+              <Text class="text-body text-muted-foreground">{LANGUAGES.find(({ value }) => value === language())!.title}</Text>
+              <Icon name="chevronDown" size="sm" class="tint-faint" />
+            </View>
+          }
+        />
+      </TitleBar>
       <Scroll class="flex-1">
         <View class="w-full max-w-280 gap-10 self-center px-10 pt-14 pb-12">
           <View class="flex-row items-end gap-8">
@@ -48,12 +64,12 @@ export function Welcome(props: WelcomeProps): JSX.Element {
                 <View class="flex-1 bg-accent" />
               </View>
               <Text role="header" class="text-title font-semibold text-foreground">Kuroko Studio</Text>
-              <Text class="text-lead text-muted-foreground">Write, stage and rehearse visual novels.</Text>
+              <Text class="text-lead text-muted-foreground">{t("Write, stage and rehearse visual novels.")}</Text>
             </View>
             <If when={recents().length > 0}>
               <View class="flex-row gap-3">
-                <Button size="lg" icon="folder" onPress={() => void open()}>Open a folder</Button>
-                <Button size="lg" variant="primary" icon="plus" onPress={() => making.set({ starter: false })}>New game</Button>
+                <Button size="lg" icon="folder" onPress={() => void open()}>{t("Open a folder")}</Button>
+                <Button size="lg" variant="primary" icon="plus" onPress={() => making.set({ starter: false })}>{t("New game")}</Button>
               </View>
             </If>
           </View>
@@ -62,21 +78,21 @@ export function Welcome(props: WelcomeProps): JSX.Element {
             else={
               <View class="@container">
                 <View class="gap-4 @min-[760px]:flex-row">
-                  <Way icon="scene" title="Start a story" hint="One empty scene, ready to be written. Cast, pictures and sound come as you need them.">
-                    <Button variant="primary" onPress={() => making.set({ starter: false })}>New game</Button>
+                  <Way icon="scene" title={t("Start a story")} hint={t("One empty scene, ready to be written. Cast, pictures and sound come as you need them.")}>
+                    <Button variant="primary" onPress={() => making.set({ starter: false })}>{t("New game")}</Button>
                   </Way>
-                  <Way icon="play" title="See how one is made" hint="A short, finished story with choices and two endings. Play it, take it apart, change it.">
-                    <Button onPress={() => making.set({ starter: true })}>Get the example</Button>
+                  <Way icon="play" title={t("See how one is made")} hint={t("A short, finished story with choices and two endings. Play it, take it apart, change it.")}>
+                    <Button onPress={() => making.set({ starter: true })}>{t("Get the example")}</Button>
                   </Way>
-                  <Way icon="folder" title="Go on with a game" hint="Open its folder, the one with kuroko.json in it, or drop it on this window.">
-                    <Button onPress={() => void open()}>Open a folder</Button>
+                  <Way icon="folder" title={t("Go on with a game")} hint={t("Open its folder, the one with kuroko.json in it, or drop it on this window.")}>
+                    <Button onPress={() => void open()}>{t("Open a folder")}</Button>
                   </Way>
                 </View>
               </View>
             }
           >
             <View class="gap-3">
-              <Text role="header" class="text-lead font-semibold text-foreground">Recent games</Text>
+              <Text role="header" class="text-lead font-semibold text-foreground">{t("Recent games")}</Text>
               <View class="@container">
                 <View class="-mx-2 grid grid-cols-3 gap-2 @min-[960px]:grid-cols-4">
                   <Each of={recents()} key={({ folder }) => folder}>
@@ -113,11 +129,11 @@ const midnight = (time: number) => new Date(time).setHours(0, 0, 0, 0);
 /** How long ago a day was, in words. */
 export function dayOf(time: number, now = Date.now()): string {
   const days = Math.round((midnight(now) - midnight(time)) / DAY_MS);
-  if (days <= 0) return "Today";
-  if (days === 1) return "Yesterday";
-  if (days < 7) return `${days} days ago`;
+  if (days <= 0) return t("Today");
+  if (days === 1) return t("Yesterday");
+  if (days < 7) return t("%{days} days ago", { days });
   const year = new Date(time).getFullYear() === new Date(now).getFullYear() ? undefined : "numeric";
-  return new Date(time).toLocaleDateString("en", { day: "numeric", month: "long", year });
+  return new Date(time).toLocaleDateString(language(), { day: "numeric", month: "long", year });
 }
 
 /** A game that was open before, by its cover. */
@@ -128,7 +144,7 @@ function Game(props: { recent: Recent; onOpen: () => void }): JSX.Element {
   const gone = () => cover() === null;
   const detail = () => {
     const { opened } = props.recent;
-    if (gone()) return "Its folder is not there any more";
+    if (gone()) return t("Its folder is not there any more");
     return [opened !== undefined && dayOf(opened), split(folder).name].filter(Boolean).join(" · ");
   };
   const forget = () => forgetGame(folder);
@@ -136,19 +152,19 @@ function Game(props: { recent: Recent; onOpen: () => void }): JSX.Element {
     <View class="group min-w-0">
       <ContextMenu
         commands={[
-          { label: "Open", icon: "scene", disabled: gone(), run: props.onOpen },
+          { label: t("Open"), icon: "scene", disabled: gone(), run: props.onOpen },
           {
-            label: "Show in the file manager",
+            label: t("Show in the file manager"),
             icon: "folder",
             disabled: gone(),
-            run: () => void revealPath(folder).catch((error: unknown) => complain("The folder was not shown", error)),
+            run: () => void revealPath(folder).catch((error: unknown) => complain(t("The folder was not shown"), error)),
           },
           null,
-          { label: "Take off the list", icon: "close", run: forget },
+          { label: t("Take off the list"), icon: "close", run: forget },
         ]}
       >
         <Base
-          accessibilityLabel={`Open ${props.recent.title}`}
+          accessibilityLabel={t("Open %{title}", { title: props.recent.title })}
           accessibilityHint={detail()}
           disabled={gone()}
           onPress={props.onOpen}
@@ -185,7 +201,7 @@ function Game(props: { recent: Recent; onOpen: () => void }): JSX.Element {
       <View
         class={`absolute top-3.5 right-3.5 rounded-(--radius-control) bg-popover shadow-sm transition-opacity duration-120 ${gone() ? "" : "opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"}`}
       >
-        <IconButton icon="close" size="sm" label={`Take ${props.recent.title} off the list`} onPress={forget} />
+        <IconButton icon="close" size="sm" label={t("Take %{title} off the list", { title: props.recent.title })} onPress={forget} />
       </View>
     </View>
   );

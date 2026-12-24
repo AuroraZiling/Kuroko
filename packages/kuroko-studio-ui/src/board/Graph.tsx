@@ -38,6 +38,7 @@ import {
 import type { Flow, Part, Way } from "../native/types";
 import type { Caret, Studio } from "../studio";
 import { Icon, RING, Tooltip } from "../ui";
+import { t } from "../words";
 import { Card, missingFrom } from "./Card";
 
 type Link = Joined<Part, Way>;
@@ -55,15 +56,15 @@ const NUDGE = 8;
 /** What a way says: the words of its option, else what has to be true. */
 function wordsOf(way: Way): string | null {
   if (way.option !== null) return way.option;
-  const condition = way.conditions.length > 0 ? `if ${way.conditions.join(" and ")}` : null;
-  return way.kind === "call" ? ["and back", condition].filter(Boolean).join(", ") : condition;
+  const condition = way.conditions.length > 0 ? t("if %{condition}", { condition: way.conditions.join(t(" and ")) }) : null;
+  return way.kind === "call" ? [t("and back"), condition].filter(Boolean).join(", ") : condition;
 }
 
 /** What else is to know about a way than its words. */
 function moreOf(way: Way): string {
-  const conditions = way.conditions.join(" and ");
+  const condition = way.conditions.join(t(" and "));
   const known = way.option !== null;
-  return [known && way.kind === "call" && "and back", known && conditions && `if ${conditions}`].filter(Boolean).join(", ");
+  return [known && way.kind === "call" && t("and back"), known && condition && t("if %{condition}", { condition })].filter(Boolean).join(", ");
 }
 
 export interface GraphRef {
@@ -399,13 +400,13 @@ function Words(props: WordsProps): JSX.Element {
       <View class={`max-w-full overflow-hidden rounded-(--radius-control) border bg-panel transition-colors duration-120 ${props.chosen ? "border-accent" : "border-border"}`}>
         <Each of={rows()} key={(way) => `${way.line} ${wordsOf(way)}`}>
           {(way) => {
-            const conditions = () => way().conditions.join(" and ");
+            const conditions = () => way().conditions.join(t(" and "));
             return (
               <View
                 focusable
                 role="button"
-                accessibilityLabel={[wordsOf(way()), moreOf(way()), `leads to ${props.link.to.title}`].filter(Boolean).join(", ")}
-                accessibilityHint="Enter opens its line in the script"
+                accessibilityLabel={[wordsOf(way()), moreOf(way()), t("leads to %{title}", { title: props.link.to.title })].filter(Boolean).join(", ")}
+                accessibilityHint={t("Enter opens its line in the script")}
                 onFocus={props.onChoose}
                 onPress={({ clickCount }) => (clickCount === 1 ? props.onChoose() : props.onOpen(way()))}
                 class={`flex-row items-center gap-1 px-2 py-0.5 transition-colors duration-120 hover:bg-hover ${RING}`}

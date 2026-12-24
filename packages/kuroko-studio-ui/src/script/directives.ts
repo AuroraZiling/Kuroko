@@ -3,6 +3,7 @@ import { StudioScript } from "kuroko/studio";
 import { cardOf, ownDirectives } from "../native/script";
 import type { Card, DirectiveInfo, Field, OwnDirective } from "../native/types";
 import type { IconName } from "../ui";
+import { t, w } from "../words";
 
 /** Those that every game has. */
 export const directives = StudioScript.directives() as unknown as DirectiveInfo[];
@@ -55,36 +56,36 @@ export const sourceIcon = (source: string): IconName => (calledLabel(source) ===
 export const directiveName = (source: string): string => /^@([a-z_]+)/.exec(source.trim())?.[1] ?? "";
 
 const TITLES: Record<string, string> = {
-  bg: "Background",
-  cg: "Event picture",
-  show: "Show",
-  move: "Move",
-  hide: "Hide",
-  prop: "Prop",
-  camera: "Camera",
-  animate: "Movement",
-  fx: "Effect",
-  video: "Video",
-  bgm: "Music",
-  bgs: "Ambience",
-  se: "Sound",
-  voice: "Voice",
-  stop: "Stop",
-  mode: "Text mode",
-  hud: "HUD",
-  wait: "Wait",
-  set: "Set",
-  local: "Keep for this call",
-  random: "Roll a number",
-  choice: "Choice",
-  if: "If",
-  elif: "Else if",
-  else: "Else",
-  endif: "End if",
-  jump: "Jump",
-  call: "Call",
-  ending: "Ending",
-  return: "Go back",
+  bg: w("Background"),
+  cg: w("Event picture"),
+  show: w("Show"),
+  move: w("Move"),
+  hide: w("Hide"),
+  prop: w("Prop"),
+  camera: w("Camera"),
+  animate: w("Movement"),
+  fx: w("Effect"),
+  video: w("Video"),
+  bgm: w("Music"),
+  bgs: w("Ambience"),
+  se: w("Sound"),
+  voice: w("Voice"),
+  stop: w("Stop"),
+  mode: w("Text mode"),
+  hud: w("Values on screen"),
+  wait: w("Wait"),
+  set: w("Set"),
+  local: w("Keep for this call"),
+  random: w("Roll a number"),
+  choice: w("Choice"),
+  if: w("If"),
+  elif: w("Else if"),
+  else: w("Else"),
+  endif: w("End if"),
+  jump: w("Jump"),
+  call: w("Call"),
+  ending: w("Ending"),
+  return: w("Go back"),
 };
 
 const heading = (name: string): string => {
@@ -92,7 +93,7 @@ const heading = (name: string): string => {
   return words.charAt(0).toUpperCase() + words.slice(1);
 };
 
-export const directiveTitle = (name: string): string => TITLES[name] ?? (ownOf(name) ? heading(name) : `@${name}`);
+export const directiveTitle = (name: string): string => name in TITLES ? t(TITLES[name]!) : ownOf(name) ? heading(name) : `@${name}`;
 
 /** The game's own ones, as the menus offer them. */
 export const ownInfos = (): DirectiveInfo[] =>
@@ -105,67 +106,67 @@ export const among = (allowed: readonly string[]): DirectiveInfo[] => {
 };
 
 const FIELDS: Record<string, string> = {
-  key: "File",
-  description: "Shows",
-  transition: "Transition",
-  wait: "Wait for it",
-  unlock: "In the gallery",
-  character: "Character",
-  expression: "Expression",
-  outfit: "Outfit",
-  pose: "Pose",
-  at: "Place",
-  scale: "Scale",
-  size: "Size",
-  flip: "Mirrored",
-  z: "Layer",
-  enter: "Comes in",
-  exit: "Goes out",
-  duration: "Takes",
-  ease: "Pace",
-  zoom: "Zoom",
-  pan: "Pan",
-  shake: "Shake",
-  reset: "Back to normal",
-  effect: "Effect",
-  on: "On",
-  animation: "Movement",
-  rotate: "Turned, in degrees",
-  opacity: "Opacity",
-  tint: "Color over it",
-  blend: "Mixes in as",
-  next: "Then plays",
-  lowpass: "Muffled above, in hertz",
-  intensity: "Strength",
-  clear: "Take it away",
-  skippable: "Can be skipped",
-  loop: "Repeats",
-  fade: "Fades over",
-  volume: "Volume",
-  loop_start: "Loop from",
-  loop_end: "Loop to",
-  id: "Name",
-  rate: "Speed",
-  char: "Character",
-  target: "What",
-  mode: "Mode",
-  visible: "HUD",
-  lock: "Cannot be skipped",
-  var: "Variable",
-  op: "How",
-  value: "Value",
-  low: "From",
-  high: "To",
-  label: "Label",
-  args: "Values",
-  bind: "Result goes to",
-  title: "Title",
-  condition: "When",
+  key: w("File"),
+  description: w("Shows"),
+  transition: w("Transition"),
+  wait: w("Wait for it"),
+  unlock: w("In the gallery"),
+  character: w("Character"),
+  expression: w("Expression"),
+  outfit: w("Outfit"),
+  pose: w("Pose"),
+  at: w("Place"),
+  scale: w("Scale"),
+  size: w("Size"),
+  flip: w("Mirrored"),
+  z: w("Layer"),
+  enter: w("Comes in"),
+  exit: w("Goes out"),
+  duration: w("Takes"),
+  ease: w("Pace"),
+  zoom: w("Zoom"),
+  pan: w("Pan"),
+  shake: w("Shake"),
+  reset: w("Back to normal"),
+  effect: w("Effect"),
+  on: w("On"),
+  animation: w("Movement"),
+  rotate: w("Turned, in degrees"),
+  opacity: w("Opacity"),
+  tint: w("Color over it"),
+  blend: w("Mixes in as"),
+  next: w("Then plays"),
+  lowpass: w("Muffled above, in hertz"),
+  intensity: w("Strength"),
+  clear: w("Take it away"),
+  skippable: w("Can be skipped"),
+  loop: w("Repeats"),
+  fade: w("Fades over"),
+  volume: w("Volume"),
+  loop_start: w("Loop from"),
+  loop_end: w("Loop to"),
+  id: w("Name"),
+  rate: w("Speed"),
+  char: w("Character"),
+  target: w("What"),
+  mode: w("Mode"),
+  visible: w("Values on screen"),
+  lock: w("Cannot be skipped"),
+  var: w("Variable"),
+  op: w("How"),
+  value: w("Value"),
+  low: w("From"),
+  high: w("To"),
+  label: w("Label"),
+  args: w("Values"),
+  bind: w("Result goes to"),
+  title: w("Title"),
+  condition: w("When"),
 };
 
 /** What a value is called: those of the game's own directives by the name they have there. */
 export const fieldTitle = (field: Pick<Field, "key" | "kind">): string =>
-  field.kind === "param" ? heading(field.key) : (FIELDS[field.key] ?? field.key);
+  field.kind === "param" ? heading(field.key) : t(FIELDS[field.key] ?? field.key);
 
 const ROW = new Set(directives.filter(({ row }) => row).map(({ name }) => name));
 
@@ -212,7 +213,7 @@ export function wordsOf(source: string): string {
 function say(field: Field): string {
   const value = field.value!;
   if (field.kind === "flag" || field.kind === "bool") {
-    return value === "true" ? fieldTitle(field).toLowerCase() : `not ${fieldTitle(field).toLowerCase()}`;
+    return value === "true" ? fieldTitle(field).toLowerCase() : t("not %{field}", { field: fieldTitle(field).toLowerCase() });
   }
   const plain =
     (field.required && field.kind !== "param") ||

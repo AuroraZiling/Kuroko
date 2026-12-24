@@ -4,14 +4,15 @@ import { contrast, parseColor, type Rgba } from "kuroko-player-ui";
 
 import type { Snapshot } from "../native/types";
 import type { Swatch } from "../ui";
+import { t } from "../words";
 
 /** The colors of the cast and of the theme, each once. */
 export function colorsOf({ characters, look }: Snapshot): Swatch[] {
   const all = [
     ...characters.map(({ name, theme_color }) => ({ name, color: theme_color })),
-    { name: "Accent", color: look.accent },
-    { name: "Nameplate", color: look.nameplate_bg },
-    { name: "Dialogue text", color: look.dialogue_text },
+    { name: t("Accent"), color: look.accent },
+    { name: t("Nameplate"), color: look.nameplate_bg },
+    { name: t("Dialogue text"), color: look.dialogue_text },
   ];
   const known = new Set<string>();
   return all.filter(({ color }) => {

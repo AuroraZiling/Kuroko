@@ -7,6 +7,7 @@ import type { AssetKind, Json, Snapshot, VariableDecl } from "../native/types";
 import { directiveName, readCard } from "../script/directives";
 import type { Studio } from "../studio";
 import type { IconName } from "../ui";
+import { w } from "../words";
 import { layersOf, usualFace } from "./faces";
 
 /** What a file is to the script. */
@@ -27,20 +28,20 @@ export type Item =
   | { kind: "animation"; key: string };
 
 export const FILES: { readonly [kind in FileKind]: { title: string; one: string; icon: IconName } } = {
-  bg: { title: "Backgrounds", one: "background", icon: "image" },
-  cg: { title: "Event pictures", one: "event picture", icon: "image" },
-  prop: { title: "Props", one: "prop", icon: "flag" },
-  mask: { title: "Transition masks", one: "transition mask", icon: "layers" },
-  video: { title: "Videos", one: "video", icon: "film" },
-  bgm: { title: "Music", one: "music", icon: "music" },
-  bgs: { title: "Ambience", one: "ambience", icon: "music" },
-  se: { title: "Sounds", one: "sound", icon: "sound" },
-  voice: { title: "Voices", one: "voice", icon: "speech" },
-  font: { title: "Fonts", one: "font", icon: "paragraph" },
-  ui: { title: "Pictures of the interface", one: "picture of the interface", icon: "palette" },
-  effect: { title: "Effects", one: "effect", icon: "effect" },
-  particle: { title: "Weather", one: "kind of weather", icon: "effect" },
-  transition: { title: "Transitions", one: "transition", icon: "layers" },
+  bg: { title: w("Backgrounds"), one: w("background"), icon: "image" },
+  cg: { title: w("Event pictures"), one: w("event picture"), icon: "image" },
+  prop: { title: w("Props"), one: w("prop"), icon: "flag" },
+  mask: { title: w("Transition masks"), one: w("transition mask"), icon: "layers" },
+  video: { title: w("Videos"), one: w("video"), icon: "film" },
+  bgm: { title: w("Music"), one: w("music"), icon: "music" },
+  bgs: { title: w("Ambience"), one: w("ambience"), icon: "music" },
+  se: { title: w("Sounds"), one: w("sound"), icon: "sound" },
+  voice: { title: w("Voices"), one: w("voice"), icon: "speech" },
+  font: { title: w("Fonts"), one: w("font"), icon: "paragraph" },
+  ui: { title: w("Pictures of the interface"), one: w("picture of the interface"), icon: "palette" },
+  effect: { title: w("Effects"), one: w("effect"), icon: "effect" },
+  particle: { title: w("Weather"), one: w("kind of weather"), icon: "effect" },
+  transition: { title: w("Transitions"), one: w("transition"), icon: "layers" },
 };
 
 /** How a picture follows a mask: `rule("wipe", 1s)`. */

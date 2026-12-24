@@ -5,6 +5,7 @@ import { SLACK } from "../library/Lift";
 import { spaced } from "../library/items";
 import type { Studio } from "../studio";
 import { ColorInput, Empty, Field, Icon, IconButton, NumberInput, type Option, RING, Select, Switch, Tooltip } from "../ui";
+import { t, told } from "../words";
 import {
   changed,
   CURVES,
@@ -43,8 +44,8 @@ export function Timeline(props: { studio: Studio }): JSX.Element {
         else={
           <Empty
             icon="warning"
-            title="This movement cannot be read"
-            hint="The problems say what is wrong with its file."
+            title={t("This movement cannot be read")}
+            hint={t("The problems say what is wrong with its file.")}
           />
         }
       >
@@ -70,7 +71,7 @@ function Bar(props: { studio: Studio }): JSX.Element {
     const all = there.map(({ id, name, prop }) => ({ value: id, title: prop ? spaced(name) : name }));
     const who = motion.who();
     const gone = who === "camera" || all.some(({ value }) => value === who);
-    return [...all, ...(gone ? [] : [{ value: who, title: studio.character(who)?.name ?? spaced(who) }]), { value: "camera", title: "The camera" }];
+    return [...all, ...(gone ? [] : [{ value: who, title: studio.character(who)?.name ?? spaced(who) }]), { value: "camera", title: t("The camera") }];
   };
   const change = (made: (now: Keyframes) => Keyframes) => {
     const now = motion.keyframes();
@@ -78,30 +79,30 @@ function Bar(props: { studio: Studio }): JSX.Element {
   };
   const there = () => motion.keyframes() !== null;
   return (
-    <View role="toolbar" accessibilityLabel="Movement" class="h-12 flex-row items-center gap-2 pr-2 pl-3">
-      <Select class="w-44" label="Movement" options={names()} value={name()} onChange={(next) => next !== null && motion.open(next)} />
-      <IconButton icon="plus" size="sm" label="New movement" onPress={() => studio.making.set("movement")} />
+    <View role="toolbar" accessibilityLabel={t("Movement")} class="h-12 flex-row items-center gap-2 pr-2 pl-3">
+      <Select class="w-44" label={t("Movement")} options={names()} value={name()} onChange={(next) => next !== null && motion.open(next)} />
+      <IconButton icon="plus" size="sm" label={t("New movement")} onPress={() => studio.making.set("movement")} />
       <View class="mx-1 h-5 w-px bg-border" />
-      <IconButton icon="restart" size="sm" label="To the start" disabled={!there()} onPress={() => motion.seek(0)} />
+      <IconButton icon="restart" size="sm" label={t("To the start")} disabled={!there()} onPress={() => motion.seek(0)} />
       <IconButton
         icon={motion.playing() ? "stop" : "play"}
         size="sm"
-        label={motion.playing() ? "Stop the movement" : "Play the movement"}
+        label={motion.playing() ? t("Stop the movement") : t("Play the movement")}
         disabled={!there()}
         onPress={() => motion.play()}
       />
       <Text class="w-15 text-note text-muted-foreground tabular-nums" testID="time">{clock(motion.time())}</Text>
       <View class="mx-1 h-5 w-px bg-border" />
-      <Text class="text-note text-muted-foreground">Shown on</Text>
-      <Select class="w-36" label="Shown on" options={people()} value={motion.who()} onChange={(who) => who !== null && motion.who.set(who)} />
+      <Text class="text-note text-muted-foreground">{t("Shown on")}</Text>
+      <Select class="w-36" label={t("Shown on")} options={people()} value={motion.who()} onChange={(who) => who !== null && motion.who.set(who)} />
       <View class="flex-1" />
       <If when={motion.keyframes()}>
         {(now) => (
           <>
-            <Text class="text-note text-muted-foreground">Takes</Text>
+            <Text class="text-note text-muted-foreground">{t("Takes")}</Text>
             <NumberInput
               class="w-24"
-              label="How long it takes, in seconds"
+              label={t("How long it takes, in seconds")}
               min={GRID / 1000}
               max={600}
               step={0.1}
@@ -109,7 +110,7 @@ function Bar(props: { studio: Studio }): JSX.Element {
               onChange={(seconds) => seconds !== null && change((now) => lasting(now, seconds * 1000))}
             />
             <Text class="mr-2 text-note text-muted-foreground">s</Text>
-            <Switch label="Repeats" checked={now().loop ?? false} onChange={(loop) => change((now) => ({ ...now, loop }))} />
+            <Switch label={t("Repeats")} checked={now().loop ?? false} onChange={(loop) => change((now) => ({ ...now, loop }))} />
           </>
         )}
       </If>
@@ -117,14 +118,14 @@ function Bar(props: { studio: Studio }): JSX.Element {
       <IconButton
         icon="trash"
         size="sm"
-        label="Remove this movement"
+        label={t("Remove this movement")}
         onPress={() => {
           const gone = name();
           motion.close();
           studio.remove(`animations/${gone}.yaml`, `“${spaced(gone)}”`);
         }}
       />
-      <IconButton icon="close" size="sm" label="Close the movement" onPress={() => motion.close()} />
+      <IconButton icon="close" size="sm" label={t("Close the movement")} onPress={() => motion.close()} />
     </View>
   );
 }
@@ -171,7 +172,7 @@ function Lanes(props: LanesProps): JSX.Element {
           <View
             focusable
             role="adjustable"
-            accessibilityLabel="Moment"
+            accessibilityLabel={t("Moment")}
             accessibilityValue={{ min: 0, max: length() / 1000, now: motion.time() / 1000, text: clock(motion.time()) }}
             class={`flex-1 cursor-pointer rounded-sm ${RING}`}
             onLayout={({ bounds }) => width.set(bounds.size.width)}
@@ -223,11 +224,11 @@ function Lane(props: LaneProps): JSX.Element {
   return (
     <View class="h-9 flex-row border-t border-border">
       <View class={`${LABELS} flex-row items-center gap-1 pr-1 pl-4`}>
-        <Text class={`flex-1 truncate text-body ${keys().length > 0 ? "text-foreground" : "text-muted-foreground"}`}>{track.title}</Text>
+        <Text class={`flex-1 truncate text-body ${keys().length > 0 ? "text-foreground" : "text-muted-foreground"}`}>{t(track.title)}</Text>
         <Text class="text-note text-faint tabular-nums">
           {keys().length === 0 ? "" : said(track, valueAt(keyframes(), track.name, motion.time()))}
         </Text>
-        <IconButton icon="plus" size="sm" label={`New key: ${track.title}`} onPress={add} />
+        <IconButton icon="plus" size="sm" label={t("New key: %{title}", { title: t(track.title) })} onPress={add} />
       </View>
       <View class="flex-1" {...props.along}>
         <If when={keys().length > 0}>
@@ -292,7 +293,7 @@ function Point(props: LaneProps & { index: number }): JSX.Element {
       motion.write(without(keyframes(), track.name, index));
     }
   };
-  const name = () => `${track.title}, ${said(track, key().value)} at ${clock(key().at)}`;
+  const name = () => t("%{title}, %{value} at %{time}", { title: t(track.title), value: said(track, key().value), time: clock(key().at) });
   return (
     <View
       class={`absolute inset-y-0 w-5 justify-center ${index === 0 ? "" : "cursor-ew-resize"}`}
@@ -306,7 +307,7 @@ function Point(props: LaneProps & { index: number }): JSX.Element {
           ref = view;
         }}
         accessibilityLabel={name()}
-        accessibilityHint={index === 0 ? undefined : "The arrow keys move it, Delete removes it"}
+        accessibilityHint={index === 0 ? undefined : t("The arrow keys move it, Delete removes it")}
         accessibilityState={{ selected: chosen() }}
         onPress={choose}
         onKeyDown={keys}
@@ -338,7 +339,7 @@ function Chosen(props: LanesProps): JSX.Element {
           <View class="flex-1 items-center justify-center gap-2 p-6">
             <Icon name="move" class="tint-faint" />
             <Text class="text-center text-note text-pretty text-muted-foreground">
-              A key says what something is at a moment. Choose one to change it, or press a plus to make one where the line is.
+              {t("A key says what something is at a moment. Choose one to change it, or press a plus to make one where the line is.")}
             </Text>
           </View>
         }
@@ -354,11 +355,11 @@ function Chosen(props: LanesProps): JSX.Element {
             <Scroll class="flex-1">
               <View class="gap-3 p-4">
                 <View class="flex-row items-center">
-                  <Text role="header" class="flex-1 text-body font-semibold text-foreground">{track().title}</Text>
+                  <Text role="header" class="flex-1 text-body font-semibold text-foreground">{t(track().title)}</Text>
                   <IconButton
                     icon={now().index === 0 ? "restart" : "trash"}
                     size="sm"
-                    label={now().index === 0 ? "Start with what changes nothing" : "Remove this key"}
+                    label={now().index === 0 ? t("Start with what changes nothing") : t("Remove this key")}
                     disabled={!motion.spare(now().index)}
                     onPress={() => {
                       const { track, index } = now();
@@ -367,13 +368,13 @@ function Chosen(props: LanesProps): JSX.Element {
                     }}
                   />
                 </View>
-                <Field layout="row" label={track().name === "tint" ? "Color" : `Value, in ${track().sign === "°" ? "degrees" : "percent"}`}>
+                <Field layout="row" label={track().name === "tint" ? t("Color") : track().sign === "°" ? t("Value, in degrees") : t("Value, in percent")}>
                   <If
                     when={track().name !== "tint"}
-                    else={<ColorInput label="Color" value={String(key().value)} onChange={(value) => change({ value })} />}
+                    else={<ColorInput label={t("Color")} value={String(key().value)} onChange={(value) => change({ value })} />}
                   >
                     <NumberInput
-                      label="Value"
+                      label={t("Value")}
                       min={track().min}
                       max={track().max}
                       step={track().step}
@@ -383,9 +384,9 @@ function Chosen(props: LanesProps): JSX.Element {
                   </If>
                 </Field>
                 <If when={now().index > 0}>
-                  <Field layout="row" label="At, in seconds">
+                  <Field layout="row" label={t("At, in seconds")}>
                     <NumberInput
-                      label="At, in seconds"
+                      label={t("At, in seconds")}
                       min={0}
                       max={keyframes().duration_ms / 1000}
                       step={0.05}
@@ -393,8 +394,8 @@ function Chosen(props: LanesProps): JSX.Element {
                       onChange={(seconds) => seconds !== null && change({ at: seconds * 1000 })}
                     />
                   </Field>
-                  <Field layout="row" label="Pace up to it">
-                    <Select label="Pace up to it" options={CURVES} value={key().ease} onChange={(ease) => ease !== null && change({ ease })} />
+                  <Field layout="row" label={t("Pace up to it")}>
+                    <Select label={t("Pace up to it")} options={told(CURVES)} value={key().ease} onChange={(ease) => ease !== null && change({ ease })} />
                   </Field>
                 </If>
               </View>

@@ -1,13 +1,14 @@
 import { type JSX, Scroll, Text, View } from "nsh";
 import { Button as Base } from "nsh/base";
 
+import { t, tn } from "../words";
 import { Icon, type IconName } from "./Icon";
 import { RING } from "./surface";
 import { Tooltip } from "./Tooltip";
 
 /** How many of something: `2 scenes`, `1 scene`, `No scenes`. */
 export function counted(count: number, one: string, many = `${one}s`): string {
-  return count === 1 ? `1 ${one}` : `${count === 0 ? "No" : count} ${many}`;
+  return count === 0 ? t(`No ${many}`) : tn(count, `%{count} ${one}`, `%{count} ${many}`);
 }
 
 /** The top of a pane: its name, how many it holds, and its commands at the end. */

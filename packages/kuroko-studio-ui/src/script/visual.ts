@@ -29,6 +29,7 @@ import type { CharacterCard, DocNode, Json, Position, Range } from "../native/ty
 import { settings } from "../settings";
 import type { Studio } from "../studio";
 import { focusNext } from "../ui";
+import { t } from "../words";
 import { firstTest, writeCondition } from "./conditions";
 import { inRow } from "./directives";
 import { glance } from "./glance";
@@ -680,7 +681,7 @@ export class Visual {
     if (!node) return;
     this.#liftedCard = isChip(node);
     const words = this.#liftedCard ? glance(this.studio, written(node)).words : gist(node).slice(0, 80);
-    this.carried.set({ ...page, text: words || "An empty line" });
+    this.carried.set({ ...page, text: words || t("An empty line") });
     this.editor.dragBlock(start, { ...page });
   }
 
@@ -838,7 +839,7 @@ export class Visual {
       const there = row.card && written(this.editor.nodeAt(row.card.start) as DocNode);
       const source = there && inPlaceOf(there, item);
       if (row.card && there && source) {
-        const says = item.kind === "mask" ? `“${glance(this.studio, there).words}” comes with it` : `Instead of “${glance(this.studio, there).words}”`;
+        const says = item.kind === "mask" ? t("“%{words}” comes with it", { words: glance(this.studio, there).words }) : t("Instead of “%{words}”", { words: glance(this.studio, there).words });
         return { into: "card", start: row.card.start, source, says, aim: { ...row.card.frame, around: true } };
       }
       return { into: "between", at: row.at, node, says: this.#comesIn(item), aim: row.bar };
@@ -856,14 +857,14 @@ export class Visual {
       if (item.kind === "variable" && position !== null && this.#inWords(position)) {
         const caret = this.editor.coordsAtPos(position) as Rect | null;
         const aim = caret && { ...caret, x: caret.x - 1, width: 2 };
-        return { into: "words", at: position, tag: `{{${item.key}}}`, says: "Its value, in these words", aim };
+        return { into: "words", at: position, tag: `{{${item.key}}}`, says: t("Its value, in these words"), aim };
       }
       if ((said || block.type === "narration_block") && item.kind === "character") {
-        const face = item.expression === undefined ? "Says this line" : `Says it: ${spaced(item.expression)}`;
+        const face = item.expression === undefined ? t("Says this line") : t("Says it: %{expression}", { expression: spaced(item.expression) });
         return { into: "line", start, item, says: face, aim: { ...frame, around: true } };
       }
       if (said && item.kind === "voice") {
-        return { into: "line", start, item, says: "The voice of this line", aim: { ...frame, around: true } };
+        return { into: "line", start, item, says: t("The voice of this line"), aim: { ...frame, around: true } };
       }
     }
     // Nothing stands before the first part of the scene.
@@ -883,8 +884,8 @@ export class Visual {
 
   /** What something does between two lines, where its name does not say it. */
   #comesIn(item: Item): string | undefined {
-    if (item.kind === "character") return "Comes in here";
-    return item.kind === "variable" ? "Changes here" : undefined;
+    if (item.kind === "character") return t("Comes in here");
+    return item.kind === "variable" ? t("Changes here") : undefined;
   }
 
   /** Writes the block that starts at `start` once more, below it. */

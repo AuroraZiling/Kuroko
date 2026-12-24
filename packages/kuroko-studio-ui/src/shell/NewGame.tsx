@@ -3,6 +3,7 @@ import { follow } from "kuroko-player-ui";
 
 import { pickFolder, taken, usualPlace } from "../files";
 import { Button, Choice, Choose, Dialog, Field, TextInput } from "../ui";
+import { t } from "../words";
 
 /** What the finished story is called. */
 const EXAMPLE = "The Last Lamp on Lantern Hill";
@@ -50,14 +51,14 @@ export function NewGame(props: NewGameProps): JSX.Element {
   );
   const inTheWay = () => full() != null && full() === folder();
   const elsewhere = async () => {
-    const picked = await pickFolder("Where to keep the game", "Choose", place());
+    const picked = await pickFolder(t("Where to keep the game"), t("Choose"), place());
     if (picked !== null) chosen.set(picked);
   };
   return (
     <Dialog
       open={props.asked !== null}
-      title="New game"
-      action="Create"
+      title={t("New game")}
+      action={t("Create")}
       disabled={title().trim() === "" || folder() === null || inTheWay()}
       onConfirm={() => {
         const to = folder();
@@ -69,22 +70,22 @@ export function NewGame(props: NewGameProps): JSX.Element {
       onClose={props.onClose}
     >
       <View class="gap-4">
-        <Field label="Title" hint="It can be another one later.">
-          <TextInput label="Title" autoFocus value={title()} placeholder="The Lighthouse Letters" onInput={title.set} />
+        <Field label={t("Title")} hint={t("It can be another one later.")}>
+          <TextInput label={t("Title")} autoFocus value={title()} placeholder={t("The Lighthouse Letters")} onInput={title.set} />
         </Field>
-        <Field label="Begins with">
-          <Choose label="Begins with" class="flex-row gap-2">
-            <Beginning title="An empty story" hint="One scene, ready to be written." chosen={!starter()} onChoose={() => begin(false)} />
-            <Beginning title="The example" hint="A finished story to play and change." chosen={starter()} onChoose={() => begin(true)} />
+        <Field label={t("Begins with")}>
+          <Choose label={t("Begins with")} class="flex-row gap-2">
+            <Beginning title={t("An empty story")} hint={t("One scene, ready to be written.")} chosen={!starter()} onChoose={() => begin(false)} />
+            <Beginning title={t("The example")} hint={t("A finished story to play and change.")} chosen={starter()} onChoose={() => begin(true)} />
           </Choose>
         </Field>
         <Field
-          label="Kept in"
-          problem={inTheWay() ? "There is a folder of that name with something in it. Take another title, or another folder." : null}
+          label={t("Kept in")}
+          problem={inTheWay() ? t("There is a folder of that name with something in it. Take another title, or another folder.") : null}
         >
           <View class="flex-row items-center gap-3">
             <Text class="min-w-0 flex-1 text-note text-muted-foreground">{folder() ?? ""}</Text>
-            <Button size="sm" icon="folder" onPress={() => void elsewhere()}>Another folder</Button>
+            <Button size="sm" icon="folder" onPress={() => void elsewhere()}>{t("Another folder")}</Button>
           </View>
         </Field>
       </View>

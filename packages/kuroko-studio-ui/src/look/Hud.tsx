@@ -5,13 +5,14 @@ import type { HudItem, HudPosition } from "../native/types";
 import { variableOptions } from "../script/variables";
 import type { Studio } from "../studio";
 import { Button, Empty, Field, IconButton, RING, Section, Sheet, Suggest, Switch, TextInput } from "../ui";
+import { t, told, w } from "../words";
 import { pictureOf } from "./Theme";
 
 const CORNERS: { value: HudPosition; title: string; at: string }[] = [
-  { value: "top-left", title: "Top left", at: "left-2.5 top-2.5" },
-  { value: "top-right", title: "Top right", at: "right-2.5 top-2.5" },
-  { value: "bottom-left", title: "Bottom left", at: "left-2.5 bottom-11" },
-  { value: "bottom-right", title: "Bottom right", at: "right-2.5 bottom-11" },
+  { value: "top-left", title: w("Top left"), at: "left-2.5 top-2.5" },
+  { value: "top-right", title: w("Top right"), at: "right-2.5 top-2.5" },
+  { value: "bottom-left", title: w("Bottom left"), at: "left-2.5 bottom-11" },
+  { value: "bottom-right", title: w("Bottom right"), at: "right-2.5 bottom-11" },
 ];
 
 /** The values that stay in a corner of the screen while the story goes on. */
@@ -38,33 +39,33 @@ export function HudPanel(props: { studio: Studio }): JSX.Element {
         else={
           <Empty
             icon="variable"
-            title="Keep something in sight"
-            hint="Affection, money, the day: a variable can stand in a corner while the story goes on."
+            title={t("Keep something in sight")}
+            hint={t("Affection, money, the day: a variable can stand in a corner while the story goes on.")}
           >
             <If
               when={known().length > 0}
-              else={<Button variant="primary" icon="plus" onPress={() => studio.open("variables")}>Make a variable first</Button>}
+              else={<Button variant="primary" icon="plus" onPress={() => studio.open("variables")}>{t("Make a variable first")}</Button>}
             >
-              <Button variant="primary" icon="plus" onPress={add}>Add a value</Button>
+              <Button variant="primary" icon="plus" onPress={add}>{t("Add a value")}</Button>
             </If>
           </Empty>
         }
       >
         <Section
-          title="Values on screen"
-          hint="A name, and a variable or a calculation with some."
-          actions={<Button size="sm" icon="plus" onPress={add}>Add a value</Button>}
+          title={t("Values on screen")}
+          hint={t("A name, and a variable or a calculation with some.")}
+          actions={<Button size="sm" icon="plus" onPress={add}>{t("Add a value")}</Button>}
         >
           <View class="gap-2">
             <Each of={items()} key="index">
               {(item, index) => (
                 <View class="flex-row items-center gap-1.5">
                   <View class="w-32">
-                    <TextInput label={`Name of value ${index() + 1}`} value={item().label} onChange={(label) => change(index(), { label })} />
+                    <TextInput label={t("Name of value %{index}", { index: index() + 1 })} value={item().label} onChange={(label) => change(index(), { label })} />
                   </View>
                   <Suggest
                     class="flex-1"
-                    label={`Value ${index() + 1}`}
+                    label={t("Value %{index}", { index: index() + 1 })}
                     options={known()}
                     value={item().expr}
                     onChange={(expr) => expr && change(index(), { expr })}
@@ -72,7 +73,7 @@ export function HudPanel(props: { studio: Studio }): JSX.Element {
                   <IconButton
                     size="sm"
                     icon="close"
-                    label={`Take ${item().label} away`}
+                    label={t("Take %{label} away", { label: item().label })}
                     onPress={() => write(items().filter((_, other) => other !== index()))}
                   />
                 </View>
@@ -80,15 +81,15 @@ export function HudPanel(props: { studio: Studio }): JSX.Element {
             </Each>
           </View>
         </Section>
-        <Section title="Where they stand">
+        <Section title={t("Where they stand")}>
           <View class="gap-4">
             <Switch
-              label="Show them"
-              hint="Off, the game keeps them to itself."
+              label={t("Show them")}
+              hint={t("Off, the game keeps them to itself.")}
               checked={hud().enabled}
               onChange={(enabled) => studio.setTheme(["hud", "enabled"], enabled)}
             />
-            <Field layout="row" label="Corner">
+            <Field layout="row" label={t("Corner")}>
               <Corners studio={studio} />
             </Field>
           </View>
@@ -104,13 +105,13 @@ function Corners(props: { studio: Studio }): JSX.Element {
   const hud = () => studio.snapshot().theme.hud;
   const look = () => studio.snapshot().look;
   return (
-    <RadioGroup accessibilityLabel="Corner" class="aspect-video w-80 overflow-hidden rounded-(--radius-card) bg-stage">
+    <RadioGroup accessibilityLabel={t("Corner")} class="aspect-video w-80 overflow-hidden rounded-(--radius-card) bg-stage">
       <If when={pictureOf(studio)}>{(picture) => <Image src={picture()} class="absolute inset-0 object-cover" />}</If>
       <View
         class="absolute inset-x-3 bottom-2 h-7"
         style={{ backgroundColor: look().dialogue_bg, borderRadius: Math.min(look().radius_px / 2, 8) }}
       />
-      <Each of={CORNERS} key={({ value }) => value}>
+      <Each of={told(CORNERS)} key={({ value }) => value}>
         {(corner) => {
           const chosen = () => hud().position === corner().value;
           return (

@@ -5,13 +5,14 @@ import { follow } from "kuroko-player-ui";
 import type { Found } from "../native/types";
 import type { Studio } from "../studio";
 import { complain, Icon, type IconName, POPUP_ROW } from "../ui";
+import { t, w } from "../words";
 
 const KINDS: Record<Found["hit"]["kind"], { icon: IconName; group: string }> = {
-  line: { icon: "speech", group: "Script" },
-  label: { icon: "label", group: "Labels" },
-  character: { icon: "person", group: "Cast" },
-  lore: { icon: "book", group: "Notes" },
-  glossary: { icon: "book", group: "Glossary" },
+  line: { icon: "speech", group: w("Script") },
+  label: { icon: "label", group: w("Labels") },
+  character: { icon: "person", group: w("Cast") },
+  lore: { icon: "book", group: w("Notes") },
+  glossary: { icon: "book", group: w("Glossary") },
 };
 
 /** Finds words in every scene, card and page. */
@@ -28,7 +29,7 @@ export function Finder(props: { studio: Studio; open: boolean; onClose: () => vo
     try {
       found.set(studio.search(words));
     } catch (error) {
-      complain("The search did not work", error);
+      complain(t("The search did not work"), error);
     }
   };
   // It starts empty; what it found stays while it fades away.
@@ -40,7 +41,7 @@ export function Finder(props: { studio: Studio; open: boolean; onClose: () => vo
     <Dialog
       open={props.open}
       animation="fade"
-      accessibilityLabel="Find anything"
+      accessibilityLabel={t("Find anything")}
       onOpenChange={({ open }) => !open && props.onClose()}
       backdropClass="bg-veil"
       class="flex-1 items-center pt-24"
@@ -48,12 +49,12 @@ export function Finder(props: { studio: Studio; open: boolean; onClose: () => vo
     >
       <View class="w-160 overflow-hidden rounded-(--radius-popup) border border-border bg-popover shadow-xl">
         <Command
-          accessibilityLabel="Find anything"
+          accessibilityLabel={t("Find anything")}
           autoFocus
           filterable={false}
-          placeholder="Words of a line, a name, a page"
+          placeholder={t("Words of a line, a name, a page")}
           query={query()}
-          items={found().map(({ hit }, index) => ({ id: `${index}`, label: hit.excerpt || hit.title, group: KINDS[hit.kind].group }))}
+          items={found().map(({ hit }, index) => ({ id: `${index}`, label: hit.excerpt || hit.title, group: t(KINDS[hit.kind].group) }))}
           onQueryChange={(event) => look(event.query)}
           onCancel={props.onClose}
           onSelect={({ id }) => {
@@ -69,7 +70,7 @@ export function Finder(props: { studio: Studio; open: boolean; onClose: () => vo
           itemClass={`${POPUP_ROW} h-11 selected:bg-chosen`}
           empty={
             <Text class="px-4 py-6 text-center text-body text-muted-foreground">
-              {query().trim() === "" ? "Lines, labels, characters and notes show up here." : "Nothing has these words."}
+              {query().trim() === "" ? t("Lines, labels, characters and notes show up here.") : t("Nothing has these words.")}
             </Text>
           }
           renderItem={(item) => (

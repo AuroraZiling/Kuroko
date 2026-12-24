@@ -3,16 +3,17 @@
 import { type StageSnapshot, stageRect } from "kuroko-player-ui";
 
 import type { Point } from "../library/hand";
+import { w } from "../words";
 
 /** Where the script's named places are, from `far_left` to `far_right`. */
 export const PLACES: readonly { name: string; x: number }[] = [
-  { name: "Far left", x: 0.15 },
-  { name: "Left", x: 0.25 },
-  { name: "Center left", x: 0.35 },
-  { name: "Center", x: 0.5 },
-  { name: "Center right", x: 0.65 },
-  { name: "Right", x: 0.75 },
-  { name: "Far right", x: 0.85 },
+  { name: w("Far left"), x: 0.15 },
+  { name: w("Left"), x: 0.25 },
+  { name: w("Center left"), x: 0.35 },
+  { name: w("Center"), x: 0.5 },
+  { name: w("Center right"), x: 0.65 },
+  { name: w("Right"), x: 0.75 },
+  { name: w("Far right"), x: 0.85 },
 ];
 export const SLOTS = PLACES.map(({ x }) => x);
 

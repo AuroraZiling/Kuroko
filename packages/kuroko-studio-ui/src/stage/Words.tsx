@@ -3,6 +3,7 @@ import { Button, Input } from "nsh/base";
 import { follow, FrameContext, type Player, type Retouch } from "kuroko-player-ui";
 
 import { say, RING } from "../ui";
+import { t } from "../words";
 import type { Rehearsal, Words } from "./rehearsal";
 import { EDGE, edge, Tag } from "./Tag";
 
@@ -43,7 +44,7 @@ export class Writing implements Retouch {
     if (this.#words !== null) return;
     const words = this.#rehearsal.words();
     if (words === null) {
-      say({ title: "These words are said somewhere else", detail: "The choice shows the last line before it. Change it in the script." });
+      say({ title: t("These words are said somewhere else"), detail: t("The choice shows the last line before it. Change it in the script.") });
       return;
     }
     this.#words = words;
@@ -138,11 +139,11 @@ function Layer(props: LayerProps): JSX.Element {
                 ref={(view) => {
                   button = view;
                 }}
-                accessibilityLabel="Change the words"
+                accessibilityLabel={t("Change the words")}
                 onPress={() => writing.begin()}
                 class={`group flex-1 cursor-text items-end rounded-(--radius-card) p-1 ${edge(false)} ${RING}`}
               >
-                <Tag label="Type here" />
+                <Tag label={t("Type here")} />
               </Button>
             }
           >
@@ -150,8 +151,8 @@ function Layer(props: LayerProps): JSX.Element {
               class={`flex-1 items-end rounded-(--radius-card) p-1 ${props.inset().bottom > 0 ? "justify-end" : ""} ${edge(true)}`}
             >
               <Input
-                accessibilityLabel="The words"
-                accessibilityHint="Enter keeps them, Escape leaves them as they were"
+                accessibilityLabel={t("The words")}
+                accessibilityHint={t("Enter keeps them, Escape leaves them as they were")}
                 // The words hold tags and names, which are not to be corrected.
                 autoCorrect={false}
                 multiline
@@ -174,7 +175,7 @@ function Layer(props: LayerProps): JSX.Element {
                   lineHeight: theme().dialogue_font_size * theme().line_height * scale(),
                 }}
               />
-              <Tag held wrong={writing.wrong() !== null} label={writing.wrong() ?? "Enter keeps it, Esc leaves it as it was"} />
+              <Tag held wrong={writing.wrong() !== null} label={writing.wrong() ?? t("Enter keeps it, Esc leaves it as it was")} />
             </View>
           </If>
         </View>

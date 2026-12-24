@@ -3,6 +3,7 @@
 import { StudioScript } from "kuroko/studio";
 
 import type { Condition, Snapshot, Test, VariableType } from "../native/types";
+import { t, w } from "../words";
 
 /** A condition as its comparisons; `null` for one that is more than that. */
 export const readCondition = (source: string): Condition | null =>
@@ -23,21 +24,23 @@ export function typeOf(snapshot: Snapshot, variable: string): VariableType | nul
 
 /** The comparisons in words. */
 export const COMPARED: { [op in Test["op"]]: string } = {
-  "==": "is",
-  "!=": "is not",
-  ">": "is more than",
-  ">=": "is at least",
-  "<": "is less than",
-  "<=": "is at most",
+  "==": w("is"),
+  "!=": w("is not"),
+  ">": w("is more than"),
+  ">=": w("is at least"),
+  "<": w("is less than"),
+  "<=": w("is at most"),
 };
 
 /** A condition in words: `affection.rin is at least 2, and read_letter is yes`. */
 export function conditionWords(source: string): string {
   const condition = readCondition(source);
   if (condition === null) return source;
-  const said = (value: string) => (value === "true" ? "yes" : value === "false" ? "no" : value);
-  const words = condition.tests.map(({ variable, op, value }) => `${variable} ${COMPARED[op]} ${said(value)}`);
-  return words.join(condition.any ? ", or " : ", and ");
+  const said = (value: string) => (value === "true" ? t("yes") : value === "false" ? t("no") : value);
+  const words = condition.tests.map(({ variable, op, value }) =>
+    t("%{variable} %{compared} %{value}", { variable, compared: t(COMPARED[op]), value: said(value) }),
+  );
+  return words.join(condition.any ? t(", or ") : t(", and "));
 }
 
 /** What a new comparison is about: the first variable there is. */

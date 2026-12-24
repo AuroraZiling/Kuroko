@@ -4,6 +4,7 @@ import type { Backdrop, StageSnapshot } from "kuroko-player-ui";
 
 import { keyFor, pickAsset } from "../files";
 import { IconButton, Popover, RING, TextInput } from "../ui";
+import { t, told, w } from "../words";
 import { PictureOption } from "./PictureOption";
 import type { Rehearsal } from "./rehearsal";
 import { edge, Tag } from "./Tag";
@@ -16,10 +17,10 @@ export function Scenery(props: { rehearsal: Rehearsal; snapshot: StageSnapshot }
   const now = () => props.snapshot.backdrop;
   // A page of text blurs what is behind it.
   const paged = () => ["nvl", "chat"].includes(props.rehearsal.player()?.view()?.mode ?? "");
-  const name = () => `${now()?.kind === "cg" ? "Event picture" : "Background"}: ${now()?.key ?? "none"}`;
+  const name = () => `${now()?.kind === "cg" ? t("Event picture") : t("Background")}: ${now()?.key ?? "none"}`;
   return (
     <Popover
-      label="Background"
+      label={t("Background")}
       open={open()}
       align="center"
       onOpenChange={open.set}
@@ -27,7 +28,7 @@ export function Scenery(props: { rehearsal: Rehearsal; snapshot: StageSnapshot }
         <View
           role="button"
           accessibilityLabel={name()}
-          accessibilityHint="Changes the picture"
+          accessibilityHint={t("Changes the picture")}
           class={`group absolute inset-0 items-start rounded-(--radius-card) p-1 ${edge(open())} ${RING}`}
         >
           <If when={!paged()}>
@@ -48,8 +49,8 @@ interface Picture {
 }
 
 const KINDS: { kind: Kind; title: string }[] = [
-  { kind: "bg", title: "Backgrounds" },
-  { kind: "cg", title: "Event pictures" },
+  { kind: "bg", title: w("Backgrounds") },
+  { kind: "cg", title: w("Event pictures") },
 ];
 
 /** Every picture that can be there, drawn or still to be. */
@@ -82,17 +83,17 @@ function Pictures(props: { rehearsal: Rehearsal; now: Backdrop | null }): JSX.El
       <View class="flex-row items-center gap-1.5">
         <TextInput
           class="flex-1"
-          label="Find a picture, or name a new one"
+          label={t("Find a picture, or name a new one")}
           icon="search"
-          placeholder="Find, or name a new one"
+          placeholder={t("Find, or name a new one")}
           value={query()}
           onInput={query.set}
         />
-        <IconButton icon="export" label="Import a background" onPress={() => void bring()} />
+        <IconButton icon="export" label={t("Import a background")} onPress={() => void bring()} />
       </View>
       <Scroll class="-mx-1 max-h-72">
         <View class="gap-2 px-1 py-0.5">
-          <Each of={KINDS} key={({ kind }) => kind}>
+          <Each of={told(KINDS)} key={({ kind }) => kind}>
             {(group) => (
               <If when={fitting(group().kind).length > 0}>
                 <View class="gap-1">
@@ -117,14 +118,14 @@ function Pictures(props: { rehearsal: Rehearsal; now: Backdrop | null }): JSX.El
             )}
           </Each>
           <If when={fresh()}>
-            <RadioGroup accessibilityLabel="New" class="gap-1">
-              <Text class="text-note font-medium text-muted-foreground">New, still to be drawn</Text>
+            <RadioGroup accessibilityLabel={t("New")} class="gap-1">
+              <Text class="text-note font-medium text-muted-foreground">{t("New, still to be drawn")}</Text>
               <PictureOption shape="scene" name={wanted()} layers={[]} checked={false} onChoose={() => choose("bg", wanted())} />
             </RadioGroup>
           </If>
         </View>
       </Scroll>
-      <Text class="text-note text-faint">From this line on.</Text>
+      <Text class="text-note text-faint">{t("From this line on.")}</Text>
     </View>
   );
 }

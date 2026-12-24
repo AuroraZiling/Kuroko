@@ -3,6 +3,7 @@ import { Button as Base } from "nsh/base";
 
 import type { Studio } from "../studio";
 import { type Commands, ContextMenu, Icon, IconButton, RING, Row, Tooltip } from "../ui";
+import { t } from "../words";
 import { commandsFor, type Entry, FileDrop, Shelf } from "./Files";
 import { FILES, type Item, lookOf, type PictureKind, type ProgramKind, spaced } from "./items";
 import { Lift, Picture } from "./Lift";
@@ -18,8 +19,8 @@ export function Pictures(props: { studio: Studio }): JSX.Element {
   return (
     <Shelf
       studio={studio}
-      title="Pictures"
-      hint="Drag one to the script or the stage."
+      title={t("Pictures")}
+      hint={t("Drag one to the script or the stage.")}
       kinds={kinds()}
       after={(query) => <Movements studio={studio} query={query()} />}
     >
@@ -60,18 +61,18 @@ function Movements(props: { studio: Studio; query: string }): JSX.Element {
   const words = () => props.query.trim().toLowerCase();
   const names = () => Object.keys(studio.snapshot().animations).filter((name) => `${name} ${spaced(name)}`.toLowerCase().includes(words()));
   const commands = (key: string): Commands => [
-    { label: "Put in at this line", icon: "enter", run: () => studio.hand.put({ kind: "animation", key }) },
-    { label: "Change it…", icon: "move", run: () => studio.motion.open(key) },
+    { label: t("Put in at this line"), icon: "enter", run: () => studio.hand.put({ kind: "animation", key }) },
+    { label: t("Change it…"), icon: "move", run: () => studio.motion.open(key) },
     null,
-    { label: "Remove it", icon: "trash", run: () => studio.remove(`animations/${key}.yaml`, `“${spaced(key)}”`) },
+    { label: t("Remove it"), icon: "trash", run: () => studio.remove(`animations/${key}.yaml`, `“${spaced(key)}”`) },
   ];
   return (
     <If when={names().length > 0 || words() === ""}>
       <View class="rounded-(--radius-card) border border-transparent">
         <View class="h-8 flex-row items-center gap-2 pr-0.5 pl-2">
-          <Text role="header" class="text-note font-semibold text-muted-foreground">Movements</Text>
+          <Text role="header" class="text-note font-semibold text-muted-foreground">{t("Movements")}</Text>
           <Text class="flex-1 text-note text-faint tabular-nums">{names().length || ""}</Text>
-          <IconButton size="sm" icon="plus" label="New movement" onPress={() => studio.making.set("movement")} />
+          <IconButton size="sm" icon="plus" label={t("New movement")} onPress={() => studio.making.set("movement")} />
         </View>
         <View class="gap-0.5 px-1 pb-1">
           <Each of={names()} key={(name) => name}>
@@ -104,7 +105,7 @@ function Tile(props: { studio: Studio; entry: Entry }): JSX.Element {
   const item = (): Item => ({ kind: props.entry.kind, key: props.entry.key });
   const missing = () => props.entry.missing;
   const now = () => hand.scenery()?.kind === props.entry.kind && hand.scenery()?.key === props.entry.key;
-  const label = () => [spaced(props.entry.key), missing() && "still to be made", now() && "on the stage"].filter(Boolean).join(", ");
+  const label = () => [spaced(props.entry.key), missing() && t("still to be made"), now() && t("on the stage")].filter(Boolean).join(", ");
   return (
     <FileDrop
       class="min-w-0 rounded-(--radius-card)"
@@ -115,7 +116,7 @@ function Tile(props: { studio: Studio; entry: Entry }): JSX.Element {
         <Lift studio={studio} item={item()}>
           <Base
             accessibilityLabel={label()}
-            accessibilityHint="Puts it in at this line"
+            accessibilityHint={t("Puts it in at this line")}
             onPress={() => hand.put(item())}
             class={`gap-1 rounded-(--radius-card) p-1 transition-colors duration-120 hover:bg-hover active:bg-press ${RING}`}
           >
@@ -144,7 +145,7 @@ function Tile(props: { studio: Studio; entry: Entry }): JSX.Element {
               {spaced(props.entry.key)}
             </Text>
             <If when={missing()}>
-              <Tooltip label="Still to be made. Drop its file here" placement="right" />
+              <Tooltip label={t("Still to be made. Drop its file here")} placement="right" />
             </If>
           </Base>
         </Lift>

@@ -27,26 +27,53 @@ impl StudioDialogs {
         named(dialog.open_folder().await?)
     }
 
-    /// Asks for a file that can be an asset of `kind`; `null` when the user
-    /// cancels.
-    pub async fn asset(kind: String) -> Result<Option<String>, String> {
+    /// Asks for a file that can be an asset of `kind`, which are `called` so in
+    /// the dialog; `null` when the user cancels.
+    pub async fn asset(
+        kind: String,
+        title: String,
+        button: String,
+        called: String,
+    ) -> Result<Option<String>, String> {
         let kind = AssetKind::named(&kind).ok_or_else(|| format!("no asset is a `{kind}`"))?;
         let known = kind.extensions().iter().copied();
-        let dialog = file_dialog()
-            .title("Import a file")
-            .button_label("Import")
-            .filter(FileFilter::new(known_as(kind), known));
+        let dialog = file_dialog().title(title).button_label(button);
+        let dialog = dialog.filter(FileFilter::new(called, known));
         named(dialog.open_file().await?)
+    }
+
+    /// Asks for a file with one of these extensions; `null` when the user
+    /// cancels.
+    pub async fn open(
+        title: String,
+        button: String,
+        called: String,
+        extensions: Vec<String>,
+    ) -> Result<Option<String>, String> {
+        let dialog = file_dialog().title(title).button_label(button);
+        let dialog = dialog.filter(FileFilter::new(called, extensions));
+        named(dialog.open_file().await?)
+    }
+
+    /// Asks where to write the file `name`; `null` when the user cancels.
+    pub async fn save(title: String, name: String) -> Result<Option<String>, String> {
+        let extension = name.rsplit('.').next().unwrap_or_default().to_owned();
+        let dialog = file_dialog()
+            .title(title)
+            .file_name(name)
+            .filter(FileFilter::new(extension.to_uppercase(), [extension]));
+        named(dialog.save_file().await?)
     }
 
     /// Asks for a text that can be a page of the notes; `null` when the user
     /// cancels.
-    pub async fn text() -> Result<Option<String>, String> {
-        let dialog = file_dialog()
-            .title("Take in a text")
-            .button_label("Take in")
-            .filter(FileFilter::new("Texts", import::TEXTS));
-        named(dialog.open_file().await?)
+    pub async fn text(
+        title: String,
+        button: String,
+        called: String,
+    ) -> Result<Option<String>, String> {
+        let known = import::TEXTS.iter().map(|&known| known.to_owned());
+        Self::open(title, button, called, known.collect()).await
     }
 }
 
@@ -57,21 +84,4 @@ fn named(path: Option<PathBuf>) -> Result<Option<String>, String> {
     let path = path.into_os_string().into_string();
     path.map(Some)
         .map_err(|path| format!("“{}” has a name Studio cannot use", path.display()))
-}
-
-fn known_as(kind: AssetKind) -> &'static str {
-    match kind {
-        AssetKind::Bg
-        | AssetKind::Cg
-        | AssetKind::Sprite
-        | AssetKind::Face
-        | AssetKind::Prop
-        | AssetKind::Mask
-        | AssetKind::Ui => "Pictures",
-        AssetKind::Font => "Fonts",
-        AssetKind::Video => "Videos",
-        AssetKind::Effect | AssetKind::Transition => "Programs in WGSL",
-        AssetKind::Particle => "Kinds of weather",
-        _ => "Sounds",
-    }
 }

@@ -4,6 +4,7 @@ import type { StudioPlaytest } from "kuroko/studio";
 import type { Problem, Range } from "../native/types";
 import type { Studio } from "../studio";
 import { complain, counted, say } from "../ui";
+import { t, tn } from "../words";
 
 type Said =
   | { event: "beat"; anchor: unknown; exact: boolean }
@@ -39,15 +40,15 @@ export class Playtest {
     const caret = studio.caret();
     // The game is read from the disk.
     if (!studio.save()) {
-      say({ kind: "problem", title: "The game was not started", detail: "Some changes could not be saved." });
+      say({ kind: "problem", title: t("The game was not started"), detail: t("Some changes could not be saved.") });
       return;
     }
     this.#unsay();
     const anchor = here && caret ? studio.project.beatAt(caret.file, caret.at.line, caret.at.column) : null;
     await this.stop();
     this.#state.set("preparing");
-    const doing = signal("Studio can be used meanwhile.");
-    const ready = say({ title: "Getting the game's own window ready", detail: doing, lasting: true });
+    const doing = signal(t("Studio can be used meanwhile."));
+    const ready = say({ title: t("Getting the game's own window ready"), detail: doing, lasting: true });
     try {
       const running = await studio.project.playtest(
         (what) => doing.set(what),
@@ -59,7 +60,7 @@ export class Playtest {
         const [first] = errors;
         say({
           kind: "problem",
-          title: `${counted(errors.length, "problem")} to solve before it can be played`,
+          title: tn(errors.length, "%{count} problem to solve before it can be played", "%{count} problems to solve before it can be played"),
           detail: first?.message,
         });
         return;
@@ -69,7 +70,7 @@ export class Playtest {
       if (anchor !== null) running.send({ op: "jump", anchor });
     } catch (error) {
       this.#state.set("off");
-      complain("The game was not started", error);
+      complain(t("The game was not started"), error);
     } finally {
       ready();
     }
@@ -90,9 +91,9 @@ export class Playtest {
     if (this.#state() !== "running" || !(screens || assets)) return;
     this.#unsay();
     this.#unsay = say({
-      title: screens ? "The game's own screens changed" : "Pictures or sounds were replaced",
-      detail: "The game that is running still has the old ones.",
-      action: { label: "Start it anew", run: () => void this.start() },
+      title: screens ? t("The game's own screens changed") : t("Pictures or sounds were replaced"),
+      detail: t("The game that is running still has the old ones."),
+      action: { label: t("Start it anew"), run: () => void this.start() },
     });
   }
 
@@ -122,11 +123,11 @@ export class Playtest {
     if (said.ok) return;
     this.#unsay = say({
       kind: "problem",
-      title: said.code === null ? "The game broke off" : `The game broke off with code ${said.code}`,
-      detail: said.log.at(-1) ?? "Nothing in the Studio was touched.",
+      title: said.code === null ? t("The game broke off") : t("The game broke off with code %{code}", { code: said.code }),
+      detail: said.log.at(-1) ?? t("Nothing in the Studio was touched."),
       action:
         said.log.length > 0
-          ? { label: "Copy what it logged", run: () => void Clipboard.writeText(said.log.join("\n")).catch(() => {}) }
+          ? { label: t("Copy what it logged"), run: () => void Clipboard.writeText(said.log.join("\n")).catch(() => {}) }
           : undefined,
     });
   }

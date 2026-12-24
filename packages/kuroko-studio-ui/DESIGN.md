@@ -272,7 +272,8 @@ game has: `popover`, `popover-foreground`, `faint`, `accent` and `accent-foregro
 Screens are composed from these only: `Button`, `IconButton`, `ButtonFace`, `TextInput`, `NumberInput`, `Slider`,
 `Switch`, `Select`, `Suggest` (one of a list, or what is typed), `ColorInput` (with the colors the game has), `Choose` and
 `Choice` (cards, one of which is taken by how it looks), `Tabs`, `Menu`, `ContextMenu`, `Popover`, `Dialog`, `Tooltip`,
-`Toaster`, and for panels `Heading`, `Section`, `Sheet`, `Field`, `Row`, `Empty`. Each wraps its counterpart in `nsh/base`.
+`Toaster`, and for panels `Heading`, `Section`, `Sheet`, `Field`, `Row`, `Empty`.
+A command of a menu can have commands of its own, one level deep. Each wraps its counterpart in `nsh/base`.
 Icons are one family, drawn on 24 points with a stroke of 1.8 and round ends.
 
 A field shows what changes elsewhere at once, also while the caret is in it. Only what was typed there is not overwritten.
@@ -318,6 +319,7 @@ file's last version stays in `.cache/recovered`.
 | It is held at the edge of the script | The script scrolls, faster nearer to the edge | Same |
 | Somebody's page steps aside | None: the script is there at once | |
 | A sound is listened to | Its sign and its time change at once | Same |
+| Studio's language changes | None: everything is written anew at once | |
 | Somebody is dragged on the stage | They follow the pointer, and hold on to the script's named places | Same |
 | The pointer comes to something on the stage | Its edge and its name fade in, fast | Same |
 | Something on the stage is changed | None: it is there at once | |
@@ -375,6 +377,17 @@ file's last version stays in `.cache/recovered`.
 Ctrl is Command on a Mac. Everything else is also a stop of Tab, and says its name and state to a screen reader.
 
 ## Words
+
+Studio speaks English, Simplified Chinese and Japanese: the computer's language, or the one chosen on the start screen or
+in the game's menu. The words of the player on the stage follow it; the game's own do not.
+
+- The code has the English words, in `t("…")` where they are shown, `tn` for a number of things, and `w` in tables of the
+  code that something shows with `t` later. `words/<language>.json` has the others by the English ones.
+- A sentence is one text with `%{names}` in it. Pieces of a sentence are not joined: elsewhere they stand in another order.
+- `tests/words.test.ts` fails on a text that is not in the tables, on words that go past them, and on what no code uses.
+  `tests/tongues.test.tsx` walks through Studio in Chinese and looks for what is left in English.
+- What the engine finds wrong with a script, and the names of directives in the source, are in English everywhere.
+- Words are longer or shorter elsewhere: what holds them takes their width, and none is cut off.
 
 Buttons say what they do ("Export for Web"), and a message says what happened and what is left to do. A notice goes by
 itself, unless it offers something or says what still goes on: then it stays until it is answered or no longer true. The

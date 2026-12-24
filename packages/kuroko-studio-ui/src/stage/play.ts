@@ -4,10 +4,8 @@ import { DEVICE_LANGUAGES, nativeSound, Player, type Session, speak, STAND_INS }
 import type { Range } from "../native/types";
 import type { Caret, Studio } from "../studio";
 import { complain, say } from "../ui";
+import { language, t } from "../words";
 import { type Anchor, type Native, sessionOf } from "./session";
-
-/** Studio's own words are in English, and so are those of the player's parts in it. */
-export const STUDIO_LANGUAGE = "en";
 
 /**
  * The whole game in Studio's window, in place of everything else: at once, from the edits as they are, and with every
@@ -38,7 +36,7 @@ export class Play {
     studio.settle();
     const { broken } = studio.snapshot();
     if (broken !== null) {
-      say({ kind: "problem", title: "The game cannot be played yet", detail: broken });
+      say({ kind: "problem", title: t("The game cannot be played yet"), detail: broken });
       return;
     }
     const caret = studio.caret();
@@ -68,8 +66,8 @@ export class Play {
     } catch (error) {
       this.#native?.dispose();
       this.#native = null;
-      speak(STUDIO_LANGUAGE);
-      complain("The game was not started", error);
+      speak(language());
+      complain(t("The game was not started"), error);
     }
   }
 
@@ -102,7 +100,7 @@ export class Play {
   async #leave(player: Player, native: Native): Promise<void> {
     this.#native = null;
     this.#player.set(null);
-    speak(STUDIO_LANGUAGE);
+    speak(language());
     player.stopSkip();
     player.dispose();
     await player.leave();

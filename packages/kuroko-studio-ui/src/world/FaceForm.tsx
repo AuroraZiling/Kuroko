@@ -5,22 +5,23 @@ import { layersOf, usualFace } from "../library/faces";
 import type { CharacterCard, FaceCut } from "../native/types";
 import type { Studio } from "../studio";
 import { Field, Slider, Tabs, TextInput } from "../ui";
+import { t, told, w } from "../words";
 
 /** Where the face of somebody who stands usually is. */
 const USUAL: FaceCut = { x: 0.5, y: 0.13, size: 0.22 };
 const KINDS = [
-  { value: "none", label: "None" },
-  { value: "cut", label: "Cut out" },
-  { value: "own", label: "Own pictures" },
+  { value: "none", label: w("None") },
+  { value: "cut", label: w("Cut out") },
+  { value: "own", label: w("Own pictures") },
 ] as const;
 type Kind = (typeof KINDS)[number]["value"];
 
 const PREVIEW = 112;
 const percent = (value: number) => `${Math.round(value * 100)}%`;
 const SLIDERS = [
-  { key: "x", label: "Across", min: 0, max: 1 },
-  { key: "y", label: "Down", min: 0, max: 1 },
-  { key: "size", label: "Size", min: 0.05, max: 1 },
+  { key: "x", label: w("Across"), min: 0, max: 1 },
+  { key: "y", label: w("Down"), min: 0, max: 1 },
+  { key: "size", label: w("Size"), min: 0.05, max: 1 },
 ] as const;
 
 /** A part of how somebody looks, as a square. */
@@ -38,7 +39,7 @@ export function FacePreview(props: { studio: Studio; character: CharacterCard; c
       class="items-center justify-center overflow-hidden rounded-(--radius-card) border border-border bg-track"
       style={{ width: PREVIEW, height: PREVIEW }}
     >
-      <If when={layers().length > 0} else={<Text class="px-2 text-center text-note text-faint">Their picture is still to be made</Text>}>
+      <If when={layers().length > 0} else={<Text class="px-2 text-center text-note text-faint">{t("Their picture is still to be made")}</Text>}>
         <FacePicture layers={layers().map((url) => ({ url }))} cut={props.cut} size={PREVIEW} />
         {props.children}
       </If>
@@ -65,21 +66,21 @@ export function FaceForm(props: { studio: Studio; character: Accessor<CharacterC
   };
   return (
     <View class="gap-3">
-      <Field layout="row" label="Face">
+      <Field layout="row" label={t("Face")}>
         <View class="flex-row">
-          <Tabs label="Face" items={KINDS} value={kind()} onChange={choose} />
+          <Tabs label={t("Face")} items={told(KINDS)} value={kind()} onChange={choose} />
         </View>
       </Field>
       <If when={cut()}>
         {(now) => (
           <View class="flex-row items-center gap-6">
-            <FacePreview studio={studio} character={character()} cut={now()} label="The face as the dialogue box shows it" />
+            <FacePreview studio={studio} character={character()} cut={now()} label={t("The face as the dialogue box shows it")} />
             <View class="min-w-0 flex-1">
-              <Each of={SLIDERS} key={({ key }) => key}>
+              <Each of={told(SLIDERS)} key={({ key }) => key}>
                 {(slider) => (
                   <Field layout="row" label={slider().label}>
                     <Slider
-                      label={`${slider().label}, of the face`}
+                      label={t("%{label}, of the face", { label: slider().label })}
                       min={slider().min}
                       max={slider().max}
                       step={0.01}
@@ -95,8 +96,8 @@ export function FaceForm(props: { studio: Studio; character: Accessor<CharacterC
         )}
       </If>
       <If when={own() !== null}>
-        <Field layout="row" label="Files" hint="{expression} stands for the name of each expression.">
-          <TextInput label="Files of the face" mono value={own() ?? ""} onChange={(path) => path.trim() && set(path.trim())} />
+        <Field layout="row" label={t("Files")} hint={t("{expression} stands for the name of each expression.")}>
+          <TextInput label={t("Files of the face")} mono value={own() ?? ""} onChange={(path) => path.trim() && set(path.trim())} />
         </Field>
       </If>
     </View>

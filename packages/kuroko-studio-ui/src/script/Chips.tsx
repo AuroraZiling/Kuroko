@@ -5,6 +5,7 @@ import type { RichNodeViewProps } from "nsh/base";
 
 import type { Studio } from "../studio";
 import { ContextMenu, Icon, RING, Tooltip } from "../ui";
+import { t } from "../words";
 import { commandsOf } from "./commands";
 import { directiveName, directiveTitle, wordsOf } from "./directives";
 import { glance } from "./glance";
@@ -75,7 +76,7 @@ function Chip(props: ChipProps): JSX.Element {
   const name = () => directiveTitle(directiveName(props.source));
   /** What a directive of the game's own says begins with its name. */
   const words = () => (look().words.startsWith(name()) ? look().words : `${name()}: ${look().words}`);
-  const label = () => [words(), look().missing && "no file yet", look().wrong && "not right"].filter(Boolean).join(", ");
+  const label = () => [words(), look().missing && t("no file yet"), look().wrong && t("not right")].filter(Boolean).join(", ");
   return (
     <View
       class="max-w-full"
@@ -106,7 +107,7 @@ function Chip(props: ChipProps): JSX.Element {
           <Mark studio={studio} source={props.source} selected={selected()} />
           <Text class="truncate shrink text-note text-foreground">{look().words}</Text>
           <If when={visual.carried() === null}>
-            <Tooltip label={look().missing ? `${wordsOf(props.source)}  ·  no file yet` : wordsOf(props.source)} />
+            <Tooltip label={look().missing ? t("%{source}  ·  no file yet", { source: wordsOf(props.source) }) : wordsOf(props.source)} />
           </If>
         </FormBeside>
       </ContextMenu>

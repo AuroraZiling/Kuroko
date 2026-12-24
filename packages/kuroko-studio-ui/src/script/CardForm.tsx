@@ -9,6 +9,7 @@ import type { AssetKind, Card, Field as CardField, Snapshot } from "../native/ty
 import type { Studio } from "../studio";
 import { colorsOf } from "../look/colors";
 import { ColorInput, complain, Field, IconButton, NumberInput, type Option, Select, Suggest, Switch, TextInput } from "../ui";
+import { t, told, w } from "../words";
 import { ConditionInput } from "./ConditionInput";
 import { numberOf, typeOf, unquoted } from "./conditions";
 import { directiveName, fieldTitle, readCard } from "./directives";
@@ -65,14 +66,14 @@ export function CardForm(props: CardFormProps): JSX.Element {
       const next = changes.reduce((source, [key, value]) => setField(source, key, value), props.source);
       if (next !== props.source) props.onChange(next);
     } catch (error) {
-      complain("That does not go there", error);
+      complain(t("That does not go there"), error);
     }
   };
   return (
     <View class="gap-3">
       <If when={problem() !== null}>
-        <Field label="As it is written" problem={problem()}>
-          <TextInput label="As it is written" mono value={props.source} onChange={props.onChange} />
+        <Field label={t("As it is written")} problem={problem()}>
+          <TextInput label={t("As it is written")} mono value={props.source} onChange={props.onChange} />
         </Field>
       </If>
       <If when={directiveName(props.source) === "set" ? card() : null}>
@@ -84,7 +85,7 @@ export function CardForm(props: CardFormProps): JSX.Element {
         </Each>
       </If>
       <If when={card() !== null && card()!.fields.length === 0}>
-        <Text class="text-note text-muted-foreground">There is nothing to choose here.</Text>
+        <Text class="text-note text-muted-foreground">{t("There is nothing to choose here.")}</Text>
       </If>
     </View>
   );
@@ -112,7 +113,7 @@ function Value(props: ValueProps): JSX.Element {
   }
   if (field().key === "condition") {
     return (
-      <ConditionInput studio={props.studio} label="When" value={field().value ?? ""} onChange={(value) => value !== null && props.onChange(value)} />
+      <ConditionInput studio={props.studio} label={t("When")} value={field().value ?? ""} onChange={(value) => value !== null && props.onChange(value)} />
     );
   }
   const expression = () => (kind === "expr" && field().value ? StudioScript.expressionProblem(field().value!) : null);
@@ -139,14 +140,14 @@ function Control(props: ValueProps): JSX.Element {
       const cast = () => snapshot().characters;
       const who = () =>
         cast().find(({ id, name, aliases }) => [id, name, ...aliases].includes(value() ?? ""))?.id ?? value();
-      const everyone = props.card()?.name === "hide" ? [{ value: "all", title: "Everyone" }] : [];
+      const everyone = props.card()?.name === "hide" ? [{ value: "all", title: t("Everyone") }] : [];
       return (
         <Select
           label={label}
           clearable={clearable}
           options={[...everyone, ...cast().map(({ id, name }) => ({ value: id, title: name }))]}
           value={who()}
-          placeholder="Nobody"
+          placeholder={t("Nobody")}
           onChange={change}
         />
       );
@@ -168,10 +169,10 @@ function Control(props: ValueProps): JSX.Element {
           clearable
           options={[
             ...names().map((name) => ({ value: name, title: spaced(name) })),
-            ...said().map(({ value }) => ({ value: `{{${value}}}`, title: value, group: "What a variable says" })),
+            ...said().map(({ value }) => ({ value: `{{${value}}}`, title: value, group: t("What a variable says") })),
           ]}
           value={value()}
-          placeholder="As before"
+          placeholder={t("As before")}
           onChange={change}
         />
       );
@@ -183,7 +184,7 @@ function Control(props: ValueProps): JSX.Element {
           clearable={clearable}
           options={[...named(first.options), ...(first.key === "effect" ? ownOnes(snapshot(), "effect", "particle") : [])]}
           value={value()}
-          placeholder="As usual"
+          placeholder={t("As usual")}
           onChange={change}
         />
       );
@@ -204,13 +205,13 @@ function Control(props: ValueProps): JSX.Element {
               clearable
               options={[...named(first.options), ...(first.key === "transition" ? ownOnes(snapshot(), "transition") : [])]}
               value={now().name}
-              placeholder="As usual"
+              placeholder={t("As usual")}
               onChange={choose}
             />
             <If when={now().name !== null && now().name !== "none"}>
               <NumberInput
                 class="w-22"
-                label={`${label}, in seconds`}
+                label={t("%{label}, in seconds", { label })}
                 min={0}
                 max={60}
                 step={0.1}
@@ -223,7 +224,7 @@ function Control(props: ValueProps): JSX.Element {
           <If when={now().name === "rule"}>
             <AssetSelect
               studio={studio}
-              label="The mask it follows"
+              label={t("The mask it follows")}
               kind="mask"
               value={now().mask}
               onChange={(mask) => mask && change(withTime("rule", now().seconds, mask))}
@@ -239,7 +240,7 @@ function Control(props: ValueProps): JSX.Element {
           clearable={clearable}
           options={subjects(snapshot(), first.camera)}
           value={value()}
-          placeholder="The whole stage"
+          placeholder={t("The whole stage")}
           onChange={change}
         />
       );
@@ -255,11 +256,11 @@ function Control(props: ValueProps): JSX.Element {
             label={label}
             clearable
             options={[
-              { value: "none", title: "None" },
-              { value: "color", title: "A color" },
+              { value: "none", title: t("None") },
+              { value: "color", title: t("A color") },
             ]}
             value={colored() ? "color" : value()}
-            placeholder="As before"
+            placeholder={t("As before")}
             onChange={(next) => change(next === "color" ? "#ffd9b0" : next)}
           />
           <If when={colored()}>
@@ -271,11 +272,11 @@ function Control(props: ValueProps): JSX.Element {
     case "duration":
       return (
         <NumberInput
-          label={`${label}, in seconds`}
+          label={t("%{label}, in seconds", { label })}
           min={0}
           max={3600}
           step={0.1}
-          placeholder="seconds, as usual"
+          placeholder={t("seconds, as usual")}
           value={value() === null ? null : Number.parseFloat(value()!)}
           onChange={(seconds) => (seconds !== null || clearable) && change(seconds === null ? null : `${tidy(seconds)}s`)}
         />
@@ -287,7 +288,7 @@ function Control(props: ValueProps): JSX.Element {
           min={first.min}
           max={first.max}
           step={first.step}
-          placeholder="as usual"
+          placeholder={t("as usual")}
           value={value() === null ? null : Number(value())}
           onChange={(next) => change(next === null ? null : tidy(next))}
         />
@@ -298,11 +299,11 @@ function Control(props: ValueProps): JSX.Element {
           label={label}
           clearable={clearable}
           options={[
-            { value: "true", title: "Yes" },
-            { value: "false", title: "No" },
+            { value: "true", title: t("Yes") },
+            { value: "false", title: t("No") },
           ]}
           value={value()}
-          placeholder="As usual"
+          placeholder={t("As usual")}
           onChange={change}
         />
       );
@@ -313,9 +314,9 @@ function Control(props: ValueProps): JSX.Element {
           <Select
             label={label}
             clearable={clearable}
-            options={[...named(SLOTS), { value: "point", title: "A point" }]}
+            options={[...named(SLOTS), { value: "point", title: t("A point") }]}
             value={at() ? "point" : value()}
-            placeholder={props.card()?.name === "prop" ? "Where it is, or in the middle" : "Side by side with the others"}
+            placeholder={props.card()?.name === "prop" ? t("Where it is, or in the middle") : t("Side by side with the others")}
             onChange={(slot) => change(slot === "point" ? "(0.5, 1)" : slot)}
           />
           <If when={at()}>{(now) => <Point label={label} value={now()} onChange={change} />}</If>
@@ -330,21 +331,21 @@ function Control(props: ValueProps): JSX.Element {
         <View class="flex-row gap-1.5">
           <NumberInput
             class="flex-1"
-            label="How strongly"
+            label={t("How strongly")}
             min={0}
             max={1}
             step={0.1}
-            placeholder="strength"
+            placeholder={t("strength")}
             value={now().name === null ? null : Number(now().name)}
             onChange={(strength) => change(strength === null ? null : withTime(tidy(strength), now().seconds))}
           />
           <NumberInput
             class="flex-1"
-            label="For how many seconds"
+            label={t("For how many seconds")}
             min={0}
             max={60}
             step={0.1}
-            placeholder="seconds"
+            placeholder={t("seconds")}
             value={now().seconds}
             onChange={(seconds) => now().name !== null && change(withTime(now().name!, seconds))}
           />
@@ -363,7 +364,7 @@ function Control(props: ValueProps): JSX.Element {
           label={label}
           options={[
             ...labelOptions(snapshot(), studio.scene()),
-            ...snapshot().calls.map((call) => ({ value: call, title: call, group: "The game's own screens" })),
+            ...snapshot().calls.map((call) => ({ value: call, title: call, group: t("The game's own screens") })),
           ]}
           value={value() ?? ""}
           onChange={change}
@@ -373,7 +374,7 @@ function Control(props: ValueProps): JSX.Element {
       return (
         <TextInput
           label={label}
-          placeholder={first.usual === null ? undefined : `${first.usual}, as usual`}
+          placeholder={first.usual === null ? undefined : t("%{usual}, as usual", { usual: first.usual })}
           value={value() ?? ""}
           onChange={(next) => (next.trim() !== "" || clearable) && change(next.trim() || null)}
         />
@@ -401,10 +402,10 @@ function Control(props: ValueProps): JSX.Element {
 }
 
 const NUMBER_OPS: Option[] = [
-  { value: "+=", title: "Goes up by" },
-  { value: "-=", title: "Goes down by" },
-  { value: "=", title: "Becomes" },
-  { value: "*=", title: "Is multiplied by" },
+  { value: "+=", title: w("Goes up by") },
+  { value: "-=", title: w("Goes down by") },
+  { value: "=", title: w("Becomes") },
+  { value: "*=", title: w("Is multiplied by") },
 ];
 
 interface ChangeProps {
@@ -431,16 +432,16 @@ function Change(props: ChangeProps): JSX.Element {
     props.onChange(["var", variable.trim()], ["op", op], ["value", to]);
   };
   return (
-    <View class="gap-1.5" role="group" accessibilityLabel="What changes">
-      <Suggest label="Variable" options={variableOptions(snapshot())} value={value("var")} onChange={choose} />
+    <View class="gap-1.5" role="group" accessibilityLabel={t("What changes")}>
+      <Suggest label={t("Variable")} options={variableOptions(snapshot())} value={value("var")} onChange={choose} />
       <View class="flex-row gap-1.5">
         <If when={yes()}>
           <Select
             class="flex-1"
-            label="Becomes"
+            label={t("Becomes")}
             options={[
-              { value: "true", title: "Becomes yes" },
-              { value: "false", title: "Becomes no" },
+              { value: "true", title: t("Becomes yes") },
+              { value: "false", title: t("Becomes no") },
             ]}
             value={value("value")}
             onChange={(next) => next !== null && props.onChange(["value", next])}
@@ -449,15 +450,15 @@ function Change(props: ChangeProps): JSX.Element {
         <If when={!yes()}>
           <Select
             class="flex-1"
-            label="How"
-            options={type() === "string" && value("op") === "=" ? NUMBER_OPS.filter(({ value }) => value === "=") : NUMBER_OPS}
+            label={t("How")}
+            options={type() === "string" && value("op") === "=" ? told(NUMBER_OPS.filter(({ value }) => value === "=")) : told(NUMBER_OPS)}
             value={value("op")}
             onChange={(op) => op !== null && props.onChange(["op", op])}
           />
           <If when={number() !== null}>
             <NumberInput
               class="flex-1"
-              label="Value"
+              label={t("Value")}
               value={number()}
               onChange={(next) => next !== null && props.onChange(["value", tidy(next)])}
             />
@@ -465,7 +466,7 @@ function Change(props: ChangeProps): JSX.Element {
           <If when={words() !== null}>
             <TextInput
               class="flex-1"
-              label="Value"
+              label={t("Value")}
               value={words()!}
               onChange={(next) => props.onChange(["value", JSON.stringify(next)])}
             />
@@ -473,7 +474,7 @@ function Change(props: ChangeProps): JSX.Element {
           <If when={number() === null && words() === null}>
             <TextInput
               class="flex-1"
-              label="Value"
+              label={t("Value")}
               mono
               value={value("value")}
               onChange={(next) => next.trim() !== "" && props.onChange(["value", next.trim()])}
@@ -495,21 +496,21 @@ function Point(props
     <View class="flex-row gap-1.5">
       <NumberInput
         class="flex-1"
-        label={`${props.label}, across`}
+        label={t("%{label}, across", { label: props.label })}
         min={-1}
         max={2}
         step={0.01}
-        placeholder="across"
+        placeholder={t("across")}
         value={props.value?.[0] ?? null}
         onChange={(x) => x !== null && set(x, props.value?.[1] ?? 0)}
       />
       <NumberInput
         class="flex-1"
-        label={`${props.label}, down`}
+        label={t("%{label}, down", { label: props.label })}
         min={-1}
         max={2}
         step={0.01}
-        placeholder="down"
+        placeholder={t("down")}
         value={props.value?.[1] ?? null}
         onChange={(y) => y !== null && set(props.value?.[0] ?? 0, y)}
       />
@@ -519,15 +520,15 @@ function Point(props
 
 /** What of these kinds the game brings itself. */
 const ownOnes = ({ assets }: Snapshot, ...kinds: AssetKind[]): Option[] =>
-  assets.flatMap(({ kind, key }) => (kind !== null && kinds.includes(kind) ? [{ value: key, title: words(key), group: "The game's own" }] : []));
+  assets.flatMap(({ kind, key }) => (kind !== null && kinds.includes(kind) ? [{ value: key, title: words(key), group: t("The game's own") }] : []));
 
 /** What moves by itself, who that is, and how else they may be: the props among them are those of the script. */
 function subjects({ assets, characters, unresolved }: Snapshot, camera: boolean): Option[] {
   const things = [...assets, ...unresolved].filter(({ kind }) => kind === "prop");
   return [
-    ...(camera ? [{ value: "camera", title: "The camera" }] : []),
-    ...characters.map(({ id, name }) => ({ value: id, title: name, group: "People" })),
-    ...things.map(({ key }) => ({ value: `prop:${key}`, title: spaced(key), group: "Props" })),
+    ...(camera ? [{ value: "camera", title: t("The camera") }] : []),
+    ...characters.map(({ id, name }) => ({ value: id, title: name, group: t("People") })),
+    ...things.map(({ key }) => ({ value: `prop:${key}`, title: spaced(key), group: t("Props") })),
   ];
 }
 
@@ -538,7 +539,7 @@ function MovementSelect(props: { studio: Studio; label: string; value: string | 
   const known = () => names().includes(props.value ?? "");
   const work = () => {
     if (known()) return studio.motion.open(props.value!, props.who);
-    const made = studio.addAnimation(props.value === null || props.value === "stop" ? "movement" : props.value, props.who);
+    const made = studio.addAnimation(props.value === null || props.value === "stop" ? t("movement") : props.value, props.who);
     if (made !== null) props.onChange(made);
   };
   return (
@@ -546,11 +547,11 @@ function MovementSelect(props: { studio: Studio; label: string; value: string | 
       <Suggest
         class="flex-1"
         label={props.label}
-        options={[...names().map((name) => ({ value: name, title: spaced(name) })), { value: "stop", title: "Stands still", group: "What repeats, ends" }]}
+        options={[...names().map((name) => ({ value: name, title: spaced(name) })), { value: "stop", title: t("Stands still"), group: t("What repeats, ends") }]}
         value={props.value ?? ""}
         onChange={(value) => value !== null && value !== "" && props.onChange(value)}
       />
-      <IconButton icon={known() ? "move" : "plus"} label={known() ? "Change this movement" : "Make this movement"} onPress={work} />
+      <IconButton icon={known() ? "move" : "plus"} label={known() ? t("Change this movement") : t("Make this movement")} onPress={work} />
     </View>
   );
 }
@@ -560,8 +561,8 @@ function assetOptions({ assets, unresolved }: Snapshot, kind: AssetKind): Option
   const there = assets.filter((asset) => asset.kind === kind);
   const missing = unresolved.filter((asset) => asset.kind === kind);
   return [
-    ...there.map(({ key }) => ({ value: key, title: key, group: "In the game" })),
-    ...missing.map(({ key }) => ({ value: key, title: key, group: "Still to be made" })),
+    ...there.map(({ key }) => ({ value: key, title: key, group: t("In the game") })),
+    ...missing.map(({ key }) => ({ value: key, title: key, group: t("Still to be made") })),
   ];
 }
 
@@ -595,7 +596,7 @@ export function AssetSelect(props: AssetSelectProps): JSX.Element {
         placeholder={props.placeholder}
         onChange={props.onChange}
       />
-      <IconButton icon="export" label={`Import a file for ${props.value ?? "it"}`} onPress={() => void bring()} />
+      <IconButton icon="export" label={props.value ? t("Import a file for %{key}", { key: props.value }) : t("Import a file for it")} onPress={() => void bring()} />
     </View>
   );
 }
@@ -617,10 +618,10 @@ export function ExpressionSelect(props: ExpressionSelectProps): JSX.Element {
   };
   return (
     <Suggest
-      label="Expression"
+      label={t("Expression")}
       options={options()}
       value={props.value ?? ""}
-      placeholder="as before"
+      placeholder={t("as before")}
       onChange={props.onChange}
     />
   );

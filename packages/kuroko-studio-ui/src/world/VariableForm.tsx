@@ -5,6 +5,7 @@ import type { Json, Snapshot, VariableDecl, VariableType } from "../native/types
 import { usesOf } from "../script/variables";
 import type { Studio } from "../studio";
 import { Dialog, Field, IconButton, RING, Select, Switch, TextInput } from "../ui";
+import { t, told, w } from "../words";
 
 export interface Variable {
   /** As scripts write it. */
@@ -18,11 +19,11 @@ export interface Variable {
 }
 
 export const TYPES: { value: VariableType; title: string; first: Json }[] = [
-  { value: "int", title: "Whole number", first: 0 },
-  { value: "float", title: "Number", first: 0 },
-  { value: "bool", title: "Yes or no", first: false },
-  { value: "string", title: "Text", first: "" },
-  { value: "list", title: "List", first: [] },
+  { value: "int", title: w("Whole number"), first: 0 },
+  { value: "float", title: w("Number"), first: 0 },
+  { value: "bool", title: w("Yes or no"), first: false },
+  { value: "string", title: w("Text"), first: "" },
+  { value: "list", title: w("List"), first: [] },
 ];
 
 /** Reads what was typed as a value of `type`; `undefined` when it is none. */
@@ -81,8 +82,8 @@ function Fields(props: FormProps & { was: Variable | null }): JSX.Element {
   const path = () => (kept() ? `persistent.${name().trim()}` : name().trim());
   const problem = () => {
     if (name().trim() === "") return null;
-    if (!NAME.test(name().trim())) return "Letters, digits and _ only, with dots between parts.";
-    if (path() !== was?.path && props.taken.includes(path())) return "There is one of this name already.";
+    if (!NAME.test(name().trim())) return t("Letters, digits and _ only, with dots between parts.");
+    if (path() !== was?.path && props.taken.includes(path())) return t("There is one of this name already.");
     return null;
   };
   const value = () => readValue(type(), text());
@@ -110,29 +111,29 @@ function Fields(props: FormProps & { was: Variable | null }): JSX.Element {
   return (
     <Dialog
       open
-      title={was ? was.path : "New variable"}
-      action={was ? "Save" : "Create"}
+      title={was ? was.path : t("New variable")}
+      action={was ? t("Save") : t("Create")}
       disabled={name().trim() === "" || problem() !== null || value() === undefined}
       onClose={props.onClose}
       onConfirm={save}
     >
       <View class="gap-4">
-        <Field label="Name" problem={problem()} hint={was && was.uses > 0 && path() !== was.path ? "The new name is not written into the scenes that use it." : undefined}>
-          <TextInput label="Name" autoFocus={!was} mono value={name()} placeholder="affection.rin" onInput={name.set} />
+        <Field label={t("Name")} problem={problem()} hint={was && was.uses > 0 && path() !== was.path ? t("The new name is not written into the scenes that use it.") : undefined}>
+          <TextInput label={t("Name")} autoFocus={!was} mono value={name()} placeholder="affection.rin" onInput={name.set} />
         </Field>
-        <Field label="Type">
-          <Select label="Type" options={TYPES} value={type()} onChange={change} />
+        <Field label={t("Type")}>
+          <Select label={t("Type")} options={told(TYPES)} value={type()} onChange={change} />
         </Field>
-        <Field label="Starts as" problem={value() === undefined ? `Not a value of this type${type() === "list" ? ': write it as ["a", 1]' : ""}.` : null}>
+        <Field label={t("Starts as")} problem={value() === undefined ? (type() === "list" ? t("Not a value of this type: write it as [\"a\", 1].") : t("Not a value of this type.")) : null}>
           <If
             when={type() === "bool"}
-            else={<TextInput label="Starts as" mono value={text()} invalid={value() === undefined} onInput={text.set} />}
+            else={<TextInput label={t("Starts as")} mono value={text()} invalid={value() === undefined} onInput={text.set} />}
           >
             <Select
-              label="Starts as"
+              label={t("Starts as")}
               options={[
-                { value: "false", title: "No" },
-                { value: "true", title: "Yes" },
+                { value: "false", title: t("No") },
+                { value: "true", title: t("Yes") },
               ]}
               value={text()}
               onChange={(next) => next !== null && text.set(next)}
@@ -140,20 +141,20 @@ function Fields(props: FormProps & { was: Variable | null }): JSX.Element {
           </If>
         </Field>
         <Switch
-          label="Lasts across games"
-          hint={`Scripts write it as persistent.${name().trim() || "name"}.`}
+          label={t("Lasts across games")}
+          hint={t("Scripts write it as persistent.%{name}.", { name: name().trim() || t("name") })}
           checked={kept()}
           onChange={kept.set}
         />
         <If when={uses.length > 0}>
           <View class="gap-1">
-            <Text class="text-note font-medium text-muted-foreground">Where it is used</Text>
+            <Text class="text-note font-medium text-muted-foreground">{t("Where it is used")}</Text>
             <Scroll class="-mx-1 max-h-44">
               <View class="px-1 py-0.5">
                 <Each of={uses} key={({ file, line }) => `${file}:${line}`}>
                   {(use) => (
                     <Base
-                      accessibilityLabel={`${use().scene}, line ${use().line + 1}: ${use().words}`}
+                      accessibilityLabel={t("%{scene}, line %{line}: %{words}", { scene: use().scene, line: use().line + 1, words: use().words })}
                       onPress={() => {
                         props.onClose();
                         studio.go(use().file, { line: use().line, column: 0 });
@@ -171,7 +172,7 @@ function Fields(props: FormProps & { was: Variable | null }): JSX.Element {
         </If>
         <If when={was}>
           <View class="flex-row">
-            <IconButton icon="trash" variant="danger" label="Remove this variable" onPress={remove} />
+            <IconButton icon="trash" variant="danger" label={t("Remove this variable")} onPress={remove} />
           </View>
         </If>
       </View>

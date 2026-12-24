@@ -2,6 +2,7 @@ import type { JSX } from "nsh";
 
 import type { Studio } from "../studio";
 import { Button, Empty } from "../ui";
+import { t } from "../words";
 import { Character } from "./Character";
 import { Page } from "./Page";
 
@@ -15,8 +16,8 @@ export function CastPage(props: { studio: Studio }): JSX.Element {
         {(character) => <Character studio={studio} character={character} />}
       </Each>
       <If when={open().length === 0}>
-        <Empty icon="person" title="Who is in the story?" hint="A character has a name, a color, and the pictures of their expressions.">
-          <Button variant="primary" icon="plus" onPress={() => studio.making.set("character")}>New character</Button>
+        <Empty icon="person" title={t("Who is in the story?")} hint={t("A character has a name, a color, and the pictures of their expressions.")}>
+          <Button variant="primary" icon="plus" onPress={() => studio.making.set("character")}>{t("New character")}</Button>
         </Empty>
       </If>
     </>
@@ -33,8 +34,8 @@ export function NotesPage(props: { studio: Studio }): JSX.Element {
         {(page) => <Page studio={studio} file={page().file} />}
       </Each>
       <If when={open().length === 0}>
-        <Empty icon="book" title="Keep notes on the story" hint="Places, rules, history: whatever has to stay the same. Players never see them.">
-          <Button variant="primary" icon="plus" onPress={() => studio.making.set("page")}>New page</Button>
+        <Empty icon="book" title={t("Keep notes on the story")} hint={t("Places, rules, history: whatever has to stay the same. Players never see them.")}>
+          <Button variant="primary" icon="plus" onPress={() => studio.making.set("page")}>{t("New page")}</Button>
         </Empty>
       </If>
     </>

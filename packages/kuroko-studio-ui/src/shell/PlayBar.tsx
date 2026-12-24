@@ -2,6 +2,7 @@ import { type JSX, keymap, Text, View } from "nsh";
 import { TitleBar } from "nsh/base";
 
 import { Button } from "../ui";
+import { t } from "../words";
 
 export interface PlayBarProps {
   /** The game's. */
@@ -18,7 +19,7 @@ export function PlayBar(props: PlayBarProps): JSX.Element {
     <TitleBar class="h-12 flex-row items-center gap-3 bg-popover font-[family-name:sans-serif]">
       <View class="flex-1 flex-row items-center gap-2 pl-2">
         <Button variant="primary" size="sm" icon="previous" onPress={props.onStop}>
-          Back to Studio
+          {t("Back to Studio")}
         </Button>
         <Text class="text-note text-faint">{keymap.label("shift+f5")}</Text>
       </View>

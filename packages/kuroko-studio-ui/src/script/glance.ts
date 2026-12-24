@@ -5,6 +5,7 @@ import type { Studio } from "../studio";
 import type { IconName } from "../ui";
 import { layersOf, usualFace } from "../library/faces";
 import { fits, spaced } from "../library/items";
+import { t, w } from "../words";
 import { conditionWords, unquoted } from "./conditions";
 import { calledLabel, directiveTitle, readCard, sourceIcon } from "./directives";
 
@@ -42,19 +43,19 @@ function change(value: (key: string) => string): string {
   if (op === "+=") return `${name} +${to}`;
   if (op === "-=") return `${name} −${to}`;
   if (op === "*=") return `${name} × ${to}`;
-  if (to === "true" || to === "false") return `${name}: ${to === "true" ? "yes" : "no"}`;
+  if (to === "true" || to === "false") return `${name}: ${to === "true" ? t("yes") : t("no")}`;
   return `${name}: ${unquoted(to) ?? to}`;
 }
 
-const STOPPED: { [channel: string]: string } = { bgm: "music", bgs: "ambience", voice: "voice", all: "all sound" };
-const MODES: { [mode: string]: string } = { adv: "text in a box", nvl: "text on a page", nvl_clear: "a new page", bubble: "speech bubbles", chat: "messages on a phone" };
+const STOPPED: { [channel: string]: string } = { bgm: w("music"), bgs: w("ambience"), voice: w("voice"), all: w("all sound") };
+const MODES: { [mode: string]: string } = { adv: w("text in a box"), nvl: w("text on a page"), nvl_clear: w("a new page"), bubble: w("speech bubbles"), chat: w("messages on a phone") };
 
 function wordsOf(studio: Studio, card: Card): string {
   const value = (key: string) => card.fields.find((field) => field.key === key)?.value ?? "";
   const on = (key: string) => value(key) === "true";
-  const who = () => (value("character") === "all" ? "Everyone" : (characterOf(studio, value("character"))?.name ?? value("character")));
+  const who = () => (value("character") === "all" ? t("Everyone") : (characterOf(studio, value("character"))?.name ?? value("character")));
   const what = (subject: string) => {
-    if (subject === "camera") return "Camera";
+    if (subject === "camera") return t("Camera");
     return subject.startsWith("prop:") ? spaced(subject.slice("prop:".length)) : (characterOf(studio, subject)?.name ?? subject);
   };
   const some = (...parts: string[]) => parts.filter((part) => part !== "").join(" ");
@@ -65,45 +66,45 @@ function wordsOf(studio: Studio, card: Card): string {
     }
     case "prop":
       if (!on("clear")) return spaced(value("key"));
-      return value("key") === "all" ? "every prop leaves" : `${spaced(value("key"))} leaves`;
+      return value("key") === "all" ? t("every prop leaves") : t("%{name} leaves", { name: spaced(value("key")) });
     case "move":
-      return some(who(), value("at") === "" ? "" : `to ${value("at").startsWith("(") ? "a point" : spaced(value("at"))}`);
+      return some(who(), value("at") === "" ? "" : t("to %{place}", { place: value("at").startsWith("(") ? t("a point") : spaced(value("at")) }));
     case "hide":
-      return value("character") === "all" ? "everyone leaves" : `${who()} leaves`;
+      return value("character") === "all" ? t("everyone leaves") : t("%{name} leaves", { name: who() });
     case "camera": {
-      if (on("reset")) return "camera back";
+      if (on("reset")) return t("camera back");
       const parts = [
-        value("zoom") && `zoom ${value("zoom")}`,
-        value("pan") && "pan",
-        value("shake") && "shake",
+        value("zoom") && t("zoom %{zoom}", { zoom: value("zoom") }),
+        value("pan") && t("pan"),
+        value("shake") && t("shake"),
       ].filter(Boolean);
-      return parts.join(", ") || "camera";
+      return parts.join(", ") || t("camera");
     }
     case "animate":
-      return value("animation") === "stop" ? `${what(value("on"))} stands still` : `${what(value("on"))}: ${spaced(value("animation"))}`;
+      return value("animation") === "stop" ? t("%{what} stands still", { what: what(value("on")) }) : `${what(value("on"))}: ${spaced(value("animation"))}`;
     case "fx": {
-      const where = value("on") === "" ? "" : `on ${what(value("on"))}`;
-      return some(spaced(value("effect")), where, on("clear") ? "off" : "");
+      const where = value("on") === "" ? "" : t("on %{what}", { what: what(value("on")) });
+      return some(spaced(value("effect")), where, on("clear") ? t("off") : "");
     }
     case "stop": {
       const [channel = "", name] = value("target").split(":");
-      return some(name ? spaced(name) : (STOPPED[channel] ?? channel), "off");
+      return some(name ? spaced(name) : t(STOPPED[channel] ?? channel), t("off"));
     }
     case "bgs":
       return spaced(value("key"));
     case "mode":
-      return MODES[value("mode")] ?? value("mode");
+      return t(MODES[value("mode")] ?? value("mode"));
     case "hud":
-      return value("visible") === "show" ? "HUD on" : "HUD off";
+      return value("visible") === "show" ? t("HUD on") : t("HUD off");
     case "wait":
-      return `wait ${value("duration")}`;
+      return t("wait %{duration}", { duration: value("duration") });
     case "set":
     case "local":
       return change(value);
     case "random":
-      return `${value("var")}: ${value("low")} to ${value("high")}, by chance`;
+      return t("%{var}: %{low} to %{high}, by chance", { var: value("var"), low: value("low"), high: value("high") });
     case "return":
-      return value("value") ? `back with ${value("value")}` : "back";
+      return value("value") ? t("back with %{value}", { value: value("value") }) : t("back");
     case "call": {
       if (value("target").includes("#")) return labelTitle(studio, value("target")).title;
       const target = value("target").replace(/^\w+:/, "");

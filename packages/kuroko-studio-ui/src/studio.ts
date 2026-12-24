@@ -11,6 +11,7 @@ import { Motion } from "./motion/motion";
 import { takeDirectives } from "./native/script";
 import type { AssetKind, Changes, CharacterCard, Flow, Found, Json, Position, Saved, SceneInfo, Snapshot } from "./native/types";
 import { complain, focusNext, say } from "./ui";
+import { t } from "./words";
 
 /** The two ways to look at the story: line by line beside the stage, or as a map. */
 export type View = "write" | "map";
@@ -109,11 +110,11 @@ export class Studio {
     this.page = signal([...lore, ...snapshot.glossary][0]?.file ?? null);
     const restored = project.restored();
     if (restored.length > 0) {
-      say({ title: "Unsaved edits are back", detail: `Studio ended before they were saved: ${restored.join(", ")}` });
+      say({ title: t("Unsaved edits are back"), detail: t("Studio ended before they were saved: %{restored}", { restored: restored.join(", ") }) });
     }
     void project
       .follow((changes) => this.#take(changes as unknown as Changes))
-      .catch((error: unknown) => complain("Changes made by other programs are not noticed", error));
+      .catch((error: unknown) => complain(t("Changes made by other programs are not noticed"), error));
   }
 
   get snapshot(): Accessor<Snapshot> {
@@ -195,7 +196,7 @@ export class Studio {
         // From here on the project keeps the two apart.
         buffer.version = this.project.version(buffer.file) ?? buffer.version;
       } catch (error) {
-        complain(`${buffer.file} was not changed`, error);
+        complain(t("%{file} was not changed", { file: buffer.file }), error);
       }
     }
     // Collecting may have asked for another round.
@@ -210,7 +211,7 @@ export class Studio {
     const unsaved = this.#snapshot().unsaved;
     if (file === undefined ? unsaved.length === 0 : !unsaved.includes(file)) return true;
     const { conflicts, errors } = this.project.save(file) as unknown as Saved;
-    for (const error of errors) complain("Not saved", error);
+    for (const error of errors) complain(t("Not saved"), error);
     this.#refresh();
     return conflicts.length === 0 && errors.length === 0;
   }
@@ -218,7 +219,7 @@ export class Studio {
   /** Settles a file that another program changed too. */
   resolve(file: string, mine: boolean): void {
     this.settle();
-    this.#do(`${file} was not settled`, () => this.project.resolve(file, mine));
+    this.#do(t("%{file} was not settled", { file }), () => this.project.resolve(file, mine));
     this.#reread([file]);
   }
 
@@ -236,7 +237,7 @@ export class Studio {
   /** Writes a tag into the line at the caret. */
   type(tag: string): void {
     if (this.#editing?.type?.(tag)) return;
-    say({ title: "The caret is in no line", detail: "Press into the words where it is to be, or drag it there." });
+    say({ title: t("The caret is in no line"), detail: t("Press into the words where it is to be, or drag it there.") });
   }
 
   /** `editor` is the one in view. Returns what ends that. */
@@ -311,33 +312,33 @@ export class Studio {
   }
 
   setCharacter(id: string, path: readonly string[], value: Json): void {
-    this.#do("The card was not changed", () => this.project.setCharacter(id, [...path], value));
+    this.#do(t("The card was not changed"), () => this.project.setCharacter(id, [...path], value));
     this.#reread([`characters/${id}.yaml`]);
   }
 
   setManifest(path: readonly string[], value: Json): boolean {
-    const done = this.#do("kuroko.json was not changed", () => this.project.setManifest([...path], value));
+    const done = this.#do(t("kuroko.json was not changed"), () => this.project.setManifest([...path], value));
     this.#reread(["kuroko.json"]);
     return done;
   }
 
   setTheme(path: readonly string[], value: Json): void {
-    this.#do("The theme was not changed", () => this.project.setTheme([...path], value));
+    this.#do(t("The theme was not changed"), () => this.project.setTheme([...path], value));
     this.#reread(["theme.json"]);
   }
 
   addScene(title: string): void {
-    this.#do("The scene was not made", () => this.openScene(this.project.addScene(title)));
+    this.#do(t("The scene was not made"), () => this.openScene(this.project.addScene(title)));
   }
 
   addCharacter(name: string, color: string): void {
-    this.#do("The character was not made", () => this.openPerson(this.project.addCharacter(name, color)));
+    this.#do(t("The character was not made"), () => this.openPerson(this.project.addCharacter(name, color)));
   }
 
   /** Makes a movement and opens it; its name, or `null` where that failed. */
   addAnimation(title: string, who: string | null = null): string | null {
     let name: string | null = null;
-    this.#do("The movement was not made", () => {
+    this.#do(t("The movement was not made"), () => {
       name = this.project.addAnimation(title);
     });
     if (name !== null) this.motion.open(name, who);
@@ -346,7 +347,7 @@ export class Studio {
 
   /** Writes a movement into its file. Whether it could be. */
   setAnimation(name: string, keyframes: Keyframes): boolean {
-    const done = this.#do("The movement was not changed", () => this.project.setAnimation(name, keyframes as unknown as Json));
+    const done = this.#do(t("The movement was not changed"), () => this.project.setAnimation(name, keyframes as unknown as Json));
     this.#reread([`animations/${name}.yaml`]);
     return done;
   }
@@ -361,7 +362,7 @@ export class Studio {
   }
 
   #write(add: () => string): void {
-    this.#do("The page was not made", () => {
+    this.#do(t("The page was not made"), () => {
       const id = add();
       this.open("notes");
       this.page.set(id);
@@ -374,7 +375,7 @@ export class Studio {
   /** Takes texts of the writer's into the notes, and opens the last one. */
   importPages(files: readonly string[]): void {
     for (const from of files) {
-      this.#do("The page was not taken in", () => {
+      this.#do(t("The page was not taken in"), () => {
         this.open("notes");
         this.page.set(this.project.importPage(from));
       });
@@ -384,21 +385,22 @@ export class Studio {
   /** Takes a file out of the game, with a way back. */
   remove(file: string, name: string): void {
     const text = this.project.text(file);
-    const done = this.#do(`${name} was not removed`, () => this.project.remove(file));
+    const done = this.#do(t("%{name} was not removed", { name }), () => this.project.remove(file));
     if (!done) return;
     this.#buffers.delete(file);
-    say({ title: `${name} was removed`, detail: text === null ? undefined : "A copy stays in .cache/recovered." });
+    say({ title: t("%{name} was removed", { name }), detail: text === null ? undefined : t("A copy stays in .cache/recovered.") });
   }
+
 
   /** Copies a file into the game as the asset `key`; its place there. */
   importAsset(kind: AssetKind, key: string | null, from: string): string | null {
     let file: string | null = null;
     const { assets } = this.#snapshot();
-    this.#do("The file was not imported", () => {
+    this.#do(t("The file was not imported"), () => {
       file = this.project.importAsset(kind, key, from);
     });
     if (file === null) return null;
-    say({ kind: "done", title: "Imported", detail: file });
+    say({ kind: "done", title: t("Imported"), detail: file });
     if (assets.some((asset) => asset.file === file)) this.onDisk([file]);
     return file;
   }
@@ -406,17 +408,17 @@ export class Studio {
   /** Takes the file of an asset out of the game, with a way back. */
   removeAsset(kind: AssetKind, key: string, name: string): void {
     let kept: string | null = null;
-    this.#do(`${name} was not removed`, () => {
+    this.#do(t("%{name} was not removed", { name }), () => {
       kept = this.project.removeAsset(kind, key);
     });
     const from = kept as string | null;
     if (from === null) return;
-    say({ title: `${name} was removed`, action: { label: "Put it back", run: () => void this.importAsset(kind, key, from) } });
+    say({ title: t("%{name} was removed", { name }), action: { label: t("Put it back"), run: () => void this.importAsset(kind, key, from) } });
   }
 
   /** `dress` is what they wear and how they stand on the picture: the first of each where it says nothing. */
   importExpression(id: string, expression: string, from: string, dress: Dress = {}): void {
-    this.#do("The picture was not imported", () =>
+    this.#do(t("The picture was not imported"), () =>
       this.project.importExpression(id, expression, from, dress.outfit ?? null, dress.pose ?? null),
     );
     this.#reread([`characters/${id}.yaml`]);
@@ -436,7 +438,7 @@ export class Studio {
     try {
       this.project.arrange(moved as unknown as Json);
     } catch (error) {
-      complain("The arrangement was not kept", error);
+      complain(t("The arrangement was not kept"), error);
     }
     this.#arranged.update((times) => times + 1);
   }
@@ -502,23 +504,23 @@ export class Studio {
   /** Shows a place, whatever kind of file it is in. */
   go(file: string, at: Position = { line: 0, column: 0 }): void {
     if (file.startsWith("locales/")) {
-      say({ title: "Translations are edited outside Studio", detail: `${file}, line ${at.line + 1}` });
+      say({ title: t("This file is edited outside Studio"), detail: t("%{file}, line %{line}", { file, line: at.line + 1 }) });
       return;
     }
     if (file === "directives.yaml") {
-      say({ title: "The game's own directives are edited outside Studio", detail: `${file}, line ${at.line + 1}` });
+      say({ title: t("The game's own directives are edited outside Studio"), detail: t("%{file}, line %{line}", { file, line: at.line + 1 }) });
       return;
     }
     const { characters, lore, glossary, problems, animations } = this.#snapshot();
     const movement = /^animations\/(.+)\.yaml$/.exec(file)?.[1];
     if (movement !== undefined && movement in animations) return this.motion.open(movement);
     if (/^(animations|assets)\//.test(file)) {
-      say({ title: "This file is edited outside Studio", detail: `${file}, line ${at.line + 1}` });
+      say({ title: t("This file is edited outside Studio"), detail: t("%{file}, line %{line}", { file, line: at.line + 1 }) });
       return;
     }
     const unread = problems.find((problem) => problem.file === file);
     if (/^(scenes|characters|world|glossary)\//.test(file) && unread && this.project.text(file) === null) {
-      say({ title: `${file} cannot be shown`, detail: `${unread.message}: ${unread.help ?? "read the file again later"}.` });
+      say({ title: t("%{file} cannot be shown", { file }), detail: `${unread.message}: ${unread.help ?? "read the file again later"}.` });
       return;
     }
     const character = characters.find((character) => character.file === file);

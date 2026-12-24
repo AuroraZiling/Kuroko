@@ -1,6 +1,7 @@
 import { type JSX, Text, View } from "nsh";
 import { Dialog as Base } from "nsh/base";
 
+import { t } from "../words";
 import { Button } from "./Button";
 
 export interface DialogProps {
@@ -40,7 +41,7 @@ export function Dialog(props: DialogProps) {
         </View>
         {props.children}
         <View class="flex-row justify-end gap-2">
-          <Button variant="ghost" onPress={props.onClose}>Cancel</Button>
+          <Button variant="ghost" onPress={props.onClose}>{t("Cancel")}</Button>
           <Button
             variant={props.danger ? "danger" : "primary"}
             disabled={props.disabled}

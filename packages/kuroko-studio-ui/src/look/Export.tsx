@@ -9,6 +9,7 @@ import { Cover } from "../shell/Cover";
 import { openChecks } from "../shell/drawer";
 import type { ChecksPart, Studio } from "../studio";
 import { Button, counted, Field, Icon, type IconName, RING, Switch, TextInput, Tooltip } from "../ui";
+import { t, tn, told } from "../words";
 import { type Exports, leftOut, nextStep, outcome, showFolder, TARGETS, weights } from "./exports";
 
 export interface ExportPanelProps {
@@ -43,7 +44,7 @@ function About(props: { studio: Studio; onLeave: () => void }): JSX.Element {
   return (
     <View class="flex-row items-start gap-4">
       <Base
-        accessibilityLabel="Change the title screen"
+        accessibilityLabel={t("Change the title screen")}
         onPress={() => {
           props.onLeave();
           studio.openLook("title");
@@ -56,17 +57,17 @@ function About(props: { studio: Studio; onLeave: () => void }): JSX.Element {
           look={studio.snapshot().look}
           class="w-40 rounded-(--radius-card)"
         />
-        <Tooltip label="Change the title screen" />
+        <Tooltip label={t("Change the title screen")} />
       </Base>
       <View class="flex-1 gap-2.5">
         <TextInput
-          label="Title of the game"
+          label={t("Title of the game")}
           value={manifest().title}
           onChange={(title) => title.trim() !== "" && studio.setManifest(["title"], title.trim())}
         />
         <View class="w-44">
-          <Field layout="row" label="Version">
-            <TextInput label="Version" value={manifest().version} onChange={(version) => studio.setManifest(["version"], version.trim())} />
+          <Field layout="row" label={t("Version")}>
+            <TextInput label={t("Version")} value={manifest().version} onChange={(version) => studio.setManifest(["version"], version.trim())} />
           </Field>
         </View>
       </View>
@@ -83,7 +84,7 @@ function Ready(props: { studio: Studio; onLeave: () => void }): JSX.Element {
   const errors = () => broken(studio);
   const warnings = () => problemsOf(studio).length - problemsOf(studio).filter(({ severity }) => severity === "error").length;
   const missing = () => studio.snapshot().unresolved.length;
-  const wrong = (count: number) => ({ part: "problems" as const, button: count === 1 ? "See it" : "See them" });
+  const wrong = (count: number) => ({ part: "problems" as const, button: count === 1 ? t("See it") : t("See them") });
   const line = (icon: IconName, tint: string, words: string, look?: { part: ChecksPart; button: string }) => (
     <View class="min-h-8 flex-row items-center gap-2.5">
       <Icon name={icon} size="sm" class={tint} />
@@ -105,21 +106,21 @@ function Ready(props: { studio: Studio; onLeave: () => void }): JSX.Element {
     </View>
   );
   return (
-    <View role="group" accessibilityLabel="Before you share it" class="gap-0.5 rounded-(--radius-card) border border-border bg-muted py-2 pr-1.5 pl-3.5">
+    <View role="group" accessibilityLabel={t("Before you share it")} class="gap-0.5 rounded-(--radius-card) border border-border bg-muted py-2 pr-1.5 pl-3.5">
       <If when={errors() > 0}>
-        {line("error", "tint-destructive", `${counted(errors(), "problem")} to solve before it can be exported`, wrong(errors()))}
+        {line("error", "tint-destructive", tn(errors(), "%{count} problem to solve before it can be exported", "%{count} problems to solve before it can be exported"), wrong(errors()))}
       </If>
       <If when={warnings() > 0}>
-        {line("warning", "tint-warning", `${counted(warnings(), "thing")} to look at`, wrong(warnings()))}
+        {line("warning", "tint-warning", tn(warnings(), "%{count} thing to look at", "%{count} things to look at"), wrong(warnings()))}
       </If>
       <If when={missing() > 0}>
-        {line("image", "tint-muted-foreground", `${counted(missing(), "file is", "files are")} still to be made. Players see a storyboard instead`, {
+        {line("image", "tint-muted-foreground", tn(missing(), "%{count} file is still to be made. Players see a storyboard instead", "%{count} files are still to be made. Players see a storyboard instead"), {
           part: "missing",
-          button: "See which",
+          button: t("See which"),
         })}
       </If>
       <If when={errors() + warnings() + missing() === 0}>
-        {line("check", "tint-success", "Nothing is wrong, and every file is there")}
+        {line("check", "tint-success", t("Nothing is wrong, and every file is there"))}
       </If>
     </View>
   );
@@ -131,16 +132,16 @@ function Files(props: { studio: Studio }): JSX.Element {
   const set = (what: "webp" | "pack", on: boolean) => studio.setManifest(["export", what], on || null);
   const settings = () => studio.snapshot().manifest.export ?? {};
   return (
-    <View role="group" accessibilityLabel="Files of the game" class="gap-1.5">
+    <View role="group" accessibilityLabel={t("Files of the game")} class="gap-1.5">
       <Switch
-        label="Smaller pictures"
-        hint="Kept as WebP, without any loss. Your own files stay as they are."
+        label={t("Smaller pictures")}
+        hint={t("Kept as WebP, without any loss. Your own files stay as they are.")}
         checked={settings().webp ?? false}
         onChange={(on) => set("webp", on)}
       />
       <Switch
-        label="All files in one"
-        hint="In a program, players do not come across a picture before its scene. It is no lock."
+        label={t("All files in one")}
+        hint={t("In a program, players do not come across a picture before its scene. It is no lock.")}
         checked={settings().pack ?? false}
         onChange={(on) => set("pack", on)}
       />
@@ -150,7 +151,7 @@ function Files(props: { studio: Studio }): JSX.Element {
 
 function Target(props: { studio: Studio; exports: Exports; target: string }): JSX.Element {
   const { studio, exports, target } = props;
-  const { title, hint, icon } = TARGETS[target] ?? { title: target, hint: "", icon: "export" };
+  const { title, hint, icon } = told([TARGETS[target] ?? { title: target, hint: "", icon: "export" as const }])[0]!;
   const game = () => studio.snapshot().folder;
   const busy = () => exports.doing() !== null;
   const doing = () => {
@@ -158,7 +159,7 @@ function Target(props: { studio: Studio; exports: Exports; target: string }): JS
     return now?.target === target ? now.what : null;
   };
   const elsewhere = async () => {
-    const chosen = await pickFolder(`Where to export for ${title}`, "Export here", exports.folder(target));
+    const chosen = await pickFolder(t("Where to export for %{title}", { title }), t("Export here"), exports.folder(target));
     if (chosen === null) return;
     const { exports: places } = settings();
     remember({ exports: { ...places, [game()]: { ...places[game()], [target]: chosen } } });
@@ -172,17 +173,17 @@ function Target(props: { studio: Studio; exports: Exports; target: string }): JS
           <Text class="text-body font-semibold text-foreground">{title}</Text>
           <Text class="text-note text-muted-foreground">{hint}</Text>
           <Base
-            accessibilityLabel={`It goes to ${place()}. Another folder…`}
+            accessibilityLabel={t("It goes to %{place}. Another folder…", { place: place() })}
             disabled={busy()}
             onPress={() => void elsewhere()}
             class={`-ml-1 max-w-full flex-row items-center gap-1 self-start rounded-sm px-1 py-0.5 transition-colors duration-120 hover:bg-hover active:bg-press disabled:opacity-45 ${RING}`}
           >
-            <Text class="truncate shrink text-note text-faint">{`Into ${place()}`}</Text>
+            <Text class="truncate shrink text-note text-faint">{t("Into %{place}", { place: place() })}</Text>
             <Icon name="chevronDown" size="sm" class="tint-faint" />
-            <Tooltip label="Another folder…" />
+            <Tooltip label={t("Another folder…")} />
           </Base>
         </View>
-        <Button size="sm" disabled={busy() || broken(studio) > 0} onPress={() => void exports.run(target)}>{`Export for ${title}`}</Button>
+        <Button size="sm" disabled={busy() || broken(studio) > 0} onPress={() => void exports.run(target)}>{t("Export for %{title}", { title })}</Button>
       </View>
       <If when={doing()}>
         {(what) => (
@@ -202,13 +203,13 @@ function Target(props: { studio: Studio; exports: Exports; target: string }): JS
               <Text class="text-note font-medium text-foreground">{outcome(done())}</Text>
               <If when={done().ok}>
                 <Text class="text-note text-muted-foreground">{nextStep(target, done())}</Text>
-                <View role="group" accessibilityLabel="What it weighs" class="gap-0.5 py-1.5">
+                <View role="group" accessibilityLabel={t("What it weighs")} class="gap-0.5 py-1.5">
                   <Each of={weights(done())} key={({ title }) => title}>
                     {(weight) => (
                       <View class="flex-row justify-between gap-3">
                         <Text class="text-note text-muted-foreground">{weight().title}</Text>
                         <Text class="text-note text-foreground tabular-nums">
-                          {weight().before === null ? weight().size : `${weight().size}, was ${weight().before}`}
+                          {weight().before === null ? weight().size : t("%{size}, was %{before}", { size: weight().size, before: weight().before! })}
                         </Text>
                       </View>
                     )}
@@ -218,7 +219,7 @@ function Target(props: { studio: Studio; exports: Exports; target: string }): JS
               </If>
             </View>
             <If when={done().ok}>
-              <Button size="sm" icon="folder" onPress={() => showFolder(done().out)}>Show it</Button>
+              <Button size="sm" icon="folder" onPress={() => showFolder(done().out)}>{t("Show it")}</Button>
             </If>
           </View>
         )}

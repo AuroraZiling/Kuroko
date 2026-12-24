@@ -4,6 +4,7 @@ import type { CharacterSnapshot } from "kuroko-player-ui";
 import { lookOf, spaced } from "../library/items";
 import { Picture } from "../library/Lift";
 import { Button, Slider } from "../ui";
+import { t } from "../words";
 import type { Rehearsal } from "./rehearsal";
 import { HEIGHT, round } from "./space";
 
@@ -16,12 +17,12 @@ export function Thing(props: { rehearsal: Rehearsal; prop: CharacterSnapshot }):
       <View class="flex-row items-center gap-2.5">
         <Picture whole layers={look().layers} icon={look().icon} class="size-9 rounded-(--radius-control)" />
         <Text role="header" class="min-w-0 flex-1 truncate text-body font-semibold text-foreground">{spaced(props.prop.name)}</Text>
-        <Button size="sm" variant="ghost" onPress={() => rehearsal.away(props.prop.name)}>Take it away</Button>
+        <Button size="sm" variant="ghost" onPress={() => rehearsal.away(props.prop.name)}>{t("Take it away")}</Button>
       </View>
       <View class="gap-0.5">
-        <Text class="text-note font-medium text-muted-foreground">Size</Text>
+        <Text class="text-note font-medium text-muted-foreground">{t("Size")}</Text>
         <Slider
-          label="Size"
+          label={t("Size")}
           min={0.05}
           max={1.5}
           step={0.05}
@@ -31,7 +32,7 @@ export function Thing(props: { rehearsal: Rehearsal; prop: CharacterSnapshot }):
           onChange={(size) => rehearsal.resize(props.prop.name, round(size))}
         />
       </View>
-      <Text class="text-note text-faint">Of the stage's height, from this line on.</Text>
+      <Text class="text-note text-faint">{t("Of the stage's height, from this line on.")}</Text>
     </View>
   );
 }

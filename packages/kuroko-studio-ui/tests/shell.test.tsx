@@ -115,7 +115,7 @@ test("a file that is no text is a problem of its own", async () => {
   const { app, folder, write } = studio;
   // Two characters as GBK has them, which many editors in China save.
   await writeFile(`${folder}/scenes/ch03.scene.md`, new Uint8Array([0x23, 0x23, 0x20, 0x61, 0x0a, 0xcf, 0xc8, 0xdd, 0x85, 0x0a]));
-  const problem = "label:/^error: the file is not UTF-8 text, scenes.ch03.scene.md line 2/";
+  const problem = "label:/^Error: the file is not UTF-8 text, scenes.ch03.scene.md line 2/";
   await app.waitFor("label:1 problem");
   await app.press("label:1 problem");
   await app.waitFor(problem);

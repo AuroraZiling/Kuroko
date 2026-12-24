@@ -3,6 +3,7 @@ import { type JSX, Text, View } from "nsh";
 import { actionsOf } from "../native/script";
 import type { Studio } from "../studio";
 import { ButtonFace, Icon, IconButton, Menu } from "../ui";
+import { t } from "../words";
 import { CardForm } from "./CardForm";
 import { among, directiveIcon, directiveName, directiveTitle, LEADS, sourceIcon } from "./directives";
 import { example } from "./insert";
@@ -37,7 +38,7 @@ export function Actions(props: ActionsProps): JSX.Element {
               <IconButton
                 size="sm"
                 icon="close"
-                label={`Remove ${directiveTitle(directiveName(action())).toLowerCase()}`}
+                label={t("Remove %{directiveName}", { directiveName: directiveTitle(directiveName(action())).toLowerCase() })}
                 onPress={() => write(list().filter((_, other) => other !== index()))}
               />
             </View>
@@ -63,7 +64,7 @@ export function Actions(props: ActionsProps): JSX.Element {
         }))}
         trigger={
           <ButtonFace size="sm" icon="plus" class="self-start">
-            {props.label ?? "Add what happens"}
+            {props.label ?? t("Add what happens")}
           </ButtonFace>
         }
       />

@@ -10,6 +10,7 @@ import { Inspector } from "../stage/Inspector";
 import type { Rehearsal } from "../stage/rehearsal";
 import { Stage } from "../stage/Stage";
 import type { Section, Studio } from "../studio";
+import { t } from "../words";
 import { CastList } from "../world/CastList";
 import { NoteList } from "../world/NoteList";
 import { CastPage, NotesPage } from "../world/Pages";
@@ -22,7 +23,7 @@ export function Write(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Elem
   const { studio, rehearsal } = props;
   const at = (section: Section) => studio.section() === section;
   return (
-    <Panes label="Resize the panes">
+    <Panes label={t("Resize the panes")}>
       <Pane name="list" fixed visible={listed(studio.section())}>
         <Kept shown={at("scenes")}>{() => <Outline studio={studio} />}</Kept>
         <Kept shown={at("cast")}>{() => <CastList studio={studio} />}</Kept>

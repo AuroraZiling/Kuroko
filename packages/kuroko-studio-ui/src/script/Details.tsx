@@ -7,6 +7,7 @@ import { actionsOf } from "../native/script";
 import type { DocNode, Json } from "../native/types";
 import type { Studio } from "../studio";
 import { Button, Field, Icon, IconButton, type IconName, NumberInput, Select, Suggest, Switch, TextInput } from "../ui";
+import { t } from "../words";
 import { Actions, OPTION_ACTIONS } from "./Actions";
 import { CardForm, ExpressionSelect } from "./CardForm";
 import { ConditionInput } from "./ConditionInput";
@@ -139,10 +140,10 @@ function LineForm(props: FormProps): JSX.Element {
   };
   return (
     <>
-      <Title icon="speech" title="Line" />
-      <Field layout="row" label="Speaker">
+      <Title icon="speech" title={t("Line")} />
+      <Field layout="row" label={t("Speaker")}>
         <Select
-          label="Speaker"
+          label={t("Speaker")}
           options={cast().map(({ id, name }) => ({ value: id, title: name }))}
           value={characterOf(studio, value("speaker"))?.id ?? (value("speaker") || null)}
           onChange={(id) => {
@@ -152,7 +153,7 @@ function LineForm(props: FormProps): JSX.Element {
           }}
         />
       </Field>
-      <Field layout="row" label="Expression">
+      <Field layout="row" label={t("Expression")}>
         <ExpressionSelect
           studio={studio}
           character={value("speaker")}
@@ -160,28 +161,28 @@ function LineForm(props: FormProps): JSX.Element {
           onChange={(expression) => set({ expression })}
         />
       </Field>
-      <Field layout="row" label="Shown as">
+      <Field layout="row" label={t("Shown as")}>
         <TextInput
-          label="Shown as"
+          label={t("Shown as")}
           placeholder={value("speaker")}
           value={value("display_as")}
           onChange={(name) => set({ display_as: name.trim() || null })}
         />
       </Field>
-      <Field layout="row" label="Voice">
+      <Field layout="row" label={t("Voice")}>
         <View class="flex-row items-center gap-1">
           <Suggest
             class="flex-1"
-            label="Voice"
-            placeholder="none"
+            label={t("Voice")}
+            placeholder={t("none")}
             options={voices()}
             value={value("voice")}
             onChange={(voice) => set({ voice })}
           />
           <If when={value("voice") !== ""}>
-            <IconButton size="sm" icon="close" label="Take the voice away" onPress={() => set({ voice: null })} />
+            <IconButton size="sm" icon="close" label={t("Take the voice away")} onPress={() => set({ voice: null })} />
           </If>
-          <IconButton size="sm" icon="export" label="Import a voice file" onPress={() => void bring()} />
+          <IconButton size="sm" icon="export" label={t("Import a voice file")} onPress={() => void bring()} />
         </View>
       </Field>
     </>
@@ -213,15 +214,15 @@ function IfForm(props: FormProps): JSX.Element {
   };
   return (
     <>
-      <Title icon="branch" title={first() ? "The lines below, only if" : "Or else, if"} />
+      <Title icon="branch" title={first() ? t("The lines below, only if") : t("Or else, if")} />
       <CardForm studio={studio} source={source()} onChange={(next) => change(studio, props.at, { source: next })} />
       <If when={first()}>
         <View class="flex-row flex-wrap gap-1.5 border-t border-border pt-3">
-          <Button size="sm" icon="plus" onPress={another}>Or else, if…</Button>
+          <Button size="sm" icon="plus" onPress={another}>{t("Or else, if…")}</Button>
           <If when={!hasOtherwise(studio, props.at)}>
-            <Button size="sm" icon="plus" onPress={() => addBranch(studio, props.at, "@else")}>Otherwise</Button>
+            <Button size="sm" icon="plus" onPress={() => addBranch(studio, props.at, "@else")}>{t("Otherwise")}</Button>
           </If>
-          <Button size="sm" variant="ghost" onPress={() => removeCondition(studio, props.at)}>Always show these lines</Button>
+          <Button size="sm" variant="ghost" onPress={() => removeCondition(studio, props.at)}>{t("Always show these lines")}</Button>
         </View>
       </If>
     </>
@@ -232,11 +233,11 @@ function BranchForm(props: FormProps): JSX.Element {
   const otherwise = () => directiveName(sourceOf(props.at)) === "else";
   return (
     <>
-      <Title icon="branch" title={otherwise() ? "Otherwise" : "The end of the condition"} />
+      <Title icon="branch" title={otherwise() ? t("Otherwise") : t("The end of the condition")} />
       <Text class="text-note text-pretty text-muted-foreground">
         {otherwise()
-          ? "The lines below are for when nothing above it holds."
-          : "From here on the lines are for everybody again."}
+          ? t("The lines below are for when nothing above it holds.")
+          : t("From here on the lines are for everybody again.")}
       </Text>
     </>
   );
@@ -280,18 +281,18 @@ function OptionForm(props: FormProps): JSX.Element {
   };
   return (
     <>
-      <Title icon="choice" title={words().trim() === "" ? "Option" : `Option: ${words().trim()}`}>
-        <IconButton size="sm" icon="trash" label="Remove this option" onPress={() => removeOption(studio, props.at)} />
+      <Title icon="choice" title={words().trim() === "" ? t("Option") : t("Option: %{words}", { words: words().trim() })}>
+        <IconButton size="sm" icon="trash" label={t("Remove this option")} onPress={() => removeOption(studio, props.at)} />
       </Title>
-      <Field layout="row" label="Leads to">
+      <Field layout="row" label={t("Leads to")}>
         <Select
-          label="Leads to"
+          label={t("Leads to")}
           clearable
           searchable
-          placeholder="What comes below"
+          placeholder={t("What comes below")}
           options={[
-            { value: NEW_PART, title: "A new part" },
-            { value: BACK, title: "Back to where this part was called" },
+            { value: NEW_PART, title: t("A new part") },
+            { value: BACK, title: t("Back to where this part was called") },
             ...labelOptions(studio.snapshot(), props.at.file),
           ]}
           value={target()}
@@ -301,47 +302,47 @@ function OptionForm(props: FormProps): JSX.Element {
       <If when={back()}>
         {(source) => <CardForm studio={studio} source={source()} onChange={(next) => does(others().join("; "), next)} />}
       </If>
-      <Field label="Changes">
+      <Field label={t("Changes")}>
         <Actions
           studio={studio}
           source={others().join("; ")}
           allowed={OPTION_ACTIONS}
-          label="Add a change"
+          label={t("Add a change")}
           onChange={(source) => does(source, last())}
         />
       </Field>
-      <Field label="Only if">
-        <ConditionInput studio={studio} label="Only if" none="Always there" value={value("condition")} onChange={(condition) => set({ condition })} />
+      <Field label={t("Only if")}>
+        <ConditionInput studio={studio} label={t("Only if")} none={t("Always there")} value={value("condition")} onChange={(condition) => set({ condition })} />
       </Field>
-      <Field label="Off if">
+      <Field label={t("Off if")}>
         <ConditionInput
           studio={studio}
-          label="Off if"
-          none="Never"
+          label={t("Off if")}
+          none={t("Never")}
           value={value("disabled_if")}
           onChange={(condition) => set(condition === null ? { disabled_if: null, hint: null } : { disabled_if: condition })}
         />
       </Field>
       <If when={value("disabled_if") !== ""}>
-        <Field layout="row" label="Then says">
-          <TextInput label="Then says" placeholder="why it is off" value={value("hint")} onChange={(hint) => set({ hint: hint.trim() || null })} />
+        <Field layout="row" label={t("Then says")}>
+          <TextInput label={t("Then says")} placeholder={t("why it is off")} value={value("hint")} onChange={(hint) => set({ hint: hint.trim() || null })} />
         </Field>
       </If>
-      <View class="gap-3 border-t border-border pt-3" role="group" accessibilityLabel="The whole choice">
-        <Field layout="row" label="Time to choose" hint="Players can turn the clock off in the settings.">
+      <View class="gap-3 border-t border-border pt-3" role="group" accessibilityLabel={t("The whole choice")}>
+        <Field layout="row" label={t("Time to choose")} hint={t("Players can turn the clock off in the settings.")}>
           <NumberInput
-            label="Time to choose, in seconds"
+            label={t("Time to choose, in seconds")}
             min={0.5}
             max={600}
             step={0.5}
-            placeholder="as long as they like"
+            placeholder={t("as long as they like")}
             value={limit()}
             onChange={(seconds) => limitChoice(studio, props.at, seconds)}
           />
         </Field>
         <If when={limit() !== null}>
           <Switch
-            label="Take this option when the time is over"
+            label={t("Take this option when the time is over")}
             checked={taken()}
             onChange={(on) => on && fallBackTo(studio, props.at)}
           />
@@ -362,22 +363,22 @@ function LabelForm(props: FormProps): JSX.Element {
     const next = name.trim().toLowerCase().replaceAll(/[\s-]+/g, "_");
     const valid = /^[a-z_][a-z0-9_]*$/.test(next);
     const used = next !== id && (studio.sceneInfo()?.labels.some((label) => label.id === next) ?? false);
-    taken.set(!valid ? "Letters, digits and _" : used ? "There is one already" : null);
+    taken.set(!valid ? t("Letters, digits and _") : used ? t("There is one already") : null);
     if (valid && !used && next !== id) change(studio, props.at, { label: next });
   };
   return (
     <>
-      <Title icon="label" title="Label" />
-      <Field layout="row" label="Title">
+      <Title icon="label" title={t("Label")} />
+      <Field layout="row" label={t("Title")}>
         <TextInput
-          label="Title of the label"
+          label={t("Title of the label")}
           placeholder={value("label")}
           value={value("title")}
           onChange={(title) => change(studio, props.at, { title: title.trim() })}
         />
       </Field>
-      <Field layout="row" label="Name" problem={taken()} hint="What jumps are written with.">
-        <TextInput label="Name of the label" mono value={value("label")} onChange={rename} />
+      <Field layout="row" label={t("Name")} problem={taken()} hint={t("What jumps are written with.")}>
+        <TextInput label={t("Name of the label")} mono value={value("label")} onChange={rename} />
       </Field>
     </>
   );
@@ -387,10 +388,10 @@ function SceneForm(props: FormProps): JSX.Element {
   const raw = () => text(props.at.block.attrs?.["raw"]);
   return (
     <>
-      <Title icon="scene" title="Scene" />
-      <Field layout="row" label="Title">
+      <Title icon="scene" title={t("Scene")} />
+      <Field layout="row" label={t("Title")}>
         <TextInput
-          label="Title of the scene"
+          label={t("Title of the scene")}
           value={headerValue(raw(), "title")}
           onChange={(title) => title.trim() && change(props.studio, props.at, { raw: withHeaderValue(raw(), "title", title.trim()) })}
         />

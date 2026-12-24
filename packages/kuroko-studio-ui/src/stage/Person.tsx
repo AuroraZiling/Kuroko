@@ -5,6 +5,7 @@ import type { CharacterSnapshot } from "kuroko-player-ui";
 import { layersOf, spriteOf } from "../library/faces";
 import { spaced } from "../library/items";
 import { IconButton, RING, Tooltip } from "../ui";
+import { t } from "../words";
 import { PictureOption } from "./PictureOption";
 import type { Rehearsal } from "./rehearsal";
 import { PLACES } from "./space";
@@ -30,11 +31,11 @@ export function Person(props: { rehearsal: Rehearsal; character: CharacterSnapsh
       <View class="h-7 flex-row items-center gap-2">
         <View class="size-2.5 rounded-full" style={{ backgroundColor: props.character.color }} />
         <Text role="header" class="truncate flex-1 text-body font-semibold text-foreground">{props.character.name}</Text>
-        <IconButton size="sm" icon="person" label={`Open ${props.character.name}'s card`} onPress={open} />
+        <IconButton size="sm" icon="person" label={t("Open %{name}'s card", { name: props.character.name })} onPress={open} />
       </View>
       {/* The first rows are in sight, and the start of the next. */}
       <Scroll class="-mx-1 max-h-60">
-        <RadioGroup accessibilityLabel="Expression" class="flex-row flex-wrap gap-1 px-1 py-0.5">
+        <RadioGroup accessibilityLabel={t("Expression")} class="flex-row flex-wrap gap-1 px-1 py-0.5">
           <Each of={expressions()} key={(expression) => expression}>
             {(expression) => (
               <PictureOption
@@ -51,39 +52,39 @@ export function Person(props: { rehearsal: Rehearsal; character: CharacterSnapsh
         </RadioGroup>
       </Scroll>
       <Names
-        label="Outfit"
+        label={t("Outfit")}
         names={card()?.outfits ?? []}
         value={props.character.outfit}
         onChange={(name) => rehearsal.dress(props.character.id, "outfit", name)}
       />
       <Names
-        label="Pose"
+        label={t("Pose")}
         names={card()?.poses ?? []}
         value={props.character.pose}
         onChange={(name) => rehearsal.dress(props.character.id, "pose", name)}
       />
       <View class="gap-1.5">
         <View class="flex-row items-baseline">
-          <Text class="flex-1 text-note font-medium text-muted-foreground">Place</Text>
-          <Text class="text-note text-faint tabular-nums">{place()?.name ?? `${props.character.x}, ${props.character.y}`}</Text>
+          <Text class="flex-1 text-note font-medium text-muted-foreground">{t("Place")}</Text>
+          <Text class="text-note text-faint tabular-nums">{place() ? t(place()!.name) : `${props.character.x}, ${props.character.y}`}</Text>
         </View>
-        <RadioGroup accessibilityLabel="Place" axis="horizontal" class="flex-row rounded-(--radius-card) bg-track p-0.5">
+        <RadioGroup accessibilityLabel={t("Place")} axis="horizontal" class="flex-row rounded-(--radius-card) bg-track p-0.5">
           <Each of={PLACES as { name: string; x: number }[]} key={({ name }) => name}>
             {(slot) => (
               <Radio
                 checked={place()?.name === slot().name}
-                accessibilityLabel={slot().name}
+                accessibilityLabel={t(slot().name)}
                 onChange={() => rehearsal.put(props.character.id, slot().x, 1)}
                 class={`group h-7.5 flex-1 items-center justify-center rounded-(--radius-control) transition-colors duration-120 hover:bg-hover active:bg-press checked:bg-raised checked:shadow-sm ${RING}`}
               >
                 <View class="size-1.5 rounded-full bg-faint group-checked:size-2.5 group-checked:bg-accent" />
-                <Tooltip label={slot().name} />
+                <Tooltip label={t(slot().name)} />
               </Radio>
             )}
           </Each>
         </RadioGroup>
       </View>
-      <Text class="text-note text-faint">From this line on.</Text>
+      <Text class="text-note text-faint">{t("From this line on.")}</Text>
     </View>
   );
 }

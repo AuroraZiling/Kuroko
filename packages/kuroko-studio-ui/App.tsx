@@ -2,17 +2,17 @@ import { exists } from "fs/promises";
 import { cleanup, type JSX, mount, resource, signal, View } from "nsh";
 import { Application, Window } from "nsh/desktop";
 import { addTranslations } from "nsh/i18n";
-import { speak, TRANSLATIONS } from "kuroko-player-ui";
+import { TRANSLATIONS } from "kuroko-player-ui";
 import { StudioProject } from "kuroko/studio";
 
 import { pickFolder } from "./src/files";
 import { loadSettings, rememberGame, settings } from "./src/settings";
 import { Shell } from "./src/shell/Shell";
 import { Welcome } from "./src/shell/Welcome";
-import { STUDIO_LANGUAGE } from "./src/stage/play";
 import { Studio } from "./src/studio";
 import { wear } from "./src/theme";
 import { complain, Dialog, Toaster } from "./src/ui";
+import { language, speakStudio, t } from "./src/words";
 
 const studio = signal<Studio | null>(null);
 const leaving = signal(false);
@@ -23,7 +23,7 @@ function open(folder: string): void {
   try {
     next = new Studio(StudioProject.open(folder));
   } catch (error) {
-    complain("The game did not open", error);
+    complain(t("The game did not open"), error);
     return;
   }
   studio()?.close();
@@ -37,7 +37,7 @@ function create(folder: string, title: string, starter: boolean): void {
   try {
     StudioProject.create(folder, title, starter);
   } catch (error) {
-    complain("The game was not made", error);
+    complain(t("The game was not made"), error);
     return;
   }
   open(folder);
@@ -78,29 +78,34 @@ function App(): JSX.Element {
   });
   cleanup(leave);
   const openAnother = async () => {
-    const folder = await pickFolder("Open a game", "Open", settings().recents[0]?.folder ?? null);
+    const folder = await pickFolder(t("Open a game"), t("Open"), settings().recents[0]?.folder ?? null);
     if (folder !== null) open(folder);
   };
   return (
     <View class="flex-1 bg-panel">
       <If when={ready()}>
-        <Each of={[studio()]} key={(studio) => studio}>
-          {(shown) => {
-            const now = shown();
-            return now === null ? (
-              <Welcome onOpen={open} onCreate={create} />
-            ) : (
-              <Shell studio={now} onOpen={() => void openAnother()} onLeave={leave} />
-            );
-          }}
+        {/* Everything is written anew in another language. */}
+        <Each of={[language()]} key={(language) => language}>
+          {() => (
+            <Each of={[studio()]} key={(studio) => studio}>
+              {(shown) => {
+                const now = shown();
+                return now === null ? (
+                  <Welcome onOpen={open} onCreate={create} />
+                ) : (
+                  <Shell studio={now} onOpen={() => void openAnother()} onLeave={leave} />
+                );
+              }}
+            </Each>
+          )}
         </Each>
       </If>
       <Dialog
         open={leaving()}
         danger
-        title="Close without your last changes?"
-        message={`${studio()?.snapshot().conflicts.join(", ") ?? ""}: another program changed it too, and nobody chose a version yet. Yours is not kept in the game; a copy stays in .cache/recovered.`}
-        action="Close"
+        title={t("Close without your last changes?")}
+        message={t("%{conflicts}: another program changed it too, and nobody chose a version yet. Yours is not kept in the game; a copy stays in .cache/recovered.", { conflicts: studio()?.snapshot().conflicts.join(", ") ?? "" })}
+        action={t("Close")}
         onClose={() => leaving.set(false)}
         onConfirm={quit}
       />
@@ -109,9 +114,9 @@ function App(): JSX.Element {
   );
 }
 
-// Studio shows the player, whose words come with its own app only.
+// Studio shows the player, whose words come with its own app only. It speaks the computer's language until the settings are read.
 addTranslations(TRANSLATIONS);
-speak(STUDIO_LANGUAGE);
+speakStudio(null);
 
 mount(() => (
   <Window

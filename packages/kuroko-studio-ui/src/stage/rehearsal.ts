@@ -17,6 +17,7 @@ import { writeBelow } from "../script/passage";
 import { settings } from "../settings";
 import type { Studio } from "../studio";
 import { complain } from "../ui";
+import { t } from "../words";
 import { type Anchor, type Native, sessionOf } from "./session";
 
 /** Where a beat is written. */
@@ -143,7 +144,7 @@ export class Rehearsal {
       player.remote({ op: "jump", anchor });
     } catch (error) {
       // The panel of problems says why; the last picture stays.
-      if (this.studio.snapshot().broken === null) complain("The rehearsal stopped", error);
+      if (this.studio.snapshot().broken === null) complain(t("The rehearsal stopped"), error);
     }
   }
 
@@ -316,17 +317,17 @@ export class Rehearsal {
       case "mask": {
         const shown = this.scene()?.backdrop;
         if (!shown) return false;
-        return this.#change("The transition was not written", (anchor) => project.reveal(anchor, key, shown.kind, shown.key));
+        return this.#change(t("The transition was not written"), (anchor) => project.reveal(anchor, key, shown.kind, shown.key));
       }
       case "character": {
         const there = this.scene()?.characters.some(({ id }) => id === key);
         if (there && item.expression !== undefined) return this.express(key, item.expression);
         if (there) return at === undefined || this.put(key, at.x, at.y);
-        return this.#change("Nobody came in", (anchor) => project.enter(anchor, key, item.expression, at?.x, at?.y));
+        return this.#change(t("Nobody came in"), (anchor) => project.enter(anchor, key, item.expression, at?.x, at?.y));
       }
       case "prop": {
         const { x, y } = at ?? this.scene()?.props?.find((other) => propOf(other.id) === key) ?? { x: 0.5, y: 0.4 };
-        return this.#change("The prop was not written", (anchor) => project.placeProp(anchor, key, x, y));
+        return this.#change(t("The prop was not written"), (anchor) => project.placeProp(anchor, key, x, y));
       }
       case "font":
       case "ui":
@@ -338,7 +339,7 @@ export class Rehearsal {
         writeBelow(this.studio, sourceOf(this.studio, item));
         return true;
       default:
-        return this.#change("It was not written", (anchor) => project.play(anchor, item.kind, key));
+        return this.#change(t("It was not written"), (anchor) => project.play(anchor, item.kind, key));
     }
   }
 
@@ -353,34 +354,34 @@ export class Rehearsal {
   put(id: string, x: number, y: number): boolean {
     const { project } = this.studio;
     const key = propOf(id);
-    return this.#change("The place was not written", (anchor) =>
+    return this.#change(t("The place was not written"), (anchor) =>
       key === null ? project.place(anchor, id, x, y) : project.placeProp(anchor, key, x, y),
     );
   }
 
   /** The prop `key` is `size` of the stage high. */
   resize(key: string, size: number): boolean {
-    return this.#change("The size was not written", (anchor) => this.studio.project.sizeProp(anchor, key, size));
+    return this.#change(t("The size was not written"), (anchor) => this.studio.project.sizeProp(anchor, key, size));
   }
 
   /** The prop `key` leaves. */
   away(key: string): boolean {
-    return this.#change("The prop did not leave", (anchor) => this.studio.project.clearProp(anchor, key));
+    return this.#change(t("The prop did not leave"), (anchor) => this.studio.project.clearProp(anchor, key));
   }
 
   /** `character` wears something else, or stands in another way. */
   dress(character: string, what: "outfit" | "pose", name: string): boolean {
-    return this.#change("The change was not written", (anchor) => this.studio.project.dress(anchor, character, what, name));
+    return this.#change(t("The change was not written"), (anchor) => this.studio.project.dress(anchor, character, what, name));
   }
 
   /** `character` shows another expression. */
   express(character: string, expression: string): boolean {
-    return this.#change("The expression was not written", (anchor) => this.studio.project.express(anchor, character, expression));
+    return this.#change(t("The expression was not written"), (anchor) => this.studio.project.express(anchor, character, expression));
   }
 
   /** Another picture is behind everyone. */
   backdrop(kind: Backdrop["kind"], key: string): boolean {
-    return this.#change("The picture was not written", (anchor) => this.studio.project.backdrop(anchor, kind, key));
+    return this.#change(t("The picture was not written"), (anchor) => this.studio.project.backdrop(anchor, kind, key));
   }
 
   /** Writes what is changed at the beat on the stage into the script. Whether there is a beat. */

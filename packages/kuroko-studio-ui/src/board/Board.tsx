@@ -4,6 +4,7 @@ import { Button as Base } from "nsh/base";
 import type { Flow } from "../native/types";
 import type { Caret, Studio } from "../studio";
 import { Button, counted, Empty, IconButton, RING, say } from "../ui";
+import { t, tn } from "../words";
 import { missingFrom, partMark } from "./Card";
 import { Graph, type GraphRef } from "./Graph";
 
@@ -11,8 +12,8 @@ const NEARER = 1.25;
 
 function None(props: { studio: Studio }): JSX.Element {
   return (
-    <Empty icon="board" title="The story starts with a scene" hint="Every scene stands here, with the ways between them.">
-      <Button variant="primary" icon="plus" onPress={() => props.studio.making.set("scene")}>New scene</Button>
+    <Empty icon="board" title={t("The story starts with a scene")} hint={t("Every scene stands here, with the ways between them.")}>
+      <Button variant="primary" icon="plus" onPress={() => props.studio.making.set("scene")}>{t("New scene")}</Button>
     </Empty>
   );
 }
@@ -41,7 +42,7 @@ export function Board(props: { studio: Studio; onPlay: (from: Caret) => void }):
   const arrange = () => {
     const { moved } = flow();
     studio.arrange({});
-    say({ title: "The story map is arranged again", action: { label: "Put it back", run: () => studio.arrange(moved) } });
+    say({ title: t("The story map is arranged again"), action: { label: t("Put it back"), run: () => studio.arrange(moved) } });
   };
   const nearer = () => graph()?.zoomBy(NEARER);
   const farther = () => graph()?.zoomBy(1 / NEARER);
@@ -59,21 +60,21 @@ export function Board(props: { studio: Studio; onPlay: (from: Caret) => void }):
           <Text class="text-note text-muted-foreground">{counted(endings(), "ending")}</Text>
           <If when={odd().length > 0}>
             <Base
-              accessibilityHint="Goes from one to the next"
+              accessibilityHint={t("Goes from one to the next")}
               onPress={lookOn}
               class={`h-8 flex-row items-center gap-1.5 rounded-(--radius-control) px-2 transition-colors duration-120 hover:bg-hover active:bg-press ${RING}`}
             >
               <View class="size-1.5 rounded-full bg-warning" />
-              <Text class="text-note text-warning">{`${counted(odd().length, "part")} to look at`}</Text>
+              <Text class="text-note text-warning">{tn(odd().length, "%{count} part to look at", "%{count} parts to look at")}</Text>
             </Base>
           </If>
           <View class="flex-1" />
-          <View role="toolbar" accessibilityLabel="Story map" class="flex-row items-center gap-0.5">
-            <IconButton icon="arrange" label="Arrange again" disabled={!arranged()} onPress={arrange} />
-            <IconButton icon="fit" label="Show the whole story" keys="0" onPress={fit} />
-            <IconButton icon="minus" label="Zoom out" keys="-" onPress={farther} />
+          <View role="toolbar" accessibilityLabel={t("Story map")} class="flex-row items-center gap-0.5">
+            <IconButton icon="arrange" label={t("Arrange again")} disabled={!arranged()} onPress={arrange} />
+            <IconButton icon="fit" label={t("Show the whole story")} keys="0" onPress={fit} />
+            <IconButton icon="minus" label={t("Zoom out")} keys="-" onPress={farther} />
             <Text class="w-12 text-center text-note text-muted-foreground tabular-nums">{`${Math.round((graph()?.level() ?? 1) * 100)}%`}</Text>
-            <IconButton icon="plus" label="Zoom in" keys="plus" onPress={nearer} />
+            <IconButton icon="plus" label={t("Zoom in")} keys="plus" onPress={nearer} />
           </View>
         </View>
         <Graph studio={studio} flow={flow()} shown={shown()} onPlay={props.onPlay} ref={graph.set} />

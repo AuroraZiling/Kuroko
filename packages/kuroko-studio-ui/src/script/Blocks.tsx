@@ -8,6 +8,7 @@ import { actionsOf } from "../native/script";
 import type { Json } from "../native/types";
 import type { Studio } from "../studio";
 import { ContextMenu, Field, Icon, type IconName, Popover, RING, Select, TextInput, Tooltip } from "../ui";
+import { t } from "../words";
 import { Actions, LINE_ACTIONS } from "./Actions";
 import { ChipRow, Fact } from "./Chips";
 import { commandsOf } from "./commands";
@@ -33,14 +34,14 @@ function speakerView(visual: Visual) {
     const { studio } = visual;
     const attrs = () => props.node.attrs as { [name: string]: Json };
     const card = () => characterOf(studio, text(attrs()["speaker"]));
-    const shown = () => text(attrs()["display_as"]) || text(attrs()["speaker"]) || "Nobody";
+    const shown = () => text(attrs()["display_as"]) || text(attrs()["speaker"]) || t("Nobody");
     const expression = () => text(attrs()["expression"]).replaceAll("_", " ");
     const label = () => [shown(), text(attrs()["expression"]), attrs()["voice"] ? "voiced" : ""].filter(Boolean).join(", ");
     return (
       <FormBeside
         visual={visual}
         at={() => props.getPos()}
-        label={`Speaker: ${label()}`}
+        label={t("Speaker: %{label}", { label: label() })}
         class={`h-7 w-full flex-row items-center gap-2 px-2 ${QUIET} ${RING}`}
         onPress={() => {
           visual.attend(props.getPos());
@@ -89,23 +90,23 @@ function Lead(props: { visual: Visual; host: RichNodeViewProps; source: string }
     if (look().wrong && !["jump", "call"].includes(name())) return look().words;
     switch (name()) {
       case "if":
-        return `If ${look().words}`;
+        return t("If %{words}", { words: look().words });
       case "elif":
-        return `Or else, if ${look().words}`;
+        return t("Or else, if %{words}", { words: look().words });
       case "else":
-        return "Otherwise";
+        return t("Otherwise");
       case "endif":
-        return "End";
+        return t("End");
       case "jump":
-        return look().wrong ? `Goes on at “${look().words}”, which is not there` : `Goes on at “${look().words}”`;
+        return look().wrong ? t("Goes on at “%{words}”, which is not there", { words: look().words }) : t("Goes on at “%{words}”", { words: look().words });
       case "call": {
-        if (look().wrong) return `Plays “${look().words}”, which is not there`;
-        return `Plays “${look().words}”, and comes back${kept() === null ? "" : ` with ${kept()}`}`;
+        if (look().wrong) return t("Plays “%{words}”, which is not there", { words: look().words });
+        return kept() === null ? t("Plays “%{words}”, and comes back", { words: look().words }) : t("Plays “%{words}”, and comes back with %{kept}", { words: look().words, kept: kept()! });
       }
       case "ending":
-        return `Ending: ${look().words}`;
+        return t("Ending: %{words}", { words: look().words });
       default:
-        return `Goes ${look().words}${look().words === "back" ? ": to the call, or to the title screen" : ""}`;
+        return look().words === t("back") ? t("Goes back: to the call, or to the title screen") : t("Goes %{words}", { words: look().words });
     }
   };
   const at = () => host.getPos() ?? null;
@@ -146,12 +147,12 @@ function Lead(props: { visual: Visual; host: RichNodeViewProps; source: string }
 function headerView(visual: Visual) {
   return (props: RichNodeViewProps): JSX.Element => {
     const raw = () => text((props.node.attrs as { [name: string]: Json })["raw"]);
-    const title = () => headerValue(raw(), "title") || visual.studio.sceneInfo()?.title || "Untitled";
+    const title = () => headerValue(raw(), "title") || visual.studio.sceneInfo()?.title || t("Untitled");
     return (
       <FormBeside
         visual={visual}
         at={() => props.getPos()}
-        label={`Scene: ${title()}`}
+        label={t("Scene: %{title}", { title: title() })}
         class={`-mx-2 rounded-(--radius-control) px-2 py-1 transition-colors duration-120 hover:bg-hover active:bg-press ${RING} ${props.selected ? "bg-chosen" : ""}`}
       >
         <Text class="text-title font-semibold text-pretty text-foreground">{title()}</Text>
@@ -171,7 +172,7 @@ function labelView(visual: Visual) {
       <FormBeside
         visual={visual}
         at={() => props.getPos()}
-        label={`Label ${id()}${title() ? `: ${title()}` : ""}`}
+        label={title() ? t("Label %{id}: %{title}", { id: id(), title: title() }) : t("Label %{id}", { id: id() })}
         class={`-mx-2 mt-5 flex-row items-baseline gap-2 border-b border-border px-2 pb-1.5 transition-colors duration-120 hover:bg-hover active:bg-press ${RING} ${props.selected ? "bg-chosen" : ""}`}
       >
         <Text class="shrink text-heading font-semibold text-foreground">{title() || id()}</Text>
@@ -180,7 +181,7 @@ function labelView(visual: Visual) {
         </If>
         <View class="flex-1" />
         <If when={info() && !info()!.reachable}>
-          <Text class="text-note text-warning">nothing leads here</Text>
+          <Text class="text-note text-warning">{t("nothing leads here")}</Text>
         </If>
       </FormBeside>
     );
@@ -197,24 +198,24 @@ function effectView(visual: Visual) {
     const target = () => {
       const to = actions().find((action) => LEADS.includes(directiveName(action)));
       if (to === undefined) return null;
-      if (directiveName(to) === "return") return { title: `goes ${glance(visual.studio, to).words}`, known: true };
-      return labelTitle(visual.studio, to.replace(/^@jump\s*/, ""));
+      if (directiveName(to) === "return") return { title: t("goes %{words}", { words: glance(visual.studio, to).words }), known: true, goes: true };
+      return { ...labelTitle(visual.studio, to.replace(/^@jump\s*/, "")), goes: false };
     };
     const leads = () => {
       const to = target();
-      if (to === null) return "goes on below";
-      return to.known ? to.title : `“${to.title}” is not there`;
+      if (to === null) return t("goes on below");
+      return to.known ? to.title : t("“%{title}” is not there", { title: to.title });
     };
     const taken = () => visual.takenAfter(props.getPos() ?? null);
     const conditions = () =>
       [
-        { key: "condition", words: "only if" },
-        { key: "disabled_if", words: "off if" },
+        { key: "condition", words: t("only if") },
+        { key: "disabled_if", words: t("off if") },
       ].filter(({ key }) => text(attrs()[key]) !== "");
     const said = () =>
       [
-        target() === null || leads().startsWith("goes ") ? leads() : `leads to ${leads()}`,
-        taken() !== null && `taken after ${taken()}`,
+        target() === null || target()!.goes ? leads() : t("leads to %{leads}", { leads: leads() }),
+        taken() !== null && t("taken after %{taken}", { taken: taken()! }),
         ...others().map((action) => glance(visual.studio, action).words),
         ...conditions().map(({ key, words }) => `${words} ${conditionWords(text(attrs()[key]))}`),
       ].filter(Boolean).join(", ");
@@ -224,19 +225,19 @@ function effectView(visual: Visual) {
         <ContextMenu
           class="flex-1"
           commands={[
-            { label: "Change it", icon: "panel", keys: "mod+enter", run: () => (visual.chooseOption(at()), visual.openCurrent()) },
-            { label: "Option below", icon: "plus", keys: "enter", run: () => visual.addOption(at()!) },
+            { label: t("Change it"), icon: "panel", keys: "mod+enter", run: () => (visual.chooseOption(at()), visual.openCurrent()) },
+            { label: t("Option below"), icon: "plus", keys: "enter", run: () => visual.addOption(at()!) },
             null,
-            { label: "Move up", keys: "alt+up", run: () => (visual.chooseOption(at()), visual.move(false)) },
-            { label: "Move down", keys: "alt+down", run: () => (visual.chooseOption(at()), visual.move(true)) },
+            { label: t("Move up"), keys: "alt+up", run: () => (visual.chooseOption(at()), visual.move(false)) },
+            { label: t("Move down"), keys: "alt+down", run: () => (visual.chooseOption(at()), visual.move(true)) },
             null,
-            { label: "Remove", icon: "trash", danger: true, run: () => visual.removeOption(at()!) },
+            { label: t("Remove"), icon: "trash", danger: true, run: () => visual.removeOption(at()!) },
           ]}
         >
           <FormBeside
             visual={visual}
             at={at}
-            label={`What the option does: ${said()}`}
+            label={t("What the option does: %{said}", { said: said() })}
             class={`min-h-7 flex-row flex-wrap items-center gap-1.5 px-1 py-0.5 ${QUIET} ${RING}`}
             onPress={() => visual.chooseOption(at())}
           >
@@ -252,8 +253,8 @@ function effectView(visual: Visual) {
               {(time) => (
                 <View class="h-6 flex-row items-center gap-1.5 rounded-(--radius-control) bg-muted px-2">
                   <Icon name="clock" size="sm" class="tint-faint" />
-                  <Text class="text-note text-muted-foreground">{`taken after ${time()}`}</Text>
-                  <Tooltip label="Unless the player chooses before" />
+                  <Text class="text-note text-muted-foreground">{t("taken after %{time}", { time: time() })}</Text>
+                  <Tooltip label={t("Unless the player chooses before")} />
                 </View>
               )}
             </If>
@@ -274,12 +275,12 @@ function effectView(visual: Visual) {
         </ContextMenu>
         <If when={visual.isLastOption(at())}>
           <Base
-            accessibilityLabel="Add an option"
+            accessibilityLabel={t("Add an option")}
             onPress={() => visual.addOption(at()!)}
             class={`h-7 flex-row items-center gap-1 px-2 ${QUIET} ${RING}`}
           >
             <Icon name="plus" size="sm" class="tint-faint" />
-            <Text class="text-note text-muted-foreground">Option</Text>
+            <Text class="text-note text-muted-foreground">{t("Option")}</Text>
           </Base>
         </If>
       </View>
@@ -334,8 +335,8 @@ const TAG_ICONS: [RegExp, IconName][] = [
 
 function tagText(studio: Studio, source: string): string {
   const inside = source.replace(/^\{\{?|\}?\}$/g, "").trim();
-  if (inside === "w") return "press";
-  if (inside === "nw") return "goes on";
+  if (inside === "w") return t("press");
+  if (inside === "nw") return t("goes on");
   if (inside.startsWith("w=")) return `${inside.slice(2)}s`;
   if (inside.startsWith("do:")) return actionsOf(inside.slice(3).trim()).map((action) => glance(studio, action).words).join(", ");
   if (inside.startsWith("term:")) return termOf(source).words;
@@ -357,12 +358,12 @@ function TermForm(props: { studio: Studio; source: string; problem: string | nul
   const entry = () => studio.snapshot().glossary.find(({ key }) => key === term().key);
   return (
     <>
-      <Field label="Words" problem={props.problem}>
-        <TextInput label="Words" value={term().words} onChange={(words) => props.onChange(termTag(term().key, words.trim()))} />
+      <Field label={t("Words")} problem={props.problem}>
+        <TextInput label={t("Words")} value={term().words} onChange={(words) => props.onChange(termTag(term().key, words.trim()))} />
       </Field>
-      <Field label="Explained by" hint={entry()?.excerpt || undefined} problem={entry() ? null : "The glossary has no such entry"}>
+      <Field label={t("Explained by")} hint={entry()?.excerpt || undefined} problem={entry() ? null : t("The glossary has no such entry")}>
         <Select
-          label="Explained by"
+          label={t("Explained by")}
           searchable
           options={studio.snapshot().glossary.map(({ key, title }) => ({ value: key, title }))}
           value={term().key}
@@ -380,7 +381,7 @@ function tagView(visual: Visual) {
     const problem = signal<string | null>(null);
     const write = (next: string) => {
       const known = readTag(next.trim()) !== null;
-      problem.set(known ? null : "This is no tag");
+      problem.set(known ? null : t("This is no tag"));
       if (known) props.updateAttributes({ source: next.trim() });
     };
     const staged = untracked(source).startsWith("{do:");
@@ -391,7 +392,7 @@ function tagView(visual: Visual) {
       <TagForm
         visual={visual}
         node={props}
-        label={`Tag ${source()}`}
+        label={t("Tag %{source}", { source: source() })}
         class={`h-5 max-w-72 flex-row items-center gap-1 rounded-(--radius-control) transition-colors duration-120 ${ground()}`}
         face={
           <>
@@ -407,8 +408,8 @@ function tagView(visual: Visual) {
           <TermForm studio={visual.studio} source={source()} problem={problem()} onChange={write} />
         </If>
         <If when={!staged && !explained}>
-          <Field label="Tag" problem={problem()}>
-            <TextInput label="Tag" mono value={source()} onChange={write} />
+          <Field label={t("Tag")} problem={problem()}>
+            <TextInput label={t("Tag")} mono value={source()} onChange={write} />
           </Field>
         </If>
         <If when={staged}>

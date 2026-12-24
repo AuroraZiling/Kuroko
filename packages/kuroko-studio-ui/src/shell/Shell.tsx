@@ -16,6 +16,7 @@ import { Play } from "../stage/play";
 import { Playtest } from "../stage/playtest";
 import { Rehearsal } from "../stage/rehearsal";
 import { wear } from "../theme";
+import { t, told, w } from "../words";
 import { Checks } from "./Checks";
 import { openChecks, toggleChecks } from "./drawer";
 import { Conflicts } from "./Conflicts";
@@ -27,11 +28,12 @@ import { PlayBar } from "./PlayBar";
 import { PlayButton } from "./PlayButton";
 import { Rail, SECTIONS } from "./Rail";
 import { Share } from "./Share";
+import { tongues } from "./tongues";
 import { Kept, Write } from "./Write";
 
 const VIEWS: readonly TabItem<StudioView>[] = [
-  { value: "write", label: "Write" },
-  { value: "map", label: "Story map" },
+  { value: "write", label: w("Write") },
+  { value: "map", label: w("Story map") },
 ];
 
 /** Shorter than anybody notices, and longer than a key repeats. */
@@ -125,21 +127,23 @@ export function Shell(props: ShellProps): JSX.Element {
     );
   });
   const game = (): Commands => [
-    { label: "Save everything", icon: "save", keys: "mod+s", run: () => studio.save() },
+    { label: t("Save everything"), icon: "save", keys: "mod+s", run: () => studio.save() },
     {
-      label: "Show in the file manager",
+      label: t("Show in the file manager"),
       icon: "folder",
-      run: () => void revealPath(studio.snapshot().folder).catch((error: unknown) => complain("The folder was not shown", error)),
+      run: () => void revealPath(studio.snapshot().folder).catch((error: unknown) => complain(t("The folder was not shown"), error)),
     },
     null,
     ...(["system", "light", "dark"] as const).map((scheme) => ({
-      label: { system: "Look as the system does", light: "Light", dark: "Dark" }[scheme],
+      label: { system: t("Look as the system does"), light: t("Light"), dark: t("Dark") }[scheme],
       checked: settings().scheme === scheme,
       run: () => remember({ scheme }),
     })),
     null,
-    { label: "Open another game…", icon: "folder", run: props.onOpen },
-    { label: "Close the game", icon: "close", run: props.onLeave },
+    { label: t("Studio's language"), icon: "languages", commands: tongues() },
+    null,
+    { label: t("Open another game…"), icon: "folder", run: props.onOpen },
+    { label: t("Close the game"), icon: "close", run: props.onLeave },
   ];
   /** A movement is open below the stage, which shows it. */
   const moving = () => studio.motion.opened() !== null && studio.view() === "write";
@@ -158,23 +162,23 @@ export function Shell(props: ShellProps): JSX.Element {
                 </View>
               }
             />
-            <If when={unsaved() > 0} else={<Text class="text-note text-faint">Saved</Text>}>
-              <View accessibilityLabel="unsaved changes" class="flex-row items-center gap-1.5">
+            <If when={unsaved() > 0} else={<Text class="text-note text-faint">{t("Saved")}</Text>}>
+              <View accessibilityLabel={t("unsaved changes")} class="flex-row items-center gap-1.5">
                 <View class="size-2 rounded-full bg-accent" />
-                <Text class="text-note text-muted-foreground">Not saved yet</Text>
+                <Text class="text-note text-muted-foreground">{t("Not saved yet")}</Text>
               </View>
             </If>
           </View>
-          <Tabs label="View" items={VIEWS} value={studio.view()} onChange={studio.view.set} />
+          <Tabs label={t("View")} items={told(VIEWS)} value={studio.view()} onChange={studio.view.set} />
           <View class="flex-1 flex-row items-center justify-end gap-2 pr-3">
             <IconButton
               icon="panelRight"
-              label={settings().stage ? "Hide the stage" : "Show the stage"}
+              label={settings().stage ? t("Hide the stage") : t("Show the stage")}
               keys="mod+shift+b"
               disabled={studio.view() !== "write"}
               onPress={toggleStage}
             />
-            <IconButton icon="search" label="Find anything" keys="mod+k" onPress={() => finding.set(true)} />
+            <IconButton icon="search" label={t("Find anything")} keys="mod+k" onPress={() => finding.set(true)} />
             <Share studio={studio} />
             <PlayButton playtest={playtest} onPlay={start} />
           </View>
@@ -183,7 +187,7 @@ export function Shell(props: ShellProps): JSX.Element {
           <Rail studio={studio} />
           <View class="flex-1 overflow-hidden rounded-tl-(--radius-popup) border-t border-l border-border bg-panel">
             <Conflicts studio={studio} />
-            <Panes axis="vertical" label="Resize the problems">
+            <Panes axis="vertical" label={t("Resize the problems")}>
               <ResizablePanel minSize={320}>
                 <Kept shown={studio.view() === "write"}>{() => <Write studio={studio} rehearsal={rehearsal} />}</Kept>
                 <Kept shown={studio.view() === "map"}>{() => <Board studio={studio} onPlay={startAt} />}</Kept>

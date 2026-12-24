@@ -29,6 +29,7 @@ import infoIcon from "./icons/info.svg";
 import jumpIcon from "./icons/jump.svg";
 import labelIcon from "./icons/label.svg";
 import layersIcon from "./icons/layers.svg";
+import languagesIcon from "./icons/languages.svg";
 import leaveIcon from "./icons/leave.svg";
 import menuIcon from "./icons/menu.svg";
 import minusIcon from "./icons/minus.svg";
@@ -89,6 +90,7 @@ const ICONS = {
   jump: jumpIcon,
   label: labelIcon,
   layers: layersIcon,
+  languages: languagesIcon,
   leave: leaveIcon,
   menu: menuIcon,
   minus: minusIcon,

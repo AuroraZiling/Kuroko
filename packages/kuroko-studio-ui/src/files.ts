@@ -5,36 +5,64 @@ import { StudioDialogs } from "kuroko/studio";
 
 import type { AssetKind } from "./native/types";
 import { complain } from "./ui";
+import { t } from "./words";
 
-/** Asks for a folder; `null` when the writer thinks better of it. */
-export async function pickFolder(title: string, button: string, from: string | null = null): Promise<string | null> {
+/** Opens one of the system's dialogs; `null` when the writer thinks better of it. */
+async function ask(dialog: Promise<string | null>): Promise<string | null> {
   try {
-    return await StudioDialogs.folder(title, button, from);
+    return await dialog;
   } catch (error) {
-    complain("The folder dialog did not open", error);
+    complain(t("The dialog did not open"), error);
     return null;
+  }
+}
+
+/** Asks for a folder. */
+export const pickFolder = (title: string, button: string, from: string | null = null): Promise<string | null> =>
+  ask(StudioDialogs.folder(title, button, from));
+
+/** What the dialog calls the files of a kind. */
+function called(kind: AssetKind): string {
+  switch (kind) {
+    case "bg":
+    case "cg":
+    case "sprite":
+    case "face":
+    case "prop":
+    case "mask":
+    case "ui":
+      return t("Pictures");
+    case "font":
+      return t("Fonts");
+    case "video":
+      return t("Videos");
+    case "effect":
+    case "transition":
+      return t("Programs in WGSL");
+    case "particle":
+      return t("Kinds of weather");
+    default:
+      return t("Sounds");
   }
 }
 
 /** Asks for a file that can be an asset of `kind`. */
-export async function pickAsset(kind: AssetKind): Promise<string | null> {
-  try {
-    return await StudioDialogs.asset(kind);
-  } catch (error) {
-    complain("The file dialog did not open", error);
-    return null;
-  }
-}
+export const pickAsset = (kind: AssetKind): Promise<string | null> =>
+  ask(StudioDialogs.asset(kind, t("Import a file"), t("Import"), called(kind)));
 
 /** Asks for a text for the notes. */
-export async function pickText(): Promise<string | null> {
-  try {
-    return await StudioDialogs.text();
-  } catch (error) {
-    complain("The file dialog did not open", error);
-    return null;
-  }
-}
+export const pickText = (): Promise<string | null> => ask(StudioDialogs.text(t("Take in a text"), t("Take in"), t("Texts")));
+
+/** Asks for a translation that came back from somebody. */
+export const pickExchanged = (): Promise<string | null> =>
+  ask(StudioDialogs.open(t("Take in a translation"), t("Take in"), t("Tables and PO files"), ["csv", "tsv", "po"]));
+
+/** Asks for a drawing with layers. */
+export const pickDrawing = (): Promise<string | null> =>
+  ask(StudioDialogs.open(t("Choose a PSD file"), t("Take in"), t("PSD files"), ["psd", "psb"]));
+
+/** Asks where to write the file `name`. */
+export const pickPlace = (title: string, name: string): Promise<string | null> => ask(StudioDialogs.save(title, name));
 
 /** The files of a drop out of the file manager. */
 export function droppedFiles(uris: readonly string[]): string[] {

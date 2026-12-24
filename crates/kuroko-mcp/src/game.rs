@@ -27,8 +27,9 @@ pub(crate) fn tools() -> Vec<Tool> {
             "project_overview",
             "Overview of the game",
             "The game at a glance: its scenes with their labels, its characters with their \
-             expressions, its variables, what `@call` may call, the pages of the lorebook, and \
-             how many problems it has. Start here.",
+             expressions, its variables, what `@call` may call, the directives of its own, the \
+             pages of the lorebook, the entries of the glossary, and how many problems it has. \
+             Start here.",
             overview,
         ),
         Tool::new(
@@ -42,8 +43,8 @@ pub(crate) fn tools() -> Vec<Tool> {
             "story_graph",
             "Story graph",
             "How the story branches: every label as a node with its endings, whether it can be \
-             reached and whether it is a dead end, and every jump, choice and fall-through \
-             between them as an edge.",
+             reached, whether it is a dead end and whether the story comes back from a `@call` \
+             of it, and every jump, choice, call and fall-through between them as an edge.",
             graph,
         ),
         Tool::new(
@@ -73,9 +74,9 @@ pub(crate) fn tools() -> Vec<Tool> {
             "playtest_run",
             "Play the story",
             "Plays the story without a window. With a route, everything shown on that way; \
-             without one, every way is tried: which endings can be reached, by which route and \
-             results of calls, \
-             what is never shown, and where the story stops or loops.",
+             without one, every way is tried: which endings can be reached, by which route, \
+             results of calls and results of `@random`, what is never shown, and where the \
+             story stops or loops.",
             playtest,
         ),
         Tool::new(
@@ -141,6 +142,9 @@ struct PlaytestRun {
     /// What the calls on the route return, in turn, such as `[true, 3]`; those
     /// after it return their `mock_return`. Needs `route`.
     returns: Option<Vec<Value>>,
+    /// What `@random` gives on the route, in turn, such as `[6, 1]`; those after
+    /// it give the lowest they can. Needs `route`.
+    rolls: Option<Vec<i64>>,
 }
 
 #[derive(Deserialize, JsonSchema)]
@@ -151,7 +155,8 @@ struct AssetRegister {
     /// icon, an `effect` is a WGSL shader for `@fx`.
     kind: Kind,
     /// The key scripts use, such as `post_office`. For a sprite it is
-    /// `character/expression`, such as `rin/smile`; where a character has
+    /// `character/expression`, such as `rin/smile`, and so it is for a `face`
+    /// that a card has a picture for; where a character has
     /// outfits or poses it is the file's place, such as
     /// `assets/chars/rin/uniform/smile.png`.
     key: String,
@@ -168,6 +173,7 @@ enum Kind {
     Cg,
     Mask,
     Sprite,
+    Face,
     Prop,
     Bgm,
     Bgs,
@@ -186,6 +192,7 @@ impl From<Kind> for AssetKind {
             Kind::Cg => Self::Cg,
             Kind::Mask => Self::Mask,
             Kind::Sprite => Self::Sprite,
+            Kind::Face => Self::Face,
             Kind::Prop => Self::Prop,
             Kind::Bgm => Self::Bgm,
             Kind::Bgs => Self::Bgs,
@@ -222,6 +229,8 @@ fn overview(dir: &Path, _: Nothing) -> anyhow::Result<Answer> {
                 "outfits": character.outfits,
                 "poses": character.poses,
                 "expressions": expressions,
+                "face": character.face,
+                "voiced": character.voiced,
             })
         })
         .collect();
@@ -229,6 +238,23 @@ fn overview(dir: &Path, _: Nothing) -> anyhow::Result<Answer> {
         .lore
         .iter()
         .map(|page| json!({ "file": page.file, "title": page.title, "tags": page.tags }))
+        .collect();
+    let glossary: Vec<_> = project
+        .glossary
+        .iter()
+        .map(|entry| json!({ "key": entry.key, "file": entry.file, "title": entry.title }))
+        .collect();
+    let directives: BTreeMap<_, _> = project
+        .shorthands
+        .iter()
+        .map(|(name, own)| {
+            let about = json!({
+                "description": own.description,
+                "usage": own.usage(name),
+                "do": own.lines,
+            });
+            (name, about)
+        })
         .collect();
     let calls: BTreeMap<&String, &CallSpec> = project.extensions.calls.iter().collect();
     let findings = game.findings();
@@ -245,7 +271,9 @@ fn overview(dir: &Path, _: Nothing) -> anyhow::Result<Answer> {
         "variables": manifest.variables,
         "persistent_variables": manifest.persistent_variables,
         "calls": calls,
+        "directives": directives,
         "world": world,
+        "glossary": glossary,
         "health": {
             "errors": errors,
             "warnings": findings.len() - errors,
@@ -560,11 +588,13 @@ fn new_file(name: &str) -> anyhow::Result<String> {
 
 fn playtest(dir: &Path, asked: PlaytestRun) -> anyhow::Result<Answer> {
     let returns = asked.returns.unwrap_or_default();
+    let rolls = asked.rolls.unwrap_or_default();
     anyhow::ensure!(
-        asked.route.is_some() || returns.is_empty(),
-        "`returns` goes with a `route`"
+        asked.route.is_some() || (returns.is_empty() && rolls.is_empty()),
+        "`returns` and `rolls` go with a `route`"
     );
-    Answer::new(&Playtest::run(Game::open(dir)?, asked.route, &returns))
+    let game = Game::open(dir)?;
+    Answer::new(&Playtest::run(game, asked.route, &returns, &rolls))
 }
 
 fn register(dir: &Path, asked: AssetRegister) -> anyhow::Result<Answer> {

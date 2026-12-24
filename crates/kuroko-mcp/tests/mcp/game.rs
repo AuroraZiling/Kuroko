@@ -165,6 +165,38 @@ fn the_story_is_played() {
 }
 
 #[test]
+fn chance_directives_and_the_glossary() {
+    let game = starter();
+    let write = |file: &str, text: &str| {
+        kuroko_tools::files::write(&game.path().join(file), text).expect("written");
+    };
+    write("glossary/mill.md", "# The old mill\n\nIt stands still.\n");
+    write(
+        "directives.yaml",
+        "heartbeat:\n  description: It beats\n  params: { how: 0.4 }\n  do: [\"@camera shake={how}\"]\n",
+    );
+    write(
+        "scenes/ch02_dusk.scene.md",
+        "## start\n@heartbeat\nBy {term:mill|the mill}.\n\n@random affection.rin = 1..6\n@if affection.rin == 6\n\
+         @ending six \"Six\"\n@endif\n@ending other \"Other\"\n",
+    );
+    let mut client = Client::new(game.path());
+    let overview = client.call("project_overview", json!({}));
+    assert_eq!(overview["health"]["errors"], 0, "{overview}");
+    assert_eq!(overview["glossary"][0]["title"], "The old mill");
+    let own = &overview["directives"]["heartbeat"];
+    assert_eq!(own["description"], "It beats");
+    assert_eq!(own["do"], json!(["@camera shake={how}"]));
+    let sweep = client.call("playtest_run", json!({}));
+    let endings = sweep["endings"].as_array().expect("a list").iter();
+    let mut six = endings.filter(|ending| ending["id"] == "six");
+    assert_eq!(six.next().expect("an ending")["rolls"], json!([6]));
+    let rolled = json!({ "route": [0, 0], "rolls": [6] });
+    let route = client.call("playtest_run", rolled);
+    assert_eq!(route["ending"]["id"], "six", "{route}");
+}
+
+#[test]
 fn a_picture_takes_the_place_of_its_placeholder() {
     let game = starter();
     let mut client = Client::new(game.path());

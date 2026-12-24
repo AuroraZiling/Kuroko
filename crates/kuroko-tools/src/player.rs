@@ -10,6 +10,7 @@ use std::cell::Cell;
 use std::fs::{File, TryLockError};
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 use std::time::{Duration, SystemTime};
 use std::{env, fs, thread};
 
@@ -26,6 +27,7 @@ const AGAIN: Duration = Duration::from_millis(20);
 
 /// Crates and packages whose changes leave the player as it is.
 const NOT_IN_THE_PLAYER: &[&str] = &[
+    "kuroko-bindgen",
     "kuroko-cli",
     "kuroko-mcp",
     "kuroko-studio",
@@ -284,10 +286,11 @@ fn package(
         .args(["package", "--target", target.name(), "-o"])
         .arg(&folder)
         .current_dir(checkout.join("packages/kuroko-player-ui"));
-    if target == Target::Web
-        && let Some(path) = path_with_clang()
-    {
-        command.env("PATH", path);
+    if target == Target::Web {
+        command.env("NSH_WASM_BINDGEN", bindgen(checkout)?);
+        if let Some(path) = path_with_clang() {
+            command.env("PATH", path);
+        }
     }
     let finished = command
         .output()
@@ -336,6 +339,26 @@ fn newest(path: &Path) -> Option<SystemTime> {
         })
         .filter_map(|entry| newest(&entry.path()))
         .max()
+}
+
+/// The program that writes the JavaScript with which the web player's stage
+/// calls the browser: `kuroko-bindgen` of the `checkout`, built if it is not.
+fn bindgen(checkout: &Path) -> anyhow::Result<PathBuf> {
+    let built = Command::new(env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
+        .args(["build", "--release", "--package", "kuroko-bindgen"])
+        .args(["--message-format", "json-render-diagnostics"])
+        .current_dir(checkout)
+        .output()
+        .context("packaging the player needs the `cargo` command")?;
+    let said = String::from_utf8_lossy(&built.stdout);
+    let programs = said
+        .lines()
+        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok());
+    let mut programs = programs.filter_map(|line| Some(line["executable"].as_str()?.into()));
+    programs.next().with_context(|| {
+        let why = String::from_utf8_lossy(&built.stderr);
+        format!("`kuroko-bindgen` could not be built:\n{}", why.trim())
+    })
 }
 
 /// The search path with LLVM's folder, where its installer for Windows left

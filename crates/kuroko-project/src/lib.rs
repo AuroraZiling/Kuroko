@@ -33,6 +33,7 @@ mod particles;
 mod project;
 mod recording;
 mod revisit;
+mod screens;
 mod shipping;
 mod source;
 mod stats;
@@ -68,6 +69,7 @@ pub use crate::{
     },
     recording::VoiceLine,
     revisit::{Flowchart, FlowchartView, Replay},
+    screens::{Anchor, ScreenLayout, ScreenPart},
     shipping::{ExportSettings, UpdateSettings},
     source::{MemorySource, ProjectSource, SourceError},
     stats::{Amount, CountUnit, LanguageAmount, SceneAmount, SpeakerAmount, Stats},

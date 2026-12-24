@@ -10,6 +10,7 @@ use crate::{
     character::{is_hex_color, is_id},
     data::DataFile,
     project::Project,
+    screens::ScreenLayout,
 };
 
 /// The theme file.
@@ -32,6 +33,9 @@ pub struct Theme {
     /// Pictures in place of the drawn boxes.
     #[serde(skip_serializing_if = "is_default")]
     pub boxes: Boxes,
+    /// Where the parts of the screens are.
+    #[serde(skip_serializing_if = "is_default")]
+    pub layout: ScreenLayout,
     /// What the interface sounds like; it is silent without them.
     #[serde(skip_serializing_if = "is_default")]
     pub sounds: Sounds,
@@ -60,6 +64,16 @@ pub struct ThemeTokens {
     /// it they look like all others.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub read_text: Option<String>,
+    /// The game's name on the title screen; light without it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title_text: Option<String>,
+    /// Under the options of a menu in the story; as the dialogue box without
+    /// it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub choice_bg: Option<String>,
+    /// The options' words; as what is said without it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub choice_text: Option<String>,
 }
 
 /// Dialogue typography; an absent value comes from the preset.
@@ -75,6 +89,9 @@ pub struct Typography {
     /// `font_family`.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub title_font_family: Option<String>,
+    /// How large the game's name is on the title screen.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title_font_size: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub dialogue_font_size: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -204,6 +221,10 @@ pub struct MenuColors {
     pub muted_foreground: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub border: Option<String>,
+    /// A picture of the project behind the pages, over the whole window:
+    /// `assets/ui/desk.png`, or `desk`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub picture: Option<String>,
 }
 
 /// Where the dialogue box stands and how large it is.
@@ -270,6 +291,20 @@ pub struct Boxes {
     /// Under each option of a menu.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub choice: Option<BoxImage>,
+    /// Under each of what the title screen offers.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub button: Option<BoxImage>,
+    /// In the place of the game's name on the title screen: a picture of the
+    /// project, `assets/ui/logo.png` or `logo`.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub logo: Option<String>,
+}
+
+impl Boxes {
+    fn stretched(&self) -> impl Iterator<Item = &BoxImage> {
+        let boxes = [&self.dialogue, &self.nameplate, &self.choice, &self.button];
+        boxes.into_iter().flatten()
+    }
 }
 
 /// A picture that takes the size of its box.
@@ -346,6 +381,14 @@ pub struct ResolvedTheme {
     pub outline: Option<TextOutline>,
     /// The color of what was read or chosen before, where it has one.
     pub read_text: Option<String>,
+    /// The color of the game's name on the title screen, where it has one.
+    pub title_text: Option<String>,
+    /// How large it is, where the theme says so.
+    pub title_font_size: Option<f64>,
+    /// Under the options of a menu, where they have a color of their own.
+    pub choice_bg: Option<String>,
+    /// Their words, where they have one.
+    pub choice_text: Option<String>,
     /// What the menus have otherwise than the preset.
     pub menu: MenuColors,
     pub dialogue_position: DialoguePosition,
@@ -354,6 +397,8 @@ pub struct ResolvedTheme {
     pub face_side: FaceSide,
     pub face_size_px: f64,
     pub boxes: Boxes,
+    /// Where the parts of the screens are, for those the theme moves.
+    pub layout: ScreenLayout,
     pub sounds: Sounds,
 }
 
@@ -447,6 +492,10 @@ impl Theme {
             glow: self.typography.glow.clone(),
             outline: self.typography.outline.clone(),
             read_text: self.tokens.read_text.clone(),
+            title_text: self.tokens.title_text.clone(),
+            title_font_size: self.typography.title_font_size,
+            choice_bg: self.tokens.choice_bg.clone(),
+            choice_text: self.tokens.choice_text.clone(),
             menu: self.menu.clone(),
             dialogue_position: dialogue.position.unwrap_or_default(),
             dialogue_width_px: dialogue.width_px.unwrap_or(1160.0),
@@ -454,6 +503,7 @@ impl Theme {
             face_side: dialogue.face.side.unwrap_or_default(),
             face_size_px: dialogue.face.size_px.unwrap_or(FACE_SIZE),
             boxes: self.boxes.clone(),
+            layout: self.layout.clone(),
             sounds: self.sounds.clone(),
             accent,
         }
@@ -470,16 +520,13 @@ impl Theme {
         let fonts = fonts.chain(&self.typography.reader_fonts);
         let fonts = fonts.chain(self.typography.fonts.values());
         let sounds = self.sounds.each().into_iter().flatten();
-        let boxes = [
-            &self.boxes.dialogue,
-            &self.boxes.nameplate,
-            &self.boxes.choice,
-        ];
-        let boxes = boxes.into_iter().flatten();
+        let pictures = [&self.boxes.logo, &self.menu.picture];
+        let pictures = pictures.into_iter().flatten().map(String::as_str);
+        let boxes = self.boxes.stretched().map(|shown| shown.image.as_str());
         fonts
             .filter(|name| is_font_file(name))
             .map(|name| (AssetKind::Font, name.as_str()))
-            .chain(boxes.map(|shown| (AssetKind::Ui, shown.image.as_str())))
+            .chain(boxes.chain(pictures).map(|image| (AssetKind::Ui, image)))
             .chain(sounds.map(|sound| (AssetKind::Se, sound.as_str())))
     }
 
@@ -514,6 +561,9 @@ impl Theme {
             ("dialogue_bg", &tokens.dialogue_bg),
             ("dialogue_text", &tokens.dialogue_text),
             ("nameplate_bg", &tokens.nameplate_bg),
+            ("title_text", &tokens.title_text),
+            ("choice_bg", &tokens.choice_bg),
+            ("choice_text", &tokens.choice_text),
             ("background", &self.menu.background),
             ("foreground", &self.menu.foreground),
             ("card", &self.menu.card),
@@ -540,6 +590,12 @@ impl Theme {
                 self.typography.dialogue_font_size,
                 8.0,
                 96.0,
+            ),
+            (
+                "title_font_size",
+                self.typography.title_font_size,
+                12.0,
+                200.0,
             ),
             ("line_height", self.typography.line_height, 0.8, 4.0),
             ("width_px", self.dialogue.width_px, 240.0, 2400.0),
@@ -586,11 +642,10 @@ impl Theme {
             let message = "text has a shadow or a glow, not both: the glow is left out";
             report("glow", message.to_owned());
         }
-        let boxes = &self.boxes;
-        for shown in [&boxes.dialogue, &boxes.nameplate, &boxes.choice]
-            .into_iter()
-            .flatten()
-        {
+        for (key, message) in self.layout.wrong() {
+            report(key, message);
+        }
+        for shown in self.boxes.stretched() {
             for (key, value, max) in [
                 ("slice_px", Some(shown.slice_px), 2000.0),
                 ("edge_px", shown.edge_px, 400.0),
@@ -639,11 +694,21 @@ impl Project {
             *sound = file.map(str::to_owned);
         }
         let boxes = &mut look.boxes;
-        for place in [&mut boxes.dialogue, &mut boxes.nameplate, &mut boxes.choice] {
+        for place in [
+            &mut boxes.dialogue,
+            &mut boxes.nameplate,
+            &mut boxes.choice,
+            &mut boxes.button,
+        ] {
             *place = place.take().and_then(|shown| {
                 let image = self.asset(AssetKind::Ui, &shown.image)?.to_owned();
                 Some(BoxImage { image, ..shown })
             });
+        }
+        for place in [&mut boxes.logo, &mut look.menu.picture] {
+            let file = place.take();
+            let file = file.and_then(|image| self.asset(AssetKind::Ui, &image));
+            *place = file.map(str::to_owned);
         }
         look
     }

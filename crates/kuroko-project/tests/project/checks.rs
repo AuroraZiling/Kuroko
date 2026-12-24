@@ -707,3 +707,32 @@ fn the_same_beat_id_twice() {
         "KRK-E001 scenes/main.scene.md:5:1 the beat id `a` is already used at scenes/main.scene.md:2",
     );
 }
+
+#[test]
+fn a_layout_has_parts_at_places_they_can_be_at() {
+    let look = |layout: &str| {
+        let theme = format!("{{ \"preset\": \"glass-light\", \"layout\": {layout} }}");
+        findings(&source("## start\n@ending done\n").with("theme.json", theme))
+    };
+    let right = r#"{
+        "title": { "anchor": "top", "offset": [0, 40], "width": 900 },
+        "nameplate": { "anchor": "top-right", "offset": [24, 0] },
+        "menu": { "anchor": "right", "width": 240 }
+    }"#;
+    assert_eq!(look(right), Vec::<String>::new());
+    for (layout, problem) in [
+        (r#"{ "title": { "width": 20 } }"#, "between 80 and 2400"),
+        (r#"{ "choices": { "offset": [0, 4000] } }"#, "at most 1280"),
+        (r#"{ "nameplate": { "anchor": "bottom" } }"#, "is one of"),
+        (r#"{ "nameplate": { "width": 200 } }"#, "it has no `width`"),
+        (r#"{ "menu": { "offset": [1, 1] } }"#, "it has no `offset`"),
+        (r#"{ "titel": {} }"#, "titel"),
+        (r#"{ "title": { "anchor": "middle" } }"#, "middle"),
+    ] {
+        let found = look(layout);
+        let [only] = &found[..] else {
+            panic!("{layout}: {found:#?}")
+        };
+        assert!(only.contains(problem), "{only}");
+    }
+}

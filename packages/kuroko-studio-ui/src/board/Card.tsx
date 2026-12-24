@@ -180,7 +180,7 @@ function Mark(props: { tone: keyof typeof TONES; words: string; far: boolean }):
   const tone = () => TONES[props.tone];
   return (
     <View
-      class={`shrink flex-row items-center gap-1 rounded-(--radius-control) border border-border bg-card ${props.far ? "size-10 justify-center" : "h-6 px-1.5"}`}
+      class={`shrink flex-row items-center gap-1 whitespace-nowrap rounded-(--radius-control) border border-border bg-card ${props.far ? "size-10 justify-center" : "h-6 px-1.5"}`}
     >
       <Icon name={tone().icon} size={props.far ? "lg" : "sm"} class={tone().tint} />
       <If when={!props.far}>

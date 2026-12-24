@@ -41,7 +41,7 @@ const TEXTS = { sm: "text-note", md: "text-body", lg: "text-body" } as const;
 type Look = Pick<ButtonProps, "variant" | "size" | "icon" | "class" | "children">;
 
 const surface = (props: Look) =>
-  `flex-row items-center justify-center rounded-(--radius-control) ${PRESSABLE} ${SURFACES[props.variant ?? "secondary"]} ${SIZES[props.size ?? "md"]} ${props.class ?? ""}`;
+  `flex-row items-center justify-center whitespace-nowrap rounded-(--radius-control) ${PRESSABLE} ${SURFACES[props.variant ?? "secondary"]} ${SIZES[props.size ?? "md"]} ${props.class ?? ""}`;
 
 function Inside(props: Look) {
   const variant = () => props.variant ?? "secondary";

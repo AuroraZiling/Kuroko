@@ -118,7 +118,7 @@ function Corners(props: { studio: Studio }): JSX.Element {
               accessibilityLabel={corner().title}
               checked={chosen()}
               onChange={() => studio.setTheme(["hud", "position"], corner().value)}
-              class={`absolute h-7 min-w-16 flex-row items-center justify-center rounded-(--radius-control) transition-colors duration-120 ${corner().at} ${chosen() ? "" : "border border-dashed border-stage-foreground/70 bg-stage/40 hover:bg-stage/70"} ${RING}`}
+              class={`absolute h-7 min-w-16 flex-row items-center justify-center whitespace-nowrap rounded-(--radius-control) transition-colors duration-120 ${corner().at} ${chosen() ? "" : "border border-dashed border-stage-foreground/70 bg-stage/40 hover:bg-stage/70"} ${RING}`}
               style={chosen() ? { backgroundColor: look().dialogue_bg } : {}}
             >
               <If when={chosen()}>

@@ -310,6 +310,9 @@ fn drawn(source: &ExpressionSource) -> Value {
     match source {
         ExpressionSource::Image(file) => json!({ "files": [file] }),
         ExpressionSource::Layers { layers } => json!({ "files": layers }),
+        ExpressionSource::Frames { frames, rate, once } => {
+            json!({ "frames": frames, "rate": rate, "once": once })
+        }
         ExpressionSource::Placeholder { placeholder } => json!({ "placeholder": placeholder }),
     }
 }

@@ -6,6 +6,7 @@ mod assets;
 mod checks;
 mod files;
 mod graph;
+mod menu;
 mod stories;
 mod translations;
 

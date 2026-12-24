@@ -27,6 +27,7 @@ mod layout;
 mod locals;
 mod lore;
 mod manifest;
+mod menu;
 mod project;
 mod revisit;
 mod shipping;
@@ -51,6 +52,7 @@ pub use crate::{
         AudioSettings, CgGroup, FitMode, GallerySettings, LOCAL_PREFIX, Locales, Manifest,
         MusicInfo, PERSISTENT_PREFIX, SCHEMA_VERSION, StageSettings, TITLE_KEY, VariableDecl,
     },
+    menu::{MENU_LANGUAGES, MenuText, MenuWords, menu_words, menus_speak},
     project::{
         EFFECT_UNIFORMS, LoadError, LoadedProject, MANIFEST_FILE, Project, Scene, THEME_FILE,
     },

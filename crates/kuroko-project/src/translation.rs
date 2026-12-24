@@ -15,6 +15,7 @@ use crate::{
     data::DataFile,
     glossary::each,
     manifest::LOCAL_PREFIX,
+    menu::{MenuText, MenuWords, menus_speak, merged, problems},
     project::{Project, Scene},
 };
 
@@ -50,6 +51,10 @@ pub struct Translation {
     /// Why options cannot be chosen.
     #[serde(default)]
     pub hints: Words,
+    /// Words of the player's own menus, by key: for a language they do not
+    /// speak, or in place of theirs.
+    #[serde(default, skip_serializing_if = "MenuWords::is_empty")]
+    pub menu: MenuWords,
     /// The lines and menus, by frozen beat id, in the order of the scripts.
     #[serde(default)]
     pub beats: IndexMap<String, BeatText>,
@@ -117,6 +122,8 @@ pub struct Unused {
     pub hud: Words,
     #[serde(skip_serializing_if = "Words::is_empty")]
     pub hints: Words,
+    #[serde(skip_serializing_if = "MenuWords::is_empty")]
+    pub menu: MenuWords,
     #[serde(skip_serializing_if = "IndexMap::is_empty")]
     pub beats: IndexMap<String, BeatText>,
     #[serde(skip_serializing_if = "IndexMap::is_empty")]
@@ -133,7 +140,7 @@ impl Unused {
     pub fn len(&self) -> usize {
         let words = [&self.names, &self.titles, &self.hud, &self.hints];
         let words = words.iter().map(|words| words.len()).sum::<usize>();
-        words + self.beats.len() + self.glossary.len()
+        words + self.menu.len() + self.beats.len() + self.glossary.len()
     }
 }
 
@@ -183,7 +190,33 @@ impl Translation {
         for entry in self.glossary.values() {
             count(&entry.text, entry.was.as_ref());
         }
+        // Where the menus have words of their own, an empty one stands for those.
+        let own = menus_speak(&self.language);
+        for made in self.menu.values() {
+            if !own || !made.text().is_empty() {
+                let was = match made {
+                    MenuText::Words(_) => None,
+                    MenuText::Entry(entry) => entry.was.as_ref(),
+                };
+                count(made.text(), was);
+            }
+        }
         progress
+    }
+
+    /// Adds what the menus say and this has no entry for, to be translated.
+    pub fn add_menu(&mut self) {
+        let had = std::mem::take(&mut self.menu);
+        self.menu = merged(had, &mut self.unused.menu, true);
+    }
+
+    /// The words it has for the menus.
+    pub fn menu_words(&self) -> impl Iterator<Item = (&str, &str)> {
+        let words = self
+            .menu
+            .iter()
+            .map(|(key, made)| (key.as_str(), made.text()));
+        words.filter(|(_, text)| !text.is_empty())
     }
 
     /// What the language calls itself, for a player who looks for it.
@@ -191,6 +224,14 @@ impl Translation {
         self.name
             .clone()
             .unwrap_or_else(|| language_name(&self.language))
+    }
+
+    /// Whether it has nothing but a name and words for the menus.
+    fn is_menu_only(&self) -> bool {
+        let words = [&self.names, &self.titles, &self.hud, &self.hints];
+        words.iter().all(|words| words.is_empty())
+            && self.beats.is_empty()
+            && self.glossary.is_empty()
     }
 
     /// Whether `file` is a translation this version reads, and named after its
@@ -240,12 +281,18 @@ pub fn is_language(text: &str) -> bool {
 pub fn language_name(tag: &str) -> String {
     const NAMES: &[(&str, &str)] = &[
         ("ar", "العربية"),
+        ("bg", "Български"),
+        ("ca", "Català"),
         ("cs", "Čeština"),
+        ("da", "Dansk"),
         ("de", "Deutsch"),
+        ("el", "Ελληνικά"),
         ("en", "English"),
         ("es", "Español"),
+        ("fa", "فارسی"),
         ("fi", "Suomi"),
         ("fr", "Français"),
+        ("he", "עברית"),
         ("hi", "हिन्दी"),
         ("hu", "Magyar"),
         ("id", "Bahasa Indonesia"),
@@ -253,15 +300,18 @@ pub fn language_name(tag: &str) -> String {
         ("ja", "日本語"),
         ("ko", "한국어"),
         ("ms", "Bahasa Melayu"),
+        ("nb", "Norsk bokmål"),
         ("nl", "Nederlands"),
         ("pl", "Polski"),
         ("pt", "Português"),
         ("pt-BR", "Português (Brasil)"),
+        ("ro", "Română"),
         ("ru", "Русский"),
         ("sv", "Svenska"),
         ("th", "ไทย"),
         ("tr", "Türkçe"),
         ("uk", "Українська"),
+        ("ur", "اردو"),
         ("vi", "Tiếng Việt"),
         ("zh", "中文"),
         ("zh-CN", "简体中文"),
@@ -285,6 +335,7 @@ pub fn language_name(tag: &str) -> String {
 }
 
 /// Everything players read, as the project has it.
+#[derive(Default)]
 pub(crate) struct Texts<'a> {
     names: BTreeSet<&'a str>,
     titles: BTreeSet<&'a str>,
@@ -495,9 +546,13 @@ impl Project {
 
     /// The translation into `language` with every text the project has now:
     /// what is translated already stays, what is new is empty, and what the
-    /// game no longer says is put aside.
+    /// game no longer says is put aside. In the language of the scripts there
+    /// is nothing but words for the menus.
     pub fn extract(&self, language: &str) -> Translation {
-        let texts = Texts::of(self);
+        let texts = match language == self.manifest.locales.default {
+            true => Texts::default(),
+            false => Texts::of(self),
+        };
         let mut old = self.translations.get(language).cloned().unwrap_or_default();
         let mut unused = std::mem::take(&mut old.unused);
         let words = |used: BTreeSet<&str>, had: Words, aside: &mut Words| {
@@ -551,6 +606,7 @@ impl Project {
             titles: words(texts.titles, old.titles, &mut unused.titles),
             hud: words(texts.hud, old.hud, &mut unused.hud),
             hints: words(texts.hints, old.hints, &mut unused.hints),
+            menu: merged(old.menu, &mut unused.menu, false),
             beats,
             glossary,
             unused,
@@ -560,7 +616,7 @@ impl Project {
 
 /// What `was` says of a text that was made from `before` and is `now`
 /// something else.
-fn outdated(made: &str, before: &str, was: Option<String>, now: &str) -> Option<String> {
+pub(crate) fn outdated(made: &str, before: &str, was: Option<String>, now: &str) -> Option<String> {
     let was = was.unwrap_or_else(|| before.to_owned());
     (!made.is_empty() && !was.is_empty() && was != now).then_some(was)
 }
@@ -655,16 +711,30 @@ pub(crate) fn check_translations(project: &Project) -> (Vec<Diagnostic>, Vec<(St
             file: &project.data.translations[language],
             translation,
         };
+        checker.menu(others.contains(language.as_str()), &mut found);
+        if *language == locales.default {
+            if !translation.is_menu_only() {
+                let message = format!(
+                    "`{language}` is the language of the scripts: only the `menu` of this file is read"
+                );
+                found.push(checker.file.at_key(Code::Translation, "language", message));
+            }
+            continue;
+        }
         if !others.contains(language.as_str()) {
-            let message = if *language == locales.default {
-                format!("`{language}` is the language of the scripts: this file is not read")
-            } else {
-                format!("`{language}` is not offered: `locales.supported` does not have it")
-            };
+            let message =
+                format!("`{language}` is not offered: `locales.supported` does not have it");
             let unread = checker.file.at_key(Code::Translation, "language", message);
             found.push(unread);
         }
         checker.check(&texts, &mut found, &mut voices);
+    }
+    // Words for the menus alone need no ids in the scripts.
+    let translates = |(language, translation): (&String, &Translation)| {
+        *language != locales.default && !translation.is_menu_only()
+    };
+    if others.is_empty() && !project.translations.iter().any(translates) {
+        return (found, voices);
     }
     let unfrozen = texts.beats.iter().filter(|said| said.id.is_none());
     let mut seen = HashSet::new();
@@ -701,6 +771,29 @@ struct Checker<'a> {
 }
 
 impl Checker<'_> {
+    /// Checks the words for the menus. A language that is `offered` has some.
+    fn menu(&self, offered: bool, found: &mut Vec<Diagnostic>) {
+        let Translation { language, menu, .. } = self.translation;
+        for (key, made) in menu {
+            for (code, message, help) in problems(key, made) {
+                let mut wrong = self.file.at_key(code, key, message);
+                wrong.help = help;
+                found.push(wrong);
+            }
+        }
+        let own = menus_speak(language);
+        let empty = menu.values().filter(|made| made.text().is_empty()).count();
+        let missing = crate::menu::menu_words().len() - menu.len() + empty;
+        if offered && !own && missing > 0 {
+            let message = format!(
+                "the menus do not speak `{language}`, and {missing} of their words are not here: players read English there"
+            );
+            let help = format!("run `kuroko i18n extract --lang {language} --menu`");
+            let silent = self.file.at_key(Code::Translation, "language", message);
+            found.push(silent.with_help(help));
+        }
+    }
+
     fn check(
         &self,
         texts: &Texts<'_>,

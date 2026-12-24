@@ -11,6 +11,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+kuroko-files.workspace = true
 bytemuck.workspace = true
 cosmic-text.workspace = true
 image.workspace = true

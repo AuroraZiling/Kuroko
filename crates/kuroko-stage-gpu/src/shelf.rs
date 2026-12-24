@@ -3,7 +3,6 @@
 
 use std::{
     collections::HashMap,
-    fs,
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex, PoisonError,
@@ -13,6 +12,7 @@ use std::{
     time::Duration,
 };
 
+use kuroko_files::Archive;
 use nsh_gpu::{GpuWaker, wgpu};
 
 use crate::card::Card;
@@ -98,10 +98,11 @@ impl Shelf {
             let (inbox, outbox) = (Arc::clone(&inbox), outbox.clone());
             let (root, waker) = (root.clone(), waker.clone());
             let read = move || {
+                let mut archives = Vec::new();
                 loop {
                     let job = inbox.lock().unwrap_or_else(PoisonError::into_inner).recv();
                     let Ok(Job { art, size }) = job else { return };
-                    let pixels = make(&art, size, root.as_deref(), largest);
+                    let pixels = make(&art, size, root.as_deref(), largest, &mut archives);
                     if outbox.send(Done { art, size, pixels }).is_err() {
                         return;
                     }
@@ -234,11 +235,20 @@ impl Shelf {
     }
 }
 
-fn make(art: &Art, size: Size, root: Option<&Path>, largest: u32) -> Result<Pixels, String> {
+fn make(
+    art: &Art,
+    size: Size,
+    root: Option<&Path>,
+    largest: u32,
+    archives: &mut Vec<Archive>,
+) -> Result<Pixels, String> {
     match art {
         Art::File(source) => {
-            let file = file(source, root);
-            read(&file, largest).map_err(|error| format!("{}: {error}", file.display()))
+            let bytes = kuroko_files::read(source, root, archives);
+            let read = bytes
+                .map_err(Into::into)
+                .and_then(|bytes| decode(&bytes, largest));
+            read.map_err(|error| format!("{source}: {error}"))
         }
         Art::Card(card) => {
             let fits = |side: u32| side.clamp(1, largest);
@@ -253,39 +263,8 @@ fn make(art: &Art, size: Size, root: Option<&Path>, largest: u32) -> Result<Pixe
     }
 }
 
-/// The file `source` names: a `file:` URL, or a path in `root`.
-fn file(source: &str, root: Option<&Path>) -> PathBuf {
-    let Some(address) = source.strip_prefix("file://") else {
-        return root.map_or_else(|| source.into(), |root| root.join(source));
-    };
-    let mut bytes = Vec::with_capacity(address.len());
-    let mut rest = address.as_bytes();
-    while let [first, tail @ ..] = rest {
-        let code = tail.get(..2).filter(|_| *first == b'%');
-        let code = code.and_then(|code| std::str::from_utf8(code).ok());
-        match code.and_then(|code| u8::from_str_radix(code, 16).ok()) {
-            Some(byte) => {
-                bytes.push(byte);
-                rest = &tail[2..];
-            }
-            None => {
-                bytes.push(*first);
-                rest = tail;
-            }
-        }
-    }
-    let path = String::from_utf8_lossy(&bytes).into_owned();
-    // `/C:/games` is `C:/games`, and `//server/games` stays as it is.
-    match path.as_bytes() {
-        [b'/', _, b':', ..] => path[1..].into(),
-        [b'/', ..] => path.into(),
-        _ => format!("//{path}").into(),
-    }
-}
-
-fn read(file: &Path, largest: u32) -> image::ImageResult<Pixels> {
-    let bytes = fs::read(file)?;
-    let mut picture = image::load_from_memory(&bytes)?;
+fn decode(bytes: &[u8], largest: u32) -> image::ImageResult<Pixels> {
+    let mut picture = image::load_from_memory(bytes)?;
     if picture.width().max(picture.height()) > largest {
         picture = picture.thumbnail(largest, largest);
     }
@@ -307,37 +286,38 @@ mod tests {
     use super::*;
 
     #[test]
-    fn addresses_name_files() {
-        let path = |source| file(source, Some(Path::new("game")));
-        assert_eq!(
-            path("file:///D:/my%20game/a.png"),
-            Path::new("D:/my game/a.png")
-        );
-        assert_eq!(
-            path("file:///home/a/%E5%87%9B.png"),
-            Path::new("/home/a/凛.png")
-        );
-        assert_eq!(
-            path("file://server/games/a.png"),
-            Path::new("//server/games/a.png")
-        );
-        assert_eq!(path("file:///a/100%.png"), Path::new("/a/100%.png"));
-        assert_eq!(path("assets/a.png"), Path::new("game").join("assets/a.png"));
-    }
-
-    #[test]
     fn clear_pixels_have_no_color() {
-        let folder = tempfile::tempdir().expect("a folder");
-        let path = folder.path().join("a.png");
         let picture = image::RgbaImage::from_fn(4, 2, |x, _| {
             image::Rgba([200, 100, 50, if x < 2 { 0 } else { 128 }])
         });
-        picture.save(&path).expect("a picture");
-        let pixels = read(&path, 4096).expect("pixels");
+        let mut bytes = std::io::Cursor::new(Vec::new());
+        picture
+            .write_to(&mut bytes, image::ImageFormat::Png)
+            .expect("a picture");
+        let bytes = bytes.into_inner();
+        let pixels = decode(&bytes, 4096).expect("pixels");
         assert_eq!((pixels.width, pixels.height), (4, 2));
         assert_eq!(pixels.rgba[..4], [0, 0, 0, 0]);
         assert_eq!(pixels.rgba[8..12], [100, 50, 25, 128]);
-        assert_eq!(read(&path, 2).expect("pixels").width, 2);
-        assert!(read(&folder.path().join("b.png"), 2).is_err());
+        assert_eq!(decode(&bytes, 2).expect("pixels").width, 2);
+        assert!(decode(&bytes[..9], 2).is_err());
+    }
+
+    #[test]
+    fn pictures_are_read_from_files_and_archives() {
+        let folder = tempfile::tempdir().expect("a folder");
+        let picture = folder.path().join("a.png");
+        image::RgbaImage::new(3, 1).save(&picture).expect("saved");
+        let archive = folder.path().join("assets.pack");
+        let files = [("assets/bg/a.png".to_owned(), picture)].into();
+        Archive::write(&archive, &files).expect("an archive");
+        let packed = format!("{}#assets/bg/a.png", kuroko_files::url(&archive));
+        let mut archives = Vec::new();
+        for (source, there) in [("a.png", true), (&packed, true), ("b.png", false)] {
+            let art = Art::File(source.to_owned());
+            let made = make(&art, (0, 0), Some(folder.path()), 4096, &mut archives);
+            assert_eq!(made.ok().map(|made| made.width), there.then_some(3));
+        }
+        assert_eq!(archives.len(), 1);
     }
 }

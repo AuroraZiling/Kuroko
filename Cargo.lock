@@ -1672,6 +1672,7 @@ dependencies = [
  "bytemuck",
  "cosmic-text",
  "image",
+ "kuroko-files",
  "kuroko-project",
  "kuroko-vm",
  "log",

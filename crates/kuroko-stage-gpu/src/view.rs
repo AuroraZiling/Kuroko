@@ -6,14 +6,17 @@ use std::{
     time::Duration,
 };
 
+use kuroko_project::Particles;
+
 use nsh_core::{JsonValue, Rgba};
 use nsh_gpu::{GpuContext, GpuFrame, GpuRenderer, wgpu};
 use serde::Deserialize;
 
 use crate::{
     actor::DynamicActorFactory,
-    painter::Painter,
-    scene::{Scene, StageState},
+    alarm::Alarm,
+    painter::{Moment, Painter, StageExtras},
+    scene::{Clock, Scene, Speech, StageState},
 };
 
 /// How long a change waits for its pictures before it is shown without them.
@@ -28,7 +31,15 @@ const PATIENCE: f64 = 1.5;
 /// - `paused`: what moves by itself stands still, as under a menu.
 /// - `calm`: the player asked for less motion.
 /// - `background`: what cards of backgrounds are headed with.
-/// - `effects`: the programs of the game's own effects, by name.
+/// - `effects`, `transitions`: the programs of the game's own ones, by name.
+/// - `particles`: what falls and floats, by name: [`Particles`] whose pictures
+///   are files as those of `stage` are.
+/// - `speech`: `{ mouths, talking }`: how far the mouths of those are open
+///   whose voices play, from 0 to 1 by the character's id, and whose line is
+///   being written without a voice.
+///
+/// Under a background video with a file the stage has no backdrop: the
+/// interface plays it beneath the view.
 ///
 /// Where nothing is, the view's own background shows. The event
 /// `drawn { turn }` says which state is on the screen, once its pictures are,
@@ -50,11 +61,17 @@ pub struct StageView {
     calm: bool,
     ground: Option<Rgba>,
     background: Option<String>,
-    effects: BTreeMap<String, String>,
-    /// How long it was not paused, and when that was counted.
+    extras: StageExtras,
+    speech: Speech,
+    /// Nothing moves by itself: it is a picture, not a view.
+    still: bool,
+    /// How long it was not paused, when that was counted, and whether it stood
+    /// still then.
     alive: Duration,
     counted: Duration,
+    stood: bool,
     moving: bool,
+    alarm: Option<Alarm>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -81,10 +98,16 @@ impl StageView {
         self
     }
 
-    /// Draws the effects that Kuroko does not have with these programs, by
-    /// name: [`Project::effect_programs`](kuroko_project::Project::effect_programs).
-    pub fn with_effects(mut self, programs: BTreeMap<String, String>) -> Self {
-        self.effects = programs;
+    /// Draws what the game brings to its stage itself.
+    pub fn with_extras(mut self, extras: StageExtras) -> Self {
+        self.extras = extras;
+        self
+    }
+
+    /// Shows everyone as they are at rest: loops at their beginning, mouths
+    /// closed and eyes open. What falls and floats is where it would be.
+    pub fn at_rest(mut self) -> Self {
+        self.still = true;
         self
     }
 
@@ -142,7 +165,10 @@ impl StageView {
             self.waits_since = None;
             if let Some(Turn { state, turn }) = self.states.pop_front() {
                 match state {
-                    Some(state) => self.scene.apply(state, now, self.calm),
+                    Some(state) => {
+                        let alive = self.alive.as_secs_f64();
+                        self.scene.apply(state, Clock { now, alive }, self.calm);
+                    }
                     None => self.scene = Scene::default(),
                 }
                 self.untold = Some(turn);
@@ -180,6 +206,14 @@ fn read<T: serde::de::DeserializeOwned>(name: &str, value: Option<&JsonValue>) -
     }
 }
 
+/// Those that can be read; one that cannot leaves the others alone.
+fn read_particles(value: Option<&JsonValue>) -> BTreeMap<String, Particles> {
+    let all: BTreeMap<String, JsonValue> = read("particles", value).unwrap_or_default();
+    let all = all.into_iter();
+    all.filter_map(|(name, value)| Some((name.clone(), read(&name, Some(&value))?)))
+        .collect()
+}
+
 impl GpuRenderer for StageView {
     fn prepare(&mut self, cx: &GpuContext<'_>) {
         let (device, queue) = (cx.device().clone(), cx.queue().clone());
@@ -187,9 +221,10 @@ impl GpuRenderer for StageView {
         if let Some(factory) = self.factory.take() {
             painter.set_factory(factory);
         }
-        painter.set_effects(&self.effects);
+        painter.set_extras(&self.extras);
         painter.fetch(&self.ahead);
         self.painter = Some(painter);
+        self.alarm = Some(Alarm::new(cx.waker()));
         self.dress();
     }
 
@@ -213,12 +248,18 @@ impl GpuRenderer for StageView {
                 self.background = read(name, value);
                 self.dress();
             }
-            "effects" => {
-                self.effects = read(name, value).unwrap_or_default();
+            "effects" | "transitions" | "particles" => {
+                let extras = &mut self.extras;
+                match name {
+                    "effects" => extras.effects = read(name, value).unwrap_or_default(),
+                    "transitions" => extras.transitions = read(name, value).unwrap_or_default(),
+                    _ => extras.particles = read_particles(value),
+                }
                 if let Some(painter) = &mut self.painter {
-                    painter.set_effects(&self.effects);
+                    painter.set_extras(&self.extras);
                 }
             }
+            "speech" => self.speech = read(name, value).unwrap_or_default(),
             _ => log::warn!("the stage has no prop `{name}`"),
         }
     }
@@ -230,9 +271,10 @@ impl GpuRenderer for StageView {
     fn render(&mut self, frame: &mut GpuFrame<'_>) {
         let passed = frame.time().saturating_sub(self.counted);
         self.counted = frame.time();
-        if !self.paused && !self.calm {
+        if !self.stood {
             self.alive += passed;
         }
+        self.stood = self.paused || self.calm;
         let now = frame.time().as_secs_f64();
         let (view, format) = ((frame.width(), frame.height()), frame.format());
         let scale = frame.scale();
@@ -250,10 +292,22 @@ impl GpuRenderer for StageView {
             return;
         };
         self.moving = !self.states.is_empty();
-        if let Some(shot) = self.scene.shot(now) {
-            painter.draw(frame.encoder(), (&target, format), &shot, self.alive, scale);
-            let lives = shot.lives() || painter.lives(&shot) || painter.acting();
-            self.moving |= self.scene.moving(now) || (lives && !self.paused && !self.calm);
+        let alive = self.alive.as_secs_f64();
+        let clock = Clock { now, alive };
+        let lively = !self.still && !self.calm;
+        let (moving, repeats) = (self.scene.moving(now), self.scene.repeats(alive));
+        if let Some(shot) = self.scene.shot(clock, lively, &self.speech) {
+            let moment = Moment {
+                time: self.alive,
+                scale,
+            };
+            painter.draw(frame.encoder(), (&target, format), &shot, moment);
+            let lives = repeats || painter.lives(&shot) || painter.acting();
+            self.moving |= moving || (lives && !self.stood);
+            let until = painter.until().filter(|_| !self.moving && !self.stood);
+            if let (Some(until), Some(alarm)) = (until, &self.alarm) {
+                alarm.set(Duration::from_secs_f64((until - alive).max(0.0)));
+            }
         } else {
             painter.clear(frame.encoder(), (&target, format));
         }

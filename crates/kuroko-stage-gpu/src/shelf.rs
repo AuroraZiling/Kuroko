@@ -3,6 +3,7 @@
 
 use std::{
     collections::HashMap,
+    io::Cursor,
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex, PoisonError,
@@ -12,6 +13,10 @@ use std::{
     time::Duration,
 };
 
+use image::{
+    AnimationDecoder, DynamicImage, ImageFormat,
+    codecs::{png::PngDecoder, webp::WebPDecoder},
+};
 use kuroko_files::Archive;
 use nsh_gpu::{GpuWaker, wgpu};
 
@@ -20,6 +25,8 @@ use crate::card::Card;
 /// How much the pictures of one stage take before the oldest go: some twenty
 /// of the size of a 4K screen.
 const ROOM: u64 = 768 << 20;
+/// How much the pictures of one that moves take at most.
+const FILM: usize = 128 << 20;
 /// Threads that read pictures.
 const READERS: usize = 2;
 
@@ -30,8 +37,9 @@ pub(crate) enum Art {
     File(String),
     /// The card for one that does not exist.
     Card(Card),
-    /// Files over each other, put together on the graphics card.
-    Stack(Vec<String>),
+    /// Files over each other, put together on the graphics card: each with the
+    /// number of its picture, for those that have more than one.
+    Stack(Vec<(String, usize)>),
 }
 
 /// A picture on the graphics card.
@@ -57,6 +65,10 @@ pub(crate) struct Pixels {
     pub(crate) rgba: Vec<u8>,
 }
 
+/// A picture that moves, and until when each of its pictures is seen, in
+/// seconds.
+type Film<T> = Vec<(T, f64)>;
+
 type Size = (u32, u32);
 
 struct Job {
@@ -67,15 +79,26 @@ struct Job {
 struct Done {
     art: Art,
     size: Size,
-    pixels: Result<Pixels, String>,
+    pixels: Result<Film<Pixels>, String>,
 }
 
 struct Entry {
-    texture: Option<Arc<Texture>>,
+    /// More than one of a file that moves.
+    film: Film<Arc<Texture>>,
     /// The size a card was asked for in. Files have one of their own.
     size: Size,
     coming: bool,
     used: u64,
+}
+
+impl Entry {
+    fn texture(&self) -> Option<Arc<Texture>> {
+        self.film.first().map(|(texture, _)| Arc::clone(texture))
+    }
+
+    fn bytes(&self) -> u64 {
+        self.film.iter().map(|(texture, _)| texture.bytes).sum()
+    }
 }
 
 pub(crate) struct Shelf {
@@ -127,8 +150,7 @@ impl Shelf {
     /// may go.
     pub(crate) fn turn(&mut self) {
         self.turn += 1;
-        let bytes = |entry: &Entry| entry.texture.as_ref().map_or(0, |texture| texture.bytes);
-        let mut taken: u64 = self.entries.values().map(bytes).sum();
+        let mut taken: u64 = self.entries.values().map(Entry::bytes).sum();
         if taken <= ROOM {
             return;
         }
@@ -136,7 +158,7 @@ impl Shelf {
             .entries
             .iter()
             .filter(|(_, entry)| !entry.coming && entry.used + 1 < self.turn)
-            .map(|(art, entry)| (entry.used, bytes(entry), art.clone()))
+            .map(|(art, entry)| (entry.used, entry.bytes(), art.clone()))
             .collect();
         oldest.sort_by_key(|(used, ..)| *used);
         for (_, bytes, art) in oldest {
@@ -159,7 +181,7 @@ impl Shelf {
         if let Some(entry) = self.entries.get_mut(art) {
             entry.used = turn;
             if entry.size == size || entry.coming {
-                return entry.texture.clone();
+                return entry.texture();
             }
         }
         let job = Job {
@@ -172,27 +194,48 @@ impl Shelf {
         }
         self.out += 1;
         let entry = self.entries.entry(art.clone()).or_insert(Entry {
-            texture: None,
+            film: Vec::new(),
             size,
             coming: true,
             used: turn,
         });
         entry.size = size;
         entry.coming = true;
-        entry.texture.clone()
+        entry.texture()
+    }
+
+    /// Which picture of a file that is there is seen `age` seconds after it
+    /// began, and at what age it will be another one.
+    pub(crate) fn moment(&self, art: &Art, age: f64) -> (usize, Option<f64>) {
+        let film = self.entries.get(art).map_or(&[][..], |entry| &entry.film);
+        let [_, _, ..] = film else {
+            return (0, None);
+        };
+        let length = film.last().map_or(0.0, |(_, end)| *end).max(0.01);
+        let rounds = (age / length).floor().max(0.0);
+        let time = age - rounds * length;
+        let i = film.partition_point(|(_, end)| *end <= time);
+        let i = i.min(film.len() - 1);
+        (i, Some(rounds * length + film[i].1))
+    }
+
+    /// One picture of a file that is there.
+    pub(crate) fn picture(&self, art: &Art, i: usize) -> Option<Arc<Texture>> {
+        let (texture, _) = self.entries.get(art)?.film.get(i)?;
+        Some(Arc::clone(texture))
     }
 
     /// Whether the picture is there, or never will be.
     pub(crate) fn settled(&self, art: &Art) -> bool {
         self.entries
             .get(art)
-            .is_some_and(|entry| !entry.coming || entry.texture.is_some())
+            .is_some_and(|entry| !entry.coming || !entry.film.is_empty())
     }
 
     pub(crate) fn put(&mut self, art: Art, texture: Texture) -> Arc<Texture> {
         let texture = Arc::new(texture);
         let entry = Entry {
-            texture: Some(Arc::clone(&texture)),
+            film: vec![(Arc::clone(&texture), 0.0)],
             size: (0, 0),
             coming: false,
             used: self.turn,
@@ -229,7 +272,11 @@ impl Shelf {
         entry.coming = false;
         entry.size = size;
         match pixels {
-            Ok(pixels) => entry.texture = Some(Arc::new(upload(&pixels))),
+            Ok(film) => {
+                let film = film.into_iter();
+                let film = film.map(|(pixels, end)| (Arc::new(upload(&pixels)), end));
+                entry.film = film.collect();
+            }
             Err(problem) => log::warn!("a picture of the stage is missing: {problem}"),
         }
     }
@@ -241,7 +288,7 @@ fn make(
     root: Option<&Path>,
     largest: u32,
     archives: &mut Vec<Archive>,
-) -> Result<Pixels, String> {
+) -> Result<Film<Pixels>, String> {
     match art {
         Art::File(source) => {
             let bytes = kuroko_files::read(source, root, archives);
@@ -253,18 +300,81 @@ fn make(
         Art::Card(card) => {
             let fits = |side: u32| side.clamp(1, largest);
             let card = card.draw(fits(size.0), fits(size.1));
-            Ok(Pixels {
+            let pixels = Pixels {
                 width: card.width(),
                 height: card.height(),
                 rgba: card.take(),
-            })
+            };
+            Ok(vec![(pixels, 0.0)])
         }
         Art::Stack(_) => Err("a stack is put together by the painter".to_owned()),
     }
 }
 
-fn decode(bytes: &[u8], largest: u32) -> image::ImageResult<Pixels> {
-    let mut picture = image::load_from_memory(bytes)?;
+/// The picture of a file, or the pictures of one that moves.
+fn decode(bytes: &[u8], largest: u32) -> image::ImageResult<Film<Pixels>> {
+    let reader = || Cursor::new(bytes);
+    match image::guess_format(bytes) {
+        Ok(ImageFormat::Png) => {
+            let decoder = PngDecoder::new(reader())?;
+            if decoder.is_apng()? {
+                return film(decoder.apng()?.into_frames(), largest);
+            }
+        }
+        Ok(ImageFormat::WebP) => {
+            let decoder = WebPDecoder::new(reader())?;
+            if decoder.has_animation() {
+                return film(decoder.into_frames(), largest);
+            }
+        }
+        _ => {}
+    }
+    let picture = image::load_from_memory(bytes)?;
+    Ok(vec![(pixels(picture, largest), 0.0)])
+}
+
+/// Every picture of a film, all of them smaller where they would take too much
+/// room together.
+fn film(frames: image::Frames<'_>, largest: u32) -> image::ImageResult<Film<Pixels>> {
+    let mut film: Film<Pixels> = Vec::new();
+    let (mut end, mut taken) = (0.0, 0);
+    for frame in frames {
+        let frame = frame?;
+        let (over, under) = frame.delay().numer_denom_ms();
+        let delay = f64::from(over) / f64::from(under.max(1)) / 1000.0;
+        // As browsers have it: one without a time is not over at once.
+        end += if delay < 0.011 { 0.1 } else { delay };
+        let picture = DynamicImage::ImageRgba8(frame.into_buffer());
+        let largest = match film.first() {
+            Some((first, _)) => first.width.max(first.height).min(largest),
+            None => largest,
+        };
+        let pixels = pixels(picture, largest);
+        taken += pixels.rgba.len();
+        film.push((pixels, end));
+        while taken > FILM {
+            for (pixels, _) in &mut film {
+                halve(pixels);
+            }
+            taken = film.iter().map(|(pixels, _)| pixels.rgba.len()).sum();
+        }
+    }
+    Ok(film)
+}
+
+/// Makes a picture half as large.
+fn halve(pixels: &mut Pixels) {
+    let (width, height) = (pixels.width, pixels.height);
+    let rgba = std::mem::take(&mut pixels.rgba);
+    let Some(whole) = image::RgbaImage::from_raw(width, height, rgba) else {
+        return;
+    };
+    let small = image::imageops::thumbnail(&whole, (width / 2).max(1), (height / 2).max(1));
+    (pixels.width, pixels.height) = small.dimensions();
+    pixels.rgba = small.into_raw();
+}
+
+fn pixels(mut picture: DynamicImage, largest: u32) -> Pixels {
     if picture.width().max(picture.height()) > largest {
         picture = picture.thumbnail(largest, largest);
     }
@@ -274,11 +384,11 @@ fn decode(bytes: &[u8], largest: u32) -> image::ImageResult<Pixels> {
         let seen = |part: u8| ((u32::from(part) * u32::from(alpha) + 127) / 255) as u8;
         pixel.0 = [seen(red), seen(green), seen(blue), alpha];
     }
-    Ok(Pixels {
+    Pixels {
         width: picture.width(),
         height: picture.height(),
         rgba: picture.into_raw(),
-    })
+    }
 }
 
 #[cfg(test)]
@@ -295,11 +405,13 @@ mod tests {
             .write_to(&mut bytes, image::ImageFormat::Png)
             .expect("a picture");
         let bytes = bytes.into_inner();
-        let pixels = decode(&bytes, 4096).expect("pixels");
+        let film = decode(&bytes, 4096).expect("pixels");
+        assert_eq!(film.len(), 1);
+        let pixels = &film[0].0;
         assert_eq!((pixels.width, pixels.height), (4, 2));
         assert_eq!(pixels.rgba[..4], [0, 0, 0, 0]);
         assert_eq!(pixels.rgba[8..12], [100, 50, 25, 128]);
-        assert_eq!(decode(&bytes, 2).expect("pixels").width, 2);
+        assert_eq!(decode(&bytes, 2).expect("pixels")[0].0.width, 2);
         assert!(decode(&bytes[..9], 2).is_err());
     }
 
@@ -316,7 +428,7 @@ mod tests {
         for (source, there) in [("a.png", true), (&packed, true), ("b.png", false)] {
             let art = Art::File(source.to_owned());
             let made = make(&art, (0, 0), Some(folder.path()), 4096, &mut archives);
-            assert_eq!(made.ok().map(|made| made.width), there.then_some(3));
+            assert_eq!(made.ok().map(|made| made[0].0.width), there.then_some(3));
         }
         assert_eq!(archives.len(), 1);
     }

@@ -12,8 +12,8 @@ use std::{
     time::Duration,
 };
 
-use kuroko_project::AssetKind;
-use kuroko_vm::{Backdrop, CharacterSnapshot, StageSnapshot};
+use kuroko_project::{AssetKind, Particles, PieceShape, Project};
+use kuroko_vm::{Backdrop, Blend, CharacterSnapshot, StageSnapshot};
 use nsh_core::{
     geometry::{Percentage, Points, Size},
     shader,
@@ -23,12 +23,11 @@ use nsh_gpu::{GpuWaker, wgpu};
 use crate::{
     actor::{ActorFrame, DynamicActorFactory, DynamicActorRenderer},
     card::{Card, FIGURE_ASPECT, THING_ASPECT},
-    gpu::{BackdropParams, Draw, FilmParams, Gpu, Program, SpriteParams, WeatherParams},
-    scene::{
-        BLUR, EFFECTS, FLASH, GLITCH, Passage, RAIN, SEPIA, SPRITE_HEIGHT, Shot, SpriteShot,
-        StageState, VIGNETTE,
-    },
+    gpu::{BackdropParams, Draw, FilmParams, Gpu, ParticleParams, Program, Sources, SpriteParams},
+    play::Look,
+    scene::{Face, Passage, SPRITE_HEIGHT, Shot, SpriteShot, StageState},
     shelf::{Art, Shelf, Texture},
+    strength::amount,
 };
 
 /// An effect this weak is not seen.
@@ -36,6 +35,36 @@ const FAINT: f32 = 0.004;
 /// The largest side of a card: a figure seen through a long lens is not
 /// written anew for every step.
 const LARGEST_CARD: f32 = 2400.0;
+
+/// What a game brings to its stage itself, by name.
+#[derive(Debug, Clone, Default)]
+pub struct StageExtras {
+    /// The programs of its effects.
+    pub effects: BTreeMap<String, String>,
+    /// The programs of its transitions.
+    pub transitions: BTreeMap<String, String>,
+    /// What falls and floats, with the files of the pictures.
+    pub particles: BTreeMap<String, Particles>,
+}
+
+impl StageExtras {
+    /// What `project` brings, with the files as it names them.
+    pub fn of(project: &Project) -> Self {
+        Self {
+            effects: project.effect_programs(),
+            transitions: project.transitions().clone(),
+            particles: project.particles(),
+        }
+    }
+}
+
+/// One moment of what moves by itself.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Moment {
+    pub(crate) time: Duration,
+    /// The view's pixels for a point.
+    pub(crate) scale: f32,
+}
 
 /// A model on stage, and the picture it is drawn into.
 struct Actor {
@@ -71,15 +100,57 @@ impl Lens {
     }
 }
 
+/// A program of the game's own, and where its parameters are.
+type Own = (shader::Shader, [u32; 2]);
+
+/// What a picture goes through on its way to the screen.
+#[derive(Default)]
+struct Way {
+    /// Bends it, colors it.
+    bend: Option<u32>,
+    /// What is drawn over it in between.
+    over: Vec<Draw>,
+    grade: Option<u32>,
+    own: Vec<Own>,
+}
+
+impl Way {
+    fn is_none(&self) -> bool {
+        self.bend.is_none() && self.grade.is_none() && self.own.is_empty()
+    }
+}
+
+/// A picture that is still to be drawn.
+enum Pending {
+    Draws(Vec<Draw>),
+    Effect(Own, Sources),
+}
+
+/// Someone who is under an effect of their own.
+struct Alone {
+    id: String,
+    draw: Draw,
+    way: Way,
+}
+
 pub(crate) struct Painter {
     gpu: Gpu,
     shelf: Shelf,
     factory: Option<Box<dyn DynamicActorFactory>>,
     actors: HashMap<String, Actor>,
-    /// What effects are drawn from, as large as the view.
-    rooms: [Option<Arc<Texture>>; 2],
-    /// The effects the game brings itself, by name.
+    /// What effects are drawn from, as large as the view, and what a transition
+    /// of the game leaves, comes to and makes of it.
+    rooms: [Option<Arc<Texture>>; 5],
+    /// Those who are under effects of their own, as large as the view.
+    alone: HashMap<String, Arc<Texture>>,
+    /// The effects and the transitions the game brings itself, by name.
     effects: HashMap<String, shader::Shader>,
+    transitions: HashMap<String, shader::Shader>,
+    particles: BTreeMap<String, Particles>,
+    /// When someone will look different, on the clock of the stage, and how
+    /// long a file that moves shows the picture it does.
+    until: Option<f64>,
+    next: Option<f64>,
     /// What cards of backgrounds are headed with.
     pub(crate) background: String,
     pub(crate) ground: wgpu::Color,
@@ -100,8 +171,13 @@ impl Painter {
             gpu: Gpu::new(device, queue),
             factory: None,
             actors: HashMap::new(),
-            rooms: [None, None],
+            rooms: Default::default(),
+            alone: HashMap::new(),
             effects: HashMap::new(),
+            transitions: HashMap::new(),
+            particles: BTreeMap::new(),
+            until: None,
+            next: None,
             background: "Background".to_owned(),
             ground: wgpu::Color::TRANSPARENT,
             view: (0, 0),
@@ -113,28 +189,58 @@ impl Painter {
         self.actors.clear();
     }
 
-    /// Takes the effects the game brings itself. Without a program that works
-    /// the stage is shown as it is.
-    pub(crate) fn set_effects(&mut self, programs: &BTreeMap<String, String>) {
-        let programs = programs.iter().filter_map(|(name, program)| {
-            let shader = shader::Shader::compile(program);
-            let shader = shader.map_err(|error| log::error!("the effect `{name}`: {error}"));
-            Some((name.clone(), shader.ok()?))
-        });
-        self.effects = programs.collect();
+    /// Takes what the game brings itself. Without a program that works the
+    /// stage is shown as it is.
+    pub(crate) fn set_extras(&mut self, extras: &StageExtras) {
+        let compiled = |programs: &BTreeMap<String, String>| {
+            let programs = programs.iter().filter_map(|(name, program)| {
+                let shader = shader::Shader::compile(program);
+                let shader = shader.map_err(|error| log::error!("the shader `{name}`: {error}"));
+                Some((name.clone(), shader.ok()?))
+            });
+            programs.collect()
+        };
+        self.effects = compiled(&extras.effects);
+        self.transitions = compiled(&extras.transitions);
+        self.particles.clone_from(&extras.particles);
     }
 
-    /// Whether an effect that is on moves by itself.
+    /// The particles called `name`: those of the game, or those every game has.
+    fn particles(&self, name: &str) -> Option<Particles> {
+        let own = self.particles.get(name).cloned();
+        own.or_else(|| Particles::preset(name))
+    }
+
+    /// Whether something in it moves by itself all the time.
     pub(crate) fn lives(&self, shot: &Shot<'_>) -> bool {
-        let own = |(name, _): &(&str, f32)| self.effects.get(*name).is_some_and(|e| e.animated());
-        shot.own_effects.iter().any(own)
+        let sprites = shot.sprites.iter().flat_map(|sprite| &sprite.effects);
+        let mut effects = shot.effects.iter().chain(sprites);
+        effects.any(|(name, _)| {
+            let own = self.effects.get(*name);
+            *name == "glitch"
+                || own.is_some_and(|effect| effect.animated())
+                || self.particles.contains_key(*name)
+                || Particles::PRESETS.contains(name)
+        })
+    }
+
+    /// When someone will look different, though nothing else happens.
+    pub(crate) fn until(&self) -> Option<f64> {
+        self.until
     }
 
     /// Gets ready for a picture of this size.
     pub(crate) fn begin(&mut self, view: (u32, u32), format: wgpu::TextureFormat) {
         self.gpu.warm_up(format);
-        let Self { gpu, effects, .. } = self;
-        effects.retain(|_, effect| gpu.effect_ready(effect, format));
+        let Self {
+            gpu,
+            effects,
+            transitions,
+            ..
+        } = self;
+        for programs in [effects, transitions] {
+            programs.retain(|_, program| gpu.effect_ready(program, format));
+        }
         self.view = view;
         self.shelf.turn();
         let Self { shelf, gpu, .. } = self;
@@ -168,13 +274,18 @@ impl Painter {
                 continue;
             }
             let size = card_size(stage, character, snapshot.camera.zoom);
-            match face(character) {
-                Art::Stack(layers) => {
-                    arts.extend(layers.into_iter().map(|layer| (Art::File(layer), size)));
-                }
-                art => arts.push((art, size)),
+            if character.layers.is_empty() {
+                arts.push((card(character), size));
             }
+            let frames = character.frames.iter().flat_map(|frames| &frames.files);
+            let steps = character.mouth.iter().chain(&character.blink);
+            let files = character.layers.iter().chain(frames).chain(steps);
+            arts.extend(files.map(|file| (Art::File(file.clone()), size)));
         }
+        let effects = snapshot.effects.iter();
+        let particles = effects.filter_map(|effect| self.particles.get(&effect.name));
+        let pictures = particles.flat_map(|particles| &particles.pictures);
+        arts.extend(pictures.map(|file| (Art::File(file.clone()), (0, 0))));
         for (art, size) in &arts {
             self.shelf.get(art, *size);
         }
@@ -202,121 +313,270 @@ impl Painter {
         self.gpu.pass(encoder, target, Some(self.ground), &[]);
     }
 
-    /// Draws `shot` with the weather and the models as they are at `time`.
+    /// Draws `shot` with what moves by itself as it is at `moment`.
     pub(crate) fn draw(
         &mut self,
         encoder: &mut wgpu::CommandEncoder,
         (target, format): (&wgpu::TextureView, wgpu::TextureFormat),
         shot: &Shot<'_>,
-        time: Duration,
-        scale: f32,
+        moment: Moment,
     ) {
         let size = (self.view.0 as f32, self.view.1 as f32);
         let lens = Lens {
             view: size,
             stage: stage_size(self.view, shot.snapshot),
-            zoom: shot.zoom,
+            zoom: shot.zoom.max(0.05),
             pan: shot.pan,
             shake: shot.shake,
         };
-        self.cast(encoder, shot, &lens, time);
+        self.until = shot.until;
+        self.next = None;
+        self.cast(encoder, shot, &lens, moment.time);
         // Putting layers together is work of its own, to be done before the
         // first parameters of this picture are noted.
         for sprite in &shot.sprites {
             let size = card_size(lens.stage, sprite.character, shot.snapshot.camera.zoom);
-            for character in sprite.before.into_iter().chain([sprite.character]) {
-                self.face(character, size);
+            for face in sprite.before.iter().chain([&sprite.face]) {
+                self.face(face, size);
             }
         }
 
-        let mut draws = vec![self.backdrop(shot, &lens)];
+        let whole = self.gpu.note(&[0.0_f32, 0.0, 1.0, 1.0]);
+        let crossing = self.crossing(shot, &lens, moment);
+        let mut draws = Vec::new();
+        match &crossing {
+            Some(_) => draws.push(Draw {
+                program: Program::Layer,
+                params: whole,
+                pictures: [Some(self.room(MADE, format)), None, None],
+                instances: 1,
+            }),
+            // It plays beneath the view, and what it follows gives way to it.
+            None if plays(shot.snapshot) && shot.passage.is_none() => {}
+            None => draws.push(self.backdrop(shot, &lens)),
+        }
         draws.extend(self.video_card(shot, &lens));
+        let mut alone = Vec::new();
+        let everyone = shot.sprites.iter().map(|sprite| &sprite.character.id);
+        let everyone: Vec<_> = everyone.collect();
+        self.alone.retain(|id, _| everyone.contains(&id));
         for sprite in &shot.sprites {
-            draws.extend(self.sprite(sprite, shot, &lens));
-        }
-        let weather = self.weather(shot, &lens, time);
-        let [sepia, blur, vignette, flash, glitch, ..] = shot.effects;
-        debug_assert_eq!([SEPIA, BLUR, VIGNETTE, FLASH, GLITCH], [0, 1, 2, 3, 4]);
-        let film = self.gpu.note(&FilmParams {
-            sepia,
-            blur,
-            vignette,
-            flash,
-            glitch,
-            time: time.as_secs_f32(),
-            size: size.into(),
-        });
-        let bends = blur.max(glitch) > FAINT;
-        let colors = sepia.max(vignette).max(flash) > FAINT;
-        // Bending reads a picture and coloring another; the last one drawn is
-        // the view.
-        let filmed = |program, room: Arc<Texture>| Draw {
-            program,
-            params: film,
-            pictures: [Some(room), None, None],
-            instances: 1,
-        };
-        let own = self.own_effects(shot, time, scale);
-        let ground = Some(self.ground);
-        self.gpu.hand_over();
-        let mut next = 0;
-        if bends {
-            let room = self.room(next, format);
-            next += 1;
-            self.gpu.pass(encoder, (&room.view, format), ground, &draws);
-            draws = vec![filmed(Program::Bend, room)];
-        }
-        draws.extend(weather);
-        if colors {
-            let room = self.room(next, format);
-            next += 1;
-            self.gpu.pass(encoder, (&room.view, format), ground, &draws);
-            draws = vec![filmed(Program::Grade, room)];
-        }
-        let Some((last, own)) = own.split_last() else {
-            self.gpu.pass(encoder, (target, format), ground, &draws);
-            return;
-        };
-        // Each goes over what the one before made of the stage. What is drawn
-        // reads the latest room alone, so two are enough.
-        let mut stage = self.room(next % 2, format);
-        self.gpu
-            .pass(encoder, (&stage.view, format), ground, &draws);
-        for (effect, params) in own {
-            next += 1;
-            let room = self.room(next % 2, format);
-            let onto = (&room.view, format);
-            self.gpu.effect(encoder, onto, effect, *params, &stage);
-            stage = room;
-        }
-        let (effect, params) = last;
-        self.gpu
-            .effect(encoder, (target, format), effect, *params, &stage);
-    }
-
-    /// The game's own effects that are on, and where their parameters are.
-    fn own_effects(
-        &mut self,
-        shot: &Shot<'_>,
-        time: Duration,
-        scale: f32,
-    ) -> Vec<(shader::Shader, [u32; 2])> {
-        let points = |pixels: u32| Points(pixels as f32 / scale);
-        let size = Size::new(points(self.view.0), points(self.view.1));
-        let mut own = Vec::new();
-        for (name, amount) in &shot.own_effects {
-            let Some(effect) = self.effects.get(*name).filter(|_| *amount > FAINT) else {
+            let Some(draw) = self.sprite(sprite, shot, &lens) else {
                 continue;
             };
-            let none = Percentage(0.0);
-            let nsh = shader::builtins(size, time.as_secs_f32(), scale, none, Points(0.0));
-            let params = [
-                self.gpu.note(&nsh),
-                self.gpu.note(&[*amount, 0.0, 0.0, 0.0]),
-            ];
-            own.push((effect.clone(), params));
+            let way = self.way(&sprite.effects, moment, true);
+            if way.is_none() {
+                self.alone.remove(&sprite.character.id);
+                draws.push(draw);
+                continue;
+            }
+            let id = sprite.character.id.clone();
+            draws.push(self.apart(&id, sprite.character.blend, format));
+            alone.push(Alone {
+                id,
+                draw: Draw {
+                    program: Program::Sprite(Blend::Normal),
+                    ..draw
+                },
+                way,
+            });
         }
-        own
+        let mut way = self.way(&shot.effects, moment, false);
+        way.over = self.weather(shot, &lens, moment.time);
+        let ground = Some(self.ground);
+        self.gpu.hand_over();
+
+        if let Some((own, from, to)) = crossing {
+            let (leaves, comes) = (self.room(LEAVES, format), self.room(COMES, format));
+            self.gpu
+                .pass(encoder, (&leaves.view, format), ground, &[from]);
+            self.gpu.pass(encoder, (&comes.view, format), ground, &[to]);
+            let sources = Sources {
+                content: None,
+                from: Some(leaves),
+                to: Some(comes),
+            };
+            let made = self.room(MADE, format);
+            let onto = (&made.view, format);
+            self.gpu.effect(encoder, onto, &own.0, own.1, &sources);
+        } else {
+            // They are as large as the view, and seldom needed.
+            self.rooms[LEAVES..].fill(None);
+        }
+        let clear = Some(wgpu::Color::TRANSPARENT);
+        for Alone { id, draw, way } in alone {
+            let Some(picture) = self.alone.get(&id).cloned() else {
+                continue;
+            };
+            let onto = (&picture.view, format);
+            self.go(encoder, onto, vec![draw], way, clear);
+        }
+        self.go(encoder, (target, format), draws, way, ground);
+        let next = self.next.map(|left| moment.time.as_secs_f64() + left);
+        self.until = [self.until, next].into_iter().flatten().reduce(f64::min);
+    }
+
+    /// Draws into `target` what `way` makes of `draws`.
+    fn go(
+        &mut self,
+        encoder: &mut wgpu::CommandEncoder,
+        (target, format): (&wgpu::TextureView, wgpu::TextureFormat),
+        draws: Vec<Draw>,
+        way: Way,
+        ground: Option<wgpu::Color>,
+    ) {
+        let mut pending = Pending::Draws(draws);
+        // What is drawn reads the latest room alone, so two are enough.
+        let mut next = 0;
+        let mut develop = |painter: &mut Self, encoder: &mut _, pending: Pending| {
+            let room = painter.room(next % 2, format);
+            next += 1;
+            painter.paint(encoder, (&room.view, format), pending, ground);
+            room
+        };
+        let filmed = |program, params, room| {
+            Pending::Draws(vec![Draw {
+                program,
+                params,
+                pictures: [Some(room), None, None],
+                instances: 1,
+            }])
+        };
+        if let Some(params) = way.bend {
+            let room = develop(self, encoder, pending);
+            pending = filmed(Program::Bend, params, room);
+        }
+        if let Pending::Draws(draws) = &mut pending {
+            draws.extend(way.over);
+        }
+        if let Some(params) = way.grade {
+            let room = develop(self, encoder, pending);
+            pending = filmed(Program::Grade, params, room);
+        }
+        for own in way.own {
+            let sources = Sources {
+                content: Some(develop(self, encoder, pending)),
+                ..Default::default()
+            };
+            pending = Pending::Effect(own, sources);
+        }
+        self.paint(encoder, (target, format), pending, ground);
+    }
+
+    fn paint(
+        &mut self,
+        encoder: &mut wgpu::CommandEncoder,
+        onto: (&wgpu::TextureView, wgpu::TextureFormat),
+        pending: Pending,
+        ground: Option<wgpu::Color>,
+    ) {
+        match pending {
+            Pending::Draws(draws) => self.gpu.pass(encoder, onto, ground, &draws),
+            Pending::Effect((shader, params), sources) => {
+                self.gpu.effect(encoder, onto, &shader, params, &sources);
+            }
+        }
+    }
+
+    /// What the effects on the stage do, or those on one who is `alone`.
+    fn way(&mut self, effects: &[(&str, f32)], moment: Moment, alone: bool) -> Way {
+        let film = |name: &str| amount(effects, name);
+        let (blur, glitch) = (film("blur"), film("glitch"));
+        let (sepia, flash) = (film("sepia"), film("flash"));
+        let vignette = if alone { 0.0 } else { film("vignette") };
+        let bends = blur.max(glitch) > FAINT;
+        let colors = sepia.max(vignette).max(flash) > FAINT;
+        let film = (bends || colors).then(|| {
+            self.gpu.note(&FilmParams {
+                sepia,
+                blur,
+                vignette,
+                flash,
+                glitch,
+                time: moment.time.as_secs_f32(),
+                size: [self.view.0 as f32, self.view.1 as f32],
+                alone: if alone { 1.0 } else { 0.0 },
+                rest: [0.0; 3],
+            })
+        });
+        let mut own = Vec::new();
+        for (name, amount) in effects {
+            if let Some(effect) = self.effects.get(*name).filter(|_| *amount > FAINT) {
+                let effect = effect.clone();
+                own.push(self.own(effect, moment, 0.0, *amount));
+            }
+        }
+        Way {
+            bend: film.filter(|_| bends),
+            over: Vec::new(),
+            grade: film.filter(|_| colors),
+            own,
+        }
+    }
+
+    /// Notes the parameters of a program of the game's own.
+    fn own(&mut self, shader: shader::Shader, moment: Moment, progress: f32, amount: f32) -> Own {
+        let points = |pixels: u32| Points(pixels as f32 / moment.scale);
+        let size = Size::new(points(self.view.0), points(self.view.1));
+        let (time, scale) = (moment.time.as_secs_f32(), moment.scale);
+        let nsh = shader::builtins(size, time, scale, Percentage(progress), Points(0.0));
+        let params = [self.gpu.note(&nsh), self.gpu.note(&[amount, 0.0, 0.0, 0.0])];
+        (shader, params)
+    }
+
+    /// A transition of the game's own that is on its way, with what it leaves
+    /// and what it comes to.
+    fn crossing(
+        &mut self,
+        shot: &Shot<'_>,
+        lens: &Lens,
+        moment: Moment,
+    ) -> Option<(Own, Draw, Draw)> {
+        let crossing = shot.passage.as_ref()?;
+        let Passage::Own(name) = crossing.passage else {
+            return None;
+        };
+        let program = self.transitions.get(name)?.clone();
+        let own = self.own(program, moment, crossing.progress, 1.0);
+        let to = shot.snapshot.backdrop.as_ref();
+        let to = to.filter(|_| !plays(shot.snapshot));
+        let mut settled = |backdrop| {
+            let picture = self.backdrop_picture(backdrop, shot.age);
+            self.backdrop_draw(lens, [None, picture, None], 1.0, 0)
+        };
+        Some((own, settled(shot.before), settled(to)))
+    }
+
+    /// The picture of someone under effects of their own, as it lies on the
+    /// stage.
+    fn apart(&mut self, id: &str, blend: Blend, format: wgpu::TextureFormat) -> Draw {
+        let (width, height) = self.view;
+        let fits = |picture: &&Arc<Texture>| (picture.width, picture.height) == (width, height);
+        let picture = match self.alone.get(id).filter(fits) {
+            Some(picture) => Arc::clone(picture),
+            None => {
+                let picture = Arc::new(self.gpu.canvas(width, height, format));
+                self.alone.insert(id.to_owned(), Arc::clone(&picture));
+                picture
+            }
+        };
+        let params = self.gpu.note(&SpriteParams {
+            place: [0.0, 0.0, 1.0, 1.0],
+            from_fit: [1.0, 1.0, 0.0, 0.0],
+            to_fit: [1.0, 1.0, 0.0, 0.0],
+            light: [1.0; 4],
+            pivot: [0.5; 2],
+            turn: [1.0, 0.0],
+            view: [width as f32, height as f32],
+            mix: 1.0,
+            flip: 0.0,
+        });
+        Draw {
+            program: Program::Sprite(blend),
+            params,
+            pictures: [None, Some(picture), None],
+            instances: 1,
+        }
     }
 
     fn room(&mut self, i: usize, format: wgpu::TextureFormat) -> Arc<Texture> {
@@ -355,39 +615,64 @@ impl Painter {
         }))
     }
 
+    fn backdrop_picture(&mut self, backdrop: Option<&Backdrop>, age: f64) -> Option<Arc<Texture>> {
+        let art = self.backdrop_art(backdrop?);
+        self.shelf.get(&art, self.view)?;
+        self.seen(&art, age).1
+    }
+
+    /// Which picture of a file is seen, and which one that is.
+    fn seen(&mut self, art: &Art, age: f64) -> (usize, Option<Arc<Texture>>) {
+        let (i, passed) = self.shelf.moment(art, age);
+        if let Some(left) = passed.map(|end| end - age) {
+            self.next = Some(self.next.map_or(left, |next| next.min(left)));
+        }
+        (i, self.shelf.picture(art, i))
+    }
+
     /// The backdrop fills the view, also where the view is larger than the
     /// stage.
     fn backdrop(&mut self, shot: &Shot<'_>, lens: &Lens) -> Draw {
-        let art = |painter: &mut Self, backdrop: Option<&Backdrop>| {
-            let art = painter.backdrop_art(backdrop?);
-            painter.shelf.get(&art, painter.view)
-        };
-        let from = art(self, shot.before);
-        let to = art(self, shot.snapshot.backdrop.as_ref());
+        let from = self.backdrop_picture(shot.before, shot.age);
+        let to = shot.snapshot.backdrop.as_ref();
+        let to = to.filter(|_| !plays(shot.snapshot));
+        let to = self.backdrop_picture(to, shot.age);
         let crossing = shot.passage.as_ref();
         let mask = crossing.and_then(|crossing| crossing.mask);
         let mask = mask.and_then(|mask| self.shelf.get(&Art::File(mask.to_owned()), (0, 0)));
+        let passage = match crossing.map(|crossing| crossing.passage) {
+            Some(Passage::Rule) if mask.is_none() => &Passage::Dissolve,
+            passage => passage.unwrap_or(&Passage::Dissolve),
+        };
+        let progress = crossing.map_or(1.0, |crossing| crossing.progress);
+        self.backdrop_draw(lens, [from, to, mask], progress, passage.number())
+    }
+
+    fn backdrop_draw(
+        &mut self,
+        lens: &Lens,
+        pictures: [Option<Arc<Texture>>; 3],
+        progress: f32,
+        passage: u32,
+    ) -> Draw {
         let shape = lens.view.0 / lens.view.1;
         let fit = |picture: &Option<Arc<Texture>>| {
             covering(shape, picture.as_ref().map_or(shape, |p| p.aspect()))
         };
-        let passage = match crossing.map(|crossing| crossing.passage) {
-            Some(Passage::Rule) if mask.is_none() => Passage::Dissolve,
-            passage => passage.unwrap_or(Passage::Dissolve),
-        };
+        let [from, to, mask] = &pictures;
         let params = self.gpu.note(&BackdropParams {
             place: whole_view(lens),
-            from_fit: fit(&from),
-            to_fit: fit(&to),
-            mask_fit: fit(&mask),
-            progress: crossing.map_or(1.0, |crossing| crossing.progress),
-            passage: passage as u32,
+            from_fit: fit(from),
+            to_fit: fit(to),
+            mask_fit: fit(mask),
+            progress,
+            passage,
             rest: [0.0; 2],
         });
         Draw {
             program: Program::Backdrop,
             params,
-            pictures: [from, to, mask],
+            pictures,
             instances: 1,
         }
     }
@@ -405,23 +690,47 @@ impl Painter {
     }
 
     /// The picture of a face.
-    fn face(&mut self, character: &CharacterSnapshot, size: (u32, u32)) -> Option<Arc<Texture>> {
-        let art = face(character);
-        let Art::Stack(layers) = &art else {
-            return self.shelf.get(&art, size);
-        };
+    fn face(&mut self, face: &Face<'_>, size: (u32, u32)) -> Option<Arc<Texture>> {
+        let files = files(face.character, face.look);
+        if files.is_empty() {
+            return self.shelf.get(&card(face.character), size);
+        }
+        let files: Vec<_> = files.into_iter().map(Art::File).collect();
+        for file in &files {
+            self.shelf.get(file, size);
+        }
+        // Half a face is worse than the last one for a moment longer, and a
+        // mouth on its way is not worth a face.
+        if !files.iter().all(|file| self.shelf.settled(file)) {
+            let plain = Look::default();
+            return (face.look != plain)
+                .then(|| {
+                    self.face(
+                        &Face {
+                            look: plain,
+                            ..*face
+                        },
+                        size,
+                    )
+                })
+                .flatten();
+        }
+        let seen: Vec<_> = files.iter().map(|file| self.seen(file, face.age)).collect();
+        if let [(_, only)] = seen.as_slice() {
+            return only.clone();
+        }
+        let named = files.into_iter().zip(&seen).filter_map(|(file, (i, _))| {
+            let Art::File(file) = file else { return None };
+            Some((file, *i))
+        });
+        let art = Art::Stack(named.collect());
         if let Some(known) = self.shelf.get(&art, size) {
             return Some(known);
         }
-        let files: Vec<_> = layers.iter().map(|file| Art::File(file.clone())).collect();
-        let pictures: Vec<_> = files
-            .iter()
-            .filter_map(|file| self.shelf.get(file, size))
+        let pictures: Vec<_> = seen
+            .into_iter()
+            .filter_map(|(_, picture)| picture)
             .collect();
-        // Half a face is worse than the last one for a moment longer.
-        if !files.iter().all(|file| self.shelf.settled(file)) {
-            return None;
-        }
         let stack = self.gpu.stack(&pictures)?;
         Some(self.shelf.put(art, stack))
     }
@@ -439,8 +748,9 @@ impl Painter {
         let (from, to, mix) = match acted {
             Some(picture) => (None, Some(picture), 1.0),
             None => {
-                let to = self.face(character, size);
-                let from = sprite.before.and_then(|before| self.face(before, size));
+                let to = self.face(&sprite.face, size);
+                let from = sprite.before.as_ref();
+                let from = from.and_then(|before| self.face(before, size));
                 match (from, to) {
                     // What is on its way does not make them vanish.
                     (from, None) => (None, from, 1.0),
@@ -462,17 +772,22 @@ impl Painter {
             true => [width / own, 1.0, -anchor.0 * (width - own) / own, 0.0],
             false => [1.0, 1.0, 0.0, 0.0],
         };
+        let [red, green, blue] = sprite.light;
+        let [left, top, ..] = lens.place(x, y, 0.0, 0.0);
+        let (sin, cos) = sprite.rotate.to_radians().sin_cos();
         let params = self.gpu.note(&SpriteParams {
             place: lens.place(x - anchor.0 * width, y - anchor.1 * height, width, height),
             from_fit: fit(from_width),
             to_fit: fit(to_width),
+            light: [red, green, blue, sprite.opacity],
+            pivot: [left, top],
+            turn: [cos, sin],
+            view: lens.view.into(),
             mix,
-            opacity: sprite.opacity,
-            light: sprite.light,
             flip: if character.flip { 1.0 } else { 0.0 },
         });
         Some(Draw {
-            program: Program::Sprite,
+            program: Program::Sprite(character.blend),
             params,
             pictures: [from, Some(to), None],
             instances: 1,
@@ -534,27 +849,28 @@ impl Painter {
                 width: size.0,
                 height: size.1,
                 time,
+                mouth: sprite.mouth,
             });
             actor.picture = Some(picture);
         }
     }
 
     fn weather(&mut self, shot: &Shot<'_>, lens: &Lens, time: Duration) -> Vec<Draw> {
-        /// How many pieces the strongest has.
-        const KINDS: [(Program, f32); 4] = [
-            (Program::Rain, 520.0),
-            (Program::Snow, 420.0),
-            (Program::Sakura, 110.0),
-            (Program::Dust, 180.0),
-        ];
         let mut draws = Vec::new();
-        debug_assert_eq!(EFFECTS[RAIN..], ["rain", "snow", "sakura", "dust"]);
-        for ((program, most), amount) in KINDS.into_iter().zip(&shot.effects[RAIN..]) {
+        for (name, amount) in &shot.effects {
             let amount = amount.clamp(0.0, 1.0);
-            if amount <= FAINT {
+            let Some(particles) = self.particles(name).filter(|_| amount > FAINT) else {
+                continue;
+            };
+            let pictures = particles.pictures.iter().take(3);
+            let pictures: Vec<_> = pictures
+                .filter_map(|file| self.shelf.get(&Art::File(file.clone()), (0, 0)))
+                .collect();
+            if pictures.is_empty() && !particles.pictures.is_empty() {
+                // They are on their way.
                 continue;
             }
-            if program == Program::Rain {
+            if particles.shape == PieceShape::Streak && pictures.is_empty() {
                 // Wet air is darker.
                 let params = self.gpu.note(&[0.0_f32, 0.0, 0.0, 0.14 * amount]);
                 draws.push(Draw {
@@ -565,25 +881,53 @@ impl Painter {
                 });
             }
             let (view, stage) = (lens.view, lens.stage);
-            let pieces = most * amount;
-            let params = self.gpu.note(&WeatherParams {
-                zoom: lens.zoom.max(0.05),
-                rest: 0.0,
+            let pieces = particles.amount as f32 * amount;
+            let pair = |(a, b): (f64, f64)| [a as f32, b as f32];
+            let color = |tint, opacity: f64| {
+                let [red, green, blue] = crate::play::color(tint).map(|part| part as f32);
+                [red, green, blue, opacity as f32]
+            };
+            let flag = |on: bool| if on { 1.0 } else { 0.0 };
+            let shape = |i: usize| pictures.get(i).map_or(1.0, |picture| picture.aspect());
+            let (farthest, beside) = particles.opacity;
+            let params = self.gpu.note(&ParticleParams {
+                zoom: lens.zoom,
+                time: time.as_secs_f32(),
                 pan: lens.pan.into(),
-                aspect: stage.0 / stage.1,
-                more: 0.0,
                 stage: [stage.0 / view.0, stage.1 / view.1],
                 shake: [
                     lens.shake.0 * stage.1 / view.0,
                     lens.shake.1 * stage.1 / view.1,
                 ],
-                time: time.as_secs_f32(),
+                aspect: stage.0 / stage.1,
                 pieces,
+                sway: particles.sway as f32,
+                sway_rate: std::f32::consts::TAU * 1000.0 / particles.sway_ms.max(1) as f32,
+                drift: pair(particles.drift),
+                speed: pair(particles.speed),
+                size: pair(particles.size),
+                depth: pair(particles.depth),
+                one: color(particles.colors.0, beside),
+                other: color(particles.colors.1, farthest),
+                spin: (particles.spin as f32).to_radians(),
+                tumble: flag(particles.tumble),
+                glint: particles.glint as f32,
+                glow: flag(particles.glow),
+                shapes: [shape(0), shape(1), shape(2)],
+                pictures: pictures.len() as u32,
+                look: match particles.shape {
+                    PieceShape::Streak => 0,
+                    PieceShape::Flake => 1,
+                    PieceShape::Petal => 2,
+                    PieceShape::Mote => 3,
+                },
+                rest: [0; 3],
             });
+            let mut pictures = pictures.into_iter();
             draws.push(Draw {
-                program,
+                program: Program::Particles,
                 params,
-                pictures: [None, None, None],
+                pictures: [pictures.next(), pictures.next(), pictures.next()],
                 instances: pieces.ceil() as u32,
             });
         }
@@ -591,22 +935,49 @@ impl Painter {
     }
 }
 
-/// What a character is drawn from.
-fn face(character: &CharacterSnapshot) -> Art {
-    match character.layers.as_slice() {
-        [] if character.prop => Art::Card(Card::Thing {
+/// The number of the room for what a transition of the game leaves, for what
+/// it comes to, and for what it makes of both.
+const LEAVES: usize = 2;
+const COMES: usize = 3;
+const MADE: usize = 4;
+
+/// Whether a video plays beneath the view: then there is no backdrop.
+fn plays(snapshot: &StageSnapshot) -> bool {
+    let video = snapshot.video.as_ref();
+    video.is_some_and(|video| video.path.is_some())
+}
+
+/// The files a character is drawn from, from the bottom up; none for one who
+/// has no picture.
+fn files(character: &CharacterSnapshot, look: Look) -> Vec<String> {
+    let mut files = character.layers.clone();
+    let frames = character.frames.as_ref();
+    if let Some(frame) = frames.and_then(|frames| frames.files.get(look.frame))
+        && let Some(base) = files.first_mut()
+    {
+        base.clone_from(frame);
+    }
+    if !files.is_empty() {
+        files.extend(look.blink.and_then(|i| character.blink.get(i)).cloned());
+        files.extend(look.mouth.and_then(|i| character.mouth.get(i)).cloned());
+    }
+    files
+}
+
+/// What stands in for one who has no picture.
+fn card(character: &CharacterSnapshot) -> Art {
+    Art::Card(match character.prop {
+        true => Card::Thing {
             key: character.name.clone(),
             note: character.placeholder.clone(),
-        }),
-        [] => Art::Card(Card::Figure {
+        },
+        false => Card::Figure {
             name: character.name.clone(),
             color: character.color.clone(),
             expression: character.look(),
             note: character.placeholder.clone(),
-        }),
-        [only] => Art::File(only.clone()),
-        layers => Art::Stack(layers.to_vec()),
-    }
+        },
+    })
 }
 
 /// The largest box of the stage's shape in the view, in pixels.

@@ -1,13 +1,13 @@
 //! The stage without a window.
 
-use std::{collections::BTreeMap, path::PathBuf, time::Duration};
+use std::{path::PathBuf, time::Duration};
 
 use image::RgbaImage;
 use kuroko_vm::StageSnapshot;
 use nsh_core::Rgba;
 use nsh_gpu::{GpuContext, GpuFrame, GpuFrameParts, GpuRenderer, wgpu};
 
-use crate::{scene::StageState, view::StageView};
+use crate::{painter::StageExtras, scene::StageState, view::StageView};
 
 /// How long one picture may take to be read.
 const PATIENCE: Duration = Duration::from_secs(30);
@@ -85,13 +85,13 @@ impl Offscreen {
     }
 
     /// The stage once everything on it is in its place, `width` pixels wide.
-    /// Its files are in `root`, and `effects` has the programs of the game's own
-    /// effects. A card stands in for a video.
+    /// Its files are in `root`, and `extras` has what the game brings itself. A
+    /// card stands in for a video.
     pub fn still(
         &self,
         mut snapshot: StageSnapshot,
         root: impl Into<PathBuf>,
-        effects: BTreeMap<String, String>,
+        extras: StageExtras,
         width: u32,
     ) -> Result<RgbaImage, OffscreenError> {
         let shape = f64::from(snapshot.height.max(1)) / f64::from(snapshot.width.max(1));
@@ -100,7 +100,7 @@ impl Offscreen {
             video.path = None;
         }
         let stage = StageView::new().with_root(root).with_ground(GROUND);
-        let mut stage = stage.with_effects(effects);
+        let mut stage = stage.with_extras(extras).at_rest();
         stage.show(StageState::settled(snapshot));
         self.take(&mut stage, (width, height), MOMENT)
     }

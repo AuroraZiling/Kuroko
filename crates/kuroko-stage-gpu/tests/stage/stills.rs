@@ -1,9 +1,9 @@
 //! Pictures of a story, as `kuroko render` takes them.
 
-use std::{collections::BTreeMap, sync::Arc};
+use std::sync::Arc;
 
 use kuroko_project::{MemorySource, Project};
-use kuroko_stage_gpu::OffscreenError;
+use kuroko_stage_gpu::{OffscreenError, StageExtras};
 use kuroko_vm::{PersistentStore, Story, Vm};
 
 use crate::{BLUE, Set, assert_color, at, camera};
@@ -25,7 +25,7 @@ fn a_storyboard_stands_in_for_missing_art() {
     let mut vm = Vm::new(Arc::new(Story::new(project)), PersistentStore::default());
     vm.start().expect("the story starts");
     vm.finish_beat();
-    let still = camera().still(vm.snapshot(), "nowhere", BTreeMap::new(), 960);
+    let still = camera().still(vm.snapshot(), "nowhere", StageExtras::default(), 960);
     let still = still.expect("a picture");
     assert_eq!(still.dimensions(), (960, 540));
     assert!(still.pixels().all(|pixel| pixel.0[3] == 255));
@@ -45,7 +45,7 @@ fn a_still_is_taken_in_the_shape_of_the_stage() {
     state["snapshot"]["width"] = 1280.into();
     state["snapshot"]["height"] = 960.into();
     let snapshot = serde_json::from_value(state["snapshot"].take()).expect("a snapshot");
-    let still = camera().still(snapshot, set.root(), BTreeMap::new(), 400);
+    let still = camera().still(snapshot, set.root(), StageExtras::default(), 400);
     let still = still.expect("a picture");
     assert_eq!(still.dimensions(), (400, 300));
     assert_color(at(&still, 0.5, 0.5), BLUE, 1);
@@ -55,6 +55,6 @@ fn a_still_is_taken_in_the_shape_of_the_stage() {
 fn a_picture_of_no_size_is_refused() {
     let state = crate::state(None, vec![], serde_json::json!([]));
     let snapshot = serde_json::from_value(state["snapshot"].clone()).expect("a snapshot");
-    let refused = camera().still(snapshot, "nowhere", BTreeMap::new(), 0);
+    let refused = camera().still(snapshot, "nowhere", StageExtras::default(), 0);
     assert!(matches!(refused, Err(OffscreenError::Size(_))));
 }

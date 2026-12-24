@@ -3,6 +3,7 @@
 #![allow(missing_docs)]
 
 mod actors;
+mod motion;
 mod pictures;
 mod stills;
 mod weather;

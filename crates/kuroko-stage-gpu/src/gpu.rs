@@ -3,6 +3,7 @@
 use std::{collections::HashMap, num::NonZeroU64, sync::Arc};
 
 use bytemuck::{Pod, Zeroable};
+use kuroko_vm::Blend;
 use nsh_core::shader::Shader;
 use nsh_gpu::wgpu;
 
@@ -18,54 +19,72 @@ const STRIDE: u64 = 256;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub(crate) enum Program {
     Backdrop,
-    Sprite,
+    Sprite(Blend),
     Layer,
     Veil,
     Bend,
     Grade,
-    Rain,
-    Snow,
-    Sakura,
-    Dust,
+    Particles,
 }
 
 impl Program {
     /// Those that draw on the view.
-    const STAGE: [Program; 9] = {
+    const STAGE: [Program; 10] = {
         use Program::*;
         [
-            Backdrop, Sprite, Veil, Bend, Grade, Rain, Snow, Sakura, Dust,
+            Backdrop,
+            Sprite(Blend::Normal),
+            Sprite(Blend::Add),
+            Sprite(Blend::Multiply),
+            Sprite(Blend::Screen),
+            Layer,
+            Veil,
+            Bend,
+            Grade,
+            Particles,
         ]
     };
 
-    /// Its source, vertex and fragment functions, and whether it draws over
-    /// what is there.
-    fn parts(self) -> (&'static str, &'static str, &'static str, bool) {
-        const WEATHER: &str = include_str!("shaders/weather.wgsl");
+    /// Its source and its fragment function.
+    fn parts(self) -> (&'static str, &'static str) {
         const FILM: &str = include_str!("shaders/film.wgsl");
         match self {
-            Program::Backdrop => {
-                let source = include_str!("shaders/backdrop.wgsl");
-                (source, "vertex", "fragment", true)
+            Program::Backdrop => (include_str!("shaders/backdrop.wgsl"), "fragment"),
+            Program::Sprite(_) => (include_str!("shaders/sprite.wgsl"), "fragment"),
+            Program::Layer => (include_str!("shaders/layer.wgsl"), "fragment"),
+            Program::Veil => (include_str!("shaders/veil.wgsl"), "fragment"),
+            Program::Bend => (FILM, "bend"),
+            Program::Grade => (FILM, "grade"),
+            Program::Particles => (include_str!("shaders/particles.wgsl"), "fragment"),
+        }
+    }
+
+    /// How it draws over what is there; `None` where nothing is.
+    fn blend(self) -> Option<wgpu::BlendState> {
+        use wgpu::{BlendComponent, BlendFactor, BlendOperation, BlendState};
+        // Nobody becomes less transparent by light that falls on them.
+        let light = |src_factor, dst_factor| BlendState {
+            color: BlendComponent {
+                src_factor,
+                dst_factor,
+                operation: BlendOperation::Add,
+            },
+            alpha: BlendComponent {
+                src_factor: BlendFactor::Zero,
+                dst_factor: BlendFactor::One,
+                operation: BlendOperation::Add,
+            },
+        };
+        match self {
+            Program::Bend | Program::Grade => None,
+            Program::Sprite(Blend::Add) => Some(light(BlendFactor::One, BlendFactor::One)),
+            Program::Sprite(Blend::Multiply) => {
+                Some(light(BlendFactor::Dst, BlendFactor::OneMinusSrcAlpha))
             }
-            Program::Sprite => {
-                let source = include_str!("shaders/sprite.wgsl");
-                (source, "vertex", "fragment", true)
+            Program::Sprite(Blend::Screen) => {
+                Some(light(BlendFactor::One, BlendFactor::OneMinusSrc))
             }
-            Program::Layer => {
-                let source = include_str!("shaders/layer.wgsl");
-                (source, "vertex", "fragment", true)
-            }
-            Program::Veil => {
-                let source = include_str!("shaders/veil.wgsl");
-                (source, "vertex", "fragment", true)
-            }
-            Program::Bend => (FILM, "vertex", "bend", false),
-            Program::Grade => (FILM, "vertex", "grade", false),
-            Program::Rain => (WEATHER, "rain", "rain_color", true),
-            Program::Snow => (WEATHER, "snow", "snow_color", true),
-            Program::Sakura => (WEATHER, "sakura", "sakura_color", true),
-            Program::Dust => (WEATHER, "dust", "dust_color", true),
+            _ => Some(BlendState::PREMULTIPLIED_ALPHA_BLENDING),
         }
     }
 }
@@ -90,9 +109,13 @@ pub(crate) struct SpriteParams {
     pub(crate) place: [f32; 4],
     pub(crate) from_fit: [f32; 4],
     pub(crate) to_fit: [f32; 4],
+    /// What each color is multiplied by, and the opacity.
+    pub(crate) light: [f32; 4],
+    pub(crate) pivot: [f32; 2],
+    /// The cosine and the sine.
+    pub(crate) turn: [f32; 2],
+    pub(crate) view: [f32; 2],
     pub(crate) mix: f32,
-    pub(crate) opacity: f32,
-    pub(crate) light: f32,
     pub(crate) flip: f32,
 }
 
@@ -107,21 +130,37 @@ pub(crate) struct FilmParams {
     pub(crate) glitch: f32,
     pub(crate) time: f32,
     pub(crate) size: [f32; 2],
+    pub(crate) alone: f32,
+    pub(crate) rest: [f32; 3],
 }
 
-/// The parameters of the weather.
+/// The parameters of [`Program::Particles`].
 #[repr(C)]
 #[derive(Debug, Clone, Copy, Pod, Zeroable)]
-pub(crate) struct WeatherParams {
+pub(crate) struct ParticleParams {
     pub(crate) zoom: f32,
-    pub(crate) rest: f32,
+    pub(crate) time: f32,
     pub(crate) pan: [f32; 2],
-    pub(crate) aspect: f32,
-    pub(crate) more: f32,
     pub(crate) stage: [f32; 2],
     pub(crate) shake: [f32; 2],
-    pub(crate) time: f32,
+    pub(crate) aspect: f32,
     pub(crate) pieces: f32,
+    pub(crate) sway: f32,
+    pub(crate) sway_rate: f32,
+    pub(crate) drift: [f32; 2],
+    pub(crate) speed: [f32; 2],
+    pub(crate) size: [f32; 2],
+    pub(crate) depth: [f32; 2],
+    pub(crate) one: [f32; 4],
+    pub(crate) other: [f32; 4],
+    pub(crate) spin: f32,
+    pub(crate) tumble: f32,
+    pub(crate) glint: f32,
+    pub(crate) glow: f32,
+    pub(crate) shapes: [f32; 3],
+    pub(crate) pictures: u32,
+    pub(crate) look: u32,
+    pub(crate) rest: [u32; 3],
 }
 
 /// One use of a program: its parameters are already noted.
@@ -132,6 +171,16 @@ pub(crate) struct Draw {
     pub(crate) params: u32,
     pub(crate) pictures: [Option<Arc<Texture>>; 3],
     pub(crate) instances: u32,
+}
+
+/// What a program of the game's own reads.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct Sources {
+    /// What an effect is on.
+    pub(crate) content: Option<Arc<Texture>>,
+    /// What a transition leaves and comes to.
+    pub(crate) from: Option<Arc<Texture>>,
+    pub(crate) to: Option<Arc<Texture>>,
 }
 
 /// The programs and what they share.
@@ -209,8 +258,8 @@ impl Gpu {
                     ty: wgpu::BindingType::Sampler(wgpu::SamplerBindingType::Filtering),
                     count: None,
                 },
-                // The stage. The rest are the pictures of NSH's transitions
-                // and glass, which an effect has not.
+                // The stage, what is behind it, which nothing here has, and the
+                // two pictures of a transition.
                 picture(3),
                 picture(4),
                 picture(5),
@@ -259,7 +308,7 @@ impl Gpu {
         if self.pipelines.contains_key(&(program, format)) {
             return;
         }
-        let (source, vertex, fragment, over) = program.parts();
+        let (source, fragment) = program.parts();
         let source = format!("{}{source}", include_str!("shaders/common.wgsl"));
         let label = format!("kuroko {program:?}");
         let module = self
@@ -270,7 +319,7 @@ impl Gpu {
             });
         let target = wgpu::ColorTargetState {
             format,
-            blend: over.then_some(wgpu::BlendState::PREMULTIPLIED_ALPHA_BLENDING),
+            blend: program.blend(),
             write_mask: wgpu::ColorWrites::ALL,
         };
         let pipeline = self
@@ -280,7 +329,7 @@ impl Gpu {
                 layout: Some(&self.pipeline_layout),
                 vertex: wgpu::VertexState {
                     module: &module,
-                    entry_point: Some(vertex),
+                    entry_point: Some("vertex"),
                     compilation_options: Default::default(),
                     buffers: &[],
                 },
@@ -350,15 +399,15 @@ impl Gpu {
         self.effects.insert(key, pipeline).is_none() && self.effects[&key].is_some()
     }
 
-    /// Draws `stage` into `target` through an effect that is ready. Its
-    /// parameters are at `params`: NSH's own, and then the effect's.
+    /// Draws into `target` with an effect or a transition that is ready. Its
+    /// parameters are at `params`: NSH's own, and then the program's.
     pub(crate) fn effect(
         &self,
         encoder: &mut wgpu::CommandEncoder,
         (target, format): (&wgpu::TextureView, wgpu::TextureFormat),
         shader: &Shader,
         params: [u32; 2],
-        stage: &Texture,
+        sources: &Sources,
     ) {
         let Some(Some(pipeline)) = self.effects.get(&(shader.hash(), format)) else {
             return;
@@ -370,16 +419,21 @@ impl Gpu {
                 size: NonZeroU64::new(STRIDE),
             })
         };
-        let picture = |texture: &'_ Texture| texture.view.clone();
-        let (stage, blank) = (picture(stage), picture(&self.blank));
+        let picture = |texture: &'_ Option<Arc<Texture>>| {
+            let texture = texture.as_deref().unwrap_or(&self.blank);
+            texture.view.clone()
+        };
+        let blank = self.blank.view.clone();
+        let content = picture(&sources.content);
+        let (from, to) = (picture(&sources.from), picture(&sources.to));
         let resources = [
             block(),
             block(),
             wgpu::BindingResource::Sampler(&self.sampler),
-            wgpu::BindingResource::TextureView(&stage),
+            wgpu::BindingResource::TextureView(&content),
             wgpu::BindingResource::TextureView(&blank),
-            wgpu::BindingResource::TextureView(&blank),
-            wgpu::BindingResource::TextureView(&blank),
+            wgpu::BindingResource::TextureView(&from),
+            wgpu::BindingResource::TextureView(&to),
         ];
         let entries: Vec<_> = resources
             .into_iter()

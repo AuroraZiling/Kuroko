@@ -1,7 +1,7 @@
 //! Backdrops and characters.
 
 use kuroko_project::EFFECT_UNIFORMS;
-use kuroko_stage_gpu::StageView;
+use kuroko_stage_gpu::{StageExtras, StageView};
 use nsh_gpu::GpuRenderer as _;
 use serde_json::json;
 
@@ -109,7 +109,10 @@ fn a_game_has_effects_of_its_own() {
     let mut set = Set::new();
     set.stage = StageView::new()
         .with_root(set.root())
-        .with_effects(effects.into());
+        .with_extras(StageExtras {
+            effects: effects.into(),
+            ..Default::default()
+        });
     set.picture("bg.png", (64, 36), |x, _| if x < 0.5 { RED } else { GREEN });
     let stage = |effects: &[(&str, f64)]| {
         let mut state = state(Some("bg.png"), vec![], json!([]));

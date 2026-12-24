@@ -64,4 +64,6 @@ pub struct ActorFrame<'a> {
     pub height: u32,
     /// The time that passed on stage. It stands still under a menu.
     pub time: Duration,
+    /// How far the mouth is open, from 0 to 1.
+    pub mouth: f32,
 }

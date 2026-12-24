@@ -10,6 +10,8 @@ struct Params {
   glitch: f32,
   time: f32,
   size: vec2f,
+  // 1 where the picture is one character and not the stage.
+  alone: f32,
 }
 
 @group(0) @binding(0) var<uniform> params: Params;
@@ -63,10 +65,10 @@ fn bend(quad: Quad) -> @location(0) vec4f {
   let split = (0.0025 + 0.007 * hit) * g;
   let at = vec2f(uv.x + shift, uv.y);
   let base = blurred(at);
-  let red = content(at + vec2f(split, 0.0)).r;
-  let blue = content(at - vec2f(split, 0.0)).b;
+  let red = content(at + vec2f(split, 0.0));
+  let blue = content(at - vec2f(split, 0.0));
   let scan = 1.0 - 0.07 * g * step(0.5, fract(uv.y * params.size.y * 0.25));
-  return vec4f(vec3f(red, base.g, blue) * scan, base.a);
+  return vec4f(vec3f(red.r, base.g, blue.b) * scan, max(base.a, max(red.a, blue.a)));
 }
 
 @fragment
@@ -78,9 +80,12 @@ fn grade(quad: Quad) -> @location(0) vec4f {
     dot(rgb, vec3f(0.349, 0.686, 0.168)),
     dot(rgb, vec3f(0.272, 0.534, 0.131)),
   );
-  rgb = mix(rgb, min(tone, vec3f(1.0)), params.sepia);
+  rgb = mix(rgb, min(tone, vec3f(color.a)), params.sepia);
+  // Where a video plays beneath, dark is what covers it.
   let away = length((quad.uv - 0.5) * vec2f(1.15, 1.0)) * 1.42;
-  rgb *= 1.0 - params.vignette * 0.92 * smoothstep(0.42, 1.08, away);
-  rgb = mix(rgb, vec3f(1.0), params.flash);
-  return vec4f(rgb, max(color.a, params.flash));
+  let dark = params.vignette * 0.92 * smoothstep(0.42, 1.08, away);
+  rgb *= 1.0 - dark;
+  let there = mix(1.0, color.a, params.alone);
+  let alpha = mix(mix(color.a, 1.0, dark), there, params.flash);
+  return vec4f(mix(rgb, vec3f(there), params.flash), alpha);
 }

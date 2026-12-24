@@ -250,6 +250,70 @@ fn a_theme_names_fonts_and_pictures_of_the_game() {
 }
 
 #[test]
+fn a_theme_makes_text_readable_and_the_interface_heard() {
+    let theme = r##"{
+      "tokens": { "read_text": "#94a3b8" },
+      "typography": { "reader_fonts": ["serif", "assets/fonts/Lexend.ttf"],
+        "shadow": { "color": "rgba(0, 0, 0, 0.8)" }, "outline": { "color": "#000000" } },
+      "sounds": { "move": "ui/tick", "press": "ui/press" } }"##;
+    let game = source(SCENE).with("theme.json", theme);
+    assert_eq!(
+        findings(&game),
+        [
+            "KRK-W001 theme.json:3:50 no file for the font `assets/fonts/Lexend.ttf`; the system's stands in",
+            "KRK-W001 theme.json:5:28 no file for the se `ui/tick`; a placeholder stands in",
+            "KRK-W001 theme.json:5:48 no file for the se `ui/press`; a placeholder stands in",
+        ]
+    );
+    let look = load(&game).project.look();
+    assert_eq!(look.reader_fonts, ["serif"], "only what can be read in");
+    assert_eq!((look.sounds.over, look.sounds.press), (None, None));
+    let shadow = look.shadow.expect("a shadow");
+    assert_eq!((shadow.x, shadow.y, shadow.blur), (0.0, 1.0, 3.0));
+    assert_eq!(look.outline.expect("an outline").width, 1.5);
+    assert_eq!(look.read_text.as_deref(), Some("#94a3b8"));
+
+    let game = game
+        .with_asset("assets/fonts/Lexend.ttf")
+        .with_asset("assets/audio/se/ui/tick.ogg")
+        .with_asset("assets/audio/se/ui/press.wav");
+    assert_eq!(findings(&game), [""; 0]);
+    let look = load(&game).project.look();
+    assert_eq!(look.reader_fonts, ["serif", "assets/fonts/Lexend.ttf"]);
+    let sounds = look.sounds;
+    assert_eq!(sounds.over.as_deref(), Some("assets/audio/se/ui/tick.ogg"));
+    assert_eq!(sounds.close, None);
+
+    // Without any of it a theme says what it said before.
+    let plain = load(&source(SCENE)).project.look();
+    assert!(plain.reader_fonts.is_empty() && plain.read_text.is_none());
+    assert_eq!(
+        (plain.shadow, plain.glow, plain.outline),
+        (None, None, None)
+    );
+
+    let with = |theme: &str| findings(&source(SCENE).with("theme.json", theme));
+    for (typography, expected) in [
+        (r#""shadow": { "color": "black" }"#, "`black` is neither"),
+        (
+            r##""glow": { "color": "#ffffff", "blur": 90 }"##,
+            "a length of `glow` is between 0 and 40",
+        ),
+        (
+            r##""outline": { "color": "#ffffff", "width": 0 }"##,
+            "a length of `outline` is between 0.5 and 6",
+        ),
+        (
+            r##""shadow": { "color": "#000000" }, "glow": { "color": "#ffffff" }"##,
+            "text has a shadow or a glow, not both",
+        ),
+    ] {
+        let found = with(&format!(r#"{{ "typography": {{ {typography} }} }}"#));
+        assert!(found.len() == 1 && found[0].contains(expected), "{found:?}");
+    }
+}
+
+#[test]
 fn a_playtest_has_every_result_once() {
     let calls = r#"{ "calls": {
         "logic:a": { "kind": "logic", "module": "./a.ts", "returns_schema": { "type": "bool" }, "mock_return": false },

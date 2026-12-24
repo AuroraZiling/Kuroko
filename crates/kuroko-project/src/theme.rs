@@ -25,6 +25,9 @@ pub struct Theme {
     /// Pictures in place of the drawn boxes.
     #[serde(skip_serializing_if = "is_default")]
     pub boxes: Boxes,
+    /// What the interface sounds like; it is silent without them.
+    #[serde(skip_serializing_if = "is_default")]
+    pub sounds: Sounds,
     /// The built-in HUD.
     pub hud: Hud,
 }
@@ -46,6 +49,10 @@ pub struct ThemeTokens {
     pub radius_px: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub backdrop_blur_px: Option<f64>,
+    /// The color of lines read before and of options chosen before; without
+    /// it they look like all others.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub read_text: Option<String>,
 }
 
 /// Dialogue typography; an absent value comes from the preset.
@@ -65,6 +72,108 @@ pub struct Typography {
     pub dialogue_font_size: Option<f64>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub line_height: Option<f64>,
+    /// The fonts the player can choose for the story besides `font_family`,
+    /// written as it is.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub reader_fonts: Vec<String>,
+    /// A shadow under what is said.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub shadow: Option<TextShadow>,
+    /// Light around what is said, in the place of a shadow.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub glow: Option<TextGlow>,
+    /// A line around the letters of what is said.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub outline: Option<TextOutline>,
+}
+
+/// A shadow under text, in points of the interface.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TextShadow {
+    /// Its color.
+    pub color: String,
+    /// How far it lies to the right.
+    #[serde(default)]
+    pub x: f64,
+    /// How far it lies below.
+    #[serde(default = "shadow_offset")]
+    pub y: f64,
+    /// How soft it is.
+    #[serde(default = "shadow_blur")]
+    pub blur: f64,
+}
+
+fn shadow_offset() -> f64 {
+    1.0
+}
+
+fn shadow_blur() -> f64 {
+    3.0
+}
+
+/// Light around text, in points of the interface.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TextGlow {
+    /// Its color.
+    pub color: String,
+    /// How far it reaches.
+    #[serde(default = "glow_blur")]
+    pub blur: f64,
+}
+
+fn glow_blur() -> f64 {
+    8.0
+}
+
+/// A line around letters, in points of the interface.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TextOutline {
+    /// Its color.
+    pub color: String,
+    /// How wide it is.
+    #[serde(default = "outline_width")]
+    pub width: f64,
+}
+
+fn outline_width() -> f64 {
+    1.5
+}
+
+/// The sounds of the interface: each a sound effect of the project, as `@se`
+/// names one. One that is absent makes no sound.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Sounds {
+    /// The pointer or the keyboard comes to a control.
+    #[serde(rename = "move", skip_serializing_if = "Option::is_none")]
+    pub over: Option<String>,
+    /// A control is pressed.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub press: Option<String>,
+    /// The menu or a question opens.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub open: Option<String>,
+    /// It closes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub close: Option<String>,
+}
+
+impl Sounds {
+    fn each(&self) -> [&Option<String>; 4] {
+        [&self.over, &self.press, &self.open, &self.close]
+    }
+
+    fn each_mut(&mut self) -> [&mut Option<String>; 4] {
+        [
+            &mut self.over,
+            &mut self.press,
+            &mut self.open,
+            &mut self.close,
+        ]
+    }
 }
 
 /// The colors of the title screen's pages; an absent one comes from the preset.
@@ -192,12 +301,20 @@ pub struct ResolvedTheme {
     pub title_font_family: String,
     pub dialogue_font_size: f64,
     pub line_height: f64,
+    /// Other families or font files the player can choose for the story.
+    pub reader_fonts: Vec<String>,
+    pub shadow: Option<TextShadow>,
+    pub glow: Option<TextGlow>,
+    pub outline: Option<TextOutline>,
+    /// The color of what was read or chosen before, where it has one.
+    pub read_text: Option<String>,
     /// What the menus have otherwise than the preset.
     pub menu: MenuColors,
     pub dialogue_position: DialoguePosition,
     pub dialogue_width_px: f64,
     pub dialogue_lines: f64,
     pub boxes: Boxes,
+    pub sounds: Sounds,
 }
 
 /// A preset: name, accent, dialogue background and text, nameplate, radius, blur.
@@ -281,11 +398,17 @@ impl Theme {
             font_family,
             dialogue_font_size: self.typography.dialogue_font_size.unwrap_or(22.0),
             line_height: self.typography.line_height.unwrap_or(1.6),
+            reader_fonts: self.typography.reader_fonts.clone(),
+            shadow: self.typography.shadow.clone(),
+            glow: self.typography.glow.clone(),
+            outline: self.typography.outline.clone(),
+            read_text: self.tokens.read_text.clone(),
             menu: self.menu.clone(),
             dialogue_position: dialogue.position.unwrap_or_default(),
             dialogue_width_px: dialogue.width_px.unwrap_or(1160.0),
             dialogue_lines: dialogue.lines.unwrap_or(3.0),
             boxes: self.boxes.clone(),
+            sounds: self.sounds.clone(),
             accent,
         }
     }
@@ -298,6 +421,8 @@ impl Theme {
             &self.typography.title_font_family,
         ];
         let fonts = fonts.into_iter().flatten();
+        let fonts = fonts.chain(&self.typography.reader_fonts);
+        let sounds = self.sounds.each().into_iter().flatten();
         let boxes = [
             &self.boxes.dialogue,
             &self.boxes.nameplate,
@@ -308,6 +433,7 @@ impl Theme {
             .filter(|name| is_font_file(name))
             .map(|name| (AssetKind::Font, name.as_str()))
             .chain(boxes.map(|shown| (AssetKind::Ui, shown.image.as_str())))
+            .chain(sounds.map(|sound| (AssetKind::Se, sound.as_str())))
     }
 
     pub(crate) fn validate(&self, file: &DataFile, diagnostics: &mut Vec<Diagnostic>) {
@@ -324,7 +450,19 @@ impl Theme {
             report("preset", format!("unknown preset `{preset}` ({hint})"));
         }
         let tokens = &self.tokens;
+        let Typography {
+            shadow,
+            glow,
+            outline,
+            ..
+        } = &self.typography;
+        let effects = [
+            ("shadow", shadow.as_ref().map(|shadow| &shadow.color)),
+            ("glow", glow.as_ref().map(|glow| &glow.color)),
+            ("outline", outline.as_ref().map(|outline| &outline.color)),
+        ];
         for (key, value) in [
+            ("read_text", &tokens.read_text),
             ("accent", &tokens.accent),
             ("dialogue_bg", &tokens.dialogue_bg),
             ("dialogue_text", &tokens.dialogue_text),
@@ -335,8 +473,12 @@ impl Theme {
             ("muted", &self.menu.muted),
             ("muted_foreground", &self.menu.muted_foreground),
             ("border", &self.menu.border),
-        ] {
-            if let Some(value) = value.as_ref().filter(|value| !is_color(value)) {
+        ]
+        .map(|(key, value)| (key, value.as_ref()))
+        .into_iter()
+        .chain(effects)
+        {
+            if let Some(value) = value.filter(|value| !is_color(value)) {
                 report(
                     key,
                     format!("`{value}` is neither `#rrggbb` nor `rgba(r, g, b, a)`"),
@@ -359,6 +501,39 @@ impl Theme {
             if value.is_some_and(|value| !(min..=max).contains(&value)) {
                 report(key, format!("`{key}` is between {min} and {max}"));
             }
+        }
+        for (key, value, min, max) in [
+            (
+                "shadow",
+                shadow.as_ref().map(|shadow| shadow.x),
+                -40.0,
+                40.0,
+            ),
+            (
+                "shadow",
+                shadow.as_ref().map(|shadow| shadow.y),
+                -40.0,
+                40.0,
+            ),
+            (
+                "shadow",
+                shadow.as_ref().map(|shadow| shadow.blur),
+                0.0,
+                40.0,
+            ),
+            ("glow", glow.as_ref().map(|glow| glow.blur), 0.0, 40.0),
+            ("outline", outline.as_ref().map(|line| line.width), 0.5, 6.0),
+        ] {
+            if value.is_some_and(|value| !(min..=max).contains(&value)) {
+                report(
+                    key,
+                    format!("a length of `{key}` is between {min} and {max}"),
+                );
+            }
+        }
+        if shadow.is_some() && glow.is_some() {
+            let message = "text has a shadow or a glow, not both: the glow is left out";
+            report("glow", message.to_owned());
         }
         let boxes = &self.boxes;
         for shown in [&boxes.dialogue, &boxes.nameplate, &boxes.choice]
@@ -394,6 +569,19 @@ impl Project {
         }
         if look.title_font_family.is_empty() {
             look.title_font_family.clone_from(&look.font_family);
+        }
+        let there = |family: String| match is_font_file(&family) {
+            true => self.asset(AssetKind::Font, &family).map(str::to_owned),
+            false => Some(family),
+        };
+        look.reader_fonts = look.reader_fonts.into_iter().filter_map(there).collect();
+        if look.shadow.is_some() {
+            look.glow = None;
+        }
+        for sound in look.sounds.each_mut() {
+            let file = sound.take();
+            let file = file.and_then(|key| self.asset(AssetKind::Se, &key));
+            *sound = file.map(str::to_owned);
         }
         let boxes = &mut look.boxes;
         for place in [&mut boxes.dialogue, &mut boxes.nameplate, &mut boxes.choice] {

@@ -47,7 +47,8 @@ pub use crate::{
     source::{MemorySource, ProjectSource, SourceError},
     theme::{
         BoxImage, Boxes, DialogueLayout, DialoguePosition, Hud, HudItem, HudPosition, MenuColors,
-        PRESETS, ResolvedTheme, Theme, ThemeTokens, Typography,
+        PRESETS, ResolvedTheme, Sounds, TextGlow, TextOutline, TextShadow, Theme, ThemeTokens,
+        Typography,
     },
     translation::{
         BeatText, OptionText, Progress, TRANSLATION_VERSION, Translation, Unused, Words,

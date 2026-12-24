@@ -21,12 +21,15 @@ export interface StageViewProps {
   paused?: boolean;
 }
 
+/** A browser has to have WebGPU for it. One that has it and no graphics card to go with it shows views, as others do. */
+const hasCard = (): boolean => platform.os !== "web" || (globalThis as { navigator?: { gpu?: object } }).navigator?.gpu != null;
+
 /**
- * The stage. The graphics card draws it (`crates/kuroko-stage-gpu`); where it cannot, as on the web, `StageRenderer`
- * draws the same picture with views. Mounted before there is a story, it is ready once there is one.
+ * The stage. The graphics card draws it (`crates/kuroko-stage-gpu`); where it cannot, as in some browsers,
+ * `StageRenderer` draws the same picture with views. Mounted before there is a story, it is ready once there is one.
  */
 export function StageView(props: StageViewProps): JSX.Element {
-  return platform.os === "web" ? <Views {...props} /> : <Drawn {...props} />;
+  return hasCard() ? <Drawn {...props} /> : <Views {...props} />;
 }
 
 const stateOf = (props: StageViewProps) => props.state ?? props.player.stage();

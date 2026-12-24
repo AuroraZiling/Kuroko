@@ -113,8 +113,9 @@ while one speaker follows the other, as long as both have a face. A full-screen 
 
 ### Stage
 
-The graphics card draws the stage (`crates/kuroko-stage-gpu`); on the web, and until it has started, views draw the same
-picture. The two look alike in everything. A video lies under the card's picture, which is clear where the video shows.
+The graphics card draws the stage (`crates/kuroko-stage-gpu`); in a browser without WebGPU, and until it has started,
+views draw the same picture. The two look alike in everything. A video lies under the card's picture, which is clear
+where the video shows.
 
 | Change | Motion | Reduced |
 |---|---|---|

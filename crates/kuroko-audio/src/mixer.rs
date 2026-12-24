@@ -35,7 +35,19 @@ pub enum Bus {
     Se,
     /// Voices.
     Voice,
+    /// The interface.
+    Interface,
 }
+
+/// Every bus.
+const BUSES: [Bus; 6] = [
+    Bus::Master,
+    Bus::Bgm,
+    Bus::Bgs,
+    Bus::Se,
+    Bus::Voice,
+    Bus::Interface,
+];
 
 /// Whether a sound repeats.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
@@ -131,7 +143,7 @@ struct Voice {
     gain: f64,
 }
 
-/// The state of the four buses: a pure machine from commands to [`Op`]s.
+/// The state of the buses: a pure machine from commands to [`Op`]s.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Mixer {
     config: AudioBusConfig,
@@ -167,9 +179,7 @@ impl Mixer {
 
     /// The gain of every bus, for a new output.
     pub fn buses(&self) -> Vec<Op> {
-        [Bus::Master, Bus::Bgm, Bus::Bgs, Bus::Se, Bus::Voice]
-            .map(|bus| self.bus(bus, 0))
-            .into()
+        BUSES.map(|bus| self.bus(bus, 0)).into()
     }
 
     /// Runs one command.
@@ -217,16 +227,11 @@ impl Mixer {
                 path, volume, rate, ..
             } => {
                 if let Some(path) = path {
-                    ops.push(Op::Start {
-                        id: self.next_id(),
-                        bus: Bus::Se,
-                        path: path.clone(),
-                        gain: *volume,
-                        fade_ms: 0,
-                        rate: *rate,
-                        repeat: Repeat::Once,
-                    });
+                    ops.push(self.once(Bus::Se, path, *volume, *rate));
                 }
+            }
+            AudioCommand::PlayInterface { path } => {
+                ops.push(self.once(Bus::Interface, path, 1.0, 1.0));
             }
             AudioCommand::PlayVoice {
                 key,
@@ -253,7 +258,7 @@ impl Mixer {
     pub fn configure(&mut self, config: AudioBusConfig) -> Vec<Op> {
         let before = std::mem::replace(&mut self.config, config);
         let mut ops = Vec::new();
-        for bus in [Bus::Master, Bus::Bgm, Bus::Bgs, Bus::Se, Bus::Voice] {
+        for bus in BUSES {
             let ducked = self.voice_playing();
             if bus_gain(&before, bus, ducked) != bus_gain(&self.config, bus, ducked) {
                 ops.push(self.bus(bus, SETTING_MS));
@@ -297,6 +302,19 @@ impl Mixer {
     fn next_id(&mut self) -> SoundId {
         self.last_id += 1;
         SoundId(self.last_id)
+    }
+
+    /// Starts a sound that plays once, over the others.
+    fn once(&mut self, bus: Bus, path: &str, gain: f64, rate: f64) -> Op {
+        Op::Start {
+            id: self.next_id(),
+            bus,
+            path: path.to_owned(),
+            gain,
+            fade_ms: 0,
+            rate,
+            repeat: Repeat::Once,
+        }
     }
 
     fn track(&self, key: &str, path: &Option<String>, volume: f64, repeat: Repeat) -> Track {
@@ -448,5 +466,6 @@ fn bus_gain(config: &AudioBusConfig, bus: Bus, ducked: bool) -> f64 {
         Bus::Bgs => amplitude(config.bgs) * duck,
         Bus::Se => amplitude(config.se),
         Bus::Voice => amplitude(config.voice),
+        Bus::Interface => amplitude(config.interface),
     }
 }

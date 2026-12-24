@@ -16,6 +16,7 @@ export type AudioCommand =
   | { op: "play_bgs"; id: string; key: string; path: string | null; fade_ms: number; volume: number }
   | { op: "stop_bgs"; id: string | null; fade_ms: number }
   | { op: "play_se"; key: string; path: string | null; volume: number; rate: number }
+  | { op: "play_interface"; path: string }
   | { op: "play_voice"; key: string; path: string | null; character: string | null; gain: number }
   | { op: "stop_voice"; fade_ms: number }
   | { op: "stop_all"; fade_ms: number }
@@ -28,6 +29,8 @@ export interface AudioBusConfig {
   bgs: number;
   se: number;
   voice: number;
+  /** The interface's sounds. */
+  interface: number;
   /** How much music and ambience drop while a voice plays, in decibels. */
   ducking_db: number;
   /** Whether advancing cuts the voice line off. */
@@ -40,7 +43,7 @@ export interface AudioBusConfig {
 export type AudioEvent = { type: "voice_ended"; key: string };
 
 /** A volume of its own: every sound goes through its bus, then the master. */
-export type Bus = "master" | "bgm" | "bgs" | "se" | "voice";
+export type Bus = "master" | "bgm" | "bgs" | "se" | "voice" | "interface";
 
 /** Whether a sound repeats: from `start` to `end` after the first pass, in seconds. */
 export type Repeat = { kind: "once" } | { kind: "loop"; start: number; end: number | null };

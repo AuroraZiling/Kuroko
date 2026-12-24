@@ -120,10 +120,10 @@ impl<B: Backend> NativeOutput<B> {
             backend_settings: settings,
         })?;
         let mut buses = HashMap::new();
-        for bus in [Bus::Bgm, Bus::Bgs, Bus::Se, Bus::Voice] {
+        for bus in [Bus::Bgm, Bus::Bgs, Bus::Se, Bus::Voice, Bus::Interface] {
             let ramp = Arc::new(Ramp::new(1.0));
             let builder = TrackBuilder::new().with_built_effect(ramp.effect(1.0));
-            // Four tracks are well within the capacity of a new manager.
+            // So few tracks are well within the capacity of a new manager.
             if let Ok(track) = manager.add_sub_track(builder) {
                 buses.insert(bus, Line { track, ramp });
             }
@@ -152,7 +152,7 @@ impl<B: Backend> NativeOutput<B> {
         (gain, fade_ms): (f64, u32),
     ) -> Result<Sound, OutputError> {
         let data = match bus {
-            Bus::Se => Data::Static(self.effect(path)?.playback_rate(rate)),
+            Bus::Se | Bus::Interface => Data::Static(self.effect(path)?.playback_rate(rate)),
             _ => Data::Streaming(self.stream(path, repeat)?.playback_rate(rate)),
         };
         let line = self.buses.get_mut(&bus).ok_or(OutputError::Busy)?;

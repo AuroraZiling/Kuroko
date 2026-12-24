@@ -41,14 +41,14 @@ export class WebAudioOutput {
       ramp.node.connect(master.node);
       return ramp;
     };
-    this.#buses = { master, bgm: bus(), bgs: bus(), se: bus(), voice: bus() };
+    this.#buses = { master, bgm: bus(), bgs: bus(), se: bus(), voice: bus(), interface: bus() };
   }
 
   run(op: Op): void {
     switch (op.op) {
       case "start":
         // Effects asked for before the browser lets sound out would all play at once when it does.
-        if (op.bus !== "se" || this.#context.state === "running") void this.#start(op);
+        if ((op.bus !== "se" && op.bus !== "interface") || this.#context.state === "running") void this.#start(op);
         break;
       case "stop":
         this.#stop(op.id, op.fade_ms);

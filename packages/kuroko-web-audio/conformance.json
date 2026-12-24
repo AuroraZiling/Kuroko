@@ -7,6 +7,7 @@
       "bgs": 1.0,
       "se": 1.0,
       "voice": 1.0,
+      "interface": 1.0,
       "ducking_db": -20.0,
       "interrupt_voice": true,
       "characters": {}
@@ -39,6 +40,12 @@
       {
         "op": "bus",
         "bus": "voice",
+        "gain": 1.0,
+        "ramp_ms": 0
+      },
+      {
+        "op": "bus",
+        "bus": "interface",
         "gain": 1.0,
         "ramp_ms": 0
       }
@@ -137,6 +144,7 @@
       "bgs": 1.0,
       "se": 1.0,
       "voice": 1.0,
+      "interface": 1.0,
       "ducking_db": -20.0,
       "interrupt_voice": true,
       "characters": {}
@@ -169,6 +177,12 @@
       {
         "op": "bus",
         "bus": "voice",
+        "gain": 1.0,
+        "ramp_ms": 0
+      },
+      {
+        "op": "bus",
+        "bus": "interface",
         "gain": 1.0,
         "ramp_ms": 0
       }
@@ -320,6 +334,7 @@
       "bgs": 1.0,
       "se": 1.0,
       "voice": 1.0,
+      "interface": 1.0,
       "ducking_db": -20.0,
       "interrupt_voice": true,
       "characters": {}
@@ -352,6 +367,12 @@
       {
         "op": "bus",
         "bus": "voice",
+        "gain": 1.0,
+        "ramp_ms": 0
+      },
+      {
+        "op": "bus",
+        "bus": "interface",
         "gain": 1.0,
         "ramp_ms": 0
       }
@@ -463,6 +484,7 @@
       "bgs": 1.0,
       "se": 1.0,
       "voice": 1.0,
+      "interface": 1.0,
       "ducking_db": -20.0,
       "interrupt_voice": true,
       "characters": {}
@@ -495,6 +517,12 @@
       {
         "op": "bus",
         "bus": "voice",
+        "gain": 1.0,
+        "ramp_ms": 0
+      },
+      {
+        "op": "bus",
+        "bus": "interface",
         "gain": 1.0,
         "ramp_ms": 0
       }
@@ -612,6 +640,7 @@
       "bgs": 1.0,
       "se": 1.0,
       "voice": 1.0,
+      "interface": 1.0,
       "ducking_db": -20.0,
       "interrupt_voice": true,
       "characters": {}
@@ -644,6 +673,12 @@
       {
         "op": "bus",
         "bus": "voice",
+        "gain": 1.0,
+        "ramp_ms": 0
+      },
+      {
+        "op": "bus",
+        "bus": "interface",
         "gain": 1.0,
         "ramp_ms": 0
       }
@@ -835,6 +870,7 @@
       "bgs": 1.0,
       "se": 1.0,
       "voice": 1.0,
+      "interface": 1.0,
       "ducking_db": -20.0,
       "interrupt_voice": true,
       "characters": {}
@@ -867,6 +903,12 @@
       {
         "op": "bus",
         "bus": "voice",
+        "gain": 1.0,
+        "ramp_ms": 0
+      },
+      {
+        "op": "bus",
+        "bus": "interface",
         "gain": 1.0,
         "ramp_ms": 0
       }
@@ -954,6 +996,7 @@
       "bgs": 1.0,
       "se": 1.0,
       "voice": 1.0,
+      "interface": 1.0,
       "ducking_db": -20.0,
       "interrupt_voice": true,
       "characters": {}
@@ -986,6 +1029,12 @@
       {
         "op": "bus",
         "bus": "voice",
+        "gain": 1.0,
+        "ramp_ms": 0
+      },
+      {
+        "op": "bus",
+        "bus": "interface",
         "gain": 1.0,
         "ramp_ms": 0
       }
@@ -1206,6 +1255,7 @@
       "bgs": 1.0,
       "se": 1.0,
       "voice": 1.0,
+      "interface": 1.0,
       "ducking_db": -20.0,
       "interrupt_voice": true,
       "characters": {}
@@ -1238,6 +1288,12 @@
       {
         "op": "bus",
         "bus": "voice",
+        "gain": 1.0,
+        "ramp_ms": 0
+      },
+      {
+        "op": "bus",
+        "bus": "interface",
         "gain": 1.0,
         "ramp_ms": 0
       }
@@ -1321,6 +1377,7 @@
       "bgs": 1.0,
       "se": 1.0,
       "voice": 1.0,
+      "interface": 1.0,
       "ducking_db": -20.0,
       "interrupt_voice": false,
       "characters": {}
@@ -1353,6 +1410,12 @@
       {
         "op": "bus",
         "bus": "voice",
+        "gain": 1.0,
+        "ramp_ms": 0
+      },
+      {
+        "op": "bus",
+        "bus": "interface",
         "gain": 1.0,
         "ramp_ms": 0
       }
@@ -1437,6 +1500,7 @@
           "bgs": 1.0,
           "se": 1.0,
           "voice": 1.0,
+          "interface": 1.0,
           "ducking_db": -20.0,
           "interrupt_voice": true,
           "characters": {}
@@ -1479,6 +1543,7 @@
       "bgs": 1.0,
       "se": 1.0,
       "voice": 1.0,
+      "interface": 1.0,
       "ducking_db": -20.0,
       "interrupt_voice": true,
       "characters": {
@@ -1520,6 +1585,12 @@
       {
         "op": "bus",
         "bus": "voice",
+        "gain": 1.0,
+        "ramp_ms": 0
+      },
+      {
+        "op": "bus",
+        "bus": "interface",
         "gain": 1.0,
         "ramp_ms": 0
       }
@@ -1650,6 +1721,7 @@
           "bgs": 1.0,
           "se": 1.0,
           "voice": 0.0,
+          "interface": 1.0,
           "ducking_db": -20.0,
           "interrupt_voice": true,
           "characters": {
@@ -1699,6 +1771,7 @@
       "bgs": 1.0,
       "se": 1.0,
       "voice": 1.0,
+      "interface": 1.0,
       "ducking_db": -20.0,
       "interrupt_voice": true,
       "characters": {}
@@ -1731,6 +1804,12 @@
       {
         "op": "bus",
         "bus": "voice",
+        "gain": 1.0,
+        "ramp_ms": 0
+      },
+      {
+        "op": "bus",
+        "bus": "interface",
         "gain": 1.0,
         "ramp_ms": 0
       }
@@ -1810,6 +1889,7 @@
       "bgs": 1.0,
       "se": 1.0,
       "voice": 1.0,
+      "interface": 1.0,
       "ducking_db": -20.0,
       "interrupt_voice": true,
       "characters": {
@@ -1847,6 +1927,12 @@
       {
         "op": "bus",
         "bus": "voice",
+        "gain": 1.0,
+        "ramp_ms": 0
+      },
+      {
+        "op": "bus",
+        "bus": "interface",
         "gain": 1.0,
         "ramp_ms": 0
       }
@@ -1895,6 +1981,7 @@
           "bgs": 1.0,
           "se": 1.0,
           "voice": 1.0,
+          "interface": 1.0,
           "ducking_db": -20.0,
           "interrupt_voice": true,
           "characters": {
@@ -1921,6 +2008,7 @@
           "bgs": 1.0,
           "se": 1.0,
           "voice": 1.0,
+          "interface": 1.0,
           "ducking_db": -20.0,
           "interrupt_voice": true,
           "characters": {
@@ -1947,6 +2035,7 @@
           "bgs": 1.0,
           "se": 1.0,
           "voice": 1.0,
+          "interface": 1.0,
           "ducking_db": -20.0,
           "interrupt_voice": true,
           "characters": {
@@ -1973,6 +2062,7 @@
       "bgs": 1.0,
       "se": 1.0,
       "voice": 1.0,
+      "interface": 1.0,
       "ducking_db": -20.0,
       "interrupt_voice": true,
       "characters": {}
@@ -2007,6 +2097,12 @@
         "bus": "voice",
         "gain": 1.0,
         "ramp_ms": 0
+      },
+      {
+        "op": "bus",
+        "bus": "interface",
+        "gain": 1.0,
+        "ramp_ms": 0
       }
     ],
     "steps": [
@@ -2017,6 +2113,7 @@
           "bgs": 1.0,
           "se": 1.0,
           "voice": 1.0,
+          "interface": 1.0,
           "ducking_db": -20.0,
           "interrupt_voice": true,
           "characters": {}
@@ -2038,6 +2135,7 @@
           "bgs": 1.0,
           "se": 2.0,
           "voice": 1.0,
+          "interface": 1.0,
           "ducking_db": -20.0,
           "interrupt_voice": true,
           "characters": {}
@@ -2095,6 +2193,7 @@
           "bgs": 1.0,
           "se": 1.0,
           "voice": 1.0,
+          "interface": 1.0,
           "ducking_db": -20.0,
           "interrupt_voice": true,
           "characters": {}
@@ -2148,6 +2247,7 @@
       "bgs": 1.0,
       "se": 1.0,
       "voice": 1.0,
+      "interface": 1.0,
       "ducking_db": 0.0,
       "interrupt_voice": true,
       "characters": {}
@@ -2180,6 +2280,12 @@
       {
         "op": "bus",
         "bus": "voice",
+        "gain": 1.0,
+        "ramp_ms": 0
+      },
+      {
+        "op": "bus",
+        "bus": "interface",
         "gain": 1.0,
         "ramp_ms": 0
       }
@@ -2226,6 +2332,7 @@
           "bgs": 1.0,
           "se": 1.0,
           "voice": 1.0,
+          "interface": 1.0,
           "ducking_db": 6.0,
           "interrupt_voice": true,
           "characters": {}
@@ -2267,6 +2374,7 @@
       "bgs": 1.0,
       "se": 1.0,
       "voice": 1.0,
+      "interface": 1.0,
       "ducking_db": -20.0,
       "interrupt_voice": true,
       "characters": {}
@@ -2299,6 +2407,12 @@
       {
         "op": "bus",
         "bus": "voice",
+        "gain": 1.0,
+        "ramp_ms": 0
+      },
+      {
+        "op": "bus",
+        "bus": "interface",
         "gain": 1.0,
         "ramp_ms": 0
       }
@@ -2347,6 +2461,7 @@
           "bgs": 1.0,
           "se": 1.0,
           "voice": 1.0,
+          "interface": 1.0,
           "ducking_db": -6.0,
           "interrupt_voice": true,
           "characters": {}
@@ -2403,6 +2518,7 @@
       "bgs": 1.0,
       "se": 1.0,
       "voice": 1.0,
+      "interface": 1.0,
       "ducking_db": -20.0,
       "interrupt_voice": true,
       "characters": {}
@@ -2435,6 +2551,12 @@
       {
         "op": "bus",
         "bus": "voice",
+        "gain": 1.0,
+        "ramp_ms": 0
+      },
+      {
+        "op": "bus",
+        "bus": "interface",
         "gain": 1.0,
         "ramp_ms": 0
       }
@@ -2633,6 +2755,171 @@
             }
           }
         ],
+        "events": []
+      }
+    ]
+  },
+  {
+    "name": "interface sounds lower nothing and outlast the story",
+    "config": {
+      "master": 1.0,
+      "bgm": 1.0,
+      "bgs": 1.0,
+      "se": 1.0,
+      "voice": 1.0,
+      "interface": 1.0,
+      "ducking_db": -20.0,
+      "interrupt_voice": true,
+      "characters": {}
+    },
+    "buses": [
+      {
+        "op": "bus",
+        "bus": "master",
+        "gain": 1.0,
+        "ramp_ms": 0
+      },
+      {
+        "op": "bus",
+        "bus": "bgm",
+        "gain": 1.0,
+        "ramp_ms": 0
+      },
+      {
+        "op": "bus",
+        "bus": "bgs",
+        "gain": 1.0,
+        "ramp_ms": 0
+      },
+      {
+        "op": "bus",
+        "bus": "se",
+        "gain": 1.0,
+        "ramp_ms": 0
+      },
+      {
+        "op": "bus",
+        "bus": "voice",
+        "gain": 1.0,
+        "ramp_ms": 0
+      },
+      {
+        "op": "bus",
+        "bus": "interface",
+        "gain": 1.0,
+        "ramp_ms": 0
+      }
+    ],
+    "steps": [
+      {
+        "run": {
+          "op": "play_bgm",
+          "key": "a",
+          "path": "assets/audio/bgm/a.ogg",
+          "fade_ms": 0,
+          "volume": 1.0,
+          "loop_start": null,
+          "loop_end": null
+        },
+        "ops": [
+          {
+            "op": "start",
+            "id": 1,
+            "bus": "bgm",
+            "path": "assets/audio/bgm/a.ogg",
+            "gain": 1.0,
+            "fade_ms": 0,
+            "rate": 1.0,
+            "repeat": {
+              "kind": "loop",
+              "start": 0.0,
+              "end": null
+            }
+          }
+        ],
+        "events": []
+      },
+      {
+        "run": {
+          "op": "play_interface",
+          "path": "assets/audio/se/press.ogg"
+        },
+        "ops": [
+          {
+            "op": "start",
+            "id": 2,
+            "bus": "interface",
+            "path": "assets/audio/se/press.ogg",
+            "gain": 1.0,
+            "fade_ms": 0,
+            "rate": 1.0,
+            "repeat": {
+              "kind": "once"
+            }
+          }
+        ],
+        "events": []
+      },
+      {
+        "configure": {
+          "master": 1.0,
+          "bgm": 1.0,
+          "bgs": 1.0,
+          "se": 1.0,
+          "voice": 1.0,
+          "interface": 0.5,
+          "ducking_db": -20.0,
+          "interrupt_voice": true,
+          "characters": {}
+        },
+        "ops": [
+          {
+            "op": "bus",
+            "bus": "interface",
+            "gain": 0.25,
+            "ramp_ms": 50
+          }
+        ],
+        "events": []
+      },
+      {
+        "run": {
+          "op": "stop_all",
+          "fade_ms": 100
+        },
+        "ops": [
+          {
+            "op": "stop",
+            "id": 1,
+            "fade_ms": 100
+          }
+        ],
+        "events": []
+      },
+      {
+        "run": {
+          "op": "play_interface",
+          "path": "assets/audio/se/press.ogg"
+        },
+        "ops": [
+          {
+            "op": "start",
+            "id": 3,
+            "bus": "interface",
+            "path": "assets/audio/se/press.ogg",
+            "gain": 1.0,
+            "fade_ms": 0,
+            "rate": 1.0,
+            "repeat": {
+              "kind": "once"
+            }
+          }
+        ],
+        "events": []
+      },
+      {
+        "finished": 2,
+        "ops": [],
         "events": []
       }
     ]

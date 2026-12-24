@@ -1,4 +1,4 @@
-//! Kuroko's 4-bus audio.
+//! Kuroko's 4-bus audio, with a fifth bus for the interface's own sounds.
 //!
 //! The VM describes sound as a stream of [`AudioCommand`]s. The [`Mixer`] is
 //! the bus state machine that turns the stream into [`Op`]s on single sounds

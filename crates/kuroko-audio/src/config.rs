@@ -22,6 +22,8 @@ pub struct AudioBusConfig {
     pub se: f64,
     /// Volume of the voices.
     pub voice: f64,
+    /// Volume of the interface's sounds.
+    pub interface: f64,
     /// How much music and ambience drop while a voice plays, in decibels.
     pub ducking_db: f64,
     /// Whether advancing cuts the voice line off.
@@ -38,6 +40,7 @@ impl Default for AudioBusConfig {
             bgs: 1.0,
             se: 1.0,
             voice: 1.0,
+            interface: 1.0,
             ducking_db: -6.0,
             interrupt_voice: true,
             characters: BTreeMap::new(),
@@ -55,6 +58,7 @@ impl AudioBusConfig {
             bgs: preferences.bgs_volume,
             se: preferences.se_volume,
             voice: preferences.voice_volume,
+            interface: preferences.interface_volume,
             ducking_db,
             interrupt_voice: preferences.voice_interrupt.unwrap_or(interrupt_voice),
             characters: preferences.voices.clone(),

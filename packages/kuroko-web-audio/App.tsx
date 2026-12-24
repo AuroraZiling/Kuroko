@@ -23,6 +23,7 @@ const CONFIG: AudioBusConfig = {
   bgs: 1,
   se: 1,
   voice: 1,
+  interface: 1,
   ducking_db: -20,
   interrupt_voice: true,
   characters: {},

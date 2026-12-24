@@ -12,7 +12,7 @@ const DUCK_MS = 150;
 /** How long music takes to come back. */
 const UNDUCK_MS = 500;
 
-const BUSES: readonly Bus[] = ["master", "bgm", "bgs", "se", "voice"];
+const BUSES: readonly Bus[] = ["master", "bgm", "bgs", "se", "voice", "interface"];
 
 /** Music or an ambient loop. */
 interface Track {
@@ -31,7 +31,7 @@ interface Voice {
   gain: number;
 }
 
-/** The state of the four buses: a pure machine from commands to operations. */
+/** The state of the buses: a pure machine from commands to operations. */
 export class Mixer {
   #config: AudioBusConfig;
   #lastId = 0;
@@ -82,18 +82,10 @@ export class Mixer {
         }
         break;
       case "play_se":
-        if (command.path !== null) {
-          ops.push({
-            op: "start",
-            id: this.#nextId(),
-            bus: "se",
-            path: command.path,
-            gain: command.volume,
-            fade_ms: 0,
-            rate: command.rate,
-            repeat: { kind: "once" },
-          });
-        }
+        if (command.path !== null) ops.push(this.#once("se", command.path, command.volume, command.rate));
+        break;
+      case "play_interface":
+        ops.push(this.#once("interface", command.path, 1, 1));
         break;
       case "play_voice":
         this.#playVoice(command.key, command.path, command.character, command.gain, ops);
@@ -156,6 +148,11 @@ export class Mixer {
   #nextId(): number {
     this.#lastId += 1;
     return this.#lastId;
+  }
+
+  /** Starts a sound that plays once, over the others. */
+  #once(bus: Bus, path: string, gain: number, rate: number): Op {
+    return { op: "start", id: this.#nextId(), bus, path, gain, fade_ms: 0, rate, repeat: { kind: "once" } };
   }
 
   /** Crossfades from `old` to the track of `command`. One that already plays goes on; only its volume changes. */

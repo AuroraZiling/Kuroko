@@ -62,6 +62,12 @@ pub enum AudioCommand {
         /// The playback rate.
         rate: f64,
     },
+    /// Plays a sound of the interface once. It is no part of the story: it goes
+    /// on over everything, and nothing makes way for it.
+    PlayInterface {
+        /// The file.
+        path: String,
+    },
     /// Plays a voice line, replacing the one before.
     PlayVoice {
         /// The key scripts use.

@@ -528,7 +528,7 @@ interface PresetProps {
 export function pictureOf(studio: Studio): string | null {
   const now = studio.hand.scenery();
   const shown = now === null ? undefined : lookOf(studio, { kind: now.kind, key: now.key }).layers[0];
-  if (shown !== undefined) return shown;
+  if (shown !== undefined) return shown.url;
   const { assets } = studio.snapshot();
   const file = assets.find(({ kind, key }) => kind === "bg" && key === "title") ?? assets.find(({ kind }) => kind === "bg" || kind === "cg");
   return file === undefined ? null : studio.url(file.file);

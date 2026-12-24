@@ -1,6 +1,6 @@
 import { type JSX, Scroll, signal, Text, View } from "nsh";
 import { RadioGroup } from "nsh/base";
-import type { Backdrop, StageSnapshot } from "kuroko-player-ui";
+import type { Backdrop, Layer, StageSnapshot } from "kuroko-player-ui";
 
 import { keyFor, pickAsset } from "../files";
 import { IconButton, Popover, RING, TextInput } from "../ui";
@@ -44,7 +44,7 @@ export function Scenery(props: { rehearsal: Rehearsal; snapshot: StageSnapshot }
 
 interface Picture {
   key: string;
-  layers: string[];
+  layers: Layer[];
   description?: string | null;
 }
 
@@ -61,7 +61,7 @@ function Pictures(props: { rehearsal: Rehearsal; now: Backdrop | null }): JSX.El
   const wanted = () => keyFor(query());
   const all = (kind: Kind): Picture[] => {
     const { assets, unresolved } = studio.snapshot();
-    const drawn = assets.filter((asset) => asset.kind === kind).map(({ key, file }) => ({ key, layers: [studio.url(file)] }));
+    const drawn = assets.filter((asset) => asset.kind === kind).map(({ key, file }) => ({ key, layers: [{ url: studio.url(file) }] }));
     const missing = unresolved
       .filter((asset) => asset.kind === kind)
       .map(({ key, description }) => ({ key, layers: [], description }));

@@ -26,6 +26,9 @@ export const STARTER = `${REPOSITORY}/templates/starter-game`;
 /** Pictures that the player is tested with. */
 export const PICTURES = `${REPOSITORY}/packages/kuroko-player-ui/tests/stage`;
 
+/** Somebody drawn in layers: outfits and faces in folders, packed as Photoshop does. */
+export const DRAWING = `${REPOSITORY}/packages/kuroko-studio-ui/tests/pictures/Mio.psd`;
+
 /**
  * Opens the Studio. Where nothing is drawn it has a clock of its own, on which transitions, delays and `app.wait` take no
  * time. What the computer does at its own pace needs `pause` or `until`: noticing a changed file, playing a sound.

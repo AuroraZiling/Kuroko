@@ -1,6 +1,7 @@
 import { type JSX, Scroll, signal, Text, View } from "nsh";
 import { Button as Base } from "nsh/base";
 
+import { pickDrawing } from "../files";
 import { layersOf, toDraw, usualFace } from "../library/faces";
 import { spaced } from "../library/items";
 import { Lift, Picture } from "../library/Lift";
@@ -9,11 +10,17 @@ import { ListHeading } from "../shell/ListHeading";
 import type { Studio } from "../studio";
 import { ContextMenu, counted, IconButton, RING, Tooltip } from "../ui";
 import { t } from "../words";
+import { takeDrawing } from "./LayersForm";
 
 /** The cast: who they are, how they look, and their faces to put into the script. */
 export function CastList(props: { studio: Studio }): JSX.Element {
   const { studio } = props;
   const cast = () => studio.snapshot().characters;
+  const draw = async () => {
+    const file = await pickDrawing();
+    const id = file === null ? null : takeDrawing(studio, null, file);
+    if (id !== null) studio.openPerson(id);
+  };
   // The faces of whoever comes first are there to be seen.
   const unfolded = signal<readonly string[]>(studio.person() === null ? [] : [studio.person()!]);
   const fold = (id: string) =>
@@ -21,6 +28,7 @@ export function CastList(props: { studio: Studio }): JSX.Element {
   return (
     <View class="flex-1">
       <ListHeading studio={studio} title={t("Cast")} count={cast().length}>
+        <IconButton icon="layers" size="sm" label={t("New character from a PSD file")} onPress={() => void draw()} />
         <IconButton icon="plus" size="sm" label={t("New character")} onPress={() => studio.making.set("character")} />
       </ListHeading>
       <If

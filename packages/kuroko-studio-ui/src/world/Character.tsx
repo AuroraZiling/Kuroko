@@ -10,6 +10,8 @@ import { t } from "../words";
 import { BubbleForm } from "./BubbleForm";
 import { Expressions, MoreButton } from "./Expressions";
 import { FaceForm } from "./FaceForm";
+import { LayersForm } from "./LayersForm";
+import { looking } from "./looking";
 
 const COMMAS = /[,，、]/;
 const listed = (names: readonly string[] = []) => names.join(", ");
@@ -24,6 +26,18 @@ export function Character(props: { studio: Studio; character: Accessor<Character
   const { studio, character } = props;
   const set = (path: string[], value: Parameters<Studio["setCharacter"]>[2]) =>
     studio.setCharacter(character().id, path, value);
+  const look = looking(character);
+  /** One name in place of another at its place is that one, called something else. */
+  const setNames = (what: "outfit" | "pose", list: string) => {
+    const card = character();
+    const [old, now] = [(what === "outfit" ? card.outfits : card.poses) ?? [], names(list) ?? []];
+    const [gone, came] = [old.filter((name) => !now.includes(name)), now.filter((name) => !old.includes(name))];
+    if (gone.length === 1 && came.length === 1 && old.length === now.length && old.indexOf(gone[0]!) === now.indexOf(came[0]!)) {
+      studio.rename(card.id, what, gone[0]!, came[0]!);
+    } else {
+      set([`${what}s`], names(list));
+    }
+  };
   const percent = (value: number) => `${Math.round(value * 100)}%`;
   return (
     <Sheet>
@@ -43,8 +57,10 @@ export function Character(props: { studio: Studio; character: Accessor<Character
       </View>
 
       <Section title={t("Expressions")} hint={t("Drag one into the script or onto the stage. Drop pictures on a face, or beside them to add new ones.")}>
-        <Expressions studio={studio} character={character} />
+        <Expressions studio={studio} character={character} looking={look} />
       </Section>
+
+      <LayersForm studio={studio} character={character} looking={look} />
 
       <Section
         title={t("Outfits and poses")}
@@ -52,10 +68,10 @@ export function Character(props: { studio: Studio; character: Accessor<Character
       >
         <View class="gap-2.5">
           <Field layout="row" label={t("Outfits")}>
-            <TextInput label={t("Outfits")} value={listed(character().outfits)} placeholder={t("casual, uniform")} onChange={(value) => set(["outfits"], names(value))} />
+            <TextInput label={t("Outfits")} value={listed(character().outfits)} placeholder={t("casual, uniform")} onChange={(value) => setNames("outfit", value)} />
           </Field>
           <Field layout="row" label={t("Poses")}>
-            <TextInput label={t("Poses")} value={listed(character().poses)} placeholder={t("standing, arms_crossed")} onChange={(value) => set(["poses"], names(value))} />
+            <TextInput label={t("Poses")} value={listed(character().poses)} placeholder={t("standing, arms_crossed")} onChange={(value) => setNames("pose", value)} />
           </Field>
         </View>
       </Section>

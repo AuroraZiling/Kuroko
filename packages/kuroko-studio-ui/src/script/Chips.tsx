@@ -1,8 +1,9 @@
 // Directives as chips: what is seen and heard, and what is noted down, side by side.
 
-import { cleanup, computed, Image, type JSX, Text, View } from "nsh";
+import { cleanup, computed, type JSX, Text, View } from "nsh";
 import type { RichNodeViewProps } from "nsh/base";
 
+import { Stack } from "../library/Stack";
 import type { Studio } from "../studio";
 import { ContextMenu, Icon, RING, Tooltip } from "../ui";
 import { t } from "../words";
@@ -16,18 +17,15 @@ import type { Rect, Visual } from "./visual";
 function Mark(props: { studio: Studio; source: string; selected?: boolean }): JSX.Element {
   const look = computed(() => glance(props.studio, props.source));
   const kind = () => look().picture?.kind;
-  const shown = { face: "absolute -top-0.5 -left-2.5 h-15 w-10 object-cover object-top", thing: "absolute inset-px object-contain", scene: "absolute inset-0 object-cover" };
+  const shown = { face: "absolute -top-0.5 -left-2.5 h-15 w-10", thing: "absolute inset-px", scene: "absolute inset-0" };
   return (
     <>
       <If when={look().picture}>
         {(picture) => (
           <View class={`overflow-hidden rounded-sm bg-track ${kind() === "scene" ? "h-5 w-8.5" : "size-5"}`}>
-            <Each of={picture().layers} key={(layer) => layer}>
-              {(layer) => (
-                // A face is at the top of a standing figure.
-                <Image src={layer()} class={shown[picture().kind]} />
-              )}
-            </Each>
+            <View class={shown[picture().kind]}>
+              <Stack layers={picture().layers} fit={kind() === "thing" ? "contain" : "cover"} at={kind() === "face" ? "top" : "center"} />
+            </View>
           </View>
         )}
       </If>

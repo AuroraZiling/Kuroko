@@ -1,5 +1,7 @@
 // What a directive says at a glance: a few words, and a picture where it has one.
 
+import type { Layer } from "kuroko-player-ui";
+
 import type { AssetKind, Card, CharacterCard } from "../native/types";
 import type { Studio } from "../studio";
 import type { IconName } from "../ui";
@@ -13,7 +15,7 @@ export interface Glance {
   icon: IconName;
   words: string;
   /** A picture of it: the background, a face with its layers, or a thing. */
-  picture?: { kind: "scene" | "face" | "thing"; layers: string[] };
+  picture?: { kind: "scene" | "face" | "thing"; layers: Layer[] };
   /** The color of whom it is about. */
   color?: string;
   /** Its file is still to be made. */
@@ -162,7 +164,7 @@ export function glance(studio: Studio, source: string): Glance {
     icon,
     words,
     missing: unresolved.some(({ kind, key }) => kind === asset.kind && key === asset.key),
-    ...(file && shape ? { picture: { kind: shape, layers: [studio.url(file.file)] } } : {}),
+    ...(file && shape ? { picture: { kind: shape, layers: [{ url: studio.url(file.file) }] } } : {}),
   };
 }
 

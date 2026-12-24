@@ -140,7 +140,39 @@ export interface GameTheme {
   hud: { enabled: boolean; position: HudPosition; items: HudItem[] };
 }
 
-export type ExpressionSource = string | { layers: string[] } | { placeholder: string };
+/** What an expression is drawn with; `null` is the `layers` of the card. */
+export type ExpressionSource = null | string | { layers: CardLayer[] } | { placeholder: string };
+
+/** A picture that lies over others, as a card has it: a path alone where that is all. */
+export type CardLayer = string | PlacedLayer;
+
+export interface PlacedLayer {
+  /** With `{expression}`, `{outfit}` and `{pose}` in it where it has a picture for each. */
+  image: string;
+  /** Where its left and its top are on the lowest one, in pixels of that. */
+  offset?: [number, number];
+  /** How somebody has to look for it to be there. */
+  when?: { [what in Naming]?: string | string[] };
+}
+
+/** What the names of a card are for. */
+export type Naming = "expression" | "outfit" | "pose";
+
+/** What reading a PSD file did. */
+export interface Drawn {
+  character: string;
+  new: boolean;
+  files: string[];
+  expressions: string[];
+  outfits?: string[];
+  poses?: string[];
+  /** Names of the card that the file no longer has. */
+  gone?: string[];
+  /** Layers of the card that are not from the file. */
+  others?: string[];
+  /** What of the file is not in the game, and why. */
+  left_out?: string[];
+}
 
 /** A square of a sprite: its middle and its size, as parts of the picture. */
 export interface FaceCut {
@@ -162,6 +194,10 @@ export interface CharacterCard {
   /** What they can wear, and how they can stand: the first of each is how they come on. */
   outfits?: string[];
   poses?: string[];
+  /** What lies over each other where an expression has no picture of its own, from the bottom up. */
+  layers?: CardLayer[];
+  /** The file they were drawn in. */
+  psd?: { file: string; names?: { [name: string]: string } };
   expressions: { [key: string]: ExpressionSource };
   /** The face beside what they say: a path with `{expression}` in it, or a part of the sprite. */
   face?: string | FaceCut;
@@ -177,6 +213,7 @@ export interface CharacterCard {
 /** The files of an expression. */
 export interface Sprite {
   layers: string[];
+  offsets: ([number, number] | null)[];
   missing: string[];
   description: string | null;
 }

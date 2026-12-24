@@ -64,6 +64,11 @@ or onto the stage the same way: it is dragged there, or pressed, which puts it i
 - **Somebody's page** shows one of their faces at full height, and all of them beside it. With outfits or poses it shows
   those of one at a time, chosen above them, and a file that is dropped is for the chosen one. The page steps aside for the
   script while a face is dragged out of it. The script stays when it was dropped there.
+- **Layers** are a list, the topmost first, beside the drawing they make. A layer is dragged up and down in the list, and
+  moved on the drawing with the pointer or the arrows; its place is written when it is let go. What it depends on is said
+  in a line under its name: "one for each outfit", "only with uniform". What is shown is the look that is chosen above.
+- **A PSD file** is dropped where the layers will be, or chosen. What of it could not be taken is said once, with what to
+  do about it in the program it was drawn in. A name that is changed here is kept when the file is read again.
 - **Their face beside the words** is cut out of the picture with three sliders, next to the cut itself, or it is files of
   their own. The stage shows it at once in the dialogue box.
 - **The glossary** stands under the notes, as pages of the same kind: both are written to be looked up. A note is for the
@@ -319,6 +324,7 @@ file's last version stays in `.cache/recovered`.
 | It is held at the edge of the script | The script scrolls, faster nearer to the edge | Same |
 | Somebody's page steps aside | None: the script is there at once | |
 | A sound is listened to | Its sign and its time change at once | Same |
+| A layer is dragged | It follows the pointer | Same |
 | Studio's language changes | None: everything is written anew at once | |
 | Somebody is dragged on the stage | They follow the pointer, and hold on to the script's named places | Same |
 | The pointer comes to something on the stage | Its edge and its name fade in, fast | Same |
@@ -372,6 +378,7 @@ file's last version stays in `.cache/recovered`.
 | Arrows, Home, End on the ruler of a movement | Move its line by 50 ms, with Shift by 10. Space plays |
 | Arrows, Delete on a key of a movement | Move it by 50 ms, with Shift by 10; remove it |
 | Shift+F10 on a game of the start screen | Open it, show its folder, take it off the list |
+| Arrows on a layer | Move it by a point, with Shift by ten |
 | Ctrl+Z, Ctrl+Shift+Z outside of a field | Takes the last change to the script back, does it again |
 
 Ctrl is Command on a Mac. Everything else is also a stop of Tab, and says its name and state to a screen reader.

@@ -1,6 +1,6 @@
 // What the lists hold, and what the script says to have it.
 
-import { spritesOf } from "kuroko-player-ui";
+import { type Layer, spritesOf } from "kuroko-player-ui";
 
 import { setField } from "../native/script";
 import type { AssetKind, Json, Snapshot, VariableDecl } from "../native/types";
@@ -150,7 +150,7 @@ export interface Look {
   icon: IconName;
   /** A picture of it, where it has one. */
   shape?: "scene" | "face" | "thing";
-  layers: string[];
+  layers: Layer[];
   /** The color of whom it is about. */
   color?: string;
 }
@@ -177,7 +177,7 @@ export function lookOf(studio: Studio, item: Item): Look {
     name: spaced(key),
     icon: FILES[item.kind].icon,
     ...(pictured ? { shape: item.kind === "prop" ? "thing" : "scene" } : {}),
-    layers: pictured && file !== undefined ? [studio.url(file)] : [],
+    layers: pictured && file !== undefined ? [{ url: studio.url(file) }] : [],
   };
 }
 

@@ -26,13 +26,14 @@ export function stagePlace(rehearsal: Rehearsal): Place {
     const card = studio.character(id);
     if (card === undefined) return null;
     const expression = face ?? usualFace(card);
-    const layers = layersOf(studio, card, expression).length > 0 ? card.sprites[expression]!.layers : [];
+    const drawn = layersOf(studio, card, expression).length > 0 ? card.sprites[expression] : undefined;
     return {
       id,
       name: card.name,
       color: card.theme_color,
       expression,
-      layers,
+      layers: drawn?.layers ?? [],
+      offsets: drawn?.offsets,
       placeholder: card.sprites[expression]?.description ?? null,
       facing: card.facing,
       x,
@@ -52,8 +53,8 @@ export function stagePlace(rehearsal: Rehearsal): Place {
     const scene = rehearsal.scene()!;
     const there = scene.characters.find((other) => other.id === id);
     if (there && face !== undefined) {
-      const layers = studio.character(id)?.sprites[face]?.layers ?? [];
-      const changed = { ...there, expression: face, layers };
+      const { layers = [], offsets } = studio.character(id)?.sprites[face] ?? {};
+      const changed = { ...there, expression: face, layers, offsets };
       rehearsal.held.set(null);
       rehearsal.preview(({ characters }) => ({ characters: characters.map((other) => (other.id === id ? changed : other)) }));
       return { lands: true, says: t("From “%{expression}”", { expression: spaced(there.expression) }), drawn: true };

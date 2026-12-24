@@ -1,7 +1,7 @@
 import { lstat } from "fs/promises";
 import { afterEach, beforeEach, expect, test } from "nsh/test";
 
-import { type Opened, openStudio, picture, PICTURES, STARTER } from "./game";
+import { DRAWING, type Opened, openStudio, picture, PICTURES, STARTER } from "./game";
 
 let studio: Opened;
 beforeEach(async () => {
@@ -158,4 +158,39 @@ test("another value of a variable is tried without touching the game", async () 
   await app.press("By hand");
   await app.waitFor("label:affection.rin is 0 at this line");
   expect(await studio.read("kuroko.json")).toBe(before);
+});
+
+test("a drawing with layers becomes a character", async () => {
+  const { app } = studio;
+  await app.press("Rin");
+  await app.dropFiles("text:/^Body, clothes and faces as pictures/", [`file:///${DRAWING}`]);
+  await app.waitFor("Rin is drawn from Mio.psd");
+  const card = () => studio.read("characters/rin.yaml");
+  expect(await card()).toContain("  - image: assets/chars/rin/face/{expression}.png\n    offset: [40, 71]\n");
+  // The face is moved by hand and by a pixel at a time. Without a window no picture is loaded, and nothing is as large as one.
+  await app.press("label:/^face, one for each expression/");
+  if (await picture(app, "layers")) {
+    await app.drag("label:Move face", { x: 0, y: 12 });
+    await app.keyboard.press("ArrowDown");
+    await app.keyboard.press("shift+ArrowRight");
+    await app.wait(500);
+    const [, x, y] = /face\/\{expression\}\.png\n    offset: \[(\d+), (\d+)\]/.exec(await card())!;
+    expect(Number(x)).toBe(50);
+    expect(Number(y) > 80).toBe(true);
+  }
+  // It is shown under what they wear.
+  await app.press("label:What to do with face");
+  await app.press("Move down");
+  await app.wait(100);
+  const now = await card();
+  expect(now.indexOf("/face/") < now.indexOf("/outfit/")).toBe(true);
+
+  // An expression called something else takes its picture along.
+  await app.press("label:What to do with normal");
+  await app.press("Rename…");
+  await app.clear("role:dialog >> label:Name");
+  await app.type("role:dialog >> label:Name", "calm");
+  await app.press("Rename");
+  await app.waitFor("label:calm");
+  await lstat(`${studio.folder}/assets/chars/rin/face/calm.png`);
 });

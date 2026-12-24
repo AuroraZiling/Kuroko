@@ -1,9 +1,11 @@
-import { type GestureResponderEvent, Image, type JSX, Overlay, Text, View } from "nsh";
+import { type GestureResponderEvent, type JSX, Overlay, Text, View } from "nsh";
+import type { Layer } from "kuroko-player-ui";
 
 import type { Studio } from "../studio";
 import { Icon, type IconName } from "../ui";
 import type { Point } from "./hand";
 import { type Item, lookOf } from "./items";
+import { Stack } from "./Stack";
 
 /** The pointer has moved, and not only pressed. */
 export const SLACK = 4;
@@ -46,7 +48,7 @@ export function Lift(props: { studio: Studio; item: Item; class?: string; childr
 }
 
 export interface PictureProps {
-  layers: readonly string[];
+  layers: readonly Layer[];
   icon: IconName;
   /** It is somebody's, whose face is at the top. */
   face?: boolean;
@@ -59,10 +61,9 @@ export interface PictureProps {
 export function Picture(props: PictureProps): JSX.Element {
   return (
     <View class={`overflow-hidden ${props.layers.length > 0 ? "bg-muted" : "items-center justify-center bg-track"} ${props.class}`}>
-      <Each of={props.layers as string[]} key={(layer) => layer}>
-        {/* A face is at the top of a standing figure. */}
-        {(layer) => <Image src={layer()} class={`absolute ${props.whole ? "inset-1 object-contain" : `inset-0 object-cover ${props.face ? "object-top" : ""}`}`} />}
-      </Each>
+      <View class={`absolute ${props.whole ? "inset-1" : "inset-0"}`}>
+        <Stack layers={props.layers} fit={props.whole ? "contain" : "cover"} at={props.face ? "top" : "center"} />
+      </View>
       <If when={props.layers.length === 0}>
         <Icon name={props.icon} class="tint-faint" />
       </If>

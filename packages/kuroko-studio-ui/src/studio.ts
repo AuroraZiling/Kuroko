@@ -9,9 +9,10 @@ import { Hand } from "./library/hand";
 import { Listener } from "./library/listener";
 import { Motion } from "./motion/motion";
 import { takeDirectives } from "./native/script";
-import type { AssetKind, Changes, CharacterCard, Flow, Found, Json, Position, Saved, SceneInfo, Snapshot } from "./native/types";
+import type { AssetKind, Changes, CharacterCard, Flow, Found, Json, Naming, Position, Saved, SceneInfo, Snapshot } from "./native/types";
 import { complain, focusNext, say } from "./ui";
 import { t } from "./words";
+import { opened, shows, varies } from "./world/stacking";
 
 /** The two ways to look at the story: line by line beside the stage, or as a map. */
 export type View = "write" | "map";
@@ -391,6 +392,23 @@ export class Studio {
     say({ title: t("%{name} was removed", { name }), detail: text === null ? undefined : t("A copy stays in .cache/recovered.") });
   }
 
+  /** What `read` of the project says, as the game is now. */
+  ask<T>(read: (project: StudioProject) => unknown): T {
+    this.#revision();
+    return read(this.project) as T;
+  }
+
+  /** Changes the game's files as `change` does, and takes that in; what it did, or `null` where it failed. */
+  takeIn<T>(failure: string, change: (project: StudioProject) => unknown): T | null {
+    // Files are written that the writer may have changed.
+    if (!this.save()) return null;
+    let done: T | null = null;
+    this.#do(failure, () => {
+      done = change(this.project) as T;
+    });
+    this.#reread([...this.#buffers.keys()]);
+    return done;
+  }
 
   /** Copies a file into the game as the asset `key`; its place there. */
   importAsset(kind: AssetKind, key: string | null, from: string): string | null {
@@ -418,10 +436,44 @@ export class Studio {
 
   /** `dress` is what they wear and how they stand on the picture: the first of each where it says nothing. */
   importExpression(id: string, expression: string, from: string, dress: Dress = {}): void {
-    this.#do(t("The picture was not imported"), () =>
-      this.project.importExpression(id, expression, from, dress.outfit ?? null, dress.pose ?? null),
-    );
+    const layer = this.#faceLayer(id, expression, dress);
+    this.#do(t("The picture was not imported"), () => {
+      if (layer === null) {
+        this.project.importExpression(id, expression, from, dress.outfit ?? null, dress.pose ?? null);
+        return;
+      }
+      if (this.character(id)?.expressions[expression] === undefined) this.project.stackExpression(id, expression);
+      this.project.replaceLayer(id, layer, { expression, ...dress }, from);
+    });
     this.#reread([`characters/${id}.yaml`]);
+  }
+
+  /**
+   * The layer a picture for an expression belongs to: the only one with a picture for each, of somebody whose
+   * expressions are drawn with layers.
+   */
+  #faceLayer(id: string, expression: string, dress: Dress): number | null {
+    const card = this.character(id);
+    if (card?.layers === undefined || (card.expressions[expression] ?? null) !== null) return null;
+    const layers = card.layers.map(opened);
+    const faces = layers.flatMap((layer, at) => (varies(layer, "expression") && shows(layer, { expression, ...dress }) ? [at] : []));
+    return faces.length === 1 ? faces[0]! : null;
+  }
+
+  /** Has an expression drawn with the layers of the card. */
+  stack(id: string, expression: string): void {
+    this.#do(t("The card was not changed"), () => this.project.stackExpression(id, expression));
+    this.#reread([`characters/${id}.yaml`]);
+  }
+
+  /** Calls an expression, an outfit or a pose something else, and its files too. Whether it could. */
+  rename(id: string, what: Naming, from: string, to: string): boolean {
+    const done = this.takeIn<true>(t("It was not renamed"), (project) => {
+      project.renameLook(id, what, from, to);
+      return true;
+    });
+    this.#reread([`characters/${id}.yaml`]);
+    return done === true;
   }
 
   // The story map

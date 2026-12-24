@@ -1,6 +1,8 @@
-import { Image, type JSX, Text, untracked, View } from "nsh";
+import { type JSX, Text, untracked, View } from "nsh";
 import { Radio } from "nsh/base";
+import type { Layer } from "kuroko-player-ui";
 
+import { Stack } from "../library/Stack";
 import { Icon, RING } from "../ui";
 import { t } from "../words";
 
@@ -9,7 +11,7 @@ export interface PictureOptionProps {
   name: string;
   shape: "face" | "scene" | "portrait";
   /** Where to load it from, from the lowest layer to the highest. None: it is still to be drawn. */
-  layers: readonly string[];
+  layers: readonly Layer[];
   /** What it is to show. */
   description?: string | null;
   checked: boolean;
@@ -54,12 +56,7 @@ export function PictureOption(props: PictureOptionProps): JSX.Element {
             </If>
           }
         >
-          <Each of={props.layers as string[]} key={(layer) => layer}>
-            {(layer) => (
-              // A face is at the top of a standing figure.
-              <Image src={layer()} class={`absolute inset-0 object-cover ${props.shape === "scene" ? "" : "object-top"}`} />
-            )}
-          </Each>
+          <Stack layers={props.layers} fit="cover" at={props.shape === "scene" ? "center" : "top"} />
         </If>
       </View>
       <Text class="truncate text-center text-note text-muted-foreground group-checked:font-semibold group-checked:text-foreground">

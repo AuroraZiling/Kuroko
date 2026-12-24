@@ -1,5 +1,7 @@
 // How the characters look.
 
+import { type Layer, layered } from "kuroko-player-ui";
+
 import type { CharacterCard, Sprite } from "../native/types";
 import type { Studio } from "../studio";
 
@@ -22,9 +24,9 @@ export function spriteOf(studio: Studio, card: CharacterCard | undefined, expres
 }
 
 /** Where to load a face from, from the lowest layer to the highest. None while it is still to be drawn. */
-export function layersOf(studio: Studio, card: CharacterCard | undefined, expression: string, dress?: Dress): string[] {
+export function layersOf(studio: Studio, card: CharacterCard | undefined, expression: string, dress?: Dress): Layer[] {
   const sprite = spriteOf(studio, card, expression, dress);
-  return sprite === undefined || sprite.missing.length > 0 ? [] : sprite.layers.map((file) => studio.url(file));
+  return sprite === undefined || sprite.missing.length > 0 ? [] : layered(sprite.layers, sprite.offsets, (file) => studio.url(file));
 }
 
 /** How many of their faces are still to be drawn. */

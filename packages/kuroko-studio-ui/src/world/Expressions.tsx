@@ -1,39 +1,34 @@
-import { type Accessor, Image, type JSX, signal, Text, View } from "nsh";
+import { type Accessor, type JSX, signal, Text, View } from "nsh";
 import { Button as Base, RadioGroup } from "nsh/base";
 
 import { keyFor, pickAsset, split } from "../files";
-import { type Dress, layersOf, spriteOf, usualFace } from "../library/faces";
+import { type Dress, layersOf, spriteOf } from "../library/faces";
 import { FileDrop } from "../library/Files";
 import type { Item } from "../library/items";
 import { Lift } from "../library/Lift";
+import { Stack } from "../library/Stack";
 import type { CharacterCard } from "../native/types";
 import { Names } from "../stage/Person";
 import { PictureOption } from "../stage/PictureOption";
 import type { Studio } from "../studio";
 import { Button, type Commands, ContextMenu, Dialog, Field, Icon, Menu, RING, TextInput } from "../ui";
 import { t } from "../words";
+import type { Looking } from "./looking";
 
 const FILES = "border-accent bg-chosen";
 
 /** How somebody looks: one of their faces at full height, and all of them beside it. Pictures can be dropped on both. */
-export function Expressions(props: { studio: Studio; character: Accessor<CharacterCard> }): JSX.Element {
+export function Expressions(props: { studio: Studio; character: Accessor<CharacterCard>; looking: Looking }): JSX.Element {
   const { studio, character } = props;
-  const asked = signal<{ kind: "add" } | { kind: "describe"; key: string } | null>(null);
+  const asked = signal<{ kind: "add" } | { kind: "describe" | "rename"; key: string } | null>(null);
   const words = signal("");
-  const looked = signal(usualFace(character()));
-  /** The face that is shown at full height. */
-  const face = () => (looked() in character().expressions ? looked() : usualFace(character()));
-
-  // The pictures are those of one outfit and one pose at a time.
-  const [outfit, pose] = [signal<string | null>(null), signal<string | null>(null)];
-  const among = (names: readonly string[] = [], chosen: string | null) => (chosen !== null && names.includes(chosen) ? chosen : names[0]);
-  const dress = (): Dress => ({ outfit: among(character().outfits, outfit()), pose: among(character().poses, pose()) });
+  const { face, dress, see, wear, stand } = props.looking;
 
   const path = (key: string) => ["expressions", key];
   const item = (key: string): Item => ({ kind: "character", key: character().id, expression: key });
   const take = (key: string, files: string[]) => {
     if (files[0]) studio.importExpression(character().id, key, files[0], dress());
-    looked.set(key);
+    see(key);
   };
   /** Pictures dropped beside the faces are expressions named after their files. */
   const add = (files: string[]) => {
@@ -51,6 +46,10 @@ export function Expressions(props: { studio: Studio; character: Accessor<Charact
     words.set(character().sprites[key]?.description ?? "");
     asked.set({ kind: "describe", key });
   };
+  const rename = (key: string) => {
+    words.set(key);
+    asked.set({ kind: "rename", key });
+  };
   const ask = () => {
     words.set("");
     asked.set({ kind: "add" });
@@ -60,6 +59,10 @@ export function Expressions(props: { studio: Studio; character: Accessor<Charact
     null,
     { label: t("Import a picture…"), icon: "image", run: () => void pick(key) },
     { label: t("Describe for the artist…"), icon: "paragraph", run: () => describe(key) },
+    ...(character().layers !== undefined && character().expressions[key] !== null
+      ? [{ label: t("Draw it with the layers"), icon: "layers" as const, run: () => studio.stack(character().id, key) }]
+      : []),
+    { label: t("Rename…"), icon: "label", run: () => rename(key) },
     null,
     { label: t("Remove"), icon: "trash", danger: true, run: () => studio.setCharacter(character().id, path(key), null) },
   ];
@@ -70,7 +73,11 @@ export function Expressions(props: { studio: Studio; character: Accessor<Charact
       const key = keyFor(words());
       if (key === "") return;
       studio.setCharacter(character().id, path(key), { placeholder: `${character().name}, ${words().trim()}` });
-      looked.set(key);
+      see(key);
+    } else if (question?.kind === "rename") {
+      const key = keyFor(words());
+      if (key === "" || key === question.key || !studio.rename(character().id, "expression", question.key, key)) return;
+      see(key);
     } else if (question?.kind === "describe") {
       studio.setCharacter(character().id, path(question.key), { placeholder: words().trim() });
     }
@@ -80,8 +87,8 @@ export function Expressions(props: { studio: Studio; character: Accessor<Charact
     <View class="@container gap-4" testID="expressions">
       <If when={(character().outfits?.length ?? 0) > 1 || (character().poses?.length ?? 0) > 1}>
         <View class="flex-row flex-wrap gap-x-8 gap-y-3">
-          <Names label={t("Outfit")} names={character().outfits ?? []} value={dress().outfit ?? undefined} onChange={outfit.set} />
-          <Names label={t("Pose")} names={character().poses ?? []} value={dress().pose ?? undefined} onChange={pose.set} />
+          <Names label={t("Outfit")} names={character().outfits ?? []} value={dress().outfit ?? undefined} onChange={wear} />
+          <Names label={t("Pose")} names={character().poses ?? []} value={dress().pose ?? undefined} onChange={stand} />
         </View>
       </If>
       <View class="flex-row items-start gap-6 @max-[430px]:flex-col">
@@ -114,7 +121,7 @@ export function Expressions(props: { studio: Studio; character: Accessor<Charact
                         layers={layersOf(studio, character(), key(), dress())}
                         description={spriteOf(studio, character(), key(), dress())?.description}
                         checked={face() === key()}
-                        onChoose={() => looked.set(key())}
+                        onChoose={() => see(key())}
                       />
                     </Lift>
                   </FileDrop>
@@ -134,9 +141,15 @@ export function Expressions(props: { studio: Studio; character: Accessor<Charact
       </View>
       <Dialog
         open={asked() !== null}
-        title={asked()?.kind === "describe" ? t("What should it show?") : t("New expression")}
-        message={asked()?.kind === "describe" ? t("The stage shows these words until there is a picture.") : undefined}
-        action={asked()?.kind === "describe" ? t("Describe") : t("Add")}
+        title={asked()?.kind === "describe" ? t("What should it show?") : asked()?.kind === "rename" ? t("Another name") : t("New expression")}
+        message={
+          asked()?.kind === "describe"
+            ? t("The stage shows these words until there is a picture.")
+            : asked()?.kind === "rename"
+              ? t("Its pictures get the name too. Scripts keep the old one, and the checks list where.")
+              : undefined
+        }
+        action={asked()?.kind === "describe" ? t("Describe") : asked()?.kind === "rename" ? t("Rename") : t("Add")}
         disabled={words().trim() === ""}
         onClose={() => asked.set(null)}
         onConfirm={confirm}
@@ -197,9 +210,7 @@ function Figure(props: FigureProps): JSX.Element {
             }
           >
             <View accessibilityLabel={`${props.character.name}, ${props.face}`} role="image" class="flex-1">
-              <Each of={layers()} key={(layer) => layer}>
-                {(layer) => <Image src={layer()} class="absolute inset-0 object-contain object-bottom" />}
-              </Each>
+              <Stack layers={layers()} fit="contain" at="bottom" />
             </View>
           </If>
         </Lift>

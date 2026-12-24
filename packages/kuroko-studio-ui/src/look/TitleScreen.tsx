@@ -26,7 +26,7 @@ export function TitleScreen(props: { studio: Studio; rehearsal: Rehearsal }): JS
   const take = (from: string | undefined) => from !== undefined && studio.importAsset("bg", TITLE, from);
   const icon = () => {
     const file = studio.snapshot().manifest.icon;
-    return file !== undefined && assets().some((asset) => asset.file === file) ? [studio.url(file)] : [];
+    return file !== undefined && assets().some((asset) => asset.file === file) ? [{ url: studio.url(file) }] : [];
   };
   const takeIcon = (from: string) => {
     const file = studio.importAsset("ui", "icon", from);
@@ -74,7 +74,7 @@ export function TitleScreen(props: { studio: Studio; rehearsal: Rehearsal }): JS
                     onPress={() => take(`${studio.snapshot().folder}/${asset().file}`)}
                     class={`rounded-(--radius-control) p-0.5 transition-colors duration-120 hover:bg-hover active:bg-press ${RING}`}
                   >
-                    <Picture layers={[studio.url(asset().file)]} icon="image" class="h-15 w-27 rounded-(--radius-control)" />
+                    <Picture layers={[{ url: studio.url(asset().file) }]} icon="image" class="h-15 w-27 rounded-(--radius-control)" />
                     <Tooltip label={spaced(asset().key)} />
                   </Base>
                 )}

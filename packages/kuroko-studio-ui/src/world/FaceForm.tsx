@@ -40,7 +40,7 @@ export function FacePreview(props: { studio: Studio; character: CharacterCard; c
       style={{ width: PREVIEW, height: PREVIEW }}
     >
       <If when={layers().length > 0} else={<Text class="px-2 text-center text-note text-faint">{t("Their picture is still to be made")}</Text>}>
-        <FacePicture layers={layers().map((url) => ({ url }))} cut={props.cut} size={PREVIEW} />
+        <FacePicture layers={layers()} cut={props.cut} size={PREVIEW} />
         {props.children}
       </If>
     </View>

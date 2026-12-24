@@ -8,10 +8,11 @@ use crate::{
         Frontmatter, IfBlock, IfBranch, Label, SceneAst,
     },
     diagnostic::{Code, Diagnostic, Problem},
-    directive::{expression, parse_actions, parse_directive, split_name},
+    directive::{expression, parse_actions, parse_directive, parse_limit, split_name},
     inline::{InlineParser, parse_inline},
     name::fill_name,
     scan::{Cursor, is_id, is_key},
+    shorthand::Shorthands,
     span::{LineIndex, Span, Trivia},
 };
 
@@ -31,8 +32,14 @@ pub struct ParsedScene {
 
 /// Parses the scene `source`; `file` names it in diagnostics.
 pub fn parse_scene(file: &str, source: &str) -> ParsedScene {
+    parse_scene_with(file, source, &Shorthands::default())
+}
+
+/// Like [`parse_scene`], in a project with directives of its own.
+pub fn parse_scene_with(file: &str, source: &str, shorthands: &Shorthands) -> ParsedScene {
     let mut parser = Parser {
         source,
+        shorthands,
         lines: lines(source),
         next: 0,
         problems: Vec::new(),
@@ -105,6 +112,7 @@ fn lines(source: &str) -> Vec<Line<'_>> {
 
 struct Parser<'a> {
     source: &'a str,
+    shorthands: &'a Shorthands,
     lines: Vec<Line<'a>>,
     next: usize,
     problems: Vec<Problem>,
@@ -355,7 +363,7 @@ impl<'a> Parser<'a> {
             return invalid(line.text);
         }
         let first = self.next;
-        let mut text = InlineParser::default();
+        let mut text = InlineParser::new(self.shorthands);
         self.paragraph(&mut text);
         match text.finish() {
             Ok(text) => Parsed::Block(BlockKind::Narration(text), None),
@@ -364,7 +372,7 @@ impl<'a> Parser<'a> {
     }
 
     /// Reads the lines of a paragraph into `text`.
-    fn paragraph(&mut self, text: &mut InlineParser) {
+    fn paragraph(&mut self, text: &mut InlineParser<'_>) {
         let first = self.next;
         while let Some(line) = self.peek() {
             // A paragraph's first line may start with an inline comment.
@@ -450,7 +458,7 @@ impl<'a> Parser<'a> {
                 format!("`@{name}` without an `@if`"),
             )),
             "choice" => return self.choice(line, rest, rest_base, comment),
-            _ => parse_directive(text, line.start),
+            _ => parse_directive(text, line.start, self.shorthands),
         };
         match result {
             Ok(directive) => Parsed::Block(BlockKind::Directive(directive), comment),
@@ -555,13 +563,15 @@ impl<'a> Parser<'a> {
     ) -> Parsed {
         let first = self.next - 1;
         let mut problems = Vec::new();
-        if !rest.trim().is_empty() {
-            let span = Span::new(rest_base, line.span().end);
-            problems.push(
-                Problem::new(span, "`@choice` takes nothing on its line")
-                    .help("write each option on its own line: `- Label -> @jump #label`"),
-            );
-        }
+        let rest_span = Span::new(rest_base, rest_base + rest.trim_end().len());
+        let limit = parse_limit(rest_span, rest, rest_base).unwrap_or_else(|problem| {
+            const OWN: &str = "write each option on its own line: `- Label -> @jump #label`";
+            problems.push(match problem.help {
+                Some(_) => problem,
+                None => problem.help(OWN),
+            });
+            None
+        });
         let mut options = Vec::new();
         loop {
             let resume = self.next;
@@ -582,7 +592,7 @@ impl<'a> Parser<'a> {
                 break;
             };
             self.next += 1;
-            match parse_option(option, leading_comments) {
+            match parse_option(option, leading_comments, self.shorthands) {
                 Ok(option) => options.push(option),
                 Err(found) => problems.extend(found),
             }
@@ -591,8 +601,14 @@ impl<'a> Parser<'a> {
             let problem = Problem::new(line.span(), "`@choice` has no options");
             problems.push(problem.help("write each option as `- Label -> @jump #label`"));
         }
+        if let Some(limit) = limit.filter(|limit| limit.default >= options.len())
+            && problems.is_empty()
+        {
+            let message = format!("there is no option {}", limit.default + 1);
+            problems.push(Problem::new(rest_span, message));
+        }
         if problems.is_empty() {
-            Parsed::Block(BlockKind::Choice(Choice { options }), comment)
+            Parsed::Block(BlockKind::Choice(Choice { options, limit }), comment)
         } else {
             self.invalid_lines(first, problems)
         }
@@ -606,7 +622,7 @@ impl<'a> Parser<'a> {
             Ok(header) => header,
             Err(problem) => return self.invalid_lines(first, vec![problem]),
         };
-        let mut text = InlineParser::default();
+        let mut text = InlineParser::new(self.shorthands);
         cursor.skip_spaces();
         if !cursor.at_end() {
             text.line(cursor.rest(), cursor.offset());
@@ -774,6 +790,7 @@ fn dialogue_header(cursor: &mut Cursor<'_>) -> Result<Dialogue, Problem> {
 fn parse_option(
     line: Line<'_>,
     leading_comments: Vec<String>,
+    shorthands: &Shorthands,
 ) -> Result<ChoiceOption, Vec<Problem>> {
     let mut cursor = Cursor::new(line.text, line.start);
     cursor.eat("-");
@@ -820,7 +837,7 @@ fn parse_option(
     if label.is_empty() {
         return Err(vec![Problem::new(line.span(), "the option has no label")]);
     }
-    let label = parse_inline(label, label_start)?;
+    let label = parse_inline(label, label_start, shorthands)?;
     if let Some(cue) = label.iter().find(|inline| {
         use crate::ast::InlineKind::{Do, NoWait, Pause, Speed};
         matches!(inline.kind, Do(_) | NoWait | Pause(_) | Speed(..))
@@ -889,19 +906,35 @@ fn parse_option(
             "expected `->` after the option's conditions",
         )]);
     }
-    option.actions =
-        parse_actions(cursor.rest(), cursor.offset()).map_err(|problem| vec![problem])?;
-    use crate::ast::Directive::{Call, Jump, Set};
+    option.actions = parse_actions(cursor.rest(), cursor.offset(), shorthands)
+        .map_err(|problem| vec![problem])?;
+    use crate::ast::Directive::{Call, CallLabel, Jump, Local, Random, Return, Set};
     for (i, action) in option.actions.iter().enumerate() {
         let name = action.directive.name();
-        if !matches!(action.directive, Set { .. } | Jump(_) | Call(_)) {
+        let parts = action.directive.parts();
+        if !parts.iter().all(|part| {
+            matches!(
+                part,
+                Set { .. }
+                    | Local { .. }
+                    | Random { .. }
+                    | Jump(_)
+                    | Call(_)
+                    | CallLabel(_)
+                    | Return { .. }
+            )
+        }) {
             let message = format!("`@{name}` cannot be an option's action");
             return Err(vec![Problem::new(*action.span, message).help(
-                "options take `@set`, `@jump` and `@call`; stage in the target label",
+                "options take `@set`, `@local`, `@random`, `@jump`, `@call` and `@return`; \
+                 stage in the target label",
             )]);
         }
-        if matches!(action.directive, Jump(_)) && i + 1 != option.actions.len() {
-            let message = "nothing runs after an option's `@jump`";
+        let leaves = parts
+            .iter()
+            .any(|part| matches!(part, Jump(_) | Return { .. }));
+        if leaves && i + 1 != option.actions.len() {
+            let message = format!("nothing runs after an option's `@{name}`");
             return Err(vec![Problem::new(*action.span, message)]);
         }
     }

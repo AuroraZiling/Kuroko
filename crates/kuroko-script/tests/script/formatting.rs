@@ -48,7 +48,7 @@ fn text_that_looks_like_markup_is_escaped_again() {
 /// every construct must round trip, whatever their order and spacing.
 #[test]
 fn random_documents_round_trip() {
-    const FRAGMENTS: [&str; 27] = [
+    const FRAGMENTS: [&str; 32] = [
         "## l{n} | T",
         "Narration with {shake}a {color=#fff}b{/color}{/shake}.",
         "Two\nlines {ruby:a|b} {{x.y}}.",
@@ -76,6 +76,11 @@ fn random_documents_round_trip() {
         "@jump s-1#l0 <!-- away -->",
         "@ending e \"E\"",
         "@fx rain intensity=0.4 duration=2s",
+        "{b}Bold {i}both{/i}{/b} {font=f}x{/font} {term:t|a word}.",
+        "@call s-1#l0(a=1, b=\"x, y\") -> local.place",
+        "@local n = max(1, 2) - 1",
+        "@random roll = -1..(a + 6) * 2",
+        "@choice timeout=1.5s default=2\n- A -> @call #l0; @return a\n- B -> @local b = 1",
     ];
     let mut state = 0x2545_F491_4F6C_DD1D_u64;
     let mut random = |bound: usize| {

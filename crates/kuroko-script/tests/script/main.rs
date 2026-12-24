@@ -5,6 +5,7 @@ mod expressions;
 mod formatting;
 mod inline;
 mod recovery;
+mod stories;
 mod structure;
 
 use kuroko_script::{

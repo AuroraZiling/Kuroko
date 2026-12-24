@@ -168,6 +168,18 @@ pub struct IfBranch {
 pub struct Choice {
     /// The options, in order.
     pub options: Vec<ChoiceOption>,
+    /// `timeout=5s default=2`: how long the player has, and what happens then.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<ChoiceLimit>,
+}
+
+/// The time a player has for a choice.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ChoiceLimit {
+    /// How long, in milliseconds.
+    pub timeout_ms: u32,
+    /// The option taken when it is over, counted from 0. Scripts count from 1.
+    pub default: usize,
 }
 
 /// One option of a [`Choice`].
@@ -236,6 +248,19 @@ pub enum InlineKind {
     Color(String, Vec<Inline>),
     /// `{size=1.2}...{/size}`: a factor on the text size.
     Size(f64, Vec<Inline>),
+    /// `{b}...{/b}`
+    Bold(Vec<Inline>),
+    /// `{i}...{/i}`
+    Italic(Vec<Inline>),
+    /// `{font=letter}...{/font}`: one of the theme's `typography.fonts`.
+    Font(String, Vec<Inline>),
+    /// `{term:<key>|<words>}`: words with an entry in the glossary.
+    Term {
+        /// The entry.
+        key: String,
+        /// The words that lead to it.
+        text: String,
+    },
     /// `{ruby:base|rt}`
     Ruby {
         /// The annotated text.
@@ -249,6 +274,38 @@ pub enum InlineKind {
     Var(String),
     /// `<!-- ... -->` inside a paragraph.
     Comment(String),
+}
+
+impl InlineKind {
+    /// What is inside a tag that has an end, such as `{shake}`.
+    pub fn children(&self) -> Option<&[Inline]> {
+        match self {
+            InlineKind::Speed(_, children)
+            | InlineKind::Shake(children)
+            | InlineKind::Wave(children)
+            | InlineKind::Color(_, children)
+            | InlineKind::Size(_, children)
+            | InlineKind::Bold(children)
+            | InlineKind::Italic(children)
+            | InlineKind::Font(_, children) => Some(children),
+            _ => None,
+        }
+    }
+
+    /// The same, for changing it.
+    pub fn children_mut(&mut self) -> Option<&mut Vec<Inline>> {
+        match self {
+            InlineKind::Speed(_, children)
+            | InlineKind::Shake(children)
+            | InlineKind::Wave(children)
+            | InlineKind::Color(_, children)
+            | InlineKind::Size(_, children)
+            | InlineKind::Bold(children)
+            | InlineKind::Italic(children)
+            | InlineKind::Font(_, children) => Some(children),
+            _ => None,
+        }
+    }
 }
 
 /// A named animation with an optional duration, `dissolve(0.8s)`.
@@ -376,7 +433,7 @@ impl AssignOp {
     }
 }
 
-/// A `@jump` target.
+/// The target of a `@jump`, or of the `@call` of a label.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct JumpTarget {
     /// The scene, or `None` for the current one.
@@ -385,7 +442,36 @@ pub struct JumpTarget {
     pub label: String,
 }
 
-/// A `@call` with its arguments.
+impl std::fmt::Display for JumpTarget {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let scene = self.scene.as_deref().unwrap_or_default();
+        write!(f, "{scene}#{}", self.label)
+    }
+}
+
+/// A `@call` of a label: the story comes back to the line after it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct LabelCall {
+    /// The label.
+    pub target: JumpTarget,
+    /// The named arguments, in order: the label reads them as `local.<name>`.
+    pub args: Vec<(String, Expr)>,
+    /// The variable receiving what `@return` gives.
+    pub bind: Option<String>,
+}
+
+/// A directive of the project's own, defined in `directives.yaml`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct CustomDirective {
+    /// Its name as written after `@`.
+    pub custom: String,
+    /// The parameters given, in order, as they are written.
+    pub args: Vec<(String, String)>,
+    /// What it stands for here, with the parameters filled in.
+    pub body: Vec<Directive>,
+}
+
+/// A `@call` of the game's own TSX, with its arguments.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct CallDirective {
     /// `ui:Name` or `logic:Name`.
@@ -526,18 +612,37 @@ pub enum Directive {
         op: AssignOp,
         value: Expr,
     },
+    /// `@local n = 3`: a value that lives until the called label returns.
+    Local {
+        /// The name, without `local.`.
+        var: String,
+        var_span: Trivia<Span>,
+        value: Expr,
+    },
+    /// `@random roll = 1..6`: a whole number from `low` to `high`, both included.
+    Random {
+        var: String,
+        var_span: Trivia<Span>,
+        low: Expr,
+        high: Expr,
+    },
     Jump(JumpTarget),
     Call(CallDirective),
+    CallLabel(LabelCall),
     Ending {
         id: String,
         title: Option<String>,
     },
-    Return,
+    Return {
+        /// What the `@call` that led here gives.
+        value: Option<Expr>,
+    },
+    Custom(CustomDirective),
 }
 
 impl Directive {
     /// The directive's name as written after `@`.
-    pub fn name(&self) -> &'static str {
+    pub fn name(&self) -> &str {
         match self {
             Directive::Bg { .. } => "bg",
             Directive::Cg { .. } => "cg",
@@ -557,10 +662,13 @@ impl Directive {
             Directive::Hud { .. } => "hud",
             Directive::Wait { .. } => "wait",
             Directive::Set { .. } => "set",
+            Directive::Local { .. } => "local",
+            Directive::Random { .. } => "random",
             Directive::Jump(_) => "jump",
-            Directive::Call(_) => "call",
+            Directive::Call(_) | Directive::CallLabel(_) => "call",
             Directive::Ending { .. } => "ending",
-            Directive::Return => "return",
+            Directive::Return { .. } => "return",
+            Directive::Custom(custom) => &custom.custom,
         }
     }
 
@@ -633,8 +741,18 @@ impl Directive {
         Cow::Owned(filled)
     }
 
+    /// The directives it stands for: itself, unless it is the project's own.
+    pub fn parts(&self) -> &[Directive] {
+        match self {
+            Directive::Custom(custom) => &custom.body,
+            directive => std::slice::from_ref(directive),
+        }
+    }
+
     /// Whether the directive stops the story for the player: a timed wait, a
-    /// suspended call, or a video that plays once.
+    /// suspended call of the game's own TSX, or a video that plays once. One of
+    /// the project's own never counts as one, though [parts](Self::parts) of it
+    /// may.
     pub fn is_beat(&self) -> bool {
         match self {
             Directive::Wait { .. } | Directive::Call(_) => true,
@@ -662,13 +780,17 @@ impl Directive {
             | Directive::Stop { .. }
             | Directive::Hud { .. } => true,
             Directive::Video { looped, .. } => *looped == Some(true),
+            Directive::Custom(custom) => custom.body.iter().all(Directive::is_staging),
             Directive::Mode { .. }
             | Directive::Wait { .. }
             | Directive::Set { .. }
+            | Directive::Local { .. }
+            | Directive::Random { .. }
             | Directive::Jump(_)
             | Directive::Call(_)
+            | Directive::CallLabel(_)
             | Directive::Ending { .. }
-            | Directive::Return => false,
+            | Directive::Return { .. } => false,
         }
     }
 }

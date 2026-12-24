@@ -5,7 +5,8 @@ use crate::{
     diagnostic::Problem,
     directive::{parse_actions, parse_duration, signed_decimal},
     parser::commented,
-    scan::{Cursor, is_ident, is_var_path},
+    scan::{Cursor, is_id, is_ident, is_var_path},
+    shorthand::Shorthands,
     span::{Span, Trivia},
 };
 
@@ -14,30 +15,35 @@ const MAX_DEPTH: usize = 16;
 /// Characters a backslash makes literal.
 const ESCAPABLE: &str = "\\{}*@#<-[";
 const TAGS: &str = "`{w}`, `{nw}`, `{speed=0.5}`, `{shake}`, `{wave}`, `{color=#hex}`, \
-                    `{size=1.2}`, `{ruby:base|rt}`, `{do: @se key}` and `{{variable}}`";
+                    `{size=1.2}`, `{b}`, `{i}`, `{font=name}`, `{ruby:base|rt}`, \
+                    `{term:key|words}`, `{do: @se key}` and `{{variable}}`";
 
 /// A `{tag}` waiting for its `{/tag}`.
 struct Open {
     name: &'static str,
     /// The factor of `speed` and `size`.
     factor: f64,
-    /// The value of `color`.
-    color: String,
+    /// The value of `color` and `font`.
+    value: String,
     span: Span,
     children: Vec<Inline>,
 }
 
 /// Collects the inline content of a paragraph line by line.
-#[derive(Default)]
-pub(crate) struct InlineParser {
+pub(crate) struct InlineParser<'s> {
+    shorthands: &'s Shorthands,
     done: Vec<Inline>,
     open: Vec<Open>,
     problems: Vec<Problem>,
 }
 
 /// Parses a single line of inline content.
-pub(crate) fn parse_inline(text: &str, base: usize) -> Result<Vec<Inline>, Vec<Problem>> {
-    let mut parser = InlineParser::default();
+pub(crate) fn parse_inline(
+    text: &str,
+    base: usize,
+    shorthands: &Shorthands,
+) -> Result<Vec<Inline>, Vec<Problem>> {
+    let mut parser = InlineParser::new(shorthands);
     parser.line(text, base);
     parser.finish()
 }
@@ -45,7 +51,12 @@ pub(crate) fn parse_inline(text: &str, base: usize) -> Result<Vec<Inline>, Vec<P
 /// Parses what is said outside of a script, such as a translation of a line:
 /// the text of a paragraph with its tags, or everything wrong with it.
 pub fn parse_text(text: &str) -> Result<Vec<Inline>, Vec<Problem>> {
-    let mut parser = InlineParser::default();
+    parse_text_with(text, &Shorthands::default())
+}
+
+/// Like [`parse_text`], in a project with directives of its own.
+pub fn parse_text_with(text: &str, shorthands: &Shorthands) -> Result<Vec<Inline>, Vec<Problem>> {
+    let mut parser = InlineParser::new(shorthands);
     let mut base = 0;
     for line in text.split('\n') {
         parser.line(line, base);
@@ -54,7 +65,16 @@ pub fn parse_text(text: &str) -> Result<Vec<Inline>, Vec<Problem>> {
     parser.finish()
 }
 
-impl InlineParser {
+impl<'s> InlineParser<'s> {
+    pub(crate) fn new(shorthands: &'s Shorthands) -> Self {
+        Self {
+            shorthands,
+            done: Vec::new(),
+            open: Vec::new(),
+            problems: Vec::new(),
+        }
+    }
+
     /// Whether nothing was read yet.
     pub(crate) fn is_empty(&self) -> bool {
         self.done.is_empty() && self.open.is_empty() && self.problems.is_empty()
@@ -211,6 +231,16 @@ impl InlineParser {
             ("nw", "") => self.push(InlineKind::NoWait, span),
             ("shake", "") => return self.open("shake", 0.0, String::new(), span),
             ("wave", "") => return self.open("wave", 0.0, String::new(), span),
+            ("b", "") => return self.open("b", 0.0, String::new(), span),
+            ("i", "") => return self.open("i", 0.0, String::new(), span),
+            ("font", _) => {
+                let font = value.filter(|name| !name.is_empty() && name.chars().all(is_id));
+                if font.is_none() {
+                    let message = "`{font=...}` takes the name of a font, such as `letter`";
+                    self.problems.push(Problem::new(span, message));
+                }
+                return self.open("font", 0.0, font.unwrap_or_default().to_owned(), span);
+            }
             ("speed" | "size", _) => {
                 let factor = value
                     .and_then(signed_decimal)
@@ -244,8 +274,28 @@ impl InlineParser {
                     _ => return invalid("a ruby annotation is written `{ruby:base|rt}`"),
                 }
             }
+            ("term", _) => {
+                let parts = rest.strip_prefix(':').and_then(|rest| rest.split_once('|'));
+                match parts.map(|(key, text)| (key.trim(), text.trim())) {
+                    Some((key, text))
+                        if !key.is_empty() && key.chars().all(is_id) && !text.is_empty() =>
+                    {
+                        let kind = InlineKind::Term {
+                            key: key.to_owned(),
+                            text: text.to_owned(),
+                        };
+                        self.push(kind, span);
+                    }
+                    _ => {
+                        return invalid(
+                            "words of the glossary are written `{term:<entry>|<words>}`",
+                        );
+                    }
+                }
+            }
             ("do", _) if rest.starts_with(':') => {
-                let actions = parse_actions(&rest[1..], content_base + name_len + 1)?;
+                let base = content_base + name_len + 1;
+                let actions = parse_actions(&rest[1..], base, self.shorthands)?;
                 if actions.is_empty() {
                     return invalid("`{do: ...}` needs a directive");
                 }
@@ -274,7 +324,7 @@ impl InlineParser {
         &mut self,
         name: &'static str,
         factor: f64,
-        color: String,
+        value: String,
         span: Span,
     ) -> Result<(), Problem> {
         if self.open.len() == MAX_DEPTH {
@@ -283,7 +333,7 @@ impl InlineParser {
         self.open.push(Open {
             name,
             factor,
-            color,
+            value,
             span,
             children: Vec::new(),
         });
@@ -297,7 +347,10 @@ impl InlineParser {
                 let kind = match open.name {
                     "speed" => InlineKind::Speed(open.factor, children),
                     "size" => InlineKind::Size(open.factor, children),
-                    "color" => InlineKind::Color(open.color, children),
+                    "color" => InlineKind::Color(open.value, children),
+                    "font" => InlineKind::Font(open.value, children),
+                    "b" => InlineKind::Bold(children),
+                    "i" => InlineKind::Italic(children),
                     "wave" => InlineKind::Wave(children),
                     _ => InlineKind::Shake(children),
                 };

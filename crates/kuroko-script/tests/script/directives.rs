@@ -452,7 +452,7 @@ fn ending_and_return() {
             title: Some("The Promise Kept".into())
         }
     );
-    assert_eq!(directive("@return"), Directive::Return);
+    assert_eq!(directive("@return"), Directive::Return { value: None });
 }
 
 #[test]

@@ -25,21 +25,24 @@ mod lint;
 mod name;
 mod parser;
 mod scan;
+mod shorthand;
 pub mod span;
 pub mod value;
 
 pub use crate::{
     ast::SceneAst,
     diagnostic::{Code, Diagnostic, Problem, Severity},
+    directive::directive_usage,
     expr::{Expr, parse_expr},
     format::{
         format_directive, format_expr, format_inlines, format_line, format_option_text,
         format_scene, format_speaker,
     },
-    inline::parse_text,
+    inline::{parse_text, parse_text_with},
     lint::{LintConfig, display_width, lint_scene},
     name::{NamePart, fill_name, name_fits, name_parts, name_vars},
-    parser::{IMPLICIT_LABEL, ParsedScene, parse_scene},
+    parser::{IMPLICIT_LABEL, ParsedScene, parse_scene, parse_scene_with},
+    shorthand::{Shorthand, ShorthandProblem, Shorthands},
     span::{LineIndex, Span, Trivia},
     value::{Value, ValueType},
 };

@@ -128,7 +128,12 @@ fn write_block(out: &mut String, block: &Block, indent: &str, depth: usize) {
             let _ = writeln!(out, "{indent}@endif{}", trailing(&block.end_comment));
         }
         BlockKind::Choice(choice) => {
-            let _ = writeln!(out, "{indent}@choice{}", trailing(&block.trailing_comment));
+            let limit = choice.limit.map_or_else(String::new, |limit| {
+                let timeout = format_duration(limit.timeout_ms);
+                format!(" timeout={timeout} default={}", limit.default + 1)
+            });
+            let comment = trailing(&block.trailing_comment);
+            let _ = writeln!(out, "{indent}@choice{limit}{comment}");
             for option in &choice.options {
                 for comment in &option.leading_comments {
                     let _ = writeln!(out, "{indent}<!-- {comment} -->");
@@ -255,8 +260,26 @@ fn write_inlines(out: &mut String, inlines: &[Inline], context: Context) {
                 write_inlines(out, children, context);
                 out.push_str("{/size}");
             }
+            InlineKind::Bold(children) => {
+                out.push_str("{b}");
+                write_inlines(out, children, context);
+                out.push_str("{/b}");
+            }
+            InlineKind::Italic(children) => {
+                out.push_str("{i}");
+                write_inlines(out, children, context);
+                out.push_str("{/i}");
+            }
+            InlineKind::Font(name, children) => {
+                let _ = write!(out, "{{font={name}}}");
+                write_inlines(out, children, context);
+                out.push_str("{/font}");
+            }
             InlineKind::Ruby { base, text } => {
                 let _ = write!(out, "{{ruby:{base}|{text}}}");
+            }
+            InlineKind::Term { key, text } => {
+                let _ = write!(out, "{{term:{key}|{text}}}");
             }
             InlineKind::Do(actions) => {
                 let _ = write!(out, "{{do: {}}}", format_actions(actions));
@@ -496,32 +519,50 @@ pub fn format_directive(directive: &Directive) -> String {
             line.word(op.symbol());
             line.word(&format_expr(value));
         }
-        Directive::Jump(target) => {
-            line.word(&format!(
-                "{}#{}",
-                target.scene.as_deref().unwrap_or_default(),
-                target.label
-            ));
+        Directive::Local { var, value, .. } => {
+            line.word(var);
+            line.word("=");
+            line.word(&format_expr(value));
         }
+        Directive::Random { var, low, high, .. } => {
+            line.word(var);
+            line.word("=");
+            line.word(&format!("{}..{}", format_expr(low), format_expr(high)));
+        }
+        Directive::Jump(target) => line.word(&target.to_string()),
         Directive::Call(call) => {
-            let args: Vec<String> = call
-                .args
-                .iter()
-                .map(|(name, value)| format!("{name}={}", format_expr(value)))
-                .collect();
-            line.word(&format!("{}({})", call.target, args.join(", ")));
-            if let Some(var) = &call.bind {
-                line.word("->");
-                line.word(var);
+            line.word(&format!("{}({})", call.target, arguments(&call.args)));
+            line.bind(&call.bind);
+        }
+        Directive::CallLabel(call) => {
+            match call.args.is_empty() {
+                true => line.word(&call.target.to_string()),
+                false => line.word(&format!("{}({})", call.target, arguments(&call.args))),
             }
+            line.bind(&call.bind);
         }
         Directive::Ending { id, title } => {
             line.word(id);
             line.string(title);
         }
-        Directive::Return => {}
+        Directive::Return { value } => {
+            if let Some(value) = value {
+                line.word(&format_expr(value));
+            }
+        }
+        Directive::Custom(custom) => {
+            for (name, value) in &custom.args {
+                line.word(&format!("{name}={value}"));
+            }
+        }
     }
     line.0
+}
+
+fn arguments(args: &[(String, Expr)]) -> String {
+    let args = args.iter();
+    let args = args.map(|(name, value)| format!("{name}={}", format_expr(value)));
+    args.collect::<Vec<_>>().join(", ")
 }
 
 struct Line(String);
@@ -541,6 +582,14 @@ impl Line {
     fn flag(&mut self, name: &str, set: bool) {
         if set {
             self.word(name);
+        }
+    }
+
+    /// Writes the variable that takes the result of a call.
+    fn bind(&mut self, var: &Option<String>) {
+        if let Some(var) = var {
+            self.word("->");
+            self.word(var);
         }
     }
 

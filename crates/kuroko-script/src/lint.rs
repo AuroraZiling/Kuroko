@@ -79,17 +79,11 @@ fn inline_width(inlines: &[Inline]) -> usize {
     inlines
         .iter()
         .map(|inline| match &inline.kind {
-            InlineKind::Text(text) | InlineKind::Ruby { base: text, .. } => display_width(text),
+            InlineKind::Text(text)
+            | InlineKind::Ruby { base: text, .. }
+            | InlineKind::Term { text, .. } => display_width(text),
             InlineKind::Var(_) => VARIABLE_WIDTH,
-            InlineKind::Speed(_, children)
-            | InlineKind::Size(_, children)
-            | InlineKind::Color(_, children)
-            | InlineKind::Shake(children)
-            | InlineKind::Wave(children) => inline_width(children),
-            InlineKind::Pause(_)
-            | InlineKind::NoWait
-            | InlineKind::Do(_)
-            | InlineKind::Comment(_) => 0,
+            kind => kind.children().map_or(0, inline_width),
         })
         .sum()
 }

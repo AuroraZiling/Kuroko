@@ -2,13 +2,14 @@
 
 use crate::{
     ast::{
-        Action, Animation, AssignOp, CallDirective, Directive, EASINGS, JumpTarget, ModeChange,
-        Placement, RULE, SPRITE_ANIMATIONS, Slot, StopTarget, TRANSITIONS,
+        Action, Animation, AssignOp, CallDirective, ChoiceLimit, Directive, EASINGS, JumpTarget,
+        LabelCall, ModeChange, Placement, RULE, SPRITE_ANIMATIONS, Slot, StopTarget, TRANSITIONS,
     },
     diagnostic::{Problem, did_you_mean},
     expr::{Expr, ExprError, parse_expr},
     name::fill_name,
-    scan::{Cursor, is_id, is_ident, is_key, is_var_path},
+    scan::{Cursor, is_id, is_ident, is_ident_start, is_key, is_var_path},
+    shorthand::Shorthands,
     span::{Span, Trivia},
 };
 
@@ -17,7 +18,7 @@ type Result<T> = std::result::Result<T, Problem>;
 /// The usage line of every directive, shown as help for a malformed one.
 /// `@if`, `@elif`, `@else`, `@endif` and `@choice` are read by the block
 /// parser but listed here for suggestions.
-const USAGE: [(&str, &str); 27] = [
+const USAGE: [(&str, &str); 29] = [
     (
         "bg",
         r#"@bg <key> ["description"] [transition=<name>(<dur>)|rule("<mask>", <dur>)] [wait]"#,
@@ -60,19 +61,34 @@ const USAGE: [(&str, &str); 27] = [
     ("hud", "@hud show|hide"),
     ("wait", "@wait <dur> [lock]"),
     ("set", "@set <var> =|+=|-=|*= <expr>"),
+    ("local", "@local <name> = <expr>"),
+    ("random", "@random <var> = <low>..<high>"),
     ("jump", "@jump #<label> or @jump <scene_id>#<label>"),
-    ("call", "@call <ui:Name|logic:Name>(k=v, ...) [-> <var>]"),
+    (
+        "call",
+        "@call [<scene_id>]#<label>|ui:Name|logic:Name [(k=v, ...)] [-> <var>]",
+    ),
     ("ending", r#"@ending <ending_id> ["Ending Title"]"#),
-    ("return", "@return"),
+    ("return", "@return [<expr>]"),
     ("if", "@if <expr>"),
     ("elif", "@elif <expr>"),
     ("else", "@else"),
     ("endif", "@endif"),
     (
         "choice",
-        "@choice, then `- <label> [if: <expr>] -> <actions>` lines",
+        "@choice [timeout=<dur> default=<n>], then `- <label> [if: <expr>] -> <actions>` lines",
     ),
 ];
+
+/// Whether every game has the directive `name`.
+pub(crate) fn is_builtin(name: &str) -> bool {
+    usage(name).is_some()
+}
+
+/// How each built-in directive is written, by name.
+pub fn directive_usage() -> impl Iterator<Item = (&'static str, &'static str)> {
+    USAGE.into_iter()
+}
 
 fn usage(name: &str) -> Option<&'static str> {
     USAGE
@@ -92,12 +108,21 @@ pub(crate) fn split_name(text: &str, base: usize) -> (&str, Span, &str, usize) {
 }
 
 /// Parses `text`, a directive starting with `@` at file offset `base`.
-pub(crate) fn parse_directive(text: &str, base: usize) -> Result<Directive> {
+pub(crate) fn parse_directive(
+    text: &str,
+    base: usize,
+    shorthands: &Shorthands,
+) -> Result<Directive> {
     let (name, name_span, rest, rest_base) = split_name(text, base);
     let Some(usage) = usage(name) else {
+        let whole = Span::new(base, base + text.trim_end().len());
+        if let Some(custom) = shorthands.parse(name, whole, rest, rest_base) {
+            return custom;
+        }
         let problem = Problem::new(name_span, format!("unknown directive `@{name}`"));
+        let own = shorthands.iter().map(|(name, _)| name);
         return Err(
-            match did_you_mean(name, USAGE.iter().map(|(name, _)| *name)) {
+            match did_you_mean(name, USAGE.iter().map(|(name, _)| *name).chain(own)) {
                 Some(known) => problem.help(format!("did you mean `@{known}`?")),
                 None => problem.help("escape a literal `@` at the start of a line as `\\@`"),
             },
@@ -118,7 +143,11 @@ pub(crate) fn parse_directive(text: &str, base: usize) -> Result<Directive> {
 
 /// Parses `;`-separated directives, the content of a choice's actions or a
 /// `{do: ...}` cue.
-pub(crate) fn parse_actions(text: &str, base: usize) -> std::result::Result<Vec<Action>, Problem> {
+pub(crate) fn parse_actions(
+    text: &str,
+    base: usize,
+    shorthands: &Shorthands,
+) -> Result<Vec<Action>> {
     let mut actions = Vec::new();
     for (start, part) in split_top_level(text, ';') {
         let trimmed = part.trim();
@@ -134,7 +163,7 @@ pub(crate) fn parse_actions(text: &str, base: usize) -> std::result::Result<Vec<
             );
         }
         actions.push(Action {
-            directive: parse_directive(trimmed, at)?,
+            directive: parse_directive(trimmed, at, shorthands)?,
             span: Trivia(span),
         });
     }
@@ -174,6 +203,13 @@ fn split_top_level(text: &str, separator: char) -> Vec<(usize, &str)> {
 fn parse_named(name: &str, name_span: Span, rest: &str, base: usize) -> Result<Directive> {
     match name {
         "set" => return parse_set(rest, base),
+        "local" => return parse_local(rest, base),
+        "random" => return parse_random(rest, base),
+        "return" => {
+            let value = (!rest.trim().is_empty()).then(|| expression(rest, base));
+            let value = value.transpose()?;
+            return Ok(Directive::Return { value });
+        }
         "call" => return parse_call(rest, base),
         "jump" => return parse_jump(rest, base),
         "if" | "elif" | "else" | "endif" | "choice" => {
@@ -379,7 +415,6 @@ fn parse_named(name: &str, name_span: Span, rest: &str, base: usize) -> Result<D
             id: args.id("an ending id")?,
             title: args.string(),
         },
-        "return" => Directive::Return,
         _ => unreachable!("`USAGE` lists only directives handled here"),
     };
     args.finish()?;
@@ -437,8 +472,8 @@ pub(crate) fn expression(text: &str, base: usize) -> Result<Expr> {
     parse_expr(text, base).map_err(expr_problem)
 }
 
-fn parse_set(rest: &str, base: usize) -> Result<Directive> {
-    let mut cursor = Cursor::new(rest, base);
+/// Reads the variable at the start of an assignment.
+fn assigned(cursor: &mut Cursor<'_>) -> Result<(String, Span)> {
     cursor.skip_spaces();
     let start = cursor.offset();
     let var = cursor.take_while(|c| is_ident(c) || c == '.').to_owned();
@@ -455,6 +490,100 @@ fn parse_set(rest: &str, base: usize) -> Result<Directive> {
         ));
     }
     cursor.skip_spaces();
+    Ok((var, var_span))
+}
+
+fn parse_local(rest: &str, base: usize) -> Result<Directive> {
+    let mut cursor = Cursor::new(rest, base);
+    cursor.skip_spaces();
+    let start = cursor.offset();
+    let var = cursor.take_while(|c| is_ident(c) || c == '.').to_owned();
+    let var_span = cursor.span_from(start);
+    let own = var.strip_prefix("local.");
+    if own.is_some() || !var.starts_with(is_ident_start) || !var.chars().all(is_ident) {
+        let span = match var.is_empty() {
+            true => cursor.here(),
+            false => var_span,
+        };
+        let name = own.filter(|own| !own.is_empty()).unwrap_or("count");
+        let problem = Problem::new(span, "expected a name of one part");
+        return Err(problem.help(format!(
+            "write `@local {name} = 1`; it is read as `local.{name}`"
+        )));
+    }
+    cursor.skip_spaces();
+    if !cursor.eat("=") || cursor.peek() == Some('=') {
+        return Err(Problem::new(cursor.here(), "expected a single `=`"));
+    }
+    Ok(Directive::Local {
+        var,
+        var_span: Trivia(var_span),
+        value: expression(cursor.rest(), cursor.offset())?,
+    })
+}
+
+fn parse_random(rest: &str, base: usize) -> Result<Directive> {
+    let mut cursor = Cursor::new(rest, base);
+    let (var, var_span) = assigned(&mut cursor)?;
+    if !cursor.eat("=") {
+        return Err(Problem::new(cursor.here(), "expected `=`"));
+    }
+    let (range, at) = (cursor.rest(), cursor.offset());
+    let Some(dots) = range_dots(range) else {
+        let span = Span::new(at, at + range.trim_end().len());
+        let problem = Problem::new(span, "expected a range of whole numbers");
+        return Err(problem.help("write both ends: `1..6`"));
+    };
+    Ok(Directive::Random {
+        var,
+        var_span: Trivia(var_span),
+        low: expression(&range[..dots], at)?,
+        high: expression(&range[dots + 2..], at + dots + 2)?,
+    })
+}
+
+/// The offset of the `..` between the ends of a range.
+fn range_dots(text: &str) -> Option<usize> {
+    let (mut quoted, mut escaped) = (false, false);
+    text.char_indices().find_map(|(i, c)| {
+        match c {
+            _ if escaped => escaped = false,
+            '\\' if quoted => escaped = true,
+            '"' => quoted = !quoted,
+            '.' if !quoted && text[i..].starts_with("..") => return Some(i),
+            _ => {}
+        }
+        None
+    })
+}
+
+/// Reads what a `@choice` line says about the time there is.
+pub(crate) fn parse_limit(at: Span, rest: &str, base: usize) -> Result<Option<ChoiceLimit>> {
+    let mut args = Args::scan(at, rest, base)?;
+    let default_span = args.span_of("default");
+    let (timeout_ms, default) = (args.duration("timeout")?, args.integer("default")?);
+    args.finish()?;
+    match (timeout_ms, default) {
+        (None, None) => Ok(None),
+        (Some(0), _) => Err(Problem::new(at, "`timeout` is longer than nothing")),
+        (Some(timeout_ms), Some(default)) if default >= 1 => Ok(Some(ChoiceLimit {
+            timeout_ms,
+            default: default as usize - 1,
+        })),
+        (Some(_), Some(_)) => Err(Problem::new(
+            default_span.unwrap_or(at),
+            "options are counted from 1",
+        )),
+        (Some(_), None) => Err(Problem::new(at, "a `timeout` needs a `default`")
+            .help("say which option is taken then: `@choice timeout=5s default=2`")),
+        (None, Some(_)) => Err(Problem::new(at, "a `default` needs a `timeout`")
+            .help("say how long the player has: `@choice timeout=5s default=2`")),
+    }
+}
+
+fn parse_set(rest: &str, base: usize) -> Result<Directive> {
+    let mut cursor = Cursor::new(rest, base);
+    let (var, var_span) = assigned(&mut cursor)?;
     let op = [AssignOp::Add, AssignOp::Sub, AssignOp::Mul, AssignOp::Set]
         .into_iter()
         .find(|op| cursor.eat(op.symbol()))
@@ -478,36 +607,45 @@ fn parse_jump(rest: &str, base: usize) -> Result<Directive> {
     let trimmed = rest.trim();
     let start = base + (rest.len() - rest.trim_start().len());
     let span = Span::new(start, start + trimmed.len());
-    let Some((scene, label)) = trimmed.split_once('#') else {
+    if !trimmed.contains('#') {
         let help = format!("write `@jump #{trimmed}`");
         return Err(match trimmed {
             "" => Problem::new(span, "expected a jump target"),
             _ => Problem::new(span, "a jump target needs `#` before its label").help(help),
         });
-    };
+    }
+    Ok(Directive::Jump(label_target(trimmed, span)?))
+}
+
+/// Reads `#label` or `scene#label`.
+fn label_target(text: &str, span: Span) -> Result<JumpTarget> {
+    let (scene, label) = text.split_once('#').unwrap_or_default();
     if !scene.is_empty() {
         check_id(scene, span, "scene")?;
     }
     check_id(label, span, "label")?;
-    Ok(Directive::Jump(JumpTarget {
+    Ok(JumpTarget {
         scene: (!scene.is_empty()).then(|| scene.to_owned()),
         label: label.to_owned(),
-    }))
+    })
 }
 
 fn parse_call(rest: &str, base: usize) -> Result<Directive> {
     let mut cursor = Cursor::new(rest, base);
     cursor.skip_spaces();
     let start = cursor.offset();
-    let target = cursor.take_while(|c| is_ident(c) || c == ':').to_owned();
+    let target = cursor.take_while(|c| is_id(c) || matches!(c, ':' | '#'));
+    let target = target.to_owned();
     let span = cursor.span_from(start);
+    let label = target.contains('#');
+    let label = label.then(|| label_target(&target, span)).transpose()?;
     let valid = target.split_once(':').is_some_and(|(kind, name)| {
         matches!(kind, "ui" | "logic") && !name.is_empty() && name.chars().all(is_ident)
     });
-    if !valid {
+    if !valid && label.is_none() {
         return Err(Problem::new(
             span,
-            "a call target is `ui:Name` or `logic:Name`",
+            "a call target is `#label`, `scene#label`, `ui:Name` or `logic:Name`",
         ));
     }
     cursor.skip_spaces();
@@ -569,7 +707,10 @@ fn parse_call(rest: &str, base: usize) -> Result<Directive> {
             "unexpected text after the call",
         ));
     }
-    Ok(Directive::Call(CallDirective { target, args, bind }))
+    Ok(match label {
+        Some(target) => Directive::CallLabel(LabelCall { target, args, bind }),
+        None => Directive::Call(CallDirective { target, args, bind }),
+    })
 }
 
 /// The offset of the `)` closing the `(` that `text` starts with.

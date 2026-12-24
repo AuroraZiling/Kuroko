@@ -73,7 +73,9 @@ function Chip(props: ChipProps): JSX.Element {
   const look = computed(() => glance(studio, props.source));
   const selected = () => visual.picked() !== null && visual.picked() === at();
   const name = () => directiveTitle(directiveName(props.source));
-  const label = () => [`${name()}: ${look().words}`, look().missing && "no file yet", look().wrong && "not right"].filter(Boolean).join(", ");
+  /** What a directive of the game's own says begins with its name. */
+  const words = () => (look().words.startsWith(name()) ? look().words : `${name()}: ${look().words}`);
+  const label = () => [words(), look().missing && "no file yet", look().wrong && "not right"].filter(Boolean).join(", ");
   return (
     <View
       class="max-w-full"

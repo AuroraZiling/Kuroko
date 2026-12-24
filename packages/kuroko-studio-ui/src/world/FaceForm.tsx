@@ -1,0 +1,97 @@
+import { type Accessor, type JSX, Text, View } from "nsh";
+import { FacePicture } from "kuroko-player-ui";
+
+import { layersOf, usualFace } from "../library/faces";
+import type { CharacterCard, FaceCut } from "../native/types";
+import type { Studio } from "../studio";
+import { Field, Slider, Tabs, TextInput } from "../ui";
+
+/** Where the face of somebody who stands usually is. */
+const USUAL: FaceCut = { x: 0.5, y: 0.13, size: 0.22 };
+const KINDS = [
+  { value: "none", label: "None" },
+  { value: "cut", label: "Cut out" },
+  { value: "own", label: "Own pictures" },
+] as const;
+type Kind = (typeof KINDS)[number]["value"];
+
+const PREVIEW = 112;
+const percent = (value: number) => `${Math.round(value * 100)}%`;
+const SLIDERS = [
+  { key: "x", label: "Across", min: 0, max: 1 },
+  { key: "y", label: "Down", min: 0, max: 1 },
+  { key: "size", label: "Size", min: 0.05, max: 1 },
+] as const;
+
+/** The face beside what somebody says: a part of how they look, or pictures that were drawn for it. */
+export function FaceForm(props: { studio: Studio; character: Accessor<CharacterCard> }): JSX.Element {
+  const { studio, character } = props;
+  const set = (face: string | FaceCut | null) => studio.setCharacter(character().id, ["face"], face && typeof face === "object" ? { ...face } : face);
+  const cut = () => {
+    const { face } = character();
+    return typeof face === "object" ? face : null;
+  };
+  const own = () => {
+    const { face } = character();
+    return typeof face === "string" ? face : null;
+  };
+  const kind = (): Kind => (cut() ? "cut" : own() !== null ? "own" : "none");
+  /** The usual face, or the first that is drawn. */
+  const layers = () => {
+    const card = character();
+    const shown = [usualFace(card), ...Object.keys(card.expressions)].map((expression) => layersOf(studio, card, expression));
+    return shown.find((files) => files.length > 0) ?? [];
+  };
+  const choose = (next: Kind) => {
+    if (next === kind()) return;
+    set(next === "none" ? null : next === "cut" ? USUAL : `assets/chars/${character().id}/face_{expression}.png`);
+  };
+  return (
+    <View class="gap-3">
+      <Field layout="row" label="Face">
+        <View class="flex-row">
+          <Tabs label="Face" items={KINDS} value={kind()} onChange={choose} />
+        </View>
+      </Field>
+      <If when={cut()}>
+        {(now) => (
+          <View class="flex-row items-center gap-6">
+            <View
+              testID="face"
+              role="image"
+              accessibilityLabel="The face as the dialogue box shows it"
+              class="items-center justify-center overflow-hidden rounded-(--radius-card) border border-border bg-track"
+              style={{ width: PREVIEW, height: PREVIEW }}
+            >
+              <If when={layers().length > 0} else={<Text class="px-2 text-center text-note text-faint">Their picture is still to be made</Text>}>
+                <FacePicture layers={layers()} cut={now()} size={PREVIEW} />
+              </If>
+            </View>
+            <View class="min-w-0 flex-1">
+              <Each of={SLIDERS} key={({ key }) => key}>
+                {(slider) => (
+                  <Field layout="row" label={slider().label}>
+                    <Slider
+                      label={`${slider().label}, of the face`}
+                      min={slider().min}
+                      max={slider().max}
+                      step={0.01}
+                      format={percent}
+                      value={now()[slider().key]}
+                      onChange={(value) => set({ ...now(), [slider().key]: Math.round(value * 100) / 100 })}
+                    />
+                  </Field>
+                )}
+              </Each>
+            </View>
+          </View>
+        )}
+      </If>
+      <If when={own() !== null}>
+        <Field layout="row" label="Files" hint="{expression} stands for the name of each expression.">
+          <TextInput label="Files of the face" mono value={own() ?? ""} onChange={(path) => path.trim() && set(path.trim())} />
+        </Field>
+      </If>
+    </View>
+  );
+}

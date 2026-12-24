@@ -1,14 +1,13 @@
 // What the menus of the visual editor write.
 
-import { StudioScript } from "kuroko/studio";
-
+import { setField } from "../native/script";
 import type { AssetKind, CharacterCard, DirectiveInfo, DocNode, Field } from "../native/types";
 import type { Studio } from "../studio";
 import type { IconName } from "../ui";
 import { firstTest, writeCondition } from "./conditions";
-import { directiveIcon, directives, directiveTitle, readCard } from "./directives";
+import { directiveIcon, directives, directiveTitle, ownInfos, readCard } from "./directives";
 import { labelOptions, variableOptions } from "./variables";
-import { card, emptyOption } from "./visual";
+import { card, emptyOption, termTag } from "./visual";
 
 export interface Insert {
   id: string;
@@ -30,7 +29,7 @@ export function example(studio: Studio, directive: DirectiveInfo): string {
     const value = field.required ? likely(studio, field) : null;
     if (value === null) return source;
     try {
-      return StudioScript.setField(source, field.key, value);
+      return setField(source, field.key, value);
     } catch {
       return source;
     }
@@ -72,6 +71,9 @@ function freshLabel(studio: Studio): string {
   while (taken.has(`part_${count}`)) count += 1;
   return `part_${count}`;
 }
+
+/** What the menus call the directives of the game's own. */
+const OWN = "This game's own";
 
 /** Everything that can stand on a line of its own. */
 export function inserts(studio: Studio): Insert[] {
@@ -119,12 +121,13 @@ export function inserts(studio: Studio): Insert[] {
   ];
   const others = directives.filter(({ name }) => !["choice", "if", "endif"].includes(name));
   const group = (name: string) => {
-    if (["jump", "set", "call", "ending", "return", "elif", "else"].includes(name)) return "Story";
+    if (["jump", "set", "local", "random", "call", "ending", "return", "elif", "else"].includes(name)) return "Story";
     return ["bgm", "bgs", "se", "voice", "stop"].includes(name) ? "Sound" : "Staging";
   };
-  const staged = others.map((directive) => ({
+  const own = ownInfos();
+  const staged = [...others, ...own].map((directive) => ({
     id: directive.name,
-    group: group(directive.name),
+    group: own.includes(directive) ? OWN : group(directive.name),
     title: directiveTitle(directive.name),
     hint: directive.about,
     icon: directiveIcon(directive.name),
@@ -141,7 +144,7 @@ export function inserts(studio: Studio): Insert[] {
     make: () => [{ type: "comment_block" }],
   };
   const all = [...lines, ...staged, ...story, note];
-  const order = ["Lines", "Staging", "Sound", "Story", "Notes"];
+  const order = ["Lines", OWN, "Staging", "Sound", "Story", "Notes"];
   return order.flatMap((name) => all.filter((insert) => insert.group === name));
 }
 
@@ -164,7 +167,7 @@ export function ready(studio: Studio): Insert[] {
     const found = kind === null ? undefined : FOUND[kind];
     const directive = directives.find(({ name }) => name === found?.directive);
     if (!found || !directive) return [];
-    const make = () => [card(StudioScript.setField(example(studio, directive), "key", key))];
+    const make = () => [card(setField(example(studio, directive), "key", key))];
     const icon = directiveIcon(directive.name);
     return [{ id: `${kind}:${key}`, group, title: spoken(key), hint: found.hint, icon, keywords: `${found.hint} ${key}`, make }];
   });
@@ -221,6 +224,12 @@ export interface InlineInsert {
 export function inlineInserts(studio: Studio): InlineInsert[] {
   const variable = variableOptions(studio.snapshot())[0]?.value ?? "name";
   const sound = directives.find(({ name }) => name === "se")!;
+  const terms = studio.snapshot().glossary.map(({ key, title }): InlineInsert => ({
+    source: termTag(key, title),
+    title,
+    hint: "In the glossary",
+    icon: "book",
+  }));
   return [
     { source: "{w}", title: "Wait for a press", hint: "The line goes on when the player does", icon: "clock" },
     { source: "{w=0.5}", title: "Short pause", hint: "The line goes on after a moment", icon: "clock" },
@@ -228,5 +237,6 @@ export function inlineInserts(studio: Studio): InlineInsert[] {
     { source: `{do: ${example(studio, sound)}}`, title: "Something happens", hint: "A sound or a move in mid-line", icon: "effect" },
     { source: `{{${variable}}}`, title: "A variable", hint: "Its value is part of the line", icon: "variable" },
     { source: "{ruby:word|reading}", title: "Reading", hint: "Small text above a word", icon: "paragraph" },
+    ...terms,
   ];
 }

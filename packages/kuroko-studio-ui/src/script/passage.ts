@@ -1,10 +1,9 @@
 // The passage at the caret, whichever editor it is in.
 
-import { StudioScript } from "kuroko/studio";
-
-import { mergeScene, readScene } from "../native/script";
-import type { DocNode, Json, Placed, Range } from "../native/types";
+import { actionsOf, mergeScene, ownDirectives, readScene } from "../native/script";
+import type { DocNode, Json, OwnDirective, Placed, Range } from "../native/types";
 import type { Studio } from "../studio";
+import { directiveName, LEADS } from "./directives";
 import { blockWrittenAt, optionAtLine } from "./document";
 
 export interface Passage {
@@ -17,10 +16,11 @@ export interface Passage {
   option: number;
 }
 
-let read: { text: string; placed: Placed } | null = null;
+let read: { text: string; own: readonly OwnDirective[]; placed: Placed } | null = null;
 
 function placedOf(text: string): Placed {
-  if (read?.text !== text) read = { text, placed: readScene(text) };
+  const own = ownDirectives();
+  if (read?.text !== text || read.own !== own) read = { text, own, placed: readScene(text) };
   return read.placed;
 }
 
@@ -75,6 +75,16 @@ function withEffect(option: DocNode, change: (attrs: Attrs) => Attrs): DocNode {
     node.type === "option_effect" ? { ...node, attrs: { ...node.attrs, ...change(node.attrs ?? {}) } } : node,
   );
   return { ...option, content };
+}
+
+/** Gives the choice at the caret so many seconds, or all the time there is. */
+export function limitChoice(studio: Studio, at: Passage, seconds: number | null): void {
+  change(studio, at, { timeout: seconds === null ? null : `${seconds}s` });
+}
+
+/** Has the option at the caret taken once the time is over. */
+export function fallBackTo(studio: Studio, at: Passage): void {
+  options(studio, at, (list) => list.map((option, index) => ({ ...option, attrs: { ...option.attrs, fallback: index === at.option } })));
 }
 
 /** Takes the option at the caret away, and the choice with its last one. */
@@ -149,7 +159,7 @@ export function leadToNewPart(studio: Studio, at: Passage, title: string): void 
 
 /** What an option does, with a jump to `label` at its end. */
 function leading(actions: string, label: string): string {
-  const others = actions === "" ? [] : StudioScript.actions(actions).filter((action) => !/^@jump\b/.test(action));
+  const others = actionsOf(actions).filter((action) => !LEADS.includes(directiveName(action)));
   return [...others, `@jump #${label}`].join("; ");
 }
 

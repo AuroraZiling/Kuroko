@@ -14,15 +14,17 @@ import {
   setNodeSelection,
   setTextSelection,
   suggestion,
+  toggleMark,
   TrailingNode,
   undo,
 } from "nsh/base";
+import { follow } from "kuroko-player-ui";
 import { StudioScript } from "kuroko/studio";
 
 import type { Buffer } from "../buffer";
 import type { Landing, Point } from "../library/hand";
 import { inPlaceOf, type Item, sourceOf, spaced } from "../library/items";
-import { mergeScene, readScene } from "../native/script";
+import { mergeScene, ownDirectives, readScene } from "../native/script";
 import type { CharacterCard, DocNode, Json, Position, Range } from "../native/types";
 import { settings } from "../settings";
 import type { Studio } from "../studio";
@@ -85,6 +87,12 @@ export const emptyOption = (): DocNode => ({
   content: [{ type: "option_text" }, { type: "option_effect" }],
 });
 
+/** Words that lead to an entry of the glossary. */
+export const termTag = (key: string, words: string): string => `{term:${key}|${words}}`;
+
+/** What the usual keys do to the selected words. */
+const MARK_KEYS: { [key: string]: string } = { "Mod-b": "bold", "Mod-i": "italic" };
+
 const written = (block: DocNode): string => String(block.attrs?.["source"] ?? "");
 /** Whether a block is drawn in a row with its neighbors. */
 export const isChip = (block: DocNode): boolean =>
@@ -145,6 +153,8 @@ interface Layout {
   rows: Map<number, readonly string[]>;
   /** Where what the last option of each menu does starts. */
   lastOptions: Set<number>;
+  /** The options that are taken when the time of their menu is over, by where what they do starts, and that time. */
+  fallbacks: Map<number, string>;
 }
 
 /** A document's blocks. There is always a line to write in. */
@@ -208,7 +218,12 @@ export class Visual {
         .map(([keystroke, run]) => [keystroke.replace("mod+", "Mod-").replace("shift+", "Shift-"), run]),
     );
     this.#keys
-      .captureKeys(["Mod-Enter", ...window.keys()], (key) => (window.get(key) ?? (() => this.openCurrent()))())
+      .captureKeys([...new Set(["Mod-Enter", ...Object.keys(MARK_KEYS), ...window.keys()])], (key) => {
+        const mark = MARK_KEYS[key];
+        if (mark !== undefined && this.marking()) this.editor.run(toggleMark(mark));
+        else if (key === "Mod-Enter") this.openCurrent();
+        else window.get(key)?.();
+      })
       .handlePaste((_slice, { text }) => this.#paste(text));
     this.#keys.capturing = true;
     this.#blockKeys.captureKeys(["Mod-c", "Mod-x", "Enter"], (key) => {
@@ -276,6 +291,12 @@ export class Visual {
       this.#rest = setTimeout(() => this.write(), REST_MS);
     });
     this.editor.on("blur", () => studio.save(buffer.file));
+    // Other lines of the text are directives now, or no longer.
+    follow(ownDirectives, () => {
+      this.write();
+      this.#behind = true;
+      if (this.shown()) this.catchUp();
+    });
     buffer.writers.add(this.#writer);
     this.#unwatch = buffer.watch(() => {
       if (buffer.origin === "visual") return;
@@ -295,24 +316,35 @@ export class Visual {
     const blocks = (this.editor.getJSON() as DocNode).content ?? [];
     const rows = new Map<number, string[]>();
     const lastOptions = new Set<number>();
+    const fallbacks = new Map<number, string>();
     let row: string[] | null = null;
     let at = 0;
     for (const block of blocks) {
       if (!isChip(block)) row = null;
       else if (row === null) rows.set(at, (row = [written(block)]));
       else row.push(written(block));
+      const timeout = block.attrs?.["timeout"];
+      if (block.type === "choice_block" && typeof timeout === "string") {
+        const options = block.content ?? [];
+        // The first one, where none is chosen for it.
+        const taken = Math.max(0, options.findIndex(({ attrs }) => attrs?.["fallback"] === true));
+        const words = options[taken]?.content?.[0];
+        if (words) fallbacks.set(at + 2 + sizeOfAll(options.slice(0, taken)) + sizeOf(words), timeout);
+      }
       at += sizeOf(block);
       // Before the ends of the menu, of its option and of what that does.
       if (block.type === "choice_block") lastOptions.add(at - 3);
     }
-    this.#layout = { revision, blocks, rows, lastOptions };
+    this.#layout = { revision, blocks, rows, lastOptions, fallbacks };
     return this.#layout;
   }
 
   #shapeOf(): string {
     const { blocks, rows } = this.#laidOut();
-    const options = blocks.filter(({ type }) => type === "choice_block").map(({ content }) => content?.length);
-    return JSON.stringify([[...rows.values()], options]);
+    const menus = blocks.filter(({ type }) => type === "choice_block");
+    const options = menus.map(({ content }) => content?.length);
+    const limits = menus.map(({ attrs, content }) => [attrs?.["timeout"], content?.findIndex((option) => option.attrs?.["fallback"] === true)]);
+    return JSON.stringify([[...rows.values()], options, limits]);
   }
 
   /** The cards of the row that starts at `start`; `null` for a card within one. */
@@ -325,6 +357,12 @@ export class Visual {
   isLastOption(start: number | null): boolean {
     this.structure();
     return start !== null && this.#laidOut().lastOptions.has(start);
+  }
+
+  /** How long the player has before the option is taken whose doing starts at `start`; `null` for one that has to be chosen. */
+  takenAfter(start: number | null): string | null {
+    this.structure();
+    return start === null ? null : (this.#laidOut().fallbacks.get(start) ?? null);
   }
 
   /** Writes what is left to write, and stops. */
@@ -755,6 +793,23 @@ export class Visual {
     if (!next || !isChip(next) || next.attrs?.["gap"] !== true || (before && isChip(before))) return [replace(at, at, [node])];
     const first = { ...node, attrs: { ...node.attrs, gap: true } };
     return [{ stepType: "attr", pos: at, attr: "gap", value: false }, replace(at, at, [first])];
+  }
+
+  /** Whether words are selected that are read. */
+  marking(): boolean {
+    const { type, anchor, head } = this.editor.selection;
+    return type === "text" && anchor !== head && this.#inWords(anchor!);
+  }
+
+  /** Has the selected words lead to the entry `key` of the glossary. */
+  explain(key: string): void {
+    const { anchor = 0, head = anchor } = this.editor.selection;
+    const [from, to] = [Math.min(anchor, head), Math.max(anchor, head)];
+    const tag = readTag(termTag(key, this.editor.textBetween(from, to, " ").trim()));
+    if (tag === null) return;
+    this.editor.dispatch({ steps: [replace(from, to, [tag])] });
+    this.editor.run(setTextSelection(from + 1));
+    this.editor.focus();
   }
 
   /** Writes a tag where the caret is. Whether it is in a line. */

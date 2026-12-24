@@ -26,7 +26,7 @@ export function CastPage(props: { studio: Studio }): JSX.Element {
 /** The page of the notes that is open. */
 export function NotesPage(props: { studio: Studio }): JSX.Element {
   const { studio } = props;
-  const open = () => studio.snapshot().lore.filter((page) => page.file === studio.page());
+  const open = () => [...studio.snapshot().lore, ...studio.snapshot().glossary].filter((page) => page.file === studio.page());
   return (
     <>
       <Each of={open()} key={(page) => page.file}>

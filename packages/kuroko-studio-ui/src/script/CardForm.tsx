@@ -4,6 +4,7 @@ import { StudioScript } from "kuroko/studio";
 
 import { pickAsset } from "../files";
 import { spaced } from "../library/items";
+import { setField } from "../native/script";
 import type { AssetKind, Card, Field as CardField, Snapshot } from "../native/types";
 import type { Studio } from "../studio";
 import { complain, Field, IconButton, NumberInput, type Option, Select, Suggest, Switch, TextInput } from "../ui";
@@ -60,7 +61,7 @@ export function CardForm(props: CardFormProps): JSX.Element {
   };
   const set = (...changes: [key: string, value: string | null][]) => {
     try {
-      const next = changes.reduce((source, [key, value]) => StudioScript.setField(source, key, value), props.source);
+      const next = changes.reduce((source, [key, value]) => setField(source, key, value), props.source);
       if (next !== props.source) props.onChange(next);
     } catch (error) {
       complain("That does not go there", error);
@@ -102,7 +103,7 @@ function Value(props: ValueProps): JSX.Element {
   if (kind === "flag") {
     return (
       <Switch
-        label={fieldTitle(field().key)}
+        label={fieldTitle(field())}
         checked={field().value === "true"}
         onChange={(checked) => props.onChange(checked ? "true" : null)}
       />
@@ -115,7 +116,7 @@ function Value(props: ValueProps): JSX.Element {
   }
   const expression = () => (kind === "expr" && field().value ? StudioScript.expressionProblem(field().value!) : null);
   return (
-    <Field layout="row" label={fieldTitle(field().key)} problem={expression()}>
+    <Field layout="row" label={fieldTitle(field())} problem={expression()}>
       <Control {...props} />
     </Field>
   );
@@ -123,7 +124,7 @@ function Value(props: ValueProps): JSX.Element {
 
 function Control(props: ValueProps): JSX.Element {
   const { studio, field } = props;
-  const label = fieldTitle(field().key);
+  const label = fieldTitle(field());
   const value = () => field().value;
   const change = props.onChange;
   const first = field();
@@ -323,11 +324,24 @@ function Control(props: ValueProps): JSX.Element {
       return (
         <Suggest
           label={label}
-          options={snapshot().calls.map((call) => ({ value: call, title: call }))}
+          options={[
+            ...labelOptions(snapshot(), studio.scene()),
+            ...snapshot().calls.map((call) => ({ value: call, title: call, group: "The game's own screens" })),
+          ]}
           value={value() ?? ""}
           onChange={change}
         />
       );
+    case "param":
+      return (
+        <TextInput
+          label={label}
+          placeholder={first.usual === null ? undefined : `${first.usual}, as usual`}
+          value={value() ?? ""}
+          onChange={(next) => (next.trim() !== "" || clearable) && change(next.trim() || null)}
+        />
+      );
+    case "local":
     case "expr":
     case "args":
       return (

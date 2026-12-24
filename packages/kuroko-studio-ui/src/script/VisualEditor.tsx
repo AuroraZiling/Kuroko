@@ -14,7 +14,7 @@ import type { Buffer } from "../buffer";
 import { type Point, Spot } from "../library/hand";
 import { colorsOf } from "../look/colors";
 import type { Studio } from "../studio";
-import { Button, ColorInput, Icon, type IconName, Menu, Popover, POPUP, RING, Slider } from "../ui";
+import { Button, ColorInput, Icon, type IconName, Menu, Popover, POPUP, RING, Slider, Tooltip } from "../ui";
 import { COLUMN, VIEWS } from "./Blocks";
 import { commandsOf } from "./commands";
 import { blockAt, startOf } from "./document";
@@ -48,7 +48,10 @@ const CLASSES = {
   },
   marks: {
     speed: "underline decoration-dotted decoration-ring",
-    size: "font-semibold",
+    size: "bg-muted",
+    font: "bg-accent/10",
+    bold: "font-bold",
+    italic: "italic",
     shake: "bg-warning/15",
     wave: "bg-tip/10",
     color: "font-medium",
@@ -166,10 +169,7 @@ export function VisualEditor(props: VisualEditorProps): JSX.Element {
 
   const marking = () => {
     visual.revision();
-    const { type, anchor, head } = editor.selection;
-    if (type !== "text" || anchor === head) return false;
-    const parent = (editor.resolve(anchor!) as { parent: string }).parent;
-    return ["narration_block", "line", "option_text"].includes(parent);
+    return visual.marking();
   };
 
   return (
@@ -437,14 +437,39 @@ function MarkBar(props: { visual: Visual }): JSX.Element {
     revision();
     return (editor.getAttributes("color") as { color?: string }).color ?? "#d1492e";
   };
-  const Toggle = (toggle: { mark: string; label: string }) => (
+  const { studio } = props.visual;
+  const fonts = () => Object.keys(studio.snapshot().look.fonts);
+  const font = () => {
+    revision();
+    return editor.isActive("font") ? ((editor.getAttributes("font") as { font?: string }).font ?? null) : null;
+  };
+  const glossary = () => studio.snapshot().glossary;
+  /** Something of the bar that opens a menu. */
+  const Opens = (menu: { label: string; on?: boolean }) => (
+    <View
+      accessibilityLabel={menu.label}
+      class={`h-8 flex-row items-center gap-1 rounded-(--radius-control) pr-1.5 pl-2 ${menu.on ? "bg-chosen" : "hover:bg-hover"} active:bg-press ${RING}`}
+    >
+      <Text class={`text-body ${menu.on ? "font-medium text-accent" : "text-popover-foreground"}`}>{menu.label}</Text>
+      <Icon name="chevronDown" size="sm" class="tint-faint" />
+    </View>
+  );
+  const Toggle = (toggle: { mark: string; label: string; letter?: string; class?: string }) => (
     <Base
       accessibilityLabel={toggle.label}
       accessibilityState={{ selected: active(toggle.mark) }}
-      onPress={() => editor.run(toggleMark(toggle.mark))}
+      onPress={() => {
+        editor.run(toggleMark(toggle.mark));
+        editor.focus();
+      }}
       class={`h-8 items-center justify-center rounded-(--radius-control) px-2 ${active(toggle.mark) ? "bg-chosen" : "hover:bg-hover"} active:bg-press ${RING}`}
     >
-      <Text class={`text-body ${active(toggle.mark) ? "font-medium text-accent" : "text-popover-foreground"}`}>{toggle.label}</Text>
+      <Text class={`text-body ${active(toggle.mark) ? "font-medium text-accent" : "text-popover-foreground"} ${toggle.class ?? ""}`}>
+        {toggle.letter ?? toggle.label}
+      </Text>
+      <If when={toggle.letter}>
+        <Tooltip label={toggle.label} keys={`mod+${toggle.letter!.toLowerCase()}`} />
+      </If>
     </Base>
   );
   const Factor = (of: { mark: string; label: string; min: number; max: number }) => (
@@ -483,6 +508,23 @@ function MarkBar(props: { visual: Visual }): JSX.Element {
       accessibilityLabel="Text"
       class={`flex-row items-center gap-0.5 ${POPUP.popupClass}`}
     >
+      <Toggle mark="bold" label="Bold" letter="B" class="min-w-4 text-center font-bold" />
+      <Toggle mark="italic" label="Italic" letter="I" class="min-w-4 text-center italic" />
+      <If when={fonts().length > 0 || font() !== null}>
+        <Menu
+          commands={[
+            ...fonts().map((name) => ({
+              label: name.replaceAll("_", " "),
+              checked: font() === name,
+              run: () => editor.run(setMark("font", { font: name })),
+            })),
+            null,
+            { label: "As the rest", disabled: font() === null, run: () => editor.run(unsetMark("font")) },
+          ]}
+          trigger={<Opens label={font()?.replaceAll("_", " ") ?? "Font"} on={font() !== null} />}
+        />
+      </If>
+      <View class="mx-1 h-4 w-px bg-border" />
       <Factor mark="speed" label="Speed" min={0.1} max={4} />
       <Factor mark="size" label="Size" min={0.5} max={2.5} />
       <Toggle mark="shake" label="Shake" />
@@ -501,7 +543,7 @@ function MarkBar(props: { visual: Visual }): JSX.Element {
         }
       >
         <View class="w-60 gap-3">
-          <ColorInput label="Color of the text" swatches={colorsOf(props.visual.studio.snapshot())} value={color()} onChange={(value) => editor.run(setMark("color", { color: value }))} />
+          <ColorInput label="Color of the text" swatches={colorsOf(studio.snapshot())} value={color()} onChange={(value) => editor.run(setMark("color", { color: value }))} />
           <If when={active("color")}>
             <Button size="sm" class="self-start" onPress={() => editor.run(unsetMark("color"))}>
               As the rest
@@ -509,6 +551,12 @@ function MarkBar(props: { visual: Visual }): JSX.Element {
           </If>
         </View>
       </Popover>
+      <If when={glossary().length > 0}>
+        <Menu
+          commands={glossary().map(({ key, title }) => ({ label: title, icon: "book" as const, run: () => props.visual.explain(key) }))}
+          trigger={<Opens label="Explain" />}
+        />
+      </If>
     </View>
   );
 }

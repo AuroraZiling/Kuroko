@@ -1,10 +1,11 @@
 import { type JSX, View } from "nsh";
 import type { InterfaceSound } from "kuroko-player-ui";
 
+import { keyFor } from "../files";
 import { AssetSelect } from "../script/CardForm";
 import type { Json } from "../native/types";
 import type { Studio } from "../studio";
-import { ColorInput, Field, IconButton, type Option, Section, Slider, Switch, Tabs } from "../ui";
+import { Button, ColorInput, Field, IconButton, type Option, Section, Slider, Suggest, Switch, Tabs, TextInput } from "../ui";
 import { colorsOf } from "./colors";
 
 /** What an edge starts as: dark around light words, and the other way round. */
@@ -124,6 +125,48 @@ export function ReaderFonts(props: { studio: Studio; fonts: readonly Option[] })
             <Switch label={font().title} checked={chosen().includes(font().value)} onChange={(on) => turn(font().value, on)} />
           )}
         </Each>
+      </View>
+    </Section>
+  );
+}
+
+/** The fonts that single words of the story can have, each by a name that scripts use. */
+export function ScriptFonts(props: { studio: Studio; fonts: readonly Option[] }): JSX.Element {
+  const { studio } = props;
+  const named = () => Object.entries(studio.snapshot().theme.typography.fonts ?? {});
+  const write = (fonts: [name: string, family: string][]) =>
+    studio.setTheme(["typography", "fonts"], fonts.length > 0 ? Object.fromEntries(fonts) : null);
+  const change = (at: number, name: string, family: string) => write(named().map((font, index) => (index === at ? [name, family] : font)));
+  const free = (wanted: string) => {
+    const taken = new Set(named().map(([name]) => name));
+    let name = wanted;
+    for (let count = 2; taken.has(name); count += 1) name = `${wanted}_${count}`;
+    return name;
+  };
+  const rename = (at: number, wanted: string) => {
+    const [before, family] = named()[at]!;
+    const name = keyFor(wanted);
+    if (name !== "" && name !== before) change(at, free(name), family);
+  };
+  return (
+    <Section title="Fonts for single words" hint="A letter in handwriting, or the voice of a machine: select words in the script, and choose one of these under “Font”.">
+      <View class="gap-1.5">
+        <Each of={named()} key={(_, index) => index}>
+          {(font, index) => (
+            <View class="flex-row items-center gap-1.5" role="group" accessibilityLabel={`Font ${font()[0]}`}>
+              <TextInput class="w-40" label={`Name of ${font()[0]}`} value={font()[0]} onChange={(name) => rename(index(), name)} />
+              <Suggest
+                class="flex-1"
+                label={`Font for ${font()[0]}`}
+                options={props.fonts}
+                value={font()[1]}
+                onChange={(family) => family.trim() && change(index(), font()[0], family.trim())}
+              />
+              <IconButton size="sm" icon="close" label={`Remove ${font()[0]}`} onPress={() => write(named().filter((_, other) => other !== index()))} />
+            </View>
+          )}
+        </Each>
+        <Button size="sm" icon="plus" class="self-start" onPress={() => write([...named(), [free("letter"), "serif"]])}>Add a font</Button>
       </View>
     </Section>
   );

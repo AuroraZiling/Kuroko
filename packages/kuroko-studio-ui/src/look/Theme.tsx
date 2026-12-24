@@ -26,7 +26,7 @@ import {
   Tabs,
 } from "../ui";
 import { colorsOf, hardToRead } from "./colors";
-import { Edges, InterfaceSounds, ReaderFonts } from "./Words";
+import { Edges, InterfaceSounds, ReaderFonts, ScriptFonts } from "./Words";
 
 const PRESETS = StudioProject.presets() as ThemeInfo[];
 const TITLES: { [preset: string]: string } = {
@@ -61,6 +61,8 @@ const VALUES = {
   dialogue_position: { path: ["dialogue", "position"], title: "Place" },
   dialogue_width_px: { path: ["dialogue", "width_px"], title: "Width" },
   dialogue_lines: { path: ["dialogue", "lines"], title: "Lines" },
+  face_side: { path: ["dialogue", "face", "side"], title: "Side of the face" },
+  face_size_px: { path: ["dialogue", "face", "size_px"], title: "Size of the face" },
   menu_background: { path: ["menu", "background"], title: "Background" },
   menu_foreground: { path: ["menu", "foreground"], title: "Text" },
   menu_card: { path: ["menu", "card"], title: "Panels" },
@@ -85,6 +87,10 @@ const HEIGHTS = [
   { value: "center", label: "Middle" },
   { value: "bottom", label: "Bottom" },
 ] as const;
+const SIDES = [
+  { value: "left", label: "Left" },
+  { value: "right", label: "Right" },
+] as const;
 type Color = "accent" | "dialogue_bg" | "dialogue_text" | "nameplate_bg";
 
 /** What a value is called among all of them. */
@@ -108,10 +114,8 @@ export function Theme(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Elem
   const preset = () => PRESETS.find(({ preset }) => preset === look().preset) ?? PRESETS[0]!;
   const set = (name: Name, value: Json) => studio.setTheme(VALUES[name].path, value);
   /** What `theme.json` says itself. */
-  const given = (name: Name): unknown => {
-    const [part, key] = VALUES[name].path;
-    return (theme()[part] as { [key: string]: unknown } | undefined)?.[key];
-  };
+  const given = (name: Name): unknown =>
+    VALUES[name].path.reduce<unknown>((value, key) => (value as { [key: string]: unknown } | undefined)?.[key], theme());
   /** Shows a value before it is chosen. */
   const trial = (change: Partial<ThemeInfo>) => wear({ ...look(), ...change });
   const own = (name: Name) => {
@@ -329,6 +333,30 @@ export function Theme(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Elem
             />,
             "It has room for as many, and grows with more.",
           )}
+          {row(
+            "face_side",
+            <View class="flex-row">
+              <Tabs
+                label="Side of the face"
+                items={SIDES}
+                value={look().face_side}
+                onChange={(value) => set("face_side", value)}
+              />
+            </View>,
+            "Of who speaks, for characters whose card has a face.",
+          )}
+          {row(
+            "face_size_px",
+            <Slider
+              label="Size of the face"
+              min={32}
+              max={480}
+              step={4}
+              format={(value) => `${value} pt`}
+              value={look().face_size_px}
+              onChange={(value) => set("face_size_px", value)}
+            />,
+          )}
         </View>
       </Section>
       <Section title="Pictures for boxes" hint="Drawn by your artist, in place of the plain ones. The corners keep their shape while the rest is stretched.">
@@ -374,6 +402,7 @@ export function Theme(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Elem
         </View>
       </Section>
       <Edges studio={studio} ink={textOn(look().dialogue_text)} />
+      <ScriptFonts studio={studio} fonts={fonts()} />
       <ReaderFonts studio={studio} fonts={fonts()} />
       <InterfaceSounds studio={studio} />
     </Sheet>

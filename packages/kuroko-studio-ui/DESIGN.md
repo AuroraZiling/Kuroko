@@ -62,6 +62,10 @@ or onto the stage the same way: it is dragged there, or pressed, which puts it i
 - **Somebody's page** shows one of their faces at full height, and all of them beside it. With outfits or poses it shows
   those of one at a time, chosen above them, and a file that is dropped is for the chosen one. The page steps aside for the
   script while a face is dragged out of it. The script stays when it was dropped there.
+- **Their face beside the words** is cut out of the picture with three sliders, next to the cut itself, or it is files of
+  their own. The stage shows it at once in the dialogue box.
+- **The glossary** stands under the notes, as pages of the same kind: both are written to be looked up. A note is for the
+  writer and an entry is for the player, so each has its own heading and its own button.
 - **Files** from the computer are dropped on the group they belong to; texts on the notes, as pages.
 
 ## The script
@@ -74,8 +78,16 @@ What is read stands on the page in the size of a book; what is staged stands bes
   red one that something is not right. What is written in the file shows in a tooltip.
 - **What leads the story is a sentence**, on a line of its own: "If affection.rin is at least 2", "Goes on at “The Hill
   at Dusk”". Lines that are there only sometimes stand in from the margin, beside a line that shows how far that goes.
-- **Choices.** An option is its words, and below them where it leads, what it changes and when it is there.
-- **Marks inside a line.** What is read there (a name, a reading) has a ground; a pause or a sound has none.
+  A part that is called says that the story comes back: "Plays “The weather”, and comes back". Its sign is the one that
+  the story map has for the same way.
+- **Choices.** An option is its words, and below them where it leads, what it changes, when it is there, and whether it is
+  taken when the time is over. The time belongs to the whole choice; its field is in the details of every option, since an
+  option is what one can choose.
+- **Directives of the game's own** are chips and forms as all others, under the name the game gave them. They are defined
+  in `directives.yaml`, in the writer's own editor: Studio shows what they do and takes in every change.
+- **Marks inside a line.** What is read there (a name, a reading, a word of the glossary) has a ground; a pause or a sound
+  has none. Bold and slanted words look it. The bar over selected words offers a font once the theme names one, and an
+  explanation once there is a glossary, so that it stays short.
 - **One form.** What is chosen has its form in the details below the stage, and only there. Without the stage it opens
   beside the chip. A condition is made of a variable, how it is compared and with what. What cannot be said that way is
   written as text, and stays as it was written.
@@ -121,6 +133,8 @@ It has three pages, and each shows what it changes as players see it.
 - **The edge of the words** is for a game without a box. An outline is a slider that starts at none, and a shadow is one of
   three. Their colors show once there is something to color, and start as what can be told from the text. With an outline
   the hint about text that is hard to read goes away.
+- **Fonts for single words** are pairs of a name and a font. The script says the name, so that a font can be exchanged in one
+  place.
 - **Fonts for the player** are switches, one for each font but the game's own. **Sounds of the menus** are chosen like
   pictures and say "Silent" until then.
 - **Menus** have a small page beside their colors, since the stage never shows one. Until a color is set it shows what
@@ -178,6 +192,7 @@ read (45 %). What a card is called for a screen reader is the same at every zoom
 | Triangle in `warning` | Nothing leads here (then the edge is dashed too), or the story just stops |
 | Triangle in `destructive` | A label it leads to is missing |
 | Braces before the words | Only if something is true; a line that needs it always is dashed |
+| A round arrow before the words | The part is called: the story comes back from it |
 
 A double click or Enter opens a part in the script. Its menu does too, plays the game from there, and leads on to the
 parts after it. Where cards were put by hand is kept in `.cache/flow-layout.json`. The script knows nothing of it.
@@ -303,6 +318,7 @@ file's last version stays in `.cache/recovered`.
 | Ctrl+Shift+M | Problems and missing files |
 | Ctrl+K | Find a line, a label, a character, a page |
 | Ctrl+S | Save everything |
+| Ctrl+B, Ctrl+I while words of a line are selected | Bold, slanted |
 | F5, Shift+F5 | Play from the title, from the line at the caret |
 | Shift+F5 in the game | Back to Studio. Every other key is the game's |
 | Tab, Shift+Tab in the script | Who says the line: first whoever is likely to, then the others, then nobody |

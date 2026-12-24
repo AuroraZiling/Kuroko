@@ -3,20 +3,22 @@ import { Button as Base } from "nsh/base";
 
 import { pickText } from "../files";
 import { FileDrop } from "../library/Files";
-import type { LorePage } from "../native/types";
+import type { GlossaryPage, LorePage } from "../native/types";
 import { ListHeading } from "../shell/ListHeading";
 import type { Studio } from "../studio";
 import { ContextMenu, IconButton, RING, TextInput } from "../ui";
 
-/** The writer's notes: pages in Markdown. */
+const QUIET = "px-2 text-note text-pretty text-faint";
+
+/** The writer's notes, and the words that the game explains to its players: pages in Markdown. */
 export function NoteList(props: { studio: Studio }): JSX.Element {
   const { studio } = props;
   const query = signal("");
   const pages = () => studio.snapshot().lore;
-  const found = () => {
-    const words = query().trim().toLowerCase();
-    return pages().filter(({ title, tags, excerpt }) => [title, ...tags, excerpt].join(" ").toLowerCase().includes(words));
-  };
+  const terms = () => studio.snapshot().glossary;
+  const has = (...texts: string[]) => texts.join(" ").toLowerCase().includes(query().trim().toLowerCase());
+  const found = () => pages().filter(({ title, tags, excerpt }) => has(title, ...tags, excerpt));
+  const explained = () => terms().filter(({ title, key, excerpt }) => has(title, key, excerpt));
   const bring = async () => {
     const file = await pickText();
     if (file !== null) studio.importPages([file]);
@@ -27,33 +29,46 @@ export function NoteList(props: { studio: Studio }): JSX.Element {
         <IconButton icon="export" size="sm" label="Take in a text file" onPress={() => void bring()} />
         <IconButton icon="plus" size="sm" label="New page" onPress={() => studio.making.set("page")} />
       </ListHeading>
-      <If
-        when={pages().length > 0}
-        else={<Text class="px-4 text-note text-pretty text-faint">Pages are here. Texts you have already can be dropped on this list: .md and .txt.</Text>}
-      >
+      <If when={pages().length + terms().length > 0}>
         <View class="gap-2 px-3 pb-2">
           <TextInput label="Find a page" icon="search" placeholder="Find" value={query()} onInput={query.set} />
-          <If when={found().length === 0}>
+          <If when={found().length + explained().length === 0}>
             <Text class="px-1 text-note text-faint">Nothing is called that.</Text>
           </If>
         </View>
-        <Scroll class="flex-1">
-          <View class="gap-1 px-2 pb-6">
-            <Each of={found()} key={(page) => page.file}>
-              {(page) => <Entry studio={studio} page={page()} />}
-            </Each>
-          </View>
-        </Scroll>
       </If>
+      <Scroll class="flex-1">
+        <View class="gap-1 px-2 pb-6">
+          <If when={pages().length === 0}>
+            <Text class={QUIET}>Pages are here. Texts you have already can be dropped on this list: .md and .txt.</Text>
+          </If>
+          <Each of={found()} key={(page) => page.file}>
+            {(page) => <Entry studio={studio} page={page()} />}
+          </Each>
+          <View class="mt-4 flex-row items-center gap-1 border-t border-border pt-2 pl-2">
+            <Text role="header" class="flex-1 text-note font-semibold text-muted-foreground">Glossary</Text>
+            <IconButton icon="plus" size="sm" label="New glossary entry" onPress={() => studio.making.set("entry")} />
+          </View>
+          <If when={terms().length === 0}>
+            <Text class={QUIET}>Words that players can press to read what they mean. In the script, a curly bracket or “Explain” puts them in.</Text>
+          </If>
+          <Each of={explained()} key={(term) => term.file}>
+            {(term) => (
+              <Entry studio={studio} page={term()} />
+            )}
+          </Each>
+        </View>
+      </Scroll>
     </FileDrop>
   );
 }
 
-function Entry(props: { studio: Studio; page: LorePage }): JSX.Element {
+function Entry(props: { studio: Studio; page: LorePage | GlossaryPage }): JSX.Element {
   const { studio } = props;
   const chosen = () => studio.page() === props.page.file;
   const unsaved = () => studio.snapshot().unsaved.includes(props.page.file);
   const open = () => studio.page.set(props.page.file);
+  const tags = () => ("tags" in props.page ? props.page.tags : []);
   return (
     <ContextMenu
       commands={[
@@ -75,8 +90,8 @@ function Entry(props: { studio: Studio; page: LorePage }): JSX.Element {
           </If>
         </View>
         <Text class="line-clamp-2 text-note text-muted-foreground">{props.page.excerpt || "Nothing in it yet"}</Text>
-        <If when={props.page.tags.length > 0}>
-          <Text class="truncate text-note text-faint">{props.page.tags.join(" · ")}</Text>
+        <If when={tags().length > 0}>
+          <Text class="truncate text-note text-faint">{tags().join(" · ")}</Text>
         </If>
       </Base>
     </ContextMenu>

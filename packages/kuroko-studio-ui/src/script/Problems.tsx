@@ -2,7 +2,7 @@ import { type JSX, List, Text, View } from "nsh";
 import { Button as Base } from "nsh/base";
 
 import { pickAsset } from "../files";
-import type { Problem } from "../native/types";
+import type { AssetKind, Problem } from "../native/types";
 import type { Studio } from "../studio";
 import { Button, Empty, Icon, IconButton, RING } from "../ui";
 
@@ -13,6 +13,7 @@ const KINDS: Record<string, string> = {
   bg: "Background",
   cg: "Event picture",
   sprite: "Character",
+  face: "Face",
   mask: "Mask",
   video: "Video",
   bgm: "Music",
@@ -20,6 +21,9 @@ const KINDS: Record<string, string> = {
   se: "Sound",
   voice: "Voice",
 };
+
+/** Pictures of a character are taken in on their card. */
+const ofSomebody = (kind: AssetKind) => kind === "sprite" || kind === "face";
 
 /** The code of a file that is not there: those have a list of their own. */
 const MISSING = "KRK-W001";
@@ -115,7 +119,7 @@ export function Unresolved(props: { studio: Studio }): JSX.Element {
                 {asset().uses === 1 ? "once" : `${asset().uses} times`}
               </Text>
             </Base>
-            <If when={asset().kind !== "sprite"} else={<View class="w-7" />}>
+            <If when={!ofSomebody(asset().kind)} else={<View class="w-7" />}>
               <IconButton
                 size="sm"
                 icon="export"

@@ -6,7 +6,7 @@ import type { IconName } from "../ui";
 import { layersOf, usualFace } from "../library/faces";
 import { fits, spaced } from "../library/items";
 import { conditionWords, unquoted } from "./conditions";
-import { directiveIcon, directiveName, readCard } from "./directives";
+import { calledLabel, directiveTitle, readCard, sourceIcon } from "./directives";
 
 export interface Glance {
   icon: IconName;
@@ -36,7 +36,7 @@ export function labelTitle(studio: Studio, target: string): { title: string; kno
   return { title: label?.title ?? spaced(id), known: label !== undefined };
 }
 
-/** What a `@set` does: `affection.rin +2`. */
+/** What a `@set` or a `@local` does: `affection.rin +2`. */
 function change(value: (key: string) => string): string {
   const [name, op, to] = [value("var"), value("op"), value("value")];
   if (op === "+=") return `${name} +${to}`;
@@ -90,8 +90,14 @@ function wordsOf(studio: Studio, card: Card): string {
     case "wait":
       return `wait ${value("duration")}`;
     case "set":
+    case "local":
       return change(value);
+    case "random":
+      return `${value("var")}: ${value("low")} to ${value("high")}, by chance`;
+    case "return":
+      return value("value") ? `back with ${value("value")}` : "back";
     case "call": {
+      if (value("target").includes("#")) return labelTitle(studio, value("target")).title;
       const target = value("target").replace(/^\w+:/, "");
       return value("bind") ? `${target} → ${value("bind")}` : target;
     }
@@ -103,8 +109,10 @@ function wordsOf(studio: Studio, card: Card): string {
     case "elif":
       return conditionWords(value("condition"));
     default: {
+      const given = card.fields.filter((field) => field.kind === "param" && field.value !== null);
+      if (given.length > 0) return `${directiveTitle(card.name)}: ${given.map((field) => spaced(field.value!)).join(", ")}`;
       const main = card.fields.find((field) => field.required && field.value !== null);
-      return main ? spaced(main.value!) : "";
+      return main ? spaced(main.value!) : directiveTitle(card.name);
     }
   }
 }
@@ -116,10 +124,10 @@ function assetOf(card: Card): { kind: AssetKind; key: string } | null {
 }
 
 export function glance(studio: Studio, source: string): Glance {
-  const icon = directiveIcon(directiveName(source));
+  const icon = sourceIcon(source);
   const card = readCard(source);
   if (typeof card === "string") return { icon, words: source.trim() || "@", wrong: true };
-  const words = wordsOf(studio, card) || directiveName(source);
+  const words = wordsOf(studio, card) || directiveTitle(card.name);
   if (card.name === "show") {
     const value = (key: string) => card.fields.find((field) => field.key === key)?.value ?? "";
     const who = characterOf(studio, value("character"));
@@ -134,7 +142,8 @@ export function glance(studio: Studio, source: string): Glance {
   }
   const asset = assetOf(card);
   if (asset === null) {
-    const lost = card.name === "jump" && !labelTitle(studio, card.fields[0]!.value ?? "").known;
+    const label = card.name === "jump" ? (card.fields[0]!.value ?? "") : calledLabel(source);
+    const lost = label !== null && !labelTitle(studio, label).known;
     return { icon, words, wrong: lost };
   }
   const { assets, unresolved } = studio.snapshot();

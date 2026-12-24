@@ -166,6 +166,7 @@ export class Rehearsal {
     });
     this.#native = native;
     this.#revision = this.studio.revision();
+    player.setAway(true);
     this.#player.set(player);
     this.listen(settings().sound && !this.hushed());
     return player;
@@ -202,6 +203,12 @@ export class Rehearsal {
     if (player === null) return;
     this.#led = true;
     go(player);
+    this.#hold(player);
+  }
+
+  /** Whoever writes a choice reads it for as long as they like: its clock runs only where the story does. */
+  #hold(player: Player): void {
+    player.setAway(!player.auto());
   }
 
   /** Whether it goes on by itself. */
@@ -235,6 +242,7 @@ export class Rehearsal {
   #stop(): void {
     const player = this.#player();
     if (player?.auto()) player.toggleAuto();
+    player?.setAway(true);
   }
 
   /** Lets it be heard, or not. The music starts where the story is. */

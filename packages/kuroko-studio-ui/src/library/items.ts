@@ -1,7 +1,6 @@
 // What the lists hold, and what the script says to have it.
 
-import { StudioScript } from "kuroko/studio";
-
+import { setField } from "../native/script";
 import type { AssetKind, Json, Snapshot, VariableDecl } from "../native/types";
 import { directiveName, readCard } from "../script/directives";
 import type { Studio } from "../studio";
@@ -9,7 +8,7 @@ import type { IconName } from "../ui";
 import { layersOf, usualFace } from "./faces";
 
 /** What a file is to the script. */
-export type FileKind = Exclude<AssetKind, "sprite">;
+export type FileKind = Exclude<AssetKind, "sprite" | "face">;
 export type PictureKind = "bg" | "cg" | "prop" | "mask" | "video";
 export type SoundKind = "bgm" | "bgs" | "se" | "voice";
 
@@ -67,7 +66,7 @@ export function sourceOf(studio: Studio, item: Item): string {
     }
     case "mask": {
       const shown = studio.hand.scenery();
-      return StudioScript.setField(`@${shown?.kind ?? "bg"} ${shown?.key ?? "next_place"}`, "transition", following(key));
+      return setField(`@${shown?.kind ?? "bg"} ${shown?.key ?? "next_place"}`, "transition", following(key));
     }
     case "bgs":
       return `@bgs ${key} ${key}`;
@@ -83,7 +82,7 @@ export function inPlaceOf(source: string, item: Item): string | null {
   if (typeof card === "string") return null;
   const value = (key: string) => card.fields.find((field) => field.key === key)?.value ?? null;
   const written = (fields: { [key: string]: string | null }) =>
-    Object.entries(fields).reduce((text, [key, to]) => (value(key) === to ? text : StudioScript.setField(text, key, to)), source);
+    Object.entries(fields).reduce((text, [key, to]) => (value(key) === to ? text : setField(text, key, to)), source);
   switch (item.kind) {
     case "character": {
       if (name !== "show") return null;
@@ -100,7 +99,7 @@ export function inPlaceOf(source: string, item: Item): string | null {
       if (name !== "bg" && name !== "cg") return null;
       // The words were about the other picture.
       if (name === item.kind) return written({ key: item.key, description: null });
-      return StudioScript.setField(`@${item.kind} ${item.key}`, "transition", value("transition"));
+      return setField(`@${item.kind} ${item.key}`, "transition", value("transition"));
     case "prop":
       return name === "prop" ? written({ key: item.key, description: null }) : null;
     case "bgs":

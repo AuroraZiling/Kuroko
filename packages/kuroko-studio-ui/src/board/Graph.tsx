@@ -41,7 +41,15 @@ const NUDGE = 8;
 /** What a way says: the words of its option, else what has to be true. */
 function wordsOf(way: Way): string | null {
   if (way.option !== null) return way.option;
-  return way.conditions.length > 0 ? `if ${way.conditions.join(" and ")}` : null;
+  const condition = way.conditions.length > 0 ? `if ${way.conditions.join(" and ")}` : null;
+  return way.kind === "call" ? ["and back", condition].filter(Boolean).join(", ") : condition;
+}
+
+/** What else is to know about a way than its words. */
+function moreOf(way: Way): string {
+  const conditions = way.conditions.join(" and ");
+  const known = way.option !== null;
+  return [known && way.kind === "call" && "and back", known && conditions && `if ${conditions}`].filter(Boolean).join(", ");
 }
 
 export interface GraphRef {
@@ -411,7 +419,7 @@ function Words(props: WordsProps): JSX.Element {
               <View
                 focusable
                 role="button"
-                accessibilityLabel={`${wordsOf(way())}${way().option !== null && conditions() ? `, if ${conditions()}` : ""}, leads to ${props.link.to.title}`}
+                accessibilityLabel={[wordsOf(way()), moreOf(way()), `leads to ${props.link.to.title}`].filter(Boolean).join(", ")}
                 accessibilityHint="Enter opens its line in the script"
                 onFocus={props.onChoose}
                 onPress={({ clickCount }) => (clickCount === 1 ? props.onChoose() : props.onOpen(way()))}
@@ -420,8 +428,11 @@ function Words(props: WordsProps): JSX.Element {
                 <If when={conditions() !== ""}>
                   <Icon name="variable" size="sm" class="tint-accent" />
                 </If>
+                <If when={way().kind === "call"}>
+                  <Icon name="restart" size="sm" class="tint-faint" />
+                </If>
                 <Text class="line-clamp-2 shrink text-note text-muted-foreground">{wordsOf(way())}</Text>
-                <Tooltip label={way().option !== null && conditions() ? `${way().option}, only if ${conditions()}` : (wordsOf(way()) ?? "")} />
+                <Tooltip label={[wordsOf(way()), moreOf(way())].filter(Boolean).join(", ")} />
               </View>
             );
           }}

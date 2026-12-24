@@ -1,11 +1,35 @@
-// Scenes as the visual editor's documents, and back.
+// Scenes as the visual editor's documents, directives as forms, and back. Every call takes the directives that the
+// open game brings itself along, without which their lines could not be read.
 
+import { type Accessor, type Signal, signal } from "nsh";
 import { StudioScript } from "kuroko/studio";
 
-import type { DocNode, Placed } from "./types";
+import type { Card, DocNode, Json, OwnDirective, Placed } from "./types";
+
+const known: Signal<readonly OwnDirective[]> = signal<readonly OwnDirective[]>([]);
+
+/** The directives of the open game's own. */
+export const ownDirectives: Accessor<readonly OwnDirective[]> = known;
+
+/** Takes those of a game that was opened or changed. */
+export function takeDirectives(directives: readonly OwnDirective[]): void {
+  if (JSON.stringify(directives) !== JSON.stringify(known())) known.set(directives);
+}
+
+const own = () => known() as unknown as Json;
 
 /** A scene as a document. */
-export const readScene = (source: string) => StudioScript.read(source) as Placed;
+export const readScene = (source: string) => StudioScript.read(source, own()) as Placed;
 
 /** The scene `source` with the document `doc` in it. What did not change stays as it is written. */
-export const mergeScene = (source: string, doc: DocNode) => StudioScript.merge(source, doc) as Placed & { text: string };
+export const mergeScene = (source: string, doc: DocNode) =>
+  StudioScript.merge(source, doc, own()) as Placed & { text: string };
+
+/** The form of a directive. Throws what is wrong with it. */
+export const cardOf = (source: string) => StudioScript.card(source, own()) as unknown as Card;
+
+/** The directive with another value, or without one. Throws when it does not go there. */
+export const setField = (source: string, key: string, value: string | null) => StudioScript.setField(source, key, value, own());
+
+/** The directives that an option or a `{do: ...}` runs, one by one. */
+export const actionsOf = (source: string): readonly string[] => (source === "" ? [] : StudioScript.actions(source, own()));

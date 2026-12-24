@@ -3,21 +3,21 @@
 
 import { cleanup, computed, type JSX, type Signal, signal, Text, untracked, View } from "nsh";
 import { Button as Base, type RichNodeViewProps } from "nsh/base";
-import { StudioScript } from "kuroko/studio";
 
+import { actionsOf } from "../native/script";
 import type { Json } from "../native/types";
 import type { Studio } from "../studio";
-import { ContextMenu, Field, Icon, type IconName, Popover, RING, TextInput, Tooltip } from "../ui";
+import { ContextMenu, Field, Icon, type IconName, Popover, RING, Select, TextInput, Tooltip } from "../ui";
 import { Actions, LINE_ACTIONS } from "./Actions";
 import { ChipRow, Fact } from "./Chips";
 import { commandsOf } from "./commands";
 import { conditionWords } from "./conditions";
-import { directiveIcon, directiveName, inRow, wordsOf } from "./directives";
+import { directiveName, inRow, LEADS, readCard, sourceIcon, wordsOf } from "./directives";
 import { FormBeside } from "./FormBeside";
 import { characterOf, glance, labelTitle } from "./glance";
 import { headerValue } from "./header";
 import type { Views, Visual } from "./visual";
-import { readTag } from "./visual";
+import { readTag, termTag } from "./visual";
 
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
 
@@ -80,8 +80,13 @@ function Lead(props: { visual: Visual; host: RichNodeViewProps; source: string }
   const name = () => directiveName(props.source);
   const branch = () => ["if", "elif", "else", "endif"].includes(name());
   const look = computed(() => glance(visual.studio, props.source));
+  /** What the label gives back that is called here goes there. */
+  const kept = () => {
+    const card = readCard(props.source);
+    return typeof card === "string" ? null : (card.fields.find(({ key }) => key === "bind")?.value ?? null);
+  };
   const said = () => {
-    if (look().wrong && name() !== "jump") return look().words;
+    if (look().wrong && !["jump", "call"].includes(name())) return look().words;
     switch (name()) {
       case "if":
         return `If ${look().words}`;
@@ -93,10 +98,14 @@ function Lead(props: { visual: Visual; host: RichNodeViewProps; source: string }
         return "End";
       case "jump":
         return look().wrong ? `Goes on at “${look().words}”, which is not there` : `Goes on at “${look().words}”`;
+      case "call": {
+        if (look().wrong) return `Plays “${look().words}”, which is not there`;
+        return `Plays “${look().words}”, and comes back${kept() === null ? "" : ` with ${kept()}`}`;
+      }
       case "ending":
         return `Ending: ${look().words}`;
       default:
-        return "Back to the title screen";
+        return `Goes ${look().words}${look().words === "back" ? ": to the call, or to the title screen" : ""}`;
     }
   };
   const at = () => host.getPos() ?? null;
@@ -117,7 +126,7 @@ function Lead(props: { visual: Visual; host: RichNodeViewProps; source: string }
         >
           <If when={name() !== "endif"}>
             <Icon
-              name={directiveIcon(name())}
+              name={sourceIcon(props.source)}
               size="sm"
               class={look().wrong ? "tint-destructive" : name() === "ending" ? "tint-success" : selected() ? "tint-accent" : "tint-muted-foreground"}
             />
@@ -183,18 +192,20 @@ function labelView(visual: Visual) {
 function effectView(visual: Visual) {
   return (props: RichNodeViewProps): JSX.Element => {
     const attrs = () => props.node.attrs as { [name: string]: Json };
-    const actions = () => (text(attrs()["actions"]) ? StudioScript.actions(text(attrs()["actions"])) : []);
-    const jump = () => actions().find((action) => directiveName(action) === "jump");
-    const others = () => actions().filter((action) => directiveName(action) !== "jump");
+    const actions = () => actionsOf(text(attrs()["actions"]));
+    const others = () => actions().filter((action) => !LEADS.includes(directiveName(action)));
     const target = () => {
-      const to = jump();
-      return to === undefined ? null : labelTitle(visual.studio, to.replace(/^@jump\s*/, ""));
+      const to = actions().find((action) => LEADS.includes(directiveName(action)));
+      if (to === undefined) return null;
+      if (directiveName(to) === "return") return { title: `goes ${glance(visual.studio, to).words}`, known: true };
+      return labelTitle(visual.studio, to.replace(/^@jump\s*/, ""));
     };
     const leads = () => {
       const to = target();
       if (to === null) return "goes on below";
       return to.known ? to.title : `“${to.title}” is not there`;
     };
+    const taken = () => visual.takenAfter(props.getPos() ?? null);
     const conditions = () =>
       [
         { key: "condition", words: "only if" },
@@ -202,10 +213,11 @@ function effectView(visual: Visual) {
       ].filter(({ key }) => text(attrs()[key]) !== "");
     const said = () =>
       [
-        target() === null ? leads() : `leads to ${leads()}`,
+        target() === null || leads().startsWith("goes ") ? leads() : `leads to ${leads()}`,
+        taken() !== null && `taken after ${taken()}`,
         ...others().map((action) => glance(visual.studio, action).words),
         ...conditions().map(({ key, words }) => `${words} ${conditionWords(text(attrs()[key]))}`),
-      ].join(", ");
+      ].filter(Boolean).join(", ");
     const at = () => props.getPos();
     return (
       <View class="flex-row items-start gap-1">
@@ -236,6 +248,15 @@ function effectView(visual: Visual) {
                 {leads()}
               </Text>
             </View>
+            <If when={taken()}>
+              {(time) => (
+                <View class="h-6 flex-row items-center gap-1.5 rounded-(--radius-control) bg-muted px-2">
+                  <Icon name="clock" size="sm" class="tint-faint" />
+                  <Text class="text-note text-muted-foreground">{`taken after ${time()}`}</Text>
+                  <Tooltip label="Unless the player chooses before" />
+                </View>
+              )}
+            </If>
             <Each of={others()} key={(_, index) => index}>
               {(action) => <Fact studio={visual.studio} source={action()} />}
             </Each>
@@ -307,6 +328,7 @@ const TAG_ICONS: [RegExp, IconName][] = [
   [/^\{w/, "clock"],
   [/^\{nw/, "next"],
   [/^\{do/, "effect"],
+  [/^\{term:/, "book"],
   [/^<!--/, "comment"],
 ];
 
@@ -315,10 +337,40 @@ function tagText(studio: Studio, source: string): string {
   if (inside === "w") return "press";
   if (inside === "nw") return "goes on";
   if (inside.startsWith("w=")) return `${inside.slice(2)}s`;
-  if (inside.startsWith("do:")) return StudioScript.actions(inside.slice(3).trim()).map((action) => glance(studio, action).words).join(", ");
+  if (inside.startsWith("do:")) return actionsOf(inside.slice(3).trim()).map((action) => glance(studio, action).words).join(", ");
+  if (inside.startsWith("term:")) return termOf(source).words;
   if (inside.startsWith("ruby:")) return inside.slice(5).replace("|", " · ");
   if (source.startsWith("<!--")) return source.slice(4, -3).trim();
   return inside;
+}
+
+/** What a `{term:key|words}` says. */
+function termOf(source: string): { key: string; words: string } {
+  const [key = "", ...words] = source.replace(/^\{term:|\}$/g, "").split("|");
+  return { key, words: words.join("|") || key };
+}
+
+/** Words that the glossary explains: which ones, and with what. */
+function TermForm(props: { studio: Studio; source: string; problem: string | null; onChange: (source: string) => void }): JSX.Element {
+  const { studio } = props;
+  const term = () => termOf(props.source);
+  const entry = () => studio.snapshot().glossary.find(({ key }) => key === term().key);
+  return (
+    <>
+      <Field label="Words" problem={props.problem}>
+        <TextInput label="Words" value={term().words} onChange={(words) => props.onChange(termTag(term().key, words.trim()))} />
+      </Field>
+      <Field label="Explained by" hint={entry()?.excerpt || undefined} problem={entry() ? null : "The glossary has no such entry"}>
+        <Select
+          label="Explained by"
+          searchable
+          options={studio.snapshot().glossary.map(({ key, title }) => ({ value: key, title }))}
+          value={term().key}
+          onChange={(key) => key !== null && props.onChange(termTag(key, term().words))}
+        />
+      </Field>
+    </>
+  );
 }
 
 function tagView(visual: Visual) {
@@ -332,8 +384,9 @@ function tagView(visual: Visual) {
       if (known) props.updateAttributes({ source: next.trim() });
     };
     const staged = untracked(source).startsWith("{do:");
+    const explained = untracked(source).startsWith("{term:");
     // What is read has a ground, like a word; what only happens there is as light as a note in the margin.
-    const ground = () => (props.selected ? "bg-accent/20 px-1.5" : /^\{(\{|ruby:)/.test(source()) ? "bg-muted px-1.5 hover:bg-press" : "px-0.5 hover:bg-hover");
+    const ground = () => (props.selected ? "bg-accent/20 px-1.5" : /^\{(\{|ruby:|term:)/.test(source()) ? "bg-muted px-1.5 hover:bg-press" : "px-0.5 hover:bg-hover");
     return (
       <TagForm
         visual={visual}
@@ -350,14 +403,15 @@ function tagView(visual: Visual) {
           </>
         }
       >
-        <If
-          when={staged}
-          else={
-            <Field label="Tag" problem={problem()}>
-              <TextInput label="Tag" mono value={source()} onChange={write} />
-            </Field>
-          }
-        >
+        <If when={explained}>
+          <TermForm studio={visual.studio} source={source()} problem={problem()} onChange={write} />
+        </If>
+        <If when={!staged && !explained}>
+          <Field label="Tag" problem={problem()}>
+            <TextInput label="Tag" mono value={source()} onChange={write} />
+          </Field>
+        </If>
+        <If when={staged}>
           <Actions
             studio={visual.studio}
             source={source().replace(/^\{do:\s*|\}$/g, "")}

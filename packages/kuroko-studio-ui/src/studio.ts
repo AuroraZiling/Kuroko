@@ -6,6 +6,7 @@ import { urlOf } from "./files";
 import type { Dress } from "./library/faces";
 import { Hand } from "./library/hand";
 import { Listener } from "./library/listener";
+import { takeDirectives } from "./native/script";
 import type { AssetKind, Changes, CharacterCard, Flow, Found, Json, Position, Saved, SceneInfo, Snapshot } from "./native/types";
 import { complain, focusNext, say } from "./ui";
 
@@ -18,7 +19,7 @@ export type LookPart = "theme" | "title" | "screen";
 /** What is wrong with the game, and the files it lacks. */
 export type ChecksPart = "problems" | "missing";
 /** What is made in a dialog of its own. */
-export type Made = "scene" | "character" | "page";
+export type Made = "scene" | "character" | "page" | "entry";
 export type ScriptMode = "visual" | "source";
 
 /** The sections that are used with the script: it stays beside their lists. */
@@ -94,12 +95,13 @@ export class Studio {
   constructor(project: StudioProject) {
     this.project = project;
     const snapshot = project.snapshot() as unknown as Snapshot;
+    takeDirectives(snapshot.directives);
     this.#snapshot = signal(snapshot);
     this.listener = new Listener(snapshot.folder);
     const { scenes, characters, lore } = snapshot;
     this.scene = signal((scenes.find((scene) => scene.entry) ?? scenes[0])?.file ?? null);
     this.person = signal(characters[0]?.id ?? null);
-    this.page = signal(lore[0]?.file ?? null);
+    this.page = signal([...lore, ...snapshot.glossary][0]?.file ?? null);
     const restored = project.restored();
     if (restored.length > 0) {
       say({ title: "Unsaved edits are back", detail: `Studio ended before they were saved: ${restored.join(", ")}` });
@@ -278,12 +280,14 @@ export class Studio {
     if (this.#closed) return;
     const snapshot = this.project.snapshot() as unknown as Snapshot;
     batch(() => {
+      takeDirectives(snapshot.directives);
       this.#snapshot.set(snapshot);
       this.#revision.update((revision) => revision + 1);
-      const { scenes, characters, lore } = snapshot;
+      const { scenes, characters } = snapshot;
+      const pages = [...snapshot.lore, ...snapshot.glossary];
       if (!scenes.some((scene) => scene.file === this.scene())) this.scene.set(scenes[0]?.file ?? null);
       if (!characters.some((character) => character.id === this.person())) this.person.set(characters[0]?.id ?? null);
-      if (!lore.some((page) => page.file === this.page())) this.page.set(lore[0]?.file ?? null);
+      if (!pages.some((page) => page.file === this.page())) this.page.set(pages[0]?.file ?? null);
     });
   }
 
@@ -326,8 +330,17 @@ export class Studio {
   }
 
   addPage(title: string): void {
+    this.#write(() => this.project.addPage(title));
+  }
+
+  /** Adds a word to the glossary, to be explained. */
+  addEntry(title: string): void {
+    this.#write(() => this.project.addEntry(title));
+  }
+
+  #write(add: () => string): void {
     this.#do("The page was not made", () => {
-      const id = this.project.addPage(title);
+      const id = add();
       this.open("notes");
       this.page.set(id);
       // Writing goes on below the title.
@@ -470,14 +483,18 @@ export class Studio {
       say({ title: "Translations are edited outside Studio", detail: `${file}, line ${at.line + 1}` });
       return;
     }
-    const { characters, lore, problems } = this.#snapshot();
+    if (file === "directives.yaml") {
+      say({ title: "The game's own directives are edited outside Studio", detail: `${file}, line ${at.line + 1}` });
+      return;
+    }
+    const { characters, lore, glossary, problems } = this.#snapshot();
     const unread = problems.find((problem) => problem.file === file);
-    if (/^(scenes|characters|world)\//.test(file) && unread && this.project.text(file) === null) {
+    if (/^(scenes|characters|world|glossary)\//.test(file) && unread && this.project.text(file) === null) {
       say({ title: `${file} cannot be shown`, detail: `${unread.message}: ${unread.help ?? "read the file again later"}.` });
       return;
     }
     const character = characters.find((character) => character.file === file);
-    const page = lore.find((page) => page.file === file);
+    const page = [...lore, ...glossary].find((page) => page.file === file);
     batch(() => {
       if (character) {
         this.openPerson(character.id);

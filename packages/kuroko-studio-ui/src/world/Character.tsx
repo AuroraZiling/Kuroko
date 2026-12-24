@@ -5,8 +5,9 @@ import { keyFor } from "../files";
 import { colorsOf } from "../look/colors";
 import type { CharacterCard } from "../native/types";
 import type { Studio } from "../studio";
-import { ColorInput, Field, IconButton, NumberInput, Section, Sheet, Slider, Tabs, TextInput } from "../ui";
+import { ColorInput, Field, IconButton, NumberInput, Section, Sheet, Slider, Switch, Tabs, TextInput } from "../ui";
 import { Expressions, MoreButton } from "./Expressions";
+import { FaceForm } from "./FaceForm";
 
 const COMMAS = /[,，、]/;
 const listed = (names: readonly string[] = []) => names.join(", ");
@@ -55,6 +56,10 @@ export function Character(props: { studio: Studio; character: Accessor<Character
             <TextInput label="Poses" value={listed(character().poses)} placeholder="standing, arms_crossed" onChange={(value) => set(["poses"], names(value))} />
           </Field>
         </View>
+      </Section>
+
+      <Section title="Beside the words" hint="Their face in the dialogue box, while they speak. The look of the game says where, and how large.">
+        <FaceForm studio={studio} character={character} />
       </Section>
 
       <Section title="Profile" hint="Voice, history, secrets. Players never see it.">
@@ -123,6 +128,12 @@ export function Character(props: { studio: Studio; character: Accessor<Character
                 onChange={(value) => set(["voice_gain"], value)}
               />
             </Field>
+            <Switch
+              label="Every line has a voice"
+              hint="The checks then list the lines that are still to be recorded."
+              checked={character().voiced ?? false}
+              onChange={(voiced) => set(["voiced"], voiced ? true : null)}
+            />
           </Section>
         </View>
       </View>

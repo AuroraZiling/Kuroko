@@ -1,25 +1,27 @@
 // The form of what the caret is in, whichever editor it is in.
 
 import { computed, type JSX, signal, Text, View } from "nsh";
-import { StudioScript } from "kuroko/studio";
 
 import { pickAsset } from "../files";
+import { actionsOf } from "../native/script";
 import type { DocNode, Json } from "../native/types";
 import type { Studio } from "../studio";
-import { Button, Field, Icon, IconButton, type IconName, Select, Suggest, TextInput } from "../ui";
-import { Actions } from "./Actions";
+import { Button, Field, Icon, IconButton, type IconName, NumberInput, Select, Suggest, Switch, TextInput } from "../ui";
+import { Actions, OPTION_ACTIONS } from "./Actions";
 import { CardForm, ExpressionSelect } from "./CardForm";
 import { ConditionInput } from "./ConditionInput";
 import { firstTest, writeCondition } from "./conditions";
-import { directiveIcon, directiveName, directiveTitle } from "./directives";
+import { directiveName, directiveTitle, LEADS, sourceIcon } from "./directives";
 import { characterOf } from "./glance";
 import { headerValue, withHeaderValue } from "./header";
 import {
   addBranch,
   change,
   changeOption,
+  fallBackTo,
   hasOtherwise,
   leadToNewPart,
+  limitChoice,
   type Passage,
   passage,
   removeCondition,
@@ -195,7 +197,7 @@ function DirectiveForm(props: FormProps): JSX.Element {
   const name = () => directiveName(source());
   return (
     <>
-      <Title icon={directiveIcon(name())} title={directiveTitle(name())} />
+      <Title icon={sourceIcon(source())} title={directiveTitle(name())} />
       <CardForm studio={props.studio} source={source()} onChange={(next) => change(props.studio, props.at, { source: next })} />
     </>
   );
@@ -243,6 +245,7 @@ function BranchForm(props: FormProps): JSX.Element {
 // Choices
 
 const NEW_PART = "+";
+const BACK = "@return";
 
 function OptionForm(props: FormProps): JSX.Element {
   const { studio } = props;
@@ -253,14 +256,27 @@ function OptionForm(props: FormProps): JSX.Element {
     const parts = (option() && child(option()!, "option_text")?.content) ?? [];
     return parts.map((node) => node.text ?? "").join("");
   };
-  const actions = () => (value("actions") ? StudioScript.actions(value("actions")) : []);
-  const leads = (action: string) => directiveName(action) === "jump";
-  const target = () => actions().find(leads)?.replace(/^@jump\s*/, "") ?? null;
+  const actions = () => actionsOf(value("actions"));
+  const leads = (action: string) => LEADS.includes(directiveName(action));
+  /** What the option does last: where it goes. */
+  const last = () => actions().find(leads) ?? null;
+  const back = () => (last()?.startsWith(BACK) ? last() : null);
+  const target = () => (back() === null ? (last()?.replace(/^@jump\s*/, "") ?? null) : BACK);
   const others = () => actions().filter((action) => !leads(action));
+  const does = (before: string, last: string | null) => set({ actions: [before, last ?? ""].filter(Boolean).join("; ") });
+  /** How many seconds there are to choose. */
+  const limit = () => {
+    const timeout = text(props.at.block.attrs?.["timeout"]);
+    return timeout === "" ? null : Number.parseFloat(timeout);
+  };
+  const taken = () => {
+    const options = props.at.block.content ?? [];
+    return Math.max(0, options.findIndex((other) => other.attrs?.["fallback"] === true)) === props.at.option;
+  };
   const set = (changed: { [name: string]: Json }) => changeOption(studio, props.at, changed);
   const goes = (to: string | null) => {
     if (to === NEW_PART) return leadToNewPart(studio, props.at, words());
-    set({ actions: [...others(), ...(to === null ? [] : [`@jump ${to}`])].join("; ") });
+    does(others().join("; "), to === null || to === BACK ? to : `@jump ${to}`);
   };
   return (
     <>
@@ -273,18 +289,25 @@ function OptionForm(props: FormProps): JSX.Element {
           clearable
           searchable
           placeholder="What comes below"
-          options={[{ value: NEW_PART, title: "A new part" }, ...labelOptions(studio.snapshot(), props.at.file)]}
+          options={[
+            { value: NEW_PART, title: "A new part" },
+            { value: BACK, title: "Back to where this part was called" },
+            ...labelOptions(studio.snapshot(), props.at.file),
+          ]}
           value={target()}
           onChange={goes}
         />
       </Field>
+      <If when={back()}>
+        {(source) => <CardForm studio={studio} source={source()} onChange={(next) => does(others().join("; "), next)} />}
+      </If>
       <Field label="Changes">
         <Actions
           studio={studio}
           source={others().join("; ")}
-          allowed={["set", "call"]}
+          allowed={OPTION_ACTIONS}
           label="Add a change"
-          onChange={(source) => set({ actions: [source, ...(target() === null ? [] : [`@jump ${target()}`])].filter(Boolean).join("; ") })}
+          onChange={(source) => does(source, last())}
         />
       </Field>
       <Field label="Only if">
@@ -304,6 +327,26 @@ function OptionForm(props: FormProps): JSX.Element {
           <TextInput label="Then says" placeholder="why it is off" value={value("hint")} onChange={(hint) => set({ hint: hint.trim() || null })} />
         </Field>
       </If>
+      <View class="gap-3 border-t border-border pt-3" role="group" accessibilityLabel="The whole choice">
+        <Field layout="row" label="Time to choose" hint="Players can turn the clock off in the settings.">
+          <NumberInput
+            label="Time to choose, in seconds"
+            min={0.5}
+            max={600}
+            step={0.5}
+            placeholder="as long as they like"
+            value={limit()}
+            onChange={(seconds) => limitChoice(studio, props.at, seconds)}
+          />
+        </Field>
+        <If when={limit() !== null}>
+          <Switch
+            label="Take this option when the time is over"
+            checked={taken()}
+            onChange={(on) => on && fallBackTo(studio, props.at)}
+          />
+        </If>
+      </View>
     </>
   );
 }

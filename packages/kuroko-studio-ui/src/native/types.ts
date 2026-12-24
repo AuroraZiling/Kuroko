@@ -28,6 +28,9 @@ export interface Snapshot {
   characters: CharacterCard[];
   scenes: SceneInfo[];
   lore: LorePage[];
+  glossary: GlossaryPage[];
+  /** The directives the game brings itself. */
+  directives: OwnDirective[];
   calls: string[];
   assets: AssetFile[];
   /** Where the pictures that were replaced are read from. */
@@ -99,9 +102,15 @@ export interface GameTheme {
     shadow?: NonNullable<ThemeInfo["shadow"]>;
     glow?: NonNullable<ThemeInfo["glow"]>;
     outline?: NonNullable<ThemeInfo["outline"]>;
+    fonts?: { [name: string]: string };
   };
   menu?: MenuColors;
-  dialogue?: { position?: ThemeInfo["dialogue_position"]; width_px?: number; lines?: number };
+  dialogue?: {
+    position?: ThemeInfo["dialogue_position"];
+    width_px?: number;
+    lines?: number;
+    face?: { side?: ThemeInfo["face_side"]; size_px?: number };
+  };
   boxes?: Boxes;
   /** The keys of the sounds. */
   sounds?: Partial<Record<InterfaceSound, string>>;
@@ -109,6 +118,13 @@ export interface GameTheme {
 }
 
 export type ExpressionSource = string | { layers: string[] } | { placeholder: string };
+
+/** A square of a sprite: its middle and its size, as parts of the picture. */
+export interface FaceCut {
+  x: number;
+  y: number;
+  size: number;
+}
 
 export interface CharacterCard {
   id: string;
@@ -124,6 +140,10 @@ export interface CharacterCard {
   outfits?: string[];
   poses?: string[];
   expressions: { [key: string]: ExpressionSource };
+  /** The face beside what they say: a path with `{expression}` in it, or a part of the sprite. */
+  face?: string | FaceCut;
+  /** Every line of theirs is to have a voice. */
+  voiced?: boolean;
   file: string;
   /** What each expression is drawn with, in the first outfit and the first pose. */
   sprites: { [key: string]: Sprite };
@@ -213,7 +233,7 @@ export interface Way {
   /** `null` when the script has no such label. */
   to: number | null;
   target: string;
-  kind: "jump" | "choice" | "fallthrough";
+  kind: "jump" | "choice" | "fallthrough" | "call";
   option: string | null;
   conditions: string[];
   line: number;
@@ -229,11 +249,31 @@ export interface LorePage {
   excerpt: string;
 }
 
+/** An entry of the glossary. */
+export interface GlossaryPage {
+  /** What `{term:…}` calls it. */
+  key: string;
+  file: string;
+  title: string;
+  excerpt: string;
+}
+
+/** A directive that a game puts together from others, in its `directives.yaml`. */
+export interface OwnDirective {
+  name: string;
+  description: string;
+  /** What each of its values is where a script leaves it out; `null` for one it has to give. */
+  params: { [name: string]: string | null };
+  lines: string[];
+  example: string;
+}
+
 export type AssetKind =
   | "bg"
   | "cg"
   | "mask"
   | "sprite"
+  | "face"
   | "prop"
   | "bgm"
   | "bgs"
@@ -288,7 +328,7 @@ export interface Saved {
 // `search.rs`
 
 export interface Found {
-  hit: { kind: "line" | "label" | "character" | "lore"; file: string; title: string; excerpt: string };
+  hit: { kind: "line" | "label" | "character" | "lore" | "glossary"; file: string; title: string; excerpt: string };
   at: Position;
 }
 
@@ -298,6 +338,8 @@ export type FieldKind =
   | { kind: "asset"; asset: AssetKind }
   | { kind: "choice" | "animation"; options: string[] }
   | { kind: "number"; min: number; max: number; step: number }
+  /** A value of a directive of the game's own, and what it is without one. */
+  | { kind: "param"; usual: string | null }
   | {
       kind:
         | "character"
@@ -313,6 +355,7 @@ export type FieldKind =
         | "point"
         | "shake"
         | "variable"
+        | "local"
         | "expr"
         | "label"
         | "call"

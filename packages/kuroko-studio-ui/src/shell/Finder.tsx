@@ -11,6 +11,7 @@ const KINDS: Record<Found["hit"]["kind"], { icon: IconName; group: string }> = {
   label: { icon: "label", group: "Labels" },
   character: { icon: "person", group: "Cast" },
   lore: { icon: "book", group: "Notes" },
+  glossary: { icon: "book", group: "Glossary" },
 };
 
 /** Finds words in every scene, card and page. */

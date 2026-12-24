@@ -64,6 +64,7 @@ const FAR_IN_A_PAGE = 1.6;
 const STAGES: [name: string, state: StageState, mean: number, visible: number][] = [
   ["pictures", stage({ characters: two }), 1, 0.01],
   ["camera", stage({ characters: two, camera: { zoom: 1.6, x: -0.12, y: -0.08 } }), 1, 0.01],
+  ["leaning", stage({ characters: two, camera: { zoom: 1, x: 0.05, y: 0, roll: 9 } }), 1.5, 0.015],
   [
     "storyboard",
     stage({

@@ -172,6 +172,10 @@ test("where a bubble stands", () => {
   expect(near(flipped.x, 640 + 0.2 * 648 * 0.5)).toBe(true);
   const close = spotOf(snapshot({ zoom: 2, x: 0.1 }, { id: "rin" }), "rin", [0.5, 0.1], 0.5, STAGE)!;
   expect(near(close.x, 640 - 0.1 * 2 * 1280) && close.head === plain.head * 2).toBe(true);
+  // A camera that leans to the right shows the head further to the left, and nearer for the corners to be filled.
+  const leaning = spotOf(snapshot({ roll: 10 }, { id: "rin" }), "rin", [0.5, 0.1], 0.5, STAGE)!;
+  const [near10, up] = [Math.cos(Math.PI / 18) + (Math.sin(Math.PI / 18) * 16) / 9, 0.9 * 648 - 360];
+  expect(near(leaning.x, 640 - up * near10 * Math.sin(Math.PI / 18)) && near(leaning.y, 360 - up * near10 * Math.cos(Math.PI / 18))).toBe(true);
   expect(spotOf(snapshot({}), "rin", [0.5, 0.1], 0.5, STAGE)).toBe(null);
 
   const at = (x: number, y = 200) => ({ x, y, head: 60 });

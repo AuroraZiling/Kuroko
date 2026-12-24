@@ -124,7 +124,8 @@ function Said(props: SaidProps) {
   };
   const spotOn = (id: string): Spot | null => {
     const state = player.stage();
-    return state && spotOf(state.snapshot, id, card(id)?.bubble ?? [0.5, 0.16], aspect(), stage());
+    const view = player.game().stage.fit_mode === "cover_safe" ? frame() : stage();
+    return state && spotOf(state.snapshot, id, card(id)?.bubble ?? [0.5, 0.16], aspect(), stage(), view);
   };
   const speaker = computed(() => {
     const id = who();

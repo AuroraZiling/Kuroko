@@ -53,6 +53,7 @@ export function Weather(props: WeatherProps) {
         cx.fillRect(0, 0, props.width, props.height);
       }
       cx.translate(props.width / 2, props.height / 2);
+      cx.rotate((-props.lens.roll * Math.PI) / 180);
       cx.scale(props.stage, props.stage);
       if (kind.glow) cx.globalCompositeOperation = "lighter";
       if (pictures.length > 0) pasted(cx, pieces, pictures.map((file) => ({ url: props.url(file), shape: shapes()[file]! })));

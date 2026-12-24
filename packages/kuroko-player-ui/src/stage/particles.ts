@@ -5,13 +5,11 @@
 // there. Lengths are in heights of the stage.
 
 import type { Particles } from "../runtime/protocol";
+import type { CameraPlace } from "./lens";
 import { chance, type Rgb, rgb } from "./play";
 
 /** What the pieces are seen through. */
-export interface Lens {
-  zoom: number;
-  x: number;
-  y: number;
+export interface Lens extends CameraPlace {
   /** The stage's width over its height. */
   aspect: number;
   /** The view against the stage: more than 1 where the stage bleeds. */

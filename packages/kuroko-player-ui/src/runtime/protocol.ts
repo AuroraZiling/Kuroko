@@ -174,7 +174,8 @@ export interface StageSnapshot {
   characters: CharacterSnapshot[];
   /** Drawn as characters are; `z` counts both. Absent when there are none. */
   props?: CharacterSnapshot[];
-  camera: { zoom: number; x: number; y: number };
+  /** `roll` is how far it leans to the right, in degrees; absent where it is upright. */
+  camera: { zoom: number; x: number; y: number; roll?: number };
   /** What repeats on the camera. */
   camera_animation?: AnimationSnapshot;
   effects: { name: string; intensity: number }[];

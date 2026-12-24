@@ -6,6 +6,7 @@ import { motion } from "../theme";
 import { CameraState } from "./Camera";
 import { Effects, filterOf, type How, Strengths } from "./Effects";
 import { BackdropPlaceholder } from "./Placeholder";
+import type { CameraPlace } from "./lens";
 import { type Moment, Pulse } from "./pulse";
 import { Rule } from "./Rule";
 import { TRANSITIONS } from "./shaders";
@@ -77,10 +78,13 @@ export function StageRenderer(props: StageRendererProps) {
   const size = signal({ aspect: 16 / 9, cover: false });
   const particles = () => props.extras?.particles ?? {};
   const effects = new Strengths();
-  const camera = new CameraState();
+  const camera = new CameraState(() => ({ view: frame(), stage: rect() }));
   const pulse = new Pulse(untracked(() => props.paused) ?? false);
   /** For what is drawn anew with each picture. */
-  const weather = signal<{ time: number; zoom: number; x: number; y: number }>({ time: 0, zoom: 1, x: 0, y: 0 });
+  const weather = signal<CameraPlace & { time: number }>({ time: 0, zoom: 1, x: 0, y: 0, roll: 0 });
+
+  const rect = computed(() => stageRect(props.width, props.height, size().aspect));
+  const frame = () => (size().cover ? { x: 0, y: 0, width: props.width, height: props.height } : rect());
 
   const apply = ({ snapshot, cues, instant }: StageState) => {
     const how: How = instant ? "instant" : reduceMotion() ? "calm" : "moving";
@@ -184,9 +188,9 @@ export function StageRenderer(props: StageRendererProps) {
     () => pulse.beat(),
   );
   follow(reduceMotion, () => pulse.beat());
+  // How near a camera goes that leans follows from the room there is.
+  follow(frame, () => pulse.beat());
 
-  const rect = computed(() => stageRect(props.width, props.height, size().aspect));
-  const frame = () => (size().cover ? { x: 0, y: 0, width: props.width, height: props.height } : rect());
   /** How far the backdrop reaches beyond the stage. */
   const bleed = () => (size().cover ? { x: rect().x, y: rect().y } : { x: 0, y: 0 });
   const wide = () => ({ left: -bleed().x, top: -bleed().y, width: rect().width + 2 * bleed().x, height: rect().height + 2 * bleed().y });

@@ -1,6 +1,7 @@
 // Where a bubble stands beside who speaks. All of it is in interface points.
 
 import type { StageSnapshot } from "../runtime/protocol";
+import { Lens, type Size } from "../stage/lens";
 import { SPRITE_HEIGHT } from "../stage/Sprite";
 import type { Rect } from "../stage/StageRenderer";
 
@@ -38,18 +39,28 @@ const within = (to: number, least: number, most: number) => (least > most ? (lea
 
 /**
  * Where the camera shows `point` of the sprite of `who`, from 0 at its left and top to 1. `aspect` is the width of the
- * sprite's picture over its height; `stage` is where the stage lies. `null` for who is not on it.
+ * sprite's picture over its height; `stage` is where the stage lies, and `view` how much around its middle the backdrop
+ * fills. `null` for who is not on it.
  */
-export function spotOf(snapshot: StageSnapshot, who: string, point: readonly [number, number], aspect: number, stage: Rect): Spot | null {
+export function spotOf(
+  snapshot: StageSnapshot,
+  who: string,
+  point: readonly [number, number],
+  aspect: number,
+  stage: Rect,
+  view: Size = stage,
+): Spot | null {
   const sprite = snapshot.characters.find(({ id }) => id === who);
   if (sprite === undefined) return null;
-  const { zoom, x: panX, y: panY } = snapshot.camera;
+  const lens = new Lens(snapshot, stage, view);
   const height = stage.height * SPRITE_HEIGHT * sprite.scale;
   const across = sprite.flip ? 1 - point[0] : point[0];
-  const x = sprite.x * stage.width + (across - sprite.anchor_x) * height * aspect;
-  const y = sprite.y * stage.height + (point[1] - sprite.anchor_y) * height;
-  const seen = (at: number, size: number, pan: number) => size / 2 + (at - size / 2) * zoom - pan * zoom * size;
-  return { x: stage.x + seen(x, stage.width, panX), y: stage.y + seen(y, stage.height, panY), head: height * HEAD * zoom };
+  const seen = lens.seen({
+    x: sprite.x + ((across - sprite.anchor_x) * height * aspect) / stage.width,
+    y: sprite.y + ((point[1] - sprite.anchor_y) * height) / stage.height,
+  });
+  const [left, top] = [stage.x + (stage.width - view.width) / 2, stage.y + (stage.height - view.height) / 2];
+  return { x: left + seen.x, y: top + seen.y, head: height * HEAD * lens.zoom };
 }
 
 /** At which side of the bubble the speaker is, and how wide it may be there. `area` is where bubbles may stand. */

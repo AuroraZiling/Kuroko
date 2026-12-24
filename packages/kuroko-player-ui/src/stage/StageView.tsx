@@ -169,7 +169,9 @@ const VIDEO_MS = 1500;
  * where it is, and everything else above it.
  */
 function Beneath(props: StageViewProps & { src: string; onPlaying: () => void }) {
-  const camera = new CameraState();
+  const { width, height } = untracked(() => stateOf(props)?.snapshot ?? props.player.game().stage);
+  const rect = () => stageRect(props.width, props.height, width / height);
+  const camera = new CameraState(() => ({ view: { width: props.width, height: props.height }, stage: rect() }));
   const effects = new Strengths();
   const pulse = new Pulse(untracked(() => props.paused) ?? false);
   pulse.join((at) => camera.step(at));
@@ -190,13 +192,15 @@ function Beneath(props: StageViewProps & { src: string; onPlaying: () => void })
     () => props.paused ?? false,
     (paused) => pulse.pause(paused),
   );
+  follow(
+    () => [props.width, props.height],
+    () => pulse.beat(),
+  );
   const late = setTimeout(props.onPlaying, VIDEO_MS);
   cleanup(() => {
     pulse.stop();
     clearTimeout(late);
   });
-  const { width, height } = untracked(() => stateOf(props)?.snapshot ?? props.player.game().stage);
-  const rect = () => stageRect(props.width, props.height, width / height);
   return (
     <View
       class="absolute inset-0"

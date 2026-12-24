@@ -8,8 +8,9 @@ use std::{
 use kira::backend::{Backend, Renderer};
 use kuroko_audio::{
     Audio, AudioBusConfig, AudioCommand, AudioEvent, NativeOutput, Op, Output, OutputError,
-    SoundFile, SoundId, SoundSource,
+    SoundFile, SoundId, SoundSource, Tone,
 };
+use kuroko_vm::NextBgm;
 
 use crate::{bgm, voice};
 
@@ -38,6 +39,12 @@ type Native = NativeOutput<Memory>;
 
 /// The left channel of the next `ms` milliseconds.
 fn render(output: &mut Native, ms: usize) -> Vec<f32> {
+    let both = render_both(output, ms);
+    both.into_iter().step_by(2).collect()
+}
+
+/// Both channels of the next `ms` milliseconds, one after the other.
+fn render_both(output: &mut Native, ms: usize) -> Vec<f32> {
     let mut out = Vec::new();
     for _ in 0..ms / 10 {
         // Streams are decoded on threads of their own, which wait 1 ms when
@@ -47,7 +54,7 @@ fn render(output: &mut Native, ms: usize) -> Vec<f32> {
         renderer.on_start_processing();
         let mut block = [0.0; BLOCK * 2];
         renderer.process(&mut block, 2);
-        out.extend(block.iter().step_by(2));
+        out.extend(block);
     }
     out
 }
@@ -133,6 +140,8 @@ fn an_intro_plays_once_and_its_loop_repeats_to_the_sample() {
         volume: 1.0,
         loop_start: Some(start as f64 / f64::from(RATE)),
         loop_end: Some(end as f64 / f64::from(RATE)),
+        tone: Tone::default(),
+        next: None,
     };
     let ops = kuroko_audio::Mixer::new(AudioBusConfig::default()).run(&command);
     output.run(&ops[0]).unwrap();
@@ -157,6 +166,124 @@ fn an_intro_plays_once_and_its_loop_repeats_to_the_sample() {
     assert_eq!(output.finished(), []);
 }
 
+/// Music that goes on to other music.
+fn queued(key: &str, next: Option<&str>, loop_start: f64) -> AudioCommand {
+    let mut command = bgm(key, 0);
+    if let AudioCommand::PlayBgm {
+        next: following,
+        loop_start: start,
+        ..
+    } = &mut command
+    {
+        *start = Some(loop_start);
+        *following = next.map(|next| NextBgm {
+            key: next.to_owned(),
+            path: Some(next.to_owned()),
+        });
+    }
+    command
+}
+
+#[test]
+fn what_follows_begins_at_the_very_next_sample() {
+    // The first goes from 0 to 0.4, the second from 0.5 to 0.9.
+    let length = 1003;
+    let ramp = |from: f32| wav((0..length).map(move |i| from + 0.4 * (i + 1) as f32 / 1003.0));
+    let files = output([("a", ramp(0.0)), ("b", ramp(0.5))]);
+    let mut player = Player::new(files, AudioBusConfig::default());
+    player.run(&queued("a", Some("b"), 0.05));
+    let rendered = render(&mut player.output, 400);
+    let first = rendered.iter().position(|sample| *sample != 0.0).unwrap();
+    let at = |i: usize| rendered[first + i];
+    near(at(length - 1), 0.4);
+    near(at(length), 0.5);
+    // The loop is of the one that follows.
+    near(at(2 * length - 1), 0.9);
+    near(at(2 * length), 0.5 + 0.4 * 400.0 / 1003.0);
+    let finished = player.output.finished();
+    assert_eq!(finished, [SoundId(1)]);
+    player.mixer.finished(SoundId(1));
+    player.run(&AudioCommand::StopBgm { fade_ms: 0 });
+    near(*render(&mut player.output, 50).last().unwrap(), 0.0);
+}
+
+#[test]
+fn music_that_repeats_can_be_followed_after_all() {
+    let files = output([("a", level(0.2, 200)), ("b", level(0.6, 200))]);
+    let mut player = Player::new(files, AudioBusConfig::default());
+    player.run(&bgm("a", 0));
+    near(*render(&mut player.output, 500).last().unwrap(), 0.2);
+    player.run(&queued("a", Some("b"), 0.0));
+    // Up to two seconds of it are decoded by now.
+    let rendered = render(&mut player.output, 2600);
+    near(rendered[20], 0.2);
+    near(*rendered.last().unwrap(), 0.6);
+    // It was not to follow, so the first one ends alone.
+    let files = output([("a", level(0.2, 200)), ("b", level(0.6, 200))]);
+    let mut player = Player::new(files, AudioBusConfig::default());
+    player.run(&queued("a", Some("b"), 0.0));
+    player.run(&bgm("a", 0));
+    let rendered = render(&mut player.output, 700);
+    let other = rendered[100..].iter().enumerate();
+    let other: Vec<_> = other
+        .filter(|(_, sample)| (*sample - 0.2).abs() > 0.01)
+        .collect();
+    assert!(
+        other.is_empty(),
+        "{} {:?}",
+        other.len(),
+        &other[..8.min(other.len())]
+    );
+}
+
+#[test]
+fn a_sound_has_a_side_and_can_be_dull() {
+    let toned = |pan: Option<f64>, lowpass: Option<f64>| {
+        let mut command = bgm("a", 0);
+        if let AudioCommand::PlayBgm { tone, .. } = &mut command {
+            *tone = Tone { pan, lowpass };
+        }
+        command
+    };
+    let mut player = Player::new(output([("a", level(0.2, 1000))]), AudioBusConfig::default());
+    player.run(&toned(Some(-1.0), None));
+    let both = render_both(&mut player.output, 100);
+    // Nothing gets lost: the left side has what the right one had.
+    let [left, right] = both[both.len() - 2..] else {
+        panic!("two channels");
+    };
+    near(left, 0.4);
+    near(right, 0.0);
+
+    // As high as it gets at this rate, and next to nothing of it is left.
+    let buzz = wav((0..8000).map(|i| if i % 2 == 0 { 0.5 } else { -0.5 }));
+    let mut player = Player::new(output([("a", buzz)]), AudioBusConfig::default());
+    player.run(&bgm("a", 0));
+    let loudest = |rendered: &[f32]| {
+        let last = &rendered[rendered.len() - 100..];
+        last.iter()
+            .fold(0.0f32, |loudest, sample| loudest.max(sample.abs()))
+    };
+    near(loudest(&render(&mut player.output, 100)), 0.5);
+    player.run(&toned(None, Some(300.0)));
+    assert!(loudest(&render(&mut player.output, 100)) < 0.05);
+    player.run(&bgm("a", 0));
+    near(loudest(&render(&mut player.output, 100)), 0.5);
+}
+
+#[test]
+fn a_voice_says_how_loud_it_is() {
+    let samples = (0..4000).map(|i| if i < 2000 { 0.0 } else { 0.05 });
+    let mut player = Player::new(output([("v", wav(samples))]), AudioBusConfig::default());
+    player.run(&voice("v"));
+    render(&mut player.output, 150);
+    assert_eq!(player.output.level(SoundId(1)), 0.0);
+    render(&mut player.output, 200);
+    // A quiet recording opens a mouth as wide as a loud one.
+    assert!(player.output.level(SoundId(1)) > 0.9);
+    assert_eq!(player.output.level(SoundId(7)), 0.0);
+}
+
 #[test]
 fn a_loop_that_does_not_fit_the_file_is_all_of_it() {
     for (loop_start, loop_end) in [(None, None), (None, Some(9.0)), (Some(5.0), None)] {
@@ -168,6 +295,8 @@ fn a_loop_that_does_not_fit_the_file_is_all_of_it() {
             volume: 1.0,
             loop_start,
             loop_end,
+            tone: Tone::default(),
+            next: None,
         });
         let rendered = render(&mut player.output, 500);
         assert!(
@@ -271,6 +400,8 @@ fn effects_overlap_and_end_by_themselves() {
         path: Some("s".to_owned()),
         volume: 1.0,
         rate: 1.0,
+        tone: Tone::default(),
+        repeat: None,
     };
     for _ in 0..3 {
         player.run(&bell);

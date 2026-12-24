@@ -5,6 +5,7 @@ export interface AudioParam {
   value: number;
   setValueAtTime(value: number, time: number): AudioParam;
   linearRampToValueAtTime(value: number, time: number): AudioParam;
+  exponentialRampToValueAtTime(value: number, time: number): AudioParam;
   cancelScheduledValues(time: number): AudioParam;
 }
 
@@ -15,6 +16,23 @@ export interface AudioNode {
 
 export interface GainNode extends AudioNode {
   readonly gain: AudioParam;
+  channelCount: number;
+  channelCountMode: "max" | "clamped-max" | "explicit";
+}
+
+export interface BiquadFilterNode extends AudioNode {
+  type: "lowpass";
+  readonly frequency: AudioParam;
+  readonly Q: AudioParam;
+}
+
+export interface StereoPannerNode extends AudioNode {
+  readonly pan: AudioParam;
+}
+
+export interface AnalyserNode extends AudioNode {
+  fftSize: number;
+  getFloatTimeDomainData(samples: Float32Array): void;
 }
 
 export interface AudioBuffer {
@@ -39,6 +57,9 @@ export interface AudioContext {
   readonly destination: AudioNode;
   readonly state: "suspended" | "running" | "closed" | "interrupted";
   createGain(): GainNode;
+  createBiquadFilter(): BiquadFilterNode;
+  createStereoPanner(): StereoPannerNode;
+  createAnalyser(): AnalyserNode;
   createBufferSource(): AudioBufferSourceNode;
   decodeAudioData(data: ArrayBuffer): Promise<AudioBuffer>;
   resume(): Promise<void>;

@@ -1688,25 +1688,7 @@
           "character": "rin",
           "gain": 1.0
         },
-        "ops": [
-          {
-            "op": "stop",
-            "id": 1,
-            "fade_ms": 80
-          },
-          {
-            "op": "bus",
-            "bus": "bgm",
-            "gain": 1.0,
-            "ramp_ms": 500
-          },
-          {
-            "op": "bus",
-            "bus": "bgs",
-            "gain": 1.0,
-            "ramp_ms": 500
-          }
-        ],
+        "ops": [],
         "events": [
           {
             "type": "voice_ended",
@@ -2920,6 +2902,1308 @@
       {
         "finished": 2,
         "ops": [],
+        "events": []
+      }
+    ]
+  },
+  {
+    "name": "music follows music at its end",
+    "config": {
+      "master": 1.0,
+      "bgm": 1.0,
+      "bgs": 1.0,
+      "se": 1.0,
+      "voice": 1.0,
+      "interface": 1.0,
+      "ducking_db": -20.0,
+      "interrupt_voice": true,
+      "characters": {}
+    },
+    "buses": [
+      {
+        "op": "bus",
+        "bus": "master",
+        "gain": 1.0,
+        "ramp_ms": 0
+      },
+      {
+        "op": "bus",
+        "bus": "bgm",
+        "gain": 1.0,
+        "ramp_ms": 0
+      },
+      {
+        "op": "bus",
+        "bus": "bgs",
+        "gain": 1.0,
+        "ramp_ms": 0
+      },
+      {
+        "op": "bus",
+        "bus": "se",
+        "gain": 1.0,
+        "ramp_ms": 0
+      },
+      {
+        "op": "bus",
+        "bus": "voice",
+        "gain": 1.0,
+        "ramp_ms": 0
+      },
+      {
+        "op": "bus",
+        "bus": "interface",
+        "gain": 1.0,
+        "ramp_ms": 0
+      }
+    ],
+    "steps": [
+      {
+        "run": {
+          "op": "play_bgm",
+          "key": "intro",
+          "path": "intro.ogg",
+          "fade_ms": 0,
+          "volume": 1.0,
+          "loop_start": 2.0,
+          "loop_end": 30.0,
+          "next": {
+            "key": "loop",
+            "path": "loop.ogg"
+          }
+        },
+        "ops": [
+          {
+            "op": "start",
+            "id": 1,
+            "bus": "bgm",
+            "path": "intro.ogg",
+            "gain": 1.0,
+            "fade_ms": 0,
+            "rate": 1.0,
+            "repeat": {
+              "kind": "once"
+            }
+          },
+          {
+            "op": "start",
+            "id": 2,
+            "bus": "bgm",
+            "path": "loop.ogg",
+            "gain": 1.0,
+            "fade_ms": 0,
+            "rate": 1.0,
+            "repeat": {
+              "kind": "loop",
+              "start": 2.0,
+              "end": 30.0
+            },
+            "after": 1
+          }
+        ],
+        "events": []
+      },
+      {
+        "run": {
+          "op": "play_bgm",
+          "key": "intro",
+          "path": "intro.ogg",
+          "fade_ms": 300,
+          "volume": 0.5,
+          "loop_start": 2.0,
+          "loop_end": 30.0,
+          "next": {
+            "key": "loop",
+            "path": "loop.ogg"
+          }
+        },
+        "ops": [
+          {
+            "op": "gain",
+            "id": 1,
+            "gain": 0.5,
+            "ramp_ms": 300
+          },
+          {
+            "op": "gain",
+            "id": 2,
+            "gain": 0.5,
+            "ramp_ms": 300
+          }
+        ],
+        "events": []
+      },
+      {
+        "finished": 1,
+        "ops": [],
+        "events": []
+      },
+      {
+        "run": {
+          "op": "play_bgm",
+          "key": "intro",
+          "path": "intro.ogg",
+          "fade_ms": 0,
+          "volume": 1.0,
+          "loop_start": 2.0,
+          "loop_end": 30.0,
+          "tone": {
+            "lowpass": 900.0
+          },
+          "next": {
+            "key": "loop",
+            "path": "loop.ogg"
+          }
+        },
+        "ops": [
+          {
+            "op": "gain",
+            "id": 2,
+            "gain": 1.0,
+            "ramp_ms": 0
+          },
+          {
+            "op": "tone",
+            "id": 2,
+            "tone": {
+              "lowpass": 900.0
+            },
+            "ramp_ms": 0
+          }
+        ],
+        "events": []
+      },
+      {
+        "run": {
+          "op": "play_bgm",
+          "key": "other",
+          "path": "other.ogg",
+          "fade_ms": 500,
+          "volume": 1.0,
+          "loop_start": null,
+          "loop_end": null
+        },
+        "ops": [
+          {
+            "op": "stop",
+            "id": 2,
+            "fade_ms": 500
+          },
+          {
+            "op": "start",
+            "id": 3,
+            "bus": "bgm",
+            "path": "other.ogg",
+            "gain": 1.0,
+            "fade_ms": 500,
+            "rate": 1.0,
+            "repeat": {
+              "kind": "loop",
+              "start": 0.0,
+              "end": null
+            }
+          }
+        ],
+        "events": []
+      },
+      {
+        "run": {
+          "op": "play_bgm",
+          "key": "other",
+          "path": "other.ogg",
+          "fade_ms": 0,
+          "volume": 1.0,
+          "loop_start": null,
+          "loop_end": null,
+          "next": {
+            "key": "last",
+            "path": "last.ogg"
+          }
+        },
+        "ops": [
+          {
+            "op": "repeat",
+            "id": 3,
+            "repeat": {
+              "kind": "once"
+            }
+          },
+          {
+            "op": "start",
+            "id": 4,
+            "bus": "bgm",
+            "path": "last.ogg",
+            "gain": 1.0,
+            "fade_ms": 0,
+            "rate": 1.0,
+            "repeat": {
+              "kind": "loop",
+              "start": 0.0,
+              "end": null
+            },
+            "after": 3
+          }
+        ],
+        "events": []
+      },
+      {
+        "run": {
+          "op": "play_bgm",
+          "key": "other",
+          "path": "other.ogg",
+          "fade_ms": 0,
+          "volume": 1.0,
+          "loop_start": null,
+          "loop_end": null,
+          "next": {
+            "key": "other_last",
+            "path": "other_last.ogg"
+          }
+        },
+        "ops": [
+          {
+            "op": "stop",
+            "id": 4,
+            "fade_ms": 0
+          },
+          {
+            "op": "start",
+            "id": 5,
+            "bus": "bgm",
+            "path": "other_last.ogg",
+            "gain": 1.0,
+            "fade_ms": 0,
+            "rate": 1.0,
+            "repeat": {
+              "kind": "loop",
+              "start": 0.0,
+              "end": null
+            },
+            "after": 3
+          }
+        ],
+        "events": []
+      },
+      {
+        "run": {
+          "op": "play_bgm",
+          "key": "other",
+          "path": "other.ogg",
+          "fade_ms": 0,
+          "volume": 1.0,
+          "loop_start": null,
+          "loop_end": null
+        },
+        "ops": [
+          {
+            "op": "stop",
+            "id": 5,
+            "fade_ms": 0
+          },
+          {
+            "op": "repeat",
+            "id": 3,
+            "repeat": {
+              "kind": "loop",
+              "start": 0.0,
+              "end": null
+            }
+          }
+        ],
+        "events": []
+      },
+      {
+        "run": {
+          "op": "play_bgm",
+          "key": "other",
+          "path": "other.ogg",
+          "fade_ms": 0,
+          "volume": 1.0,
+          "loop_start": null,
+          "loop_end": null,
+          "next": {
+            "key": "gone",
+            "path": null
+          }
+        },
+        "ops": [
+          {
+            "op": "repeat",
+            "id": 3,
+            "repeat": {
+              "kind": "once"
+            }
+          }
+        ],
+        "events": []
+      },
+      {
+        "finished": 4,
+        "ops": [],
+        "events": []
+      },
+      {
+        "run": {
+          "op": "play_bgm",
+          "key": "gone",
+          "path": null,
+          "fade_ms": 200,
+          "volume": 1.0,
+          "loop_start": null,
+          "loop_end": null,
+          "next": {
+            "key": "loop",
+            "path": "loop.ogg"
+          }
+        },
+        "ops": [
+          {
+            "op": "stop",
+            "id": 3,
+            "fade_ms": 200
+          },
+          {
+            "op": "start",
+            "id": 6,
+            "bus": "bgm",
+            "path": "loop.ogg",
+            "gain": 1.0,
+            "fade_ms": 200,
+            "rate": 1.0,
+            "repeat": {
+              "kind": "loop",
+              "start": 0.0,
+              "end": null
+            }
+          }
+        ],
+        "events": []
+      },
+      {
+        "run": {
+          "op": "play_bgm",
+          "key": "a",
+          "path": "a.ogg",
+          "fade_ms": 0,
+          "volume": 1.0,
+          "loop_start": null,
+          "loop_end": null,
+          "next": {
+            "key": "b",
+            "path": "b.ogg"
+          }
+        },
+        "ops": [
+          {
+            "op": "stop",
+            "id": 6,
+            "fade_ms": 0
+          },
+          {
+            "op": "start",
+            "id": 7,
+            "bus": "bgm",
+            "path": "a.ogg",
+            "gain": 1.0,
+            "fade_ms": 0,
+            "rate": 1.0,
+            "repeat": {
+              "kind": "once"
+            }
+          },
+          {
+            "op": "start",
+            "id": 8,
+            "bus": "bgm",
+            "path": "b.ogg",
+            "gain": 1.0,
+            "fade_ms": 0,
+            "rate": 1.0,
+            "repeat": {
+              "kind": "loop",
+              "start": 0.0,
+              "end": null
+            },
+            "after": 7
+          }
+        ],
+        "events": []
+      },
+      {
+        "finished": 9,
+        "ops": [],
+        "events": []
+      },
+      {
+        "finished": 8,
+        "ops": [],
+        "events": []
+      },
+      {
+        "run": {
+          "op": "play_bgm",
+          "key": "a",
+          "path": "a.ogg",
+          "fade_ms": 0,
+          "volume": 1.0,
+          "loop_start": null,
+          "loop_end": null,
+          "next": {
+            "key": "b",
+            "path": "b.ogg"
+          }
+        },
+        "ops": [
+          {
+            "op": "start",
+            "id": 9,
+            "bus": "bgm",
+            "path": "b.ogg",
+            "gain": 1.0,
+            "fade_ms": 0,
+            "rate": 1.0,
+            "repeat": {
+              "kind": "loop",
+              "start": 0.0,
+              "end": null
+            },
+            "after": 7
+          }
+        ],
+        "events": []
+      },
+      {
+        "run": {
+          "op": "stop_bgm",
+          "fade_ms": 400
+        },
+        "ops": [
+          {
+            "op": "stop",
+            "id": 9,
+            "fade_ms": 400
+          },
+          {
+            "op": "stop",
+            "id": 7,
+            "fade_ms": 400
+          }
+        ],
+        "events": []
+      }
+    ]
+  },
+  {
+    "name": "a tone changes while a sound goes on",
+    "config": {
+      "master": 1.0,
+      "bgm": 1.0,
+      "bgs": 1.0,
+      "se": 1.0,
+      "voice": 1.0,
+      "interface": 1.0,
+      "ducking_db": -20.0,
+      "interrupt_voice": true,
+      "characters": {}
+    },
+    "buses": [
+      {
+        "op": "bus",
+        "bus": "master",
+        "gain": 1.0,
+        "ramp_ms": 0
+      },
+      {
+        "op": "bus",
+        "bus": "bgm",
+        "gain": 1.0,
+        "ramp_ms": 0
+      },
+      {
+        "op": "bus",
+        "bus": "bgs",
+        "gain": 1.0,
+        "ramp_ms": 0
+      },
+      {
+        "op": "bus",
+        "bus": "se",
+        "gain": 1.0,
+        "ramp_ms": 0
+      },
+      {
+        "op": "bus",
+        "bus": "voice",
+        "gain": 1.0,
+        "ramp_ms": 0
+      },
+      {
+        "op": "bus",
+        "bus": "interface",
+        "gain": 1.0,
+        "ramp_ms": 0
+      }
+    ],
+    "steps": [
+      {
+        "run": {
+          "op": "play_bgm",
+          "key": "a",
+          "path": "a.ogg",
+          "fade_ms": 0,
+          "volume": 1.0,
+          "loop_start": null,
+          "loop_end": null,
+          "tone": {
+            "pan": -0.5
+          }
+        },
+        "ops": [
+          {
+            "op": "start",
+            "id": 1,
+            "bus": "bgm",
+            "path": "a.ogg",
+            "gain": 1.0,
+            "fade_ms": 0,
+            "rate": 1.0,
+            "repeat": {
+              "kind": "loop",
+              "start": 0.0,
+              "end": null
+            },
+            "tone": {
+              "pan": -0.5
+            }
+          }
+        ],
+        "events": []
+      },
+      {
+        "run": {
+          "op": "play_bgm",
+          "key": "a",
+          "path": "a.ogg",
+          "fade_ms": 800,
+          "volume": 1.0,
+          "loop_start": null,
+          "loop_end": null,
+          "tone": {
+            "pan": -0.5,
+            "lowpass": 500.0
+          }
+        },
+        "ops": [
+          {
+            "op": "tone",
+            "id": 1,
+            "tone": {
+              "pan": -0.5,
+              "lowpass": 500.0
+            },
+            "ramp_ms": 800
+          }
+        ],
+        "events": []
+      },
+      {
+        "run": {
+          "op": "play_bgm",
+          "key": "a",
+          "path": "a.ogg",
+          "fade_ms": 100,
+          "volume": 1.0,
+          "loop_start": null,
+          "loop_end": null
+        },
+        "ops": [
+          {
+            "op": "tone",
+            "id": 1,
+            "tone": {},
+            "ramp_ms": 100
+          }
+        ],
+        "events": []
+      },
+      {
+        "run": {
+          "op": "play_bgs",
+          "id": "rain",
+          "key": "rain",
+          "path": "rain.ogg",
+          "fade_ms": 0,
+          "volume": 1.0,
+          "tone": {
+            "lowpass": 700.0
+          }
+        },
+        "ops": [
+          {
+            "op": "start",
+            "id": 2,
+            "bus": "bgs",
+            "path": "rain.ogg",
+            "gain": 1.0,
+            "fade_ms": 0,
+            "rate": 1.0,
+            "repeat": {
+              "kind": "loop",
+              "start": 0.0,
+              "end": null
+            },
+            "tone": {
+              "lowpass": 700.0
+            }
+          }
+        ],
+        "events": []
+      },
+      {
+        "run": {
+          "op": "play_bgs",
+          "id": "rain",
+          "key": "rain",
+          "path": "rain.ogg",
+          "fade_ms": 200,
+          "volume": 0.5
+        },
+        "ops": [
+          {
+            "op": "gain",
+            "id": 2,
+            "gain": 0.5,
+            "ramp_ms": 200
+          },
+          {
+            "op": "tone",
+            "id": 2,
+            "tone": {},
+            "ramp_ms": 200
+          }
+        ],
+        "events": []
+      },
+      {
+        "run": {
+          "op": "play_se",
+          "key": "bell",
+          "path": "bell.ogg",
+          "volume": 1.0,
+          "rate": 1.0,
+          "tone": {
+            "pan": 1.0
+          }
+        },
+        "ops": [
+          {
+            "op": "start",
+            "id": 3,
+            "bus": "se",
+            "path": "bell.ogg",
+            "gain": 1.0,
+            "fade_ms": 0,
+            "rate": 1.0,
+            "repeat": {
+              "kind": "once"
+            },
+            "tone": {
+              "pan": 1.0
+            }
+          }
+        ],
+        "events": []
+      }
+    ]
+  },
+  {
+    "name": "sound effects repeat until they are stopped",
+    "config": {
+      "master": 1.0,
+      "bgm": 1.0,
+      "bgs": 1.0,
+      "se": 1.0,
+      "voice": 1.0,
+      "interface": 1.0,
+      "ducking_db": -20.0,
+      "interrupt_voice": true,
+      "characters": {}
+    },
+    "buses": [
+      {
+        "op": "bus",
+        "bus": "master",
+        "gain": 1.0,
+        "ramp_ms": 0
+      },
+      {
+        "op": "bus",
+        "bus": "bgm",
+        "gain": 1.0,
+        "ramp_ms": 0
+      },
+      {
+        "op": "bus",
+        "bus": "bgs",
+        "gain": 1.0,
+        "ramp_ms": 0
+      },
+      {
+        "op": "bus",
+        "bus": "se",
+        "gain": 1.0,
+        "ramp_ms": 0
+      },
+      {
+        "op": "bus",
+        "bus": "voice",
+        "gain": 1.0,
+        "ramp_ms": 0
+      },
+      {
+        "op": "bus",
+        "bus": "interface",
+        "gain": 1.0,
+        "ramp_ms": 0
+      }
+    ],
+    "steps": [
+      {
+        "run": {
+          "op": "play_se",
+          "key": "clock",
+          "path": "clock.ogg",
+          "volume": 0.5,
+          "rate": 1.0,
+          "repeat": 1000
+        },
+        "ops": [
+          {
+            "op": "start",
+            "id": 1,
+            "bus": "se",
+            "path": "clock.ogg",
+            "gain": 0.5,
+            "fade_ms": 1000,
+            "rate": 1.0,
+            "repeat": {
+              "kind": "loop",
+              "start": 0.0,
+              "end": null
+            }
+          }
+        ],
+        "events": []
+      },
+      {
+        "run": {
+          "op": "play_se",
+          "key": "alarm",
+          "path": "alarm.ogg",
+          "volume": 1.0,
+          "rate": 1.5,
+          "repeat": 0
+        },
+        "ops": [
+          {
+            "op": "start",
+            "id": 2,
+            "bus": "se",
+            "path": "alarm.ogg",
+            "gain": 1.0,
+            "fade_ms": 0,
+            "rate": 1.5,
+            "repeat": {
+              "kind": "loop",
+              "start": 0.0,
+              "end": null
+            }
+          }
+        ],
+        "events": []
+      },
+      {
+        "run": {
+          "op": "play_se",
+          "key": "clock",
+          "path": "clock.ogg",
+          "volume": 1.0,
+          "rate": 1.0,
+          "repeat": 200
+        },
+        "ops": [
+          {
+            "op": "gain",
+            "id": 1,
+            "gain": 1.0,
+            "ramp_ms": 200
+          }
+        ],
+        "events": []
+      },
+      {
+        "run": {
+          "op": "play_se",
+          "key": "alarm",
+          "path": "alarm.ogg",
+          "volume": 1.0,
+          "rate": 1.0,
+          "repeat": 0
+        },
+        "ops": [
+          {
+            "op": "stop",
+            "id": 2,
+            "fade_ms": 0
+          },
+          {
+            "op": "start",
+            "id": 3,
+            "bus": "se",
+            "path": "alarm.ogg",
+            "gain": 1.0,
+            "fade_ms": 0,
+            "rate": 1.0,
+            "repeat": {
+              "kind": "loop",
+              "start": 0.0,
+              "end": null
+            }
+          }
+        ],
+        "events": []
+      },
+      {
+        "run": {
+          "op": "play_se",
+          "key": "clock",
+          "path": "clock.ogg",
+          "volume": 1.0,
+          "rate": 1.0
+        },
+        "ops": [
+          {
+            "op": "start",
+            "id": 4,
+            "bus": "se",
+            "path": "clock.ogg",
+            "gain": 1.0,
+            "fade_ms": 0,
+            "rate": 1.0,
+            "repeat": {
+              "kind": "once"
+            }
+          }
+        ],
+        "events": []
+      },
+      {
+        "run": {
+          "op": "stop_se",
+          "key": "clock",
+          "fade_ms": 300
+        },
+        "ops": [
+          {
+            "op": "stop",
+            "id": 1,
+            "fade_ms": 300
+          }
+        ],
+        "events": []
+      },
+      {
+        "run": {
+          "op": "stop_se",
+          "key": "none",
+          "fade_ms": 300
+        },
+        "ops": [],
+        "events": []
+      },
+      {
+        "run": {
+          "op": "play_se",
+          "key": "a",
+          "path": "a.ogg",
+          "volume": 1.0,
+          "rate": 1.0,
+          "repeat": 0
+        },
+        "ops": [
+          {
+            "op": "start",
+            "id": 5,
+            "bus": "se",
+            "path": "a.ogg",
+            "gain": 1.0,
+            "fade_ms": 0,
+            "rate": 1.0,
+            "repeat": {
+              "kind": "loop",
+              "start": 0.0,
+              "end": null
+            }
+          }
+        ],
+        "events": []
+      },
+      {
+        "run": {
+          "op": "stop_se",
+          "key": null,
+          "fade_ms": 50
+        },
+        "ops": [
+          {
+            "op": "stop",
+            "id": 5,
+            "fade_ms": 50
+          },
+          {
+            "op": "stop",
+            "id": 3,
+            "fade_ms": 50
+          }
+        ],
+        "events": []
+      },
+      {
+        "run": {
+          "op": "play_se",
+          "key": "a",
+          "path": "a.ogg",
+          "volume": 1.0,
+          "rate": 1.0,
+          "repeat": 0
+        },
+        "ops": [
+          {
+            "op": "start",
+            "id": 6,
+            "bus": "se",
+            "path": "a.ogg",
+            "gain": 1.0,
+            "fade_ms": 0,
+            "rate": 1.0,
+            "repeat": {
+              "kind": "loop",
+              "start": 0.0,
+              "end": null
+            }
+          }
+        ],
+        "events": []
+      },
+      {
+        "run": {
+          "op": "stop_all",
+          "fade_ms": 500
+        },
+        "ops": [
+          {
+            "op": "stop",
+            "id": 6,
+            "fade_ms": 500
+          }
+        ],
+        "events": []
+      }
+    ]
+  },
+  {
+    "name": "those who speak at the same beat are heard together",
+    "config": {
+      "master": 1.0,
+      "bgm": 1.0,
+      "bgs": 1.0,
+      "se": 1.0,
+      "voice": 1.0,
+      "interface": 1.0,
+      "ducking_db": -20.0,
+      "interrupt_voice": false,
+      "characters": {}
+    },
+    "buses": [
+      {
+        "op": "bus",
+        "bus": "master",
+        "gain": 1.0,
+        "ramp_ms": 0
+      },
+      {
+        "op": "bus",
+        "bus": "bgm",
+        "gain": 1.0,
+        "ramp_ms": 0
+      },
+      {
+        "op": "bus",
+        "bus": "bgs",
+        "gain": 1.0,
+        "ramp_ms": 0
+      },
+      {
+        "op": "bus",
+        "bus": "se",
+        "gain": 1.0,
+        "ramp_ms": 0
+      },
+      {
+        "op": "bus",
+        "bus": "voice",
+        "gain": 1.0,
+        "ramp_ms": 0
+      },
+      {
+        "op": "bus",
+        "bus": "interface",
+        "gain": 1.0,
+        "ramp_ms": 0
+      }
+    ],
+    "steps": [
+      {
+        "run": {
+          "op": "advance"
+        },
+        "ops": [],
+        "events": []
+      },
+      {
+        "run": {
+          "op": "play_voice",
+          "key": "r1",
+          "path": "r1.ogg",
+          "character": "rin",
+          "gain": 1.0
+        },
+        "ops": [
+          {
+            "op": "start",
+            "id": 1,
+            "bus": "voice",
+            "path": "r1.ogg",
+            "gain": 1.0,
+            "fade_ms": 0,
+            "rate": 1.0,
+            "repeat": {
+              "kind": "once"
+            }
+          },
+          {
+            "op": "bus",
+            "bus": "bgm",
+            "gain": 0.1,
+            "ramp_ms": 150
+          },
+          {
+            "op": "bus",
+            "bus": "bgs",
+            "gain": 0.1,
+            "ramp_ms": 150
+          }
+        ],
+        "events": []
+      },
+      {
+        "run": {
+          "op": "play_voice",
+          "key": "s1",
+          "path": "s1.ogg",
+          "character": "sora",
+          "gain": 1.0
+        },
+        "ops": [
+          {
+            "op": "start",
+            "id": 2,
+            "bus": "voice",
+            "path": "s1.ogg",
+            "gain": 1.0,
+            "fade_ms": 0,
+            "rate": 1.0,
+            "repeat": {
+              "kind": "once"
+            }
+          }
+        ],
+        "events": []
+      },
+      {
+        "run": {
+          "op": "play_voice",
+          "key": "r2",
+          "path": "r2.ogg",
+          "character": "rin",
+          "gain": 1.0
+        },
+        "ops": [
+          {
+            "op": "stop",
+            "id": 1,
+            "fade_ms": 80
+          },
+          {
+            "op": "start",
+            "id": 3,
+            "bus": "voice",
+            "path": "r2.ogg",
+            "gain": 1.0,
+            "fade_ms": 0,
+            "rate": 1.0,
+            "repeat": {
+              "kind": "once"
+            }
+          }
+        ],
+        "events": []
+      },
+      {
+        "finished": 2,
+        "ops": [],
+        "events": [
+          {
+            "type": "voice_ended",
+            "key": "s1"
+          }
+        ]
+      },
+      {
+        "finished": 3,
+        "ops": [
+          {
+            "op": "bus",
+            "bus": "bgm",
+            "gain": 1.0,
+            "ramp_ms": 500
+          },
+          {
+            "op": "bus",
+            "bus": "bgs",
+            "gain": 1.0,
+            "ramp_ms": 500
+          }
+        ],
+        "events": [
+          {
+            "type": "voice_ended",
+            "key": "r2"
+          }
+        ]
+      },
+      {
+        "run": {
+          "op": "play_voice",
+          "key": "r3",
+          "path": "r3.ogg",
+          "character": "rin",
+          "gain": 1.0
+        },
+        "ops": [
+          {
+            "op": "start",
+            "id": 4,
+            "bus": "voice",
+            "path": "r3.ogg",
+            "gain": 1.0,
+            "fade_ms": 0,
+            "rate": 1.0,
+            "repeat": {
+              "kind": "once"
+            }
+          },
+          {
+            "op": "bus",
+            "bus": "bgm",
+            "gain": 0.1,
+            "ramp_ms": 150
+          },
+          {
+            "op": "bus",
+            "bus": "bgs",
+            "gain": 0.1,
+            "ramp_ms": 150
+          }
+        ],
+        "events": []
+      },
+      {
+        "run": {
+          "op": "advance"
+        },
+        "ops": [],
+        "events": []
+      },
+      {
+        "run": {
+          "op": "play_voice",
+          "key": "s2",
+          "path": "s2.ogg",
+          "character": "sora",
+          "gain": 1.0
+        },
+        "ops": [
+          {
+            "op": "stop",
+            "id": 4,
+            "fade_ms": 80
+          },
+          {
+            "op": "start",
+            "id": 5,
+            "bus": "voice",
+            "path": "s2.ogg",
+            "gain": 1.0,
+            "fade_ms": 0,
+            "rate": 1.0,
+            "repeat": {
+              "kind": "once"
+            }
+          }
+        ],
+        "events": []
+      },
+      {
+        "run": {
+          "op": "play_voice",
+          "key": "n",
+          "path": null,
+          "character": "nana",
+          "gain": 1.0
+        },
+        "ops": [],
+        "events": [
+          {
+            "type": "voice_ended",
+            "key": "n"
+          }
+        ]
+      },
+      {
+        "run": {
+          "op": "stop_voice",
+          "fade_ms": 80
+        },
+        "ops": [
+          {
+            "op": "stop",
+            "id": 5,
+            "fade_ms": 80
+          },
+          {
+            "op": "bus",
+            "bus": "bgm",
+            "gain": 1.0,
+            "ramp_ms": 500
+          },
+          {
+            "op": "bus",
+            "bus": "bgs",
+            "gain": 1.0,
+            "ramp_ms": 500
+          }
+        ],
         "events": []
       }
     ]

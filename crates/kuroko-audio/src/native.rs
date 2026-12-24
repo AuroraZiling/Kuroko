@@ -4,20 +4,15 @@ use std::{
     collections::HashMap,
     io::Cursor,
     path::{Path, PathBuf},
-    sync::{
-        Arc,
-        atomic::{AtomicU64, Ordering},
-    },
+    sync::Arc,
     time::Duration,
 };
 
 use kira::{
-    AudioManager, AudioManagerSettings, Frame, StartTime, Tween,
+    AudioManager, AudioManagerSettings, StartTime, Tween,
     backend::{Backend, cpal::CpalBackend},
-    effect::Effect,
-    info::Info,
     sound::{
-        FromFileError, PlaybackState, Region,
+        FromFileError, PlaybackState, Region, SoundData as _,
         static_sound::{StaticSoundData, StaticSoundHandle},
         streaming::{StreamingSoundData, StreamingSoundHandle},
     },
@@ -26,10 +21,16 @@ use kira::{
 
 use crate::{
     ahead::Ahead,
+    chain::{Chain, Queue},
     engine::{Output, OutputError},
+    line::{Meter, Ramp, Shape},
     mixer::{Bus, Op, Repeat, SoundId},
 };
+use kuroko_vm::Tone;
 
+/// How far music is decoded ahead at most, in seconds: 16384 frames of a file
+/// with 8000 a second.
+const DECODED_AHEAD: f64 = 2.1;
 /// How many decoded sound effects are kept.
 const CACHED_EFFECTS: usize = 64;
 
@@ -87,12 +88,28 @@ struct Line {
     ramp: Arc<Ramp>,
 }
 
-struct Sound {
+/// The track of a sound, and of the one that follows it.
+struct Way {
     /// Dropping it ends the sound.
-    line: Line,
+    _track: TrackHandle,
+    ramp: Arc<Ramp>,
+    shape: Arc<Shape>,
+    /// How loud a voice is.
+    meter: Option<Arc<Meter>>,
+    /// What follows the music.
+    queue: Option<Queue>,
+}
+
+struct Sound {
+    way: Arc<Way>,
     handle: Handle,
+    path: String,
+    /// How long the file is, in seconds.
+    length: f64,
     /// Whether it was told to stop: its end is no news.
     stopping: bool,
+    /// Whether it was to follow another one on its way.
+    waiting: bool,
 }
 
 enum Handle {
@@ -150,30 +167,92 @@ impl<B: Backend> NativeOutput<B> {
         path: &str,
         rate: f64,
         repeat: Repeat,
+        tone: Tone,
         (gain, fade_ms): (f64, u32),
     ) -> Result<Sound, OutputError> {
         let data = match bus {
-            Bus::Se | Bus::Interface => Data::Static(self.effect(path)?.playback_rate(rate)),
+            Bus::Se | Bus::Interface => {
+                let data = self.effect(path)?.playback_rate(rate);
+                let length = data.duration().as_secs_f64();
+                Data::Static(data.loop_region(region(path, repeat, length)))
+            }
             _ => Data::Streaming(self.stream(path, repeat)?.playback_rate(rate)),
+        };
+        let length = match &data {
+            Data::Static(data) => data.duration().as_secs_f64(),
+            Data::Streaming(data) => data.duration().as_secs_f64(),
         };
         let line = self.buses.get_mut(&bus).ok_or(OutputError::Busy)?;
         let ramp = Arc::new(Ramp::new(gain));
         let from = if fade_ms == 0 { gain } else { 0.0 };
         ramp.set(gain, fade_ms);
-        let builder = TrackBuilder::new().with_built_effect(ramp.effect(from));
-        let mut track = line
-            .track
-            .add_sub_track(builder)
-            .map_err(|_| OutputError::Busy)?;
-        let handle = match data {
-            Data::Static(data) => track.play(data).map(Handle::Static).ok(),
-            Data::Streaming(data) => track.play(data).map(Handle::Streaming).ok(),
+        let shape = Arc::new(Shape::new(tone));
+        let meter = (bus == Bus::Voice).then(Arc::<Meter>::default);
+        let mut builder = TrackBuilder::new();
+        if let Some(meter) = &meter {
+            builder = builder.with_built_effect(meter.effect());
+        }
+        let builder = builder
+            .with_built_effect(shape.effect())
+            .with_built_effect(ramp.effect(from));
+        let track = line.track.add_sub_track(builder);
+        let mut track = track.map_err(|_| OutputError::Busy)?;
+        let queue = (bus == Bus::Bgm).then(Queue::default);
+        let handle = match (data, &queue) {
+            (Data::Static(data), _) => track.play(data).map(Handle::Static).ok(),
+            (Data::Streaming(data), None) => track.play(data).map(Handle::Streaming).ok(),
+            (Data::Streaming(data), Some(queue)) => {
+                let chain = Chain::new(data, queue.clone());
+                track.play(chain).map(Handle::Streaming).ok()
+            }
+        };
+        let way = Way {
+            _track: track,
+            ramp,
+            shape,
+            meter,
+            queue,
         };
         Ok(Sound {
-            line: Line { track, ramp },
+            way: Arc::new(way),
             handle: handle.ok_or(OutputError::Busy)?,
+            path: path.to_owned(),
+            length,
             stopping: false,
+            waiting: false,
         })
+    }
+
+    /// Has a piece wait on the way of the one before it. Nothing, if that one
+    /// is not under way any more.
+    fn follow(
+        &self,
+        before: SoundId,
+        path: &str,
+        rate: f64,
+        repeat: Repeat,
+    ) -> Result<Option<Sound>, OutputError> {
+        let Some(before) = self.sounds.get(&before) else {
+            return Ok(None);
+        };
+        let Some(queue) = &before.way.queue else {
+            return Ok(None);
+        };
+        let data = self.stream(path, repeat)?.playback_rate(rate);
+        let length = data.duration().as_secs_f64();
+        let (next, handle) = data.into_sound().map_err(|error| failed(path, error))?;
+        if queue.put(next).is_err() {
+            // It ended just now.
+            return Ok(None);
+        }
+        Ok(Some(Sound {
+            way: Arc::clone(&before.way),
+            handle: Handle::Streaming(handle),
+            path: path.to_owned(),
+            length,
+            stopping: false,
+            waiting: true,
+        }))
     }
 
     fn open(&self, path: &str) -> Result<SoundFile, OutputError> {
@@ -211,22 +290,26 @@ impl<B: Backend> NativeOutput<B> {
             SoundFile::Bytes(bytes) => StreamingSoundData::from_cursor(Cursor::new(bytes)),
         };
         let data = data.map_err(|error| failed(path, error))?;
-        let Repeat::Loop { start, end } = repeat else {
-            return Ok(data);
-        };
         let length = data.duration().as_secs_f64();
-        let end = end.filter(|end| *end < length);
-        let region = if start >= end.unwrap_or(length) {
-            log::warn!("the loop of `{path}` starts after its end, so all of it repeats");
-            Region::from(..)
-        } else {
-            match end {
-                Some(end) => Region::from(start..end),
-                None => Region::from(start..),
-            }
-        };
-        Ok(data.loop_region(region))
+        Ok(data.loop_region(region(path, repeat, length)))
     }
+}
+
+/// The part of a sound of `length` seconds that repeats.
+fn region(path: &str, repeat: Repeat, length: f64) -> Option<Region> {
+    let Repeat::Loop { start, end } = repeat else {
+        return None;
+    };
+    let end = end.filter(|end| *end < length);
+    Some(if start >= end.unwrap_or(length) {
+        log::warn!("the loop of `{path}` starts after its end, so all of it repeats");
+        Region::from(..)
+    } else {
+        match end {
+            Some(end) => Region::from(start..end),
+            None => Region::from(start..),
+        }
+    })
 }
 
 impl<B: Backend> Output for NativeOutput<B> {
@@ -244,20 +327,63 @@ impl<B: Backend> Output for NativeOutput<B> {
                 fade_ms,
                 rate,
                 repeat,
+                tone,
+                after,
             } => {
-                let sound = self.start(*bus, path, *rate, *repeat, (*gain, *fade_ms))?;
+                let waits = match after {
+                    Some(before) => self.follow(*before, path, *rate, *repeat)?,
+                    None => None,
+                };
+                let sound = match waits {
+                    Some(sound) => sound,
+                    None => self.start(*bus, path, *rate, *repeat, *tone, (*gain, *fade_ms))?,
+                };
                 self.sounds.insert(*id, sound);
             }
             Op::Stop { id, fade_ms } => {
-                if let Some(sound) = self.sounds.get_mut(id) {
-                    sound.stopping = true;
-                    sound.line.ramp.set(0.0, *fade_ms);
-                    sound.handle.stop_after(*fade_ms);
+                let Some(sound) = self.sounds.get_mut(id) else {
+                    return Ok(());
+                };
+                let queue = sound.way.queue.as_ref().filter(|_| sound.waiting);
+                if queue.is_some_and(Queue::clear) {
+                    // The one before it goes on alone.
+                    self.sounds.remove(id);
+                    return Ok(());
                 }
+                sound.stopping = true;
+                sound.way.ramp.set(0.0, *fade_ms);
+                sound.handle.stop_after(*fade_ms);
             }
             Op::Gain { id, gain, ramp_ms } => {
                 if let Some(sound) = self.sounds.get(id) {
-                    sound.line.ramp.set(*gain, *ramp_ms);
+                    sound.way.ramp.set(*gain, *ramp_ms);
+                }
+            }
+            Op::Tone { id, tone, ramp_ms } => {
+                if let Some(sound) = self.sounds.get(id) {
+                    sound.way.shape.set(*tone, *ramp_ms);
+                }
+            }
+            Op::Repeat { id, repeat } => {
+                let Some(sound) = self.sounds.get_mut(id) else {
+                    return Ok(());
+                };
+                let region = region(&sound.path, *repeat, sound.length);
+                let late = sound.handle.is_decoded(sound.length);
+                sound.handle.repeat(region.filter(|_| !late));
+                if let Some(region) = region
+                    && late
+                {
+                    // Its loop is a sound of its own, after its end.
+                    let path = sound.path.clone();
+                    let again = self.stream(&path, *repeat)?.start_position(region.start);
+                    let again = again.into_sound().map_err(|error| failed(&path, error))?;
+                    if let Some(sound) = self.sounds.get_mut(id)
+                        && let Some(queue) = &sound.way.queue
+                        && queue.put(again.0).is_ok()
+                    {
+                        sound.handle = Handle::Streaming(again.1);
+                    }
                 }
             }
             Op::Bus { bus, gain, ramp_ms } => {
@@ -274,6 +400,9 @@ impl<B: Backend> Output for NativeOutput<B> {
     fn finished(&mut self) -> Vec<SoundId> {
         let mut finished = Vec::new();
         self.sounds.retain(|id, sound| {
+            if let Some(queue) = &sound.way.queue {
+                queue.tidy();
+            }
             let playing = sound.handle.is_playing();
             if !playing && !sound.stopping {
                 finished.push(*id);
@@ -282,6 +411,12 @@ impl<B: Backend> Output for NativeOutput<B> {
         });
         finished.sort_unstable();
         finished
+    }
+
+    fn level(&mut self, id: SoundId) -> f64 {
+        let sound = self.sounds.get(&id).filter(|sound| !sound.stopping);
+        let meter = sound.and_then(|sound| sound.way.meter.as_ref());
+        meter.map_or(0.0, |meter| meter.level())
     }
 }
 
@@ -302,6 +437,23 @@ impl Handle {
             }
         };
         state != PlaybackState::Stopped
+    }
+
+    /// Whether a sound of `length` seconds may be decoded to its end already.
+    /// Then nothing comes of making it repeat.
+    fn is_decoded(&self, length: f64) -> bool {
+        match self {
+            Self::Static(_) => false,
+            Self::Streaming(handle) => length - handle.position() < DECODED_AHEAD,
+        }
+    }
+
+    /// Changes the part that repeats.
+    fn repeat(&mut self, region: Option<Region>) {
+        match self {
+            Self::Static(handle) => handle.set_loop_region(region),
+            Self::Streaming(handle) => handle.set_loop_region(region),
+        }
     }
 
     /// Ends the sound once its line has faded.
@@ -326,80 +478,5 @@ fn failed(path: &str, error: FromFileError) -> OutputError {
             path,
             reason: error.to_string(),
         },
-    }
-}
-
-/// A gain on its way to a target, set from one thread and followed by another.
-///
-/// Kira ramps volumes in decibels, which leaves a hole in the middle of a
-/// crossfade. This ramps the amplitude, as Web Audio does.
-struct Ramp {
-    /// The target's `f32` bits, then the milliseconds to get there.
-    goal: AtomicU64,
-}
-
-impl Ramp {
-    fn new(gain: f64) -> Self {
-        let ramp = Self {
-            goal: AtomicU64::new(0),
-        };
-        ramp.set(gain, 0);
-        ramp
-    }
-
-    fn set(&self, gain: f64, ramp_ms: u32) {
-        let gain = u64::from((gain as f32).to_bits());
-        let goal = gain << 32 | u64::from(ramp_ms);
-        self.goal.store(goal, Ordering::Release);
-    }
-
-    fn goal(&self) -> (u64, f32, u32) {
-        let goal = self.goal.load(Ordering::Acquire);
-        (goal, f32::from_bits((goal >> 32) as u32), goal as u32)
-    }
-
-    /// The follower, at `gain` now.
-    fn effect(self: &Arc<Self>, gain: f64) -> Box<dyn Effect> {
-        Box::new(Follower {
-            ramp: Arc::clone(self),
-            followed: None,
-            gain: gain as f32,
-            target: gain as f32,
-            left: 0.0,
-        })
-    }
-}
-
-/// The audio thread's end of a [`Ramp`].
-struct Follower {
-    ramp: Arc<Ramp>,
-    followed: Option<u64>,
-    gain: f32,
-    target: f32,
-    /// Seconds until the target is reached.
-    left: f64,
-}
-
-impl Effect for Follower {
-    fn on_start_processing(&mut self) {
-        let (goal, target, ramp_ms) = self.ramp.goal();
-        if self.followed != Some(goal) {
-            self.followed = Some(goal);
-            self.target = target;
-            self.left = f64::from(ramp_ms) / 1000.0;
-        }
-    }
-
-    fn process(&mut self, input: &mut [Frame], dt: f64, _: &Info) {
-        for frame in input {
-            if self.left > dt {
-                self.gain += (self.target - self.gain) * (dt / self.left) as f32;
-                self.left -= dt;
-            } else {
-                self.gain = self.target;
-                self.left = 0.0;
-            }
-            *frame *= self.gain;
-        }
     }
 }

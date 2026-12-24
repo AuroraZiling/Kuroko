@@ -7,7 +7,7 @@ import type { AudioBusConfig, AudioCommand, AudioEvent, Op } from "./protocol";
 import { type AudioContext, type AudioNode, createContext, page } from "./webaudio";
 
 export { Mixer } from "./mixer";
-export type { AudioBusConfig, AudioCommand, AudioEvent, Bus, Op, Repeat, StartOp } from "./protocol";
+export type { AudioBusConfig, AudioCommand, AudioEvent, Bus, Op, Repeat, StartOp, Tone } from "./protocol";
 
 /** The input that lets a browser play sound. */
 const GESTURES = ["pointerdown", "pointerup", "touchend", "keydown"];
@@ -64,6 +64,15 @@ export class WebAudio {
   /** Whether a voice line is playing. */
   get voicePlaying(): boolean {
     return this.#mixer.voicePlaying;
+  }
+
+  /** How far the mouths of the characters whose voices play are open, from 0 to 1. */
+  mouths(): Record<string, number> {
+    const mouths: Record<string, number> = {};
+    for (const { id, character } of this.#mixer.voices) {
+      if (character !== null) mouths[character] = this.#output?.level(id) ?? 0;
+    }
+    return mouths;
   }
 
   /** Runs commands in order. Sounds that cannot play are logged and passed over. */

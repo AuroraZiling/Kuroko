@@ -17,6 +17,12 @@ pub trait Output {
     /// The sounds that came to their end since the last call.
     fn finished(&mut self) -> Vec<SoundId>;
 
+    /// How loud a voice line is right now, from 0 for silence to 1 for as loud
+    /// as it has been: how far the mouth of its speaker opens.
+    fn level(&mut self, _id: SoundId) -> f64 {
+        0.0
+    }
+
     /// Makes the files that may play soon ready, and lets go of the others.
     fn preload(&mut self, _paths: &[String]) {}
 }
@@ -125,6 +131,17 @@ impl Audio {
     /// Whether a voice line is playing.
     pub fn voice_playing(&self) -> bool {
         self.mixer.voice_playing()
+    }
+
+    /// How far the mouths of the characters whose voices play are open, from 0
+    /// to 1, by their ids.
+    pub fn mouths(&mut self) -> Vec<(String, f64)> {
+        let voices = self.mixer.voices();
+        let output = &mut self.output;
+        let mouth = |(id, character): (SoundId, Option<&str>)| {
+            Some((character?.to_owned(), output.level(id)))
+        };
+        voices.filter_map(mouth).collect()
     }
 
     fn apply(&mut self, ops: Vec<Op>) {

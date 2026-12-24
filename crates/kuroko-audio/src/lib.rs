@@ -16,13 +16,17 @@
 
 #[cfg(not(target_arch = "wasm32"))]
 mod ahead;
+#[cfg(not(target_arch = "wasm32"))]
+mod chain;
 mod config;
 mod engine;
+#[cfg(not(target_arch = "wasm32"))]
+mod line;
 mod mixer;
 #[cfg(not(target_arch = "wasm32"))]
 mod native;
 
-pub use kuroko_vm::AudioCommand;
+pub use kuroko_vm::{AudioCommand, Tone};
 
 #[cfg(not(target_arch = "wasm32"))]
 pub use crate::native::{NativeOutput, SoundFile, SoundSource, folder, length};

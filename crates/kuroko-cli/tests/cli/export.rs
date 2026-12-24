@@ -107,7 +107,8 @@ fn an_export_has_the_games_icon() {
     game["icon"] = "assets/icon.png".into();
     put(&manifest, &game.to_string());
     let icon = dir.path().join("game/assets/icon.png");
-    fs::copy(dir.path().join("game").join("assets/bg/title.png"), &icon).expect("a picture");
+    let lamp = image::RgbaImage::from_pixel(64, 64, image::Rgba([245, 158, 11, 255]));
+    lamp.save(&icon).expect("a picture");
 
     let done = export(dir.path(), "web", "web");
     assert_eq!(done.code, 0, "{}{}", done.stdout, done.stderr);

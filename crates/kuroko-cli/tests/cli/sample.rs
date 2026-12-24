@@ -1,10 +1,10 @@
 //! The full-length sample, `examples/midnight-band`: whether all of it is
 //! reached, and whether an export of it is the same game.
 
-use std::{collections::BTreeSet, fs, path::Path};
+use std::{collections::BTreeSet, fs, path::Path, thread};
 
 use kuroko_runtime::{Game, Player, Step};
-use kuroko_stage_gpu::Offscreen;
+use kuroko_stage_gpu::{Offscreen, StageExtras};
 use kuroko_vm::{Beat, StageSnapshot};
 use serde_json::json;
 
@@ -57,6 +57,9 @@ fn the_whole_sample_is_reached() {
     assert_eq!(report["beats_reached"], report["beats"], "{report}");
 }
 
+/// How many pictures are drawn at the same time.
+const PAINTERS: usize = 6;
+
 /// The stage with each file where the player reads it.
 fn located(game: &Game, mut stage: StageSnapshot) -> StageSnapshot {
     let at = |path: &mut String| *path = game.address(path);
@@ -81,10 +84,9 @@ fn the_exported_sample_plays_the_same() {
 
     let open = |folder: &str| Game::open(&dir.path().join(folder), None).expect("it opens");
     let (written, shipped) = (open("game"), open("dist/game"));
-    let effects = || written.story.project().effect_programs();
-    let screen = Offscreen::open().expect("something that draws");
     let mut players = [&written, &shipped].map(|game| Player::new(game.clone()));
-    let mut stages = BTreeSet::new();
+    let mut seen = BTreeSet::new();
+    let mut stages = Vec::new();
     for (ending, route) in ROUTES {
         let mut route = route.iter().copied();
         let mut steps = players.each_mut().map(|player| player.start());
@@ -93,13 +95,8 @@ fn the_exported_sample_plays_the_same() {
             assert_eq!(one, other);
             let snapshot = players[0].vm().snapshot();
             // Nearly every line leaves the stage as it is.
-            if stages.insert(json!(snapshot).to_string()) {
-                let [one, other] = [&written, &shipped].map(|game| {
-                    let stage = located(game, snapshot.clone());
-                    let picture = screen.still(stage, "", effects(), 480);
-                    picture.expect("it is drawn")
-                });
-                assert!(one == other, "{ending}: {snapshot:?}");
+            if seen.insert(json!(snapshot).to_string()) {
+                stages.push((ending, snapshot));
             }
             let beat = one.view.beat;
             if let Beat::Ended(end) = &beat {
@@ -119,4 +116,22 @@ fn the_exported_sample_plays_the_same() {
         assert_eq!(route.next(), None, "{ending}");
     }
     assert!(stages.len() > 50, "{}", stages.len());
+    thread::scope(|scope| {
+        for stages in stages.chunks(stages.len().div_ceil(PAINTERS)) {
+            scope.spawn(|| alike(&written, &shipped, stages));
+        }
+    });
+}
+
+/// Draws each stage from the files of both games.
+fn alike(written: &Game, shipped: &Game, stages: &[(&str, StageSnapshot)]) {
+    let screen = Offscreen::open().expect("something that draws");
+    for (ending, stage) in stages {
+        let [one, other] = [written, shipped].map(|game| {
+            let extras = StageExtras::of(written.story.project());
+            let picture = screen.still(located(game, stage.clone()), "", extras, 480);
+            picture.expect("it is drawn")
+        });
+        assert!(one == other, "{ending}: {stage:?}");
+    }
 }

@@ -123,7 +123,7 @@ first and that cannot take Studio down with it. The game is played in one place 
 
 ## The look
 
-It has three pages, and each shows what it changes as players see it.
+It has four pages, and each shows what it changes as players see it.
 
 - **Theme.** A preset is a tile with the game's own picture, its own line in the box, and a small menu, since the colors of
   the menus come with it. What a game has of its own stays whichever is taken. It is named under the tiles, and one button
@@ -148,6 +148,9 @@ It has three pages, and each shows what it changes as players see it.
 - **A part of the game's own** (`ui/TitleScreen.tsx`, `ui/DialogueBox.tsx`) is named where its look would be set: what is
   shown here is the player's.
 - **Values on screen** take their corner on a small stage, where they will stand.
+- **Reading again** is what players can go back to: how much the map in their menu shows and what it leaves out, and the
+  scenes their gallery plays again. A scene to play again is a name, where it begins and where it ends; the end offers only
+  the parts of the scene it begins in.
 
 ## Sharing
 

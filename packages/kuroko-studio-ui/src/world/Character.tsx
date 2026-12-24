@@ -6,6 +6,7 @@ import { colorsOf } from "../look/colors";
 import type { CharacterCard } from "../native/types";
 import type { Studio } from "../studio";
 import { ColorInput, Field, IconButton, NumberInput, Section, Sheet, Slider, Switch, Tabs, TextInput } from "../ui";
+import { BubbleForm } from "./BubbleForm";
 import { Expressions, MoreButton } from "./Expressions";
 import { FaceForm } from "./FaceForm";
 
@@ -134,6 +135,7 @@ export function Character(props: { studio: Studio; character: Accessor<Character
               checked={character().voiced ?? false}
               onChange={(voiced) => set(["voiced"], voiced ? true : null)}
             />
+            <BubbleForm studio={studio} character={character} />
           </Section>
         </View>
       </View>

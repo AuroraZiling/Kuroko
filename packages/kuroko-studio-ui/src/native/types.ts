@@ -43,7 +43,7 @@ export interface Snapshot {
   uses: { [variable: string]: { file: string; line: number }[] };
   custom_ui: boolean;
   /** The files of `ui/` that take the place of a part of the player. Studio shows the player's own. */
-  ui_parts: { [part in "title" | "dialogue" | "choices" | "menu" | "hud"]?: string };
+  ui_parts: { [part in "title" | "dialogue" | "choices" | "menu" | "hud" | "bubble" | "chat"]?: string };
 }
 
 /** How a game that is not open looks: `cover.rs`. */
@@ -71,8 +71,29 @@ export interface Manifest {
   stage: { width: number; height: number };
   variables: { [name: string]: VariableDecl };
   persistent_variables: { [name: string]: VariableDecl };
+  /** The map of the story in the players' menu. */
+  flowchart?: FlowchartView | Flowchart;
+  /** The scenes that the gallery plays again. */
+  replays?: Replay[];
   /** What an export makes of the files. */
   export?: { keep?: string[]; webp?: boolean; pack?: boolean };
+}
+
+export type FlowchartView = "off" | "visited" | "full";
+
+export interface Flowchart {
+  show: FlowchartView;
+  /** The labels it leaves out, as `scene#label`. */
+  hidden?: string[];
+}
+
+export interface Replay {
+  title: string;
+  scene: string;
+  first: string;
+  last?: string;
+  /** What the variables are as it starts, where that is not what a new game has. */
+  variables?: { [name: string]: Json };
 }
 
 export type HudPosition = "top-left" | "top-right" | "bottom-left" | "bottom-right";
@@ -142,6 +163,8 @@ export interface CharacterCard {
   expressions: { [key: string]: ExpressionSource };
   /** The face beside what they say: a path with `{expression}` in it, or a part of the sprite. */
   face?: string | FaceCut;
+  /** Where on their picture a speech bubble points, from its top left corner. */
+  bubble_anchor?: [number, number];
   /** Every line of theirs is to have a voice. */
   voiced?: boolean;
   file: string;

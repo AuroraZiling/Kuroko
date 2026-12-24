@@ -3,6 +3,7 @@ import { type JSX, View } from "nsh";
 import type { Rehearsal } from "../stage/rehearsal";
 import type { Studio } from "../studio";
 import { Tabs } from "../ui";
+import { Again } from "./Again";
 import { HudPanel } from "./Hud";
 import { Theme } from "./Theme";
 import { TitleScreen } from "./TitleScreen";
@@ -22,6 +23,7 @@ export function Look(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Eleme
             { value: "theme", label: "Theme" },
             { value: "title", label: "Title screen" },
             { value: "screen", label: "Values on screen" },
+            { value: "again", label: "Reading again" },
           ]}
         />
       </View>
@@ -33,6 +35,9 @@ export function Look(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Eleme
       </If>
       <If when={part() === "screen"}>
         <HudPanel studio={studio} />
+      </If>
+      <If when={part() === "again"}>
+        <Again studio={studio} />
       </If>
     </View>
   );

@@ -47,7 +47,7 @@ function change(value: (key: string) => string): string {
 }
 
 const STOPPED: { [channel: string]: string } = { bgm: "music", bgs: "ambience", voice: "voice", all: "all sound" };
-const MODES: { [mode: string]: string } = { adv: "text in a box", nvl: "text on a page", nvl_clear: "a new page" };
+const MODES: { [mode: string]: string } = { adv: "text in a box", nvl: "text on a page", nvl_clear: "a new page", bubble: "speech bubbles", chat: "messages on a phone" };
 
 function wordsOf(studio: Studio, card: Card): string {
   const value = (key: string) => card.fields.find((field) => field.key === key)?.value ?? "";

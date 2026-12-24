@@ -23,6 +23,29 @@ const SLIDERS = [
   { key: "size", label: "Size", min: 0.05, max: 1 },
 ] as const;
 
+/** A part of how somebody looks, as a square. */
+export function FacePreview(props: { studio: Studio; character: CharacterCard; cut: FaceCut; label: string; children?: JSX.Element }): JSX.Element {
+  /** The usual face, or the first that is drawn. */
+  const layers = () => {
+    const card = props.character;
+    const shown = [usualFace(card), ...Object.keys(card.expressions)].map((expression) => layersOf(props.studio, card, expression));
+    return shown.find((files) => files.length > 0) ?? [];
+  };
+  return (
+    <View
+      role="image"
+      accessibilityLabel={props.label}
+      class="items-center justify-center overflow-hidden rounded-(--radius-card) border border-border bg-track"
+      style={{ width: PREVIEW, height: PREVIEW }}
+    >
+      <If when={layers().length > 0} else={<Text class="px-2 text-center text-note text-faint">Their picture is still to be made</Text>}>
+        <FacePicture layers={layers()} cut={props.cut} size={PREVIEW} />
+        {props.children}
+      </If>
+    </View>
+  );
+}
+
 /** The face beside what somebody says: a part of how they look, or pictures that were drawn for it. */
 export function FaceForm(props: { studio: Studio; character: Accessor<CharacterCard> }): JSX.Element {
   const { studio, character } = props;
@@ -36,12 +59,6 @@ export function FaceForm(props: { studio: Studio; character: Accessor<CharacterC
     return typeof face === "string" ? face : null;
   };
   const kind = (): Kind => (cut() ? "cut" : own() !== null ? "own" : "none");
-  /** The usual face, or the first that is drawn. */
-  const layers = () => {
-    const card = character();
-    const shown = [usualFace(card), ...Object.keys(card.expressions)].map((expression) => layersOf(studio, card, expression));
-    return shown.find((files) => files.length > 0) ?? [];
-  };
   const choose = (next: Kind) => {
     if (next === kind()) return;
     set(next === "none" ? null : next === "cut" ? USUAL : `assets/chars/${character().id}/face_{expression}.png`);
@@ -56,17 +73,7 @@ export function FaceForm(props: { studio: Studio; character: Accessor<CharacterC
       <If when={cut()}>
         {(now) => (
           <View class="flex-row items-center gap-6">
-            <View
-              testID="face"
-              role="image"
-              accessibilityLabel="The face as the dialogue box shows it"
-              class="items-center justify-center overflow-hidden rounded-(--radius-card) border border-border bg-track"
-              style={{ width: PREVIEW, height: PREVIEW }}
-            >
-              <If when={layers().length > 0} else={<Text class="px-2 text-center text-note text-faint">Their picture is still to be made</Text>}>
-                <FacePicture layers={layers()} cut={now()} size={PREVIEW} />
-              </If>
-            </View>
+            <FacePreview studio={studio} character={character()} cut={now()} label="The face as the dialogue box shows it" />
             <View class="min-w-0 flex-1">
               <Each of={SLIDERS} key={({ key }) => key}>
                 {(slider) => (

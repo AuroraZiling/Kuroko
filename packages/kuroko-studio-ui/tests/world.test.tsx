@@ -82,6 +82,20 @@ test("the scale and the facing of a character are set", async () => {
   expect(await studio.read("characters/rin.yaml")).toContain('facing: "left"');
 });
 
+test("a speech bubble points at a place of its own", async () => {
+  const { app } = studio;
+  const card = () => studio.read("characters/rin.yaml");
+  await app.press("Rin");
+  await app.press("label:Speech bubbles point at a place of its own");
+  await app.wait(300);
+  expect(await card()).toContain("bubble_anchor: [0.5, 0.16]");
+  await app.waitFor("label:Down, of the bubble's point");
+  await picture(app, "bubble-point");
+  await app.press("label:Speech bubbles point at a place of its own");
+  await app.wait(300);
+  expect(await card()).not.toContain("bubble_anchor");
+});
+
 test("a page of notes is written and read", async () => {
   const { app } = studio;
   await app.press("Notes");

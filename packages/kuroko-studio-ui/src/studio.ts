@@ -15,7 +15,7 @@ export type View = "write" | "map";
 /** What the rail leads to. */
 export type Section = "scenes" | "cast" | "pictures" | "sound" | "notes" | "variables" | "look";
 /** The parts of the look. */
-export type LookPart = "theme" | "title" | "screen";
+export type LookPart = "theme" | "title" | "screen" | "again";
 /** What is wrong with the game, and the files it lacks. */
 export type ChecksPart = "problems" | "missing";
 /** What is made in a dialog of its own. */

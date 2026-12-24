@@ -258,6 +258,46 @@ test("values on screen are named, added and moved", async () => {
   await app.waitFor("Keep something in sight");
 });
 
+test("players get a map of the story, and scenes to play again", async () => {
+  const { app } = studio;
+  const manifest = async () => JSON.parse(await studio.read("kuroko.json"));
+  const choose = async (list: string, title: string) => {
+    await app.press(`label:${list}`);
+    await app.press(title);
+    await app.wait(300);
+  };
+  await app.press("Reading again");
+  expect(app.shows("label:Leave a part out")).toBe(false);
+  await app.press("label:/^What was read: /");
+  await app.wait(300);
+  expect((await manifest()).flowchart).toBe("visited");
+  await choose("Leave a part out", "To Whoever Stays Last");
+  expect((await manifest()).flowchart).toEqual({ show: "visited", hidden: ["ch01_post_office#read"] });
+  await app.press("label:Show To Whoever Stays Last again");
+  await app.wait(300);
+  expect((await manifest()).flowchart).toBe("visited");
+
+  await app.press("Add a scene");
+  await app.waitFor("label:Where scene 1 begins");
+  await choose("Where scene 1 begins", "The Hill at Dusk");
+  // It is called after its beginning until it gets a name of its own.
+  expect((await manifest()).replays).toEqual([{ title: "The Hill at Dusk", scene: "ch02_dusk", first: "start" }]);
+  await choose("Where scene 1 ends", "Until It Goes Out");
+  await app.clear("label:Name of scene 1");
+  await app.type("label:Name of scene 1", "The hill");
+  await app.submit("label:Name of scene 1");
+  await app.wait(300);
+  expect((await manifest()).replays).toEqual([{ title: "The hill", scene: "ch02_dusk", first: "start", last: "lamp" }]);
+  await choose("Where scene 1 begins", "The Hill at Dusk");
+  expect((await manifest()).replays[0].title).toBe("The hill");
+  await picture(app, "again");
+  await app.press("label:Take The hill away");
+  await app.press("label:/^No map: /");
+  await app.wait(300);
+  expect((await manifest()).replays).toBe(undefined);
+  expect((await manifest()).flowchart).toBe(undefined);
+});
+
 test("sharing says what players would come across", async () => {
   const { app, read, write } = studio;
   await app.press("Share");

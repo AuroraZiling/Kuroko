@@ -1,6 +1,8 @@
-import { type Accessor, batch, Image, type Signal, signal } from "nsh";
+import { type Accessor, batch, computed, Image, type Signal, signal } from "nsh";
 import { t } from "nsh/i18n";
 
+import { openFile, saveFile } from "./files";
+import { showPiece } from "./media";
 import { type CustomUi, NO_CUSTOM_UI, type Parts } from "./runtime/custom";
 import type { PageName } from "./runtime/game-ui";
 import type {
@@ -8,7 +10,10 @@ import type {
   CallBeat,
   Frame,
   GameInfo,
+  Import,
+  InterfaceSound,
   Json,
+  Piece,
   Preferences,
   SaveInfo,
   Session,
@@ -35,7 +40,10 @@ export interface Question {
   /** What the button that does it says. */
   action: string;
   danger?: boolean;
-  run: () => void;
+  /** Has the player write something, too: what it is, what is there already, and the most characters it takes. */
+  field?: { label: string; value: string; most: number };
+  /** `text` is what they wrote. */
+  run: (text: string) => void;
 }
 
 export interface PlayerOptions {
@@ -55,6 +63,14 @@ export interface PlayerOptions {
 }
 
 export const QUICK_SLOT = "quick";
+/** The slots the game itself saves in, each in its turn. */
+export const AUTO_SLOTS: readonly string[] = ["auto-1", "auto-2", "auto-3"];
+/** The slots the player saves in: pages of so many. */
+export const PAGES = 8;
+export const PAGE_SLOTS = 6;
+const OWN_SLOTS = Array.from({ length: PAGES * PAGE_SLOTS }, (_, at) => String(at + 1));
+/** The most characters of a note on a save. */
+const NOTE = 80;
 
 /** How long an ending stands before a press leaves it: a reader in a hurry must not miss it. */
 const ENDING_MS = 1500;
@@ -68,6 +84,10 @@ const MISSING_VIDEO_MS = 2000;
 const READING_SPEED = 25;
 /** How soon the profile is kept after it changed. */
 const FLUSH_MS = 2000;
+/** After another sound of the interface, coming to a control makes none: the focus moves by itself then. */
+const QUIET_MS = 150;
+/** Of what happens at once, the later here is heard. */
+const SOUNDS: readonly InterfaceSound[] = ["move", "press", "close", "open"];
 const IMAGE = /\.(png|jpe?g|webp|avif|gif|svg)$/i;
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
@@ -105,14 +125,31 @@ export class Player {
   readonly #saves = signal<ReadonlyMap<string, SaveInfo>>(new Map());
   readonly #notice = signal<{ id: number; text: string } | null>(null);
   readonly #question = signal<Question | null>(null);
+  readonly #music = signal<Piece | null>(null);
+  readonly #reading = computed(() => {
+    const beat = this.#view()?.beat.type;
+    return beat === "line" || beat === "wait" || beat === "video";
+  });
 
   #turn = 0;
   /** The step being played; `view` follows once its staging is over. */
   #step: Step | null = null;
   /** Whether the step's beat has started, its staging over. */
   #entered = false;
-  /** Whether the player knows that their profile is not kept. */
+  /** Whether the player knows that their profile is not kept, and that the game does not save by itself. */
   #told = false;
+  #toldSaves = false;
+  /** Skipping lasts as long as the key for it is held. */
+  #held = false;
+  /** The menu that skipping stopped at. */
+  #skippedTo: Step | null = null;
+  /** Of each line of a full-screen page, whether the player had read it when it came; and of the last line anywhere. */
+  #readOnPage: boolean[] = [];
+  #readLast = true;
+  readonly #reels = new Set<() => boolean>();
+  /** The sound to make once what is happening now is over. */
+  #sounding: InterfaceSound | null = null;
+  #soundedAt = 0;
   #loaded = new Set<string>();
   #closed: (() => void)[] = [];
   #flushTimer: number | undefined;
@@ -186,6 +223,33 @@ export class Player {
   get question(): Accessor<Question | null> {
     return this.#question;
   }
+  /** What the music room plays. */
+  get music(): Accessor<Piece | null> {
+    return this.#music;
+  }
+  /** The beat is one that the story goes on from by itself or at a press. */
+  get reading(): Accessor<boolean> {
+    return this.#reading;
+  }
+  /** Whether the player had read the current line before, or the one a menu answers. */
+  read(): boolean {
+    const view = this.#view();
+    return view?.beat.type === "line" ? view.seen : this.#readLast;
+  }
+  /** The same of a line of the full-screen page. Of a page that was loaded, all but the last were. */
+  readOnPage(index: number): boolean {
+    this.#view();
+    return this.#readOnPage[index] ?? true;
+  }
+  /** How much larger or smaller than the theme's the player has the story's text. */
+  get textScale(): number {
+    return this.#preferences().text_scale;
+  }
+  /** The font the player reads the story in, as `theme.json` names it; `null` for the theme's own. */
+  get readerFont(): string | null {
+    const { font } = this.#preferences();
+    return font !== null && this.#game().theme.reader_fonts.includes(font) ? font : null;
+  }
   /** Whether advancing cuts the voice off, by the player's choice or the game's. */
   get voiceInterrupt(): boolean {
     return this.#session.audioConfig().interrupt_voice;
@@ -215,12 +279,21 @@ export class Player {
 
   dispose(): void {
     this.#take();
-    void this.flush();
+    void this.leave();
+    this.#endMusic();
     this.#sound.dispose();
   }
 
+  /** Keeps what would be lost if the player did not come back. */
+  async leave(): Promise<void> {
+    await Promise.all([this.autosave(), this.flush()]);
+  }
+
   toTitle(): void {
+    // Whoever leaves the story finds their way back to where they were.
+    if (this.#step !== null) void this.autosave();
     this.#take();
+    this.#endMusic();
     batch(() => {
       this.#screen.set("title");
       this.#page.set(null);
@@ -267,6 +340,7 @@ export class Player {
       return;
     }
     if (!this.#entered) return;
+    if (this.#turnReel()) return;
     const { type } = this.#step.view.beat;
     if (type === "ended") {
       if (performance.now() - this.#endedAt > ENDING_MS) this.toTitle();
@@ -274,7 +348,50 @@ export class Player {
   }
 
   choose(index: number): void {
-    this.#command(() => this.#session.choose(index));
+    const skipped = this.#skippedTo !== null && this.#skippedTo === this.#step;
+    if (!this.#command(() => this.#session.choose(index))) return;
+    const { skip_after_choice, skip_unread } = this.#preferences();
+    if (!skipped || !skip_after_choice || !(this.#step?.view.seen || skip_unread)) return;
+    this.#skipping.set(true);
+    this.#skipTimer = setTimeout(() => this.#skip(), SKIP_MS);
+  }
+
+  /** Back to the last menu, to choose again. Too far back, the save made there leads to it. */
+  async previousChoice(): Promise<void> {
+    if (this.#step === null) return;
+    this.stopSkip();
+    this.#auto.set(false);
+    let step: Step | null;
+    try {
+      step = this.#session.previousChoice();
+    } catch (error) {
+      this.#say(message(error));
+      return;
+    }
+    if (step !== null) {
+      this.#play(step);
+      return;
+    }
+    const slot = await this.#session.choiceSave();
+    if (slot === null) {
+      this.#say(t("notice.noChoice"));
+      return;
+    }
+    this.ask({
+      title: t("ask.choiceTitle"),
+      message: t("ask.choiceMessage"),
+      action: t("page.load"),
+      run: () => void this.load(slot),
+    });
+  }
+
+  /** On to the next menu, or to what else wants the player: a screen, an ending, a line they have not read. */
+  nextChoice(): void {
+    const beat = this.#step?.view.beat.type;
+    if (beat !== "line" && beat !== "wait" && beat !== "video") return;
+    this.stopSkip();
+    this.#auto.set(false);
+    if (this.#command(() => this.#session.nextChoice())) this.#sayUnread();
   }
 
   /** Ends the call `id`; a value the story does not take leaves it open. */
@@ -300,14 +417,29 @@ export class Player {
     if (this.#screen() === "story" && this.#page() === null) this.#hidden.update((hidden) => !hidden);
   }
 
+  /**
+   * Has `turn` show more of a line that is too long for its room, before the story goes on. It gives whether there was
+   * more to show. Returns what takes it away again.
+   */
+  addReel(turn: () => boolean): () => void {
+    this.#reels.add(turn);
+    return () => this.#reels.delete(turn);
+  }
+
+  #turnReel(): boolean {
+    return [...this.#reels].filter((turn) => turn()).length > 0;
+  }
+
   toggleAuto(): void {
     this.stopSkip();
     this.#auto.update((auto) => !auto);
     if (this.#finished()) void this.#advanceByItself(this.#turn);
   }
 
-  startSkip(): void {
+  /** Skips until something wants the player, or, `held`, until `releaseSkip`. */
+  startSkip(held = false): void {
     if (this.#skipping() || this.#screen() !== "story" || this.#page() !== null) return;
+    this.#held = held;
     batch(() => {
       this.#auto.set(false);
       this.#hidden.set(false);
@@ -316,9 +448,20 @@ export class Player {
     this.#skip();
   }
 
+  toggleSkip(): void {
+    if (this.#skipping()) this.stopSkip();
+    else this.startSkip();
+  }
+
   stopSkip(): void {
     clearTimeout(this.#skipTimer);
     this.#skipping.set(false);
+    this.#skippedTo = null;
+  }
+
+  /** The key that skips while it is held was let go. */
+  releaseSkip(): void {
+    if (this.#held) this.stopSkip();
   }
 
   /** What Studio asks for. */
@@ -337,26 +480,65 @@ export class Player {
   openPage(page: PageName): void {
     this.stopSkip();
     this.#hidden.set(false);
+    if (this.#page() === null) this.sound("open");
+    if (page !== "gallery") this.playMusic(null);
     this.#page.set(page);
   }
 
   closePage(): void {
+    if (this.#page() !== null) this.sound("close");
+    this.playMusic(null);
     this.#page.set(null);
     this.#release();
     void this.flush();
   }
 
+  /** Makes a sound of the interface, where the theme has one for it. Of several at once one is heard. */
+  sound(of: InterfaceSound): void {
+    if (this.#game().theme.sounds[of] === undefined) return;
+    if (of === "move" && performance.now() - this.#soundedAt < QUIET_MS) return;
+    const waits = this.#sounding !== null;
+    if (this.#sounding === null || SOUNDS.indexOf(of) > SOUNDS.indexOf(this.#sounding)) this.#sounding = of;
+    if (waits) return;
+    queueMicrotask(() => {
+      const sound = this.#sounding;
+      this.#sounding = null;
+      if (sound === null) return;
+      if (sound !== "move") this.#soundedAt = performance.now();
+      this.#sound.run(this.#session.interfaceSound(sound));
+    });
+  }
+
+  /** Plays a piece of the music room, or gives back the music that belongs here. */
+  playMusic(piece: Piece | null): void {
+    if (piece === null && this.#music() === null) return;
+    this.#sound.run(this.#session.playMusic(piece?.key ?? null));
+    this.#showMusic(piece);
+  }
+
+  #showMusic(piece: Piece | null): void {
+    this.#music.set(piece);
+    showPiece(piece, this.#game().title, () => this.playMusic(null));
+  }
+
+  /** The music room is left, and the runtime sees to the music itself. */
+  #endMusic(): void {
+    if (this.#music() !== null) this.#showMusic(null);
+  }
+
   /** Asks before `question.run`. */
   ask(question: Question): void {
     this.stopSkip();
+    this.sound("open");
     this.#question.set(question);
   }
 
-  answer(yes: boolean): void {
+  answer(yes: boolean, text = ""): void {
     const question = this.#question();
+    this.sound(yes ? "press" : "close");
     this.#question.set(null);
     this.#release();
-    if (yes) question?.run();
+    if (yes) question?.run(text);
   }
 
   backlog() {
@@ -427,6 +609,10 @@ export class Player {
   // Saves
 
   async save(slot: string): Promise<void> {
+    if (this.#saves().get(slot)?.locked) {
+      this.#say(t("notice.locked"));
+      return;
+    }
     try {
       const info = await this.#session.save(slot);
       if (info === null) {
@@ -458,7 +644,7 @@ export class Player {
   askTitle(): void {
     this.ask({
       title: t("ask.titleTitle"),
-      message: t("ask.titleMessage"),
+      message: this.#preferences().autosave ? t("ask.titleKept") : t("ask.titleMessage"),
       action: t("ask.return"),
       run: () => this.toTitle(),
     });
@@ -477,10 +663,95 @@ export class Player {
   }
 
   async deleteSave(slot: string): Promise<void> {
-    await this.#session.deleteSave(slot);
+    try {
+      await this.#session.deleteSave(slot);
+    } catch (error) {
+      this.#say(this.#saves().get(slot)?.locked ? t("notice.locked") : message(error));
+      return;
+    }
     this.#saves.update((saves) => new Map([...saves].filter(([key]) => key !== slot)));
     // There may be room for the profile now.
+    this.#toldSaves = false;
     await this.flush();
+  }
+
+  /** Has the game save this moment by itself, if there is anything new to save. */
+  async autosave(): Promise<void> {
+    try {
+      const info = await this.#session.autosave();
+      if (info === null) return;
+      this.#saves.update((saves) => new Map(saves).set(info.slot, info));
+      this.#toldSaves = false;
+    } catch (error) {
+      console.warn("the game did not save by itself:", message(error));
+      if (this.#toldSaves) return;
+      this.#toldSaves = true;
+      this.#say(t("notice.noAutosave"));
+    }
+  }
+
+  /** Has the player write a note on the save in `slot`, which the interface calls `name`. */
+  askNote(slot: string, name: string): void {
+    this.ask({
+      title: t("saves.noteTitle", { slot: name }),
+      message: t("saves.noteMessage"),
+      action: t("saves.noteKeep"),
+      field: { label: t("saves.note"), value: this.#saves().get(slot)?.note ?? "", most: NOTE },
+      run: (note) => void this.markSave(slot, { note }),
+    });
+  }
+
+  /** Writes a note on a save, or locks it. */
+  async markSave(slot: string, mark: { note?: string; locked?: boolean }): Promise<void> {
+    try {
+      const info = await this.#session.markSave(slot, mark);
+      this.#saves.update((saves) => new Map(saves).set(slot, info));
+    } catch (error) {
+      this.#say(t("notice.notSaved", { reason: message(error) }));
+    }
+  }
+
+  /** Gives the player all their saves as one file. */
+  async exportSaves(): Promise<void> {
+    try {
+      const text = await this.#session.exportSaves();
+      if (text === null) return;
+      // What no system takes in a file's name is left out.
+      const name = this.#game().title.replace(/[\\/:*?"<>|\u0000-\u001f]/g, "").trim() || "Kuroko";
+      if (await saveFile(`${name}.saves.json`, text)) this.#say(t("notice.exported"));
+    } catch (error) {
+      this.#say(t("notice.notExported", { reason: message(error) }));
+    }
+  }
+
+  /** Takes the saves of a file the player picks into slots that are empty. */
+  async importSaves(): Promise<void> {
+    try {
+      const text = await openFile();
+      if (text === null) return;
+      const came = await this.#session.importSaves(text, OWN_SLOTS);
+      if (came.result === "added") await this.#loadSaves();
+      this.#say(this.#cameOf(came));
+    } catch (error) {
+      this.#say(t("notice.notImported", { reason: message(error) }));
+    }
+  }
+
+  #cameOf(came: Import): string {
+    switch (came.result) {
+      case "added":
+        return came.added === 0 ? t("import.known") : t("import.added", { count: came.added });
+      case "foreign":
+        return t("import.foreign", { title: came.title });
+      case "newer":
+        return t("import.newer");
+      case "no_slots":
+        return t("import.noSlots", { needed: came.needed, free: came.free });
+      case "full":
+        return t("import.full");
+      case "damaged":
+        return t("import.damaged");
+    }
   }
 
   /** Keeps the profile on the device. */
@@ -533,6 +804,7 @@ export class Player {
 
   #play(step: Step): void {
     const turn = this.#take();
+    this.#endMusic();
     for (const notice of step.notices) console.warn(notice);
     this.#step = step;
     this.#entered = false;
@@ -594,8 +866,12 @@ export class Player {
   }
 
   #enter(view: View, entrance: Entrance, turn: number): void {
-    const { beat } = view;
+    const { beat, page } = view;
     this.#entered = true;
+    // What is gone back to was read, and so was what a save was made at.
+    this.#readLast = beat.type === "line" ? view.seen : entrance === "restore" || this.#readLast;
+    this.#readOnPage.length = Math.min(this.#readOnPage.length, page.length);
+    if (beat.type === "line" && view.mode === "nvl") this.#readOnPage[page.length - 1] = view.seen;
     const line = beat.type === "line" ? this.#typewriter(beat, entrance, turn) : null;
     this.#staging.set(false);
     this.#line.set(line);
@@ -621,6 +897,7 @@ export class Player {
       this.#endedAt = performance.now();
       void this.flush();
     }
+    if (this.#step?.autosave) void this.autosave();
     this.#preload();
     this.#onBeat();
   }
@@ -666,9 +943,12 @@ export class Player {
     const { auto_delay_ms, text_speed } = this.#preferences();
     const reading = text_speed === 0 ? (graphemes(plain(beat.runs)).length / READING_SPEED) * 1000 : 0;
     await Promise.all([this.#sound.voiceEnd(), sleep(reading)]);
-    await sleep(auto_delay_ms);
-    await this.#pagesClosed();
-    if (turn === this.#turn && this.#auto()) this.#command(() => this.#session.advance());
+    do {
+      await sleep(auto_delay_ms);
+      await this.#pagesClosed();
+      if (turn !== this.#turn || !this.#auto()) return;
+    } while (this.#turnReel());
+    this.#command(() => this.#session.advance());
   }
 
   #skip(): void {
@@ -684,7 +964,13 @@ export class Player {
       return;
     }
     this.stopSkip();
-    if (step?.view.beat.type === "line" && !step.view.seen) this.#say(t("notice.unread"));
+    if (step?.view.beat.type === "choice") this.#skippedTo = step;
+    this.#sayUnread();
+  }
+
+  #sayUnread(): void {
+    const view = this.#step?.view;
+    if (view?.beat.type === "line" && !view.seen) this.#say(t("notice.unread"));
   }
 
   async #runFunction(call: CallBeat, turn: number): Promise<void> {

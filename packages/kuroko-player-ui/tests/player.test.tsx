@@ -1,48 +1,6 @@
-import { type App, expect, open, test } from "nsh/test";
+import { expect, test } from "nsh/test";
 
-/** Opens the player at `scene`, on a clock the test moves. */
-async function play(scene: string, more: { storage?: Record<string, string>; params?: object; width?: number; height?: number } = {}): Promise<App> {
-  const { params, ...options } = more;
-  const app = await open("./game.tsx", {
-    clock: {},
-    platform: "windows",
-    width: 1280,
-    height: 720,
-    ...options,
-    host: { params: { scene, ...params } },
-  });
-  await app.waitFor("New game");
-  return app;
-}
-
-/** Starts a new game and reads up to its first beat. */
-async function begin(scene: string, more = {}): Promise<App> {
-  const app = await play(scene, more);
-  await app.press("New game");
-  return app;
-}
-
-/** Reads the line to its end, then goes on to the next beat. */
-async function next(app: App): Promise<void> {
-  await app.clock!.runFor(3000);
-  await click(app);
-}
-
-/** A click on the stage. */
-async function click(app: App): Promise<void> {
-  await app.press("id:player", { position: { x: 640, y: 200 } });
-  await app.clock!.runFor(50);
-}
-
-const LINES = `
-**Rin**: The first line.
-
-**Rin**: The second line.
-
-The third line, which nobody says.
-
-The fourth line.
-`;
+import { begin, click, LINES, MENU, next, play } from "./play";
 
 test("a line is written, shown at a click, and left at the next", async () => {
   const app = await begin(`
@@ -90,23 +48,6 @@ test("a line can end by itself", async () => {
   const app = await begin("Wait for it... {nw}\n\nThere.");
   await app.waitFor("label:There.");
 });
-
-const MENU = `
-**Rin**: Which one?
-
-@choice
-- The red one -> @set love += 2; @jump #red
-- The locked one [disabled_if: love < 5, hint: "Not yet"] -> @jump #red
-- The blue one -> @jump #blue
-
-## red
-You took the red one.
-
-@ending good "Red Ending"
-
-## blue
-You took the blue one.
-`;
 
 test("a menu takes one answer, and shows why another is locked", async () => {
   const app = await begin(MENU);

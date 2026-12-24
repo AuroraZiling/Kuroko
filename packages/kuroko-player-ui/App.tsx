@@ -1,5 +1,5 @@
-import { cleanup, ErrorBoundary, Loading, mount, platform, resource, signal, Text, View } from "nsh";
-import { Window } from "nsh/desktop";
+import { cleanup, ErrorBoundary, Loading, mount, resource, signal, Text, View } from "nsh";
+import { Application, Window } from "nsh/desktop";
 import { t } from "nsh/i18n";
 
 import { openGame } from "./src/boot";
@@ -9,6 +9,10 @@ import { PlayerView } from "./src/PlayerView";
 
 const title = signal("Kuroko");
 const opened = signal(false);
+
+let player: Player | null = null;
+// The window is gone by then, and all that listened in it.
+Application.on("quit", () => player?.leave());
 
 function Problem(props: { error: unknown }) {
   return (
@@ -21,18 +25,17 @@ function Problem(props: { error: unknown }) {
   );
 }
 
-/** Elsewhere a `<Window>` is only the app's one surface, which nothing can put into full screen. */
-const HAS_WINDOW = ["windows", "macos", "linux"].includes(platform.os);
 
 function Play(props: { player: Player }) {
   cleanup(() => props.player.dispose());
+
   follow(() => props.player.game().title, title.set);
-  return <PlayerView player={props.player} ownWindow={HAS_WINDOW} />;
+  return <PlayerView player={props.player} ownWindow />;
 }
 
 function App() {
   const game = resource(async () => {
-    const player = await openGame();
+    player = await openGame();
     title.set(player.game().title);
     opened.set(true);
     return player;

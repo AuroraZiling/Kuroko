@@ -1,16 +1,17 @@
 import { cleanup, computed, effect, type JSX, keymap, lifecycle, platform, signal, untracked, View, type ViewRef, type WheelEvent } from "nsh";
 
 import { follow } from "./follow";
+import { type KeyAction, type KeyEntry, keyOf, KEYS } from "./keys";
 import { Menu } from "./menu/Menu";
 import { TitleScreen } from "./menu/Title";
 import { type Player, type Question as Asked, QUICK_SLOT } from "./player";
 import { StageView } from "./stage/StageView";
 import { Story } from "./story/Story";
-import { Confirm, InterfaceFrame, Toaster } from "./ui";
+import { Confirm, InterfaceFrame, SoundContext, Toaster } from "./ui";
 
 export interface PlayerViewProps {
   player: Player;
-  /** The player has its window to itself: settings offer full screen. */
+  /** The player has its window to itself: where there are windows, the settings offer its size and full screen. */
   ownWindow?: boolean;
   /** What the host keeps at the top of the window, over the player. The menu covers the window, so it shows it too. */
   bar?: () => JSX.Element;
@@ -46,7 +47,7 @@ export function PlayerView(props: PlayerViewProps) {
   // The key's release goes to the window that has the focus then.
   follow(lifecycle, (state) => {
     if (state !== "active") player.stopSkip();
-    if (state === "background") void player.flush();
+    if (state === "background") void player.leave();
   });
 
   let turned = 0;
@@ -64,45 +65,48 @@ export function PlayerView(props: PlayerViewProps) {
     player.rollback(1);
   };
 
+  const silent = Object.keys(player.game().theme.sounds).length === 0;
   return (
-    <View
-      ref={root}
-      testID="player"
-      class="flex-1 overflow-hidden bg-stage outline-none"
-      focusable
-      role="group"
-      accessibilityLabel={player.game().title}
-      onLayout={({ bounds }) => size.set({ width: bounds.size.width, height: bounds.size.height })}
-      onPress={() => player.press()}
-      onLongPress={() => !platform.desktop && player.toggleHidden()}
-      onContextMenu={() => platform.desktop && player.toggleHidden()}
-      onWheel={wheel}
-      onKeyDown={({ key, repeat }) => key === "Control" && !repeat && !covered() && player.startSkip()}
-      onKeyUp={({ key }) => key === "Control" && player.stopSkip()}
-      panActivation={{ activeOffsetX: 24, activeOffsetY: -24 }}
-      onPanEnd={({ translation: { x, y }, cancelled }) => {
-        if (cancelled || covered() || !inStory() || platform.desktop) return;
-        if (x > SWIPE && x > Math.abs(y)) player.rollback(1);
-        else if (-y > SWIPE && -y > Math.abs(x)) player.openPage("backlog");
-      }}
-    >
-      <If when={size().width > 0}>
-        <StageView player={player} width={size().width} height={size().height} paused={covered()} />
-        <If
-          when={inStory()}
-          else={<TitleScreen player={player} size={size()} />}
-        >
-          <Story player={player} width={size().width} height={size().height} />
-        </If>
-        <InterfaceFrame open rect={{ x: 0, y: 0, ...size() }}>
-          <If when={player.page() === null}>
-            <Toaster message={player.notice()} />
+    <SoundContext.Provider value={silent ? null : (of) => player.sound(of)}>
+      <View
+        ref={root}
+        testID="player"
+        class="flex-1 overflow-hidden bg-stage outline-none"
+        focusable
+        role="group"
+        accessibilityLabel={player.game().title}
+        onLayout={({ bounds }) => size.set({ width: bounds.size.width, height: bounds.size.height })}
+        onPress={() => player.press()}
+        onLongPress={() => !platform.desktop && player.toggleHidden()}
+        onContextMenu={() => platform.desktop && player.toggleHidden()}
+        onWheel={wheel}
+        onKeyDown={({ key, repeat }) => key === "Control" && !repeat && !covered() && player.startSkip(true)}
+        onKeyUp={({ key }) => key === "Control" && player.releaseSkip()}
+        panActivation={{ activeOffsetX: 24, activeOffsetY: -24 }}
+        onPanEnd={({ translation: { x, y }, cancelled }) => {
+          if (cancelled || covered() || !inStory() || platform.desktop) return;
+          if (x > SWIPE && x > Math.abs(y)) player.rollback(1);
+          else if (-y > SWIPE && -y > Math.abs(x)) player.openPage("backlog");
+        }}
+      >
+        <If when={size().width > 0}>
+          <StageView player={player} width={size().width} height={size().height} paused={covered()} />
+          <If
+            when={inStory()}
+            else={<TitleScreen player={player} size={size()} />}
+          >
+            <Story player={player} width={size().width} height={size().height} />
           </If>
-          <Menu player={player} size={size()} ownWindow={props.ownWindow ?? false} bar={props.bar} />
-          <Question player={player} />
-        </InterfaceFrame>
-      </If>
-    </View>
+          <InterfaceFrame open rect={{ x: 0, y: 0, ...size() }}>
+            <If when={player.page() === null}>
+              <Toaster message={player.notice()} />
+            </If>
+            <Menu player={player} size={size()} ownWindow={props.ownWindow ?? false} bar={props.bar} />
+            <Question player={player} />
+          </InterfaceFrame>
+        </If>
+      </View>
+    </SoundContext.Provider>
   );
 }
 
@@ -118,49 +122,70 @@ function Question(props: { player: Player }) {
       message={question().message}
       action={question().action}
       danger={question().danger}
-      onConfirm={() => player.answer(true)}
+      field={question().field}
+      onConfirm={(text) => player.answer(true, text)}
       onClose={() => player.answer(false)}
     />
   );
 }
 
+/** What each key does. */
+const DOES: Readonly<Record<KeyAction, (player: Player) => void>> = {
+  advance: (player) => player.press(),
+  back: (player) => player.rollback(1),
+  previousChoice: (player) => void player.previousChoice(),
+  nextChoice: (player) => player.nextChoice(),
+  skip: (player) => player.toggleSkip(),
+  auto: (player) => player.toggleAuto(),
+  hide: (player) => player.toggleHidden(),
+  save: (player) => player.openPage("save"),
+  load: (player) => player.openPage("load"),
+  quickSave: (player) => void player.save(QUICK_SLOT),
+  quickLoad: (player) => {
+    if (player.saves().has(QUICK_SLOT)) player.askLoad(QUICK_SLOT);
+  },
+  backlog: (player) => player.openPage("backlog"),
+  settings: (player) => player.openPage("settings"),
+};
+
 /**
- * The story's keys. They are bound only while the story has the window: a page keeps its Escape, and a screen of the
- * game's own keeps every key but the ones that lead to the menu.
+ * The story's keys: Enter and Escape, which nobody can change, and the ones of `KEYS` where the player has them. They
+ * are bound only while the story has the window: a page keeps its Escape, and a screen of the game's own keeps every
+ * key but the ones that work anywhere.
  */
 function bindKeys(player: Player): void {
   const inStory = computed(() => player.screen() === "story" && player.page() === null && player.question() === null);
   const reads = computed(() => inStory() && player.view()?.beat.type !== "call");
-  const options = { scope: "window", when: "notEditing" } as const;
-  effect(() => {
-    if (!inStory()) return;
-    const unbind = keymap.bind(
-      {
-        f5: () => void player.save(QUICK_SLOT),
-        f9: () => player.saves().has(QUICK_SLOT) && player.askLoad(QUICK_SLOT),
-        escape: () => (player.hidden() ? player.toggleHidden() : player.openPage("save")),
-      },
-      options,
-    );
-    cleanup(unbind);
-  });
+  const options = { when: "notEditing" } as const;
+  const bind = (entry: KeyEntry) => {
+    const key = keyOf(player.preferences(), entry);
+    if (key === "") return;
+    const more = { ...options, repeat: entry.repeat ?? false, overFocused: entry.action === "advance" ? ("pointer" as const) : false };
+    const run = () => DOES[entry.action](player);
+    try {
+      cleanup(keymap.bind(key, run, more));
+    } catch (error) {
+      // Kept on another system, or by hand.
+      console.warn(`the key ${key} is none here:`, error);
+      cleanup(keymap.bind(entry.key, run, more));
+    }
+  };
+  // Of two actions with one key the newest binding runs: the player's own choice comes after what they did not touch.
+  const entries = (anywhere: boolean) => {
+    const { keys } = player.preferences();
+    const wanted = KEYS.filter((entry) => (entry.anywhere ?? false) === anywhere);
+    return [...wanted.filter(({ action }) => !(action in keys)), ...wanted.filter(({ action }) => action in keys)];
+  };
   effect(() => {
     if (!reads()) return;
-    const press = () => player.press();
-    const unbind = [
-      keymap.bind({ space: press, enter: press }, { ...options, overFocused: "pointer" }),
-      keymap.bind("pageup", () => player.rollback(1), { ...options, repeat: true }),
-      keymap.bind(
-        {
-          a: () => player.toggleAuto(),
-          h: () => player.toggleHidden(),
-          s: () => player.openPage("save"),
-          l: () => player.openPage("load"),
-          b: () => player.openPage("backlog"),
-        },
-        options,
-      ),
-    ];
-    cleanup(() => unbind.forEach((remove) => remove()));
+    entries(false).forEach(bind);
+  });
+  effect(() => {
+    if (!inStory()) return;
+    entries(true).forEach(bind);
+    cleanup(keymap.bind("escape", () => (player.hidden() ? player.toggleHidden() : player.openPage("save")), options));
+  });
+  effect(() => {
+    if (reads()) cleanup(keymap.bind("enter", () => player.press(), { ...options, overFocused: "pointer" }));
   });
 }

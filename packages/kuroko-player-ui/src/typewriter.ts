@@ -26,6 +26,7 @@ export class Typewriter {
   readonly #beats: readonly Beat[];
   readonly #options: TypewriterOptions;
   readonly #state = signal<"typing" | "waiting" | "done">("typing");
+  readonly #written = signal(0);
   #next = 0;
   /** When the next step is due, on the clock of `performance.now()`. */
   #due = 0;
@@ -42,6 +43,11 @@ export class Typewriter {
   /** `waiting`: at a pause that only the player ends. */
   get state(): Accessor<"typing" | "waiting" | "done"> {
     return this.#state;
+  }
+
+  /** How many units were written so far, one after another. Those that show at once do not count. */
+  get written(): Accessor<number> {
+    return this.#written;
   }
 
   /** Whether the unit at `index` is shown. */
@@ -90,7 +96,10 @@ export class Typewriter {
         if (beat.do === "show") {
           this.#shown[beat.unit]!.set(true);
           const speed = this.#options.speed();
-          this.#due += speed > 0 ? (beat.ms * 1000) / speed : 0;
+          if (speed > 0) {
+            this.#written.set(beat.unit + 1);
+            this.#due += (beat.ms * 1000) / speed;
+          }
         } else if (beat.do === "cue") {
           this.#due += this.#options.onCue();
         } else if (beat.ms === null) {

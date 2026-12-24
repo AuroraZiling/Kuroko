@@ -10,6 +10,8 @@ const ICONS: Readonly<Record<QuickName, IconName>> = {
   load: "load",
   quickSave: "quickSave",
   quickLoad: "quickLoad",
+  previousChoice: "previousChoice",
+  nextChoice: "nextChoice",
   auto: "auto",
   skip: "skip",
   backlog: "backlog",

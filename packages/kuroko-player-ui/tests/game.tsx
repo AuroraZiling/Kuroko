@@ -3,13 +3,25 @@
 
 import { host, mount, setTheme, signal, Text, View } from "nsh";
 import { Button } from "nsh/base";
-import { Window } from "nsh/desktop";
+import { Application, Window } from "nsh/desktop";
 import { KurokoSession } from "kuroko/runtime";
 
 import { ownParts } from "./parts";
 import { collector, DEVICE_LANGUAGES, gameTheme, Player, PlayerView, type Session, type Sound, speak, STAND_INS } from "../src/index";
 
-const { scene, files: whole, root, manifest, assets = [], theme, locales = {}, hosted = false, parts = false, broken = false } = host.params as {
+const {
+  scene,
+  files: whole,
+  root,
+  manifest,
+  assets = [],
+  theme,
+  locales = {},
+  hosted = false,
+  parts = false,
+  broken = false,
+  listening = false,
+} = host.params as {
   scene?: string;
   files?: Record<string, string>;
   root?: string;
@@ -24,6 +36,8 @@ const { scene, files: whole, root, manifest, assets = [], theme, locales = {}, h
   parts?: boolean;
   /** They all fail. */
   broken?: boolean;
+  /** The music and the interface's sounds that are played stand in a text, `id:heard`. */
+  listening?: boolean;
 };
 
 const files = whole ?? {
@@ -71,7 +85,20 @@ if (broken) {
   for (const part of ["hud", "title", "dialogue", "choices", "menu"] as const) api[part](fails);
 }
 
-const silent: Sound = { run() {}, configure() {}, preload() {}, voiceEnd: () => Promise.resolve(), dispose() {} };
+const heard = signal<string[]>([]);
+const silent: Sound = {
+  run(commands) {
+    for (const command of commands as { op: string; key?: string; path?: string }[]) {
+      if (command.op === "play_interface") heard.update((all) => [...all, command.path!.split("/").at(-1)!.replace(/\.\w+$/, "")]);
+      if (command.op === "play_bgm") heard.update((all) => [...all, `music ${command.key!}`]);
+      if (command.op === "stop_bgm" || command.op === "stop_all") heard.update((all) => [...all, "no music"]);
+    }
+  },
+  configure() {},
+  preload() {},
+  voiceEnd: () => Promise.resolve(),
+  dispose() {},
+};
 const session = new KurokoSession(JSON.stringify({ format: 1, files, assets })) as unknown as Session;
 setTheme(gameTheme(session.game.theme));
 const player = new Player({
@@ -85,6 +112,7 @@ const player = new Player({
   ...(root === undefined ? { loadImage: () => Promise.resolve() } : {}),
 });
 void player.open();
+Application.on("quit", () => player.leave());
 
 const away = signal(false);
 const bar = () => (
@@ -100,6 +128,11 @@ mount(() => (
     <If when={hosted} else={<PlayerView player={player} ownWindow />}>
       {bar()}
       <PlayerView player={player} bar={bar} />
+    </If>
+    <If when={listening}>
+      <Text testID="heard" class="pointer-events-none absolute opacity-0">
+        {heard().join(", ")}
+      </Text>
     </If>
   </Window>
 ));

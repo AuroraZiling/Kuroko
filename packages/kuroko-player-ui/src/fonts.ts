@@ -23,6 +23,11 @@ export function familyOf(name: string): string {
   return family === undefined ? BUILT_IN["sans"]! : `'${family}', sans-serif`;
 }
 
+/** What a player calls a font: its family, or its file until that was read. */
+export function fontName(name: string): string {
+  return families()[name] ?? name.replace(/^.*\//, "").replace(/\.\w+$/, "");
+}
+
 /** The font of the game's title and of what heads a page. */
 export const headingFont = (player: Player) => familyOf(player.game().theme.title_font_family);
 

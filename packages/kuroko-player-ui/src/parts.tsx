@@ -46,42 +46,58 @@ export function OwnPart(props: OwnPartProps) {
 
 // What the player can do, by the names the game's own parts know them by
 
-const action = (id: string, label: string, run: () => void, more: { on?: boolean; enabled?: boolean } = {}): Action => ({
+const action = (player: Player, id: string, label: string, run: () => void, more: { on?: boolean; enabled?: boolean } = {}): Action => ({
   id,
   label,
   on: more.on ?? false,
   enabled: more.enabled ?? true,
-  run,
+  run() {
+    player.sound("press");
+    run();
+  },
 });
 
 const open = (player: Player, page: PageName, label = t(`page.${page}`)) =>
-  action(page, label, () => player.openPage(page), { on: player.page() === page });
+  action(player, page, label, () => player.openPage(page), { on: player.page() === page });
 
 /** What the title screen offers. */
 export function titleActions(player: Player): Action[] {
   const newest = player.newestSave;
   return [
-    ...(newest === null ? [] : [action("continue", t("title.continue"), () => void player.load(newest.slot))]),
-    action("start", t("title.start"), () => player.start()),
+    ...(newest === null ? [] : [action(player, "continue", t("title.continue"), () => void player.load(newest.slot))]),
+    action(player, "start", t("title.start"), () => player.start()),
     open(player, "load"),
     open(player, "settings"),
     ...(player.game().gallery ? [open(player, "gallery")] : []),
   ];
 }
 
-export type QuickName = "save" | "load" | "quickSave" | "quickLoad" | "auto" | "skip" | "backlog" | "hide" | "settings";
+export type QuickName =
+  | "save"
+  | "load"
+  | "quickSave"
+  | "quickLoad"
+  | "previousChoice"
+  | "nextChoice"
+  | "auto"
+  | "skip"
+  | "backlog"
+  | "hide"
+  | "settings";
 
 /** What a reader wants without leaving the page. */
 export function quickActions(player: Player): (Action & { id: QuickName })[] {
   const list = [
     open(player, "save"),
     open(player, "load"),
-    action("quickSave", t("quick.save"), () => void player.save(QUICK_SLOT)),
-    action("quickLoad", t("quick.load"), () => player.askLoad(QUICK_SLOT), { enabled: player.saves().has(QUICK_SLOT) }),
-    action("auto", t("quick.auto"), () => player.toggleAuto(), { on: player.auto() }),
-    action("skip", t("quick.skip"), () => (player.skipping() ? player.stopSkip() : player.startSkip()), { on: player.skipping() }),
+    action(player, "quickSave", t("quick.save"), () => void player.save(QUICK_SLOT)),
+    action(player, "quickLoad", t("quick.load"), () => player.askLoad(QUICK_SLOT), { enabled: player.saves().has(QUICK_SLOT) }),
+    action(player, "previousChoice", t("quick.previousChoice"), () => void player.previousChoice()),
+    action(player, "nextChoice", t("quick.nextChoice"), () => player.nextChoice(), { enabled: player.reading() }),
+    action(player, "auto", t("quick.auto"), () => player.toggleAuto(), { on: player.auto() }),
+    action(player, "skip", t("quick.skip"), () => player.toggleSkip(), { on: player.skipping() }),
     open(player, "backlog"),
-    action("hide", t("quick.hide"), () => player.toggleHidden()),
+    action(player, "hide", t("quick.hide"), () => player.toggleHidden()),
     open(player, "settings", t("quick.settings")),
   ];
   return list as (Action & { id: QuickName })[];

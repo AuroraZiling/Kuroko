@@ -168,6 +168,20 @@ export interface Preferences {
   language: string | null;
   /** A second language, shown under the first. */
   subtitles: string | null;
+  /** The game saves by itself at menus, at new scenes and when it is left. */
+  autosave: boolean;
+  /** Skipping goes on once an option is chosen. */
+  skip_after_choice: boolean;
+  /** The size of the story's text, from 0.75 to 2 times the theme's. */
+  text_scale: number;
+  /** One of the theme's `reader_fonts`; the theme's own font when `null`. */
+  font: string | null;
+  /** How solid the dialogue box is, from 0 to 1. */
+  box_opacity: number;
+  /** Volume of the interface's sounds. */
+  interface_volume: number;
+  /** The keys the player chose, by action, as `nsh/keymap` writes them; an empty one is none. */
+  keys: { [action: string]: string };
 }
 
 /** What `ui/GameMenu.tsx` gets: the menu over the story or the title, and all its pages. Escape closes it. */

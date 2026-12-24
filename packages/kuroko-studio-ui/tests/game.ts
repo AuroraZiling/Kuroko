@@ -24,19 +24,31 @@ export const STARTER = `${REPOSITORY}/templates/starter-game`;
 /** Pictures that the player is tested with. */
 export const PICTURES = `${REPOSITORY}/packages/kuroko-player-ui/tests/stage`;
 
+/**
+ * Opens the Studio. Where nothing is drawn it has a clock of its own, on which transitions, delays and `app.wait` take no
+ * time. What the computer does at its own pace needs `pause` or `until`: noticing a changed file, playing a sound.
+ */
+export async function openApp(options: OpenOptions = {}): Promise<App> {
+  const all: OpenOptions = { platform: "windows", width: 1480, height: 920, ...options };
+  const quick = await open("../App.tsx", { ...all, clock: {} });
+  if (!(await picture(quick, "window"))) return quick;
+  quick.dispose();
+  return open("../App.tsx", all);
+}
+
+/** Lets the computer have `ms` milliseconds, and the app as well. */
+export async function pause(app: App, ms: number): Promise<void> {
+  await new Promise((resolve) => setTimeout(resolve, ms));
+  await app.wait(ms);
+}
+
 /** Opens the Studio with the starter game in a folder of its own. `kept` is what it remembers of the last time. */
 export async function openStudio(options: OpenOptions = {}, kept: object = {}): Promise<Opened> {
   const place = `${GAMES}/${crypto.randomUUID()}`;
   const folder = `${place}/lantern`;
   await copy(STARTER, folder);
   const studio = { recents: [{ folder, title: "Lantern Hill" }], scheme: options.colorScheme ?? "light", ...kept };
-  const app = await open("../App.tsx", {
-    platform: "windows",
-    width: 1480,
-    height: 920,
-    ...options,
-    storage: { ...options.storage, studio: JSON.stringify(studio) },
-  });
+  const app = await openApp({ ...options, storage: { ...options.storage, studio: JSON.stringify(studio) } });
   await app.press("label:Open Lantern Hill");
   await app.waitFor("label:Find anything");
   return {
@@ -93,11 +105,11 @@ export async function gameThere(app: App): Promise<void> {
   await app.waitUntil(() => !app.shows(preparing), { timeout: 600000 });
 }
 
-/** Waits for what has to be read from the disk. */
-export async function until(app: App, done: () => Promise<boolean>): Promise<void> {
+/** Waits for what the computer does at its own pace, as what has to be read from the disk. */
+export async function until(app: App, done: () => boolean | Promise<boolean>): Promise<void> {
   for (let tries = 0; !(await done()); tries += 1) {
-    if (tries === 100) throw new Error("it never happened");
-    await app.wait(50);
+    if (tries === 200) throw new Error("it never happened");
+    await pause(app, 25);
   }
 }
 

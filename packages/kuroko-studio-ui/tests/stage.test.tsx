@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, test } from "nsh/test";
 
-import { leadTo, type Opened, openStudio, picture, said, windowed } from "./game";
+import { leadTo, type Opened, openStudio, pause, picture, said, windowed } from "./game";
 
 const FILE = "scenes/ch01_post_office.scene.md";
 let studio: Opened;
@@ -36,7 +36,7 @@ test("somebody changes their clothes on the stage", async () => {
   const { app } = studio;
   const card = "characters/rin.yaml";
   await studio.write(card, (await studio.read(card)).replace("expressions:", "outfits: [casual, uniform]\nexpressions:"));
-  await app.wait(600);
+  await pause(app, 600);
   await leadTo(app, "I had you down");
   await app.press("label:Rin, normal");
   await app.waitFor("id:person >> label:uniform");
@@ -50,6 +50,7 @@ test("the stage shows each place that is written, also where nothing leads", asy
   const { app } = studio;
   const alone = "\n## alone\n\n@show rin/normal\n\nNobody comes here.\n";
   await studio.write(FILE, (await studio.read(FILE)).trimEnd() + "\n" + alone);
+  await app.waitFor("text:Nobody comes here.");
   for (const line of ["text:/^You came/", "text:Nobody comes here."]) {
     await app.waitFor(line);
     await app.press(line);

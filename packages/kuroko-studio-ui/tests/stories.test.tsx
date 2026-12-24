@@ -1,7 +1,7 @@
 import { mkdir } from "fs/promises";
 import { type App, afterEach, expect, test } from "nsh/test";
 
-import { type Opened, openStudio, picture, PICTURES, said, until } from "./game";
+import { type Opened, openStudio, pause, picture, PICTURES, said, until } from "./game";
 
 // What a story is told with beyond lines and jumps: parts that are called, chance, time to choose, the game's own
 // directives, words that are set or explained.
@@ -123,7 +123,7 @@ test("a directive of the game's own is a card with its values", async () => {
   expect(await saved()).toContain("@heartbeat how=0.9 sound=door");
   // It is offered as the others are, and what changes on disk is known at once.
   await studio.write("directives.yaml", DIRECTIVES.replace("params: { how: 0.4, sound: }", "params: { how: 0.4, sound: paper }"));
-  await app.wait(300);
+  await pause(app, 300);
   await app.press("text:One.");
   await app.keyboard.press("End");
   await app.keyboard.press("Enter");

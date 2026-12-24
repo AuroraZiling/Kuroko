@@ -1,7 +1,7 @@
 // The whole game in Studio's own window.
 import { type App, afterEach, expect, test } from "nsh/test";
 
-import { type Opened, openStudio, picture, said } from "./game";
+import { type Opened, openStudio, pause, picture, said } from "./game";
 
 let studio: Opened;
 afterEach(() => studio.end());
@@ -74,10 +74,10 @@ test("it plays from the line at the caret, and takes in what changes", async () 
   // While it is no game, the one that is played stays.
   const manifest = await read("kuroko.json");
   await write("kuroko.json", "{");
-  await app.wait(1000);
+  await pause(app, 1000);
   expect(app.shows("id:player >> label:/^Fifty years/")).toBe(true);
   await write("kuroko.json", manifest);
-  await app.wait(500);
+  await pause(app, 500);
 
   await app.keyboard.press("shift+f5");
   await app.waitUntil(() => !plays(app));
@@ -104,7 +104,7 @@ test("files that are no game are not played", async () => {
   studio = await openStudio();
   const { app, write } = studio;
   await write("kuroko.json", "{");
-  await app.wait(1000);
+  await pause(app, 1000);
   await app.press("label:Play the game");
   await app.waitFor("The game cannot be played yet");
   await picture(app, "play-broken");

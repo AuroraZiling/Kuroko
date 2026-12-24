@@ -30,11 +30,13 @@ test("the handle of a block moves, copies and removes it", async () => {
   await app.press("Copy below");
   expect((await blocks()).filter((line) => line === FIRST).length).toBe(2);
   await app.hover(`text:${FIRST} >> nth=0`);
+  await app.waitFor("label:Block");
   await app.press("label:Block");
   await app.press("Remove");
   const once = await blocks();
   expect(once.filter((line) => line === FIRST).length).toBe(1);
   await app.hover(`text:${FIRST}`);
+  await app.waitFor("label:Block");
   await app.press("label:Block");
   await app.press("Move up");
   const moved = await blocks();

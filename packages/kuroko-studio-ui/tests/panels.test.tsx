@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test } from "nsh/test";
 import { mkdir, writeFile } from "fs/promises";
 import { Buffer } from "buffer";
 
-import { type Opened, openStudio, picture, said, STARTER } from "./game";
+import { type Opened, openStudio, picture, said, STARTER, until } from "./game";
 
 const FILE = "scenes/ch01_post_office.scene.md";
 const PICTURE = `file:///${STARTER}/assets/bg/hill.png`;
@@ -38,7 +38,7 @@ test("a picture dropped on a missing one takes its place", async () => {
   await app.wait(400);
   await picture(app, "dropped");
   await writeFile(`${studio.folder}/assets/bg/post_office.png`, Buffer.from(RED, "base64"));
-  await app.wait(1500);
+  await until(app, () => app.shows("label:post office, on the stage"));
   await picture(app, "redrawn");
 });
 

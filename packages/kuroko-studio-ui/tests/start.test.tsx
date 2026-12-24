@@ -1,7 +1,7 @@
 import { lstat, mkdir, readdir, readFile, writeFile } from "fs/promises";
-import { afterEach, beforeEach, expect, open, type App, test } from "nsh/test";
+import { afterEach, beforeEach, expect, type App, test } from "nsh/test";
 
-import { clear, GAMES, openStudio, picture } from "./game";
+import { clear, GAMES, openApp, openStudio, picture } from "./game";
 
 let place: string;
 let app: App;
@@ -15,14 +15,7 @@ afterEach(async () => {
 });
 
 const start = async (recents: object[], options: object = {}) => {
-  app = await open("../App.tsx", {
-    platform: "windows",
-    width: 1480,
-    height: 920,
-    reducedMotion: true,
-    ...options,
-    storage: { studio: JSON.stringify({ scheme: "light", recents }) },
-  });
+  app = await openApp({ reducedMotion: true, ...options, storage: { studio: JSON.stringify({ scheme: "light", recents }) } });
   await app.waitFor("New game");
 };
 const recents = () => JSON.parse(app.storage()["studio"]!).recents as { folder: string; title: string; opened?: number }[];

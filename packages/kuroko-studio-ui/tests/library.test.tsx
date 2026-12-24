@@ -172,7 +172,7 @@ test("a sound is listened to, and comes with a line", async () => {
   // It is heard by itself, where the computer has something to hear it with.
   await app.press("label:Listen to door");
   await app.waitUntil(() => app.shows("label:Stop door") || app.shows("It cannot be heard"));
-  await app.waitFor("label:Listen to door");
+  await until(app, () => app.shows("label:Listen to door"));
   // A press does the same, without a way.
   await app.press("label:chime, 0:02");
   expect(await saved()).toContain("\n@se chime\n");

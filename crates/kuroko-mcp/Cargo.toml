@@ -22,5 +22,6 @@ serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+kuroko-model = { workspace = true, features = ["sample"] }
 png.workspace = true
 tempfile.workspace = true

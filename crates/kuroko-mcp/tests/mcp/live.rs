@@ -15,7 +15,7 @@ use std::{
 use base64::{Engine as _, engine::general_purpose::STANDARD};
 use serde_json::{Value, json};
 
-use crate::{Client, starter};
+use crate::{Client, protocol::OFFLINE, starter};
 
 const SCENE: &str = "scenes/ch01_post_office.scene.md";
 const LINE: &str = "The clock over the counter has stopped at seven.";
@@ -114,7 +114,7 @@ fn an_agent_edits_and_looks() {
     // It leaves nothing behind that says it is there.
     assert!(studio.close(), "Studio did not close");
     assert!(!game.path().join(".cache/studio-ipc.json").exists());
-    assert!(wait(|| client.tools().len() == 14));
+    assert!(wait(|| client.tools().len() == OFFLINE.len()));
 }
 
 /// Has the server take a picture, and returns its size. It is in the folder for

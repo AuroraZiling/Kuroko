@@ -5,7 +5,7 @@ use serde_json::{Value, json};
 
 use crate::{Client, starter};
 
-const OFFLINE: [&str; 14] = [
+pub(crate) const OFFLINE: [&str; 15] = [
     "project_overview",
     "lore_search",
     "story_graph",
@@ -20,6 +20,7 @@ const OFFLINE: [&str; 14] = [
     "voice_lines",
     "voice_import",
     "character_from_psd",
+    "character_model",
 ];
 
 #[test]
@@ -42,7 +43,10 @@ fn a_client_with_a_handshake() {
     client.send(&json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }));
     client.send(&ask(2, "tools/list", json!({})));
     let listed = client.hear().expect("an answer");
-    assert_eq!(listed["result"]["tools"].as_array().map(Vec::len), Some(14));
+    assert_eq!(
+        listed["result"]["tools"].as_array().map(Vec::len),
+        Some(OFFLINE.len())
+    );
     assert_eq!(listed["result"]["resultType"], Value::Null);
     client.send(&ask(3, "tools/call", json!({ "name": "story_graph" })));
     let called = client.hear().expect("an answer");
@@ -93,7 +97,7 @@ fn what_cannot_be_understood_is_refused() {
     assert_eq!(client.hear().expect("an answer")["error"]["code"], -32600);
     // What nobody waits for gets no answer.
     client.send(&json!({ "jsonrpc": "2.0", "method": "notifications/cancelled", "params": { "requestId": 9 } }));
-    assert_eq!(client.tools().len(), 14);
+    assert_eq!(client.tools().len(), OFFLINE.len());
 }
 
 #[test]
@@ -117,7 +121,7 @@ fn every_argument_is_described() {
         }
     }
     let kinds = &answer["result"]["tools"][7]["inputSchema"]["properties"]["kind"]["enum"];
-    assert_eq!(kinds.as_array().map(Vec::len), Some(14), "{answer}");
+    assert_eq!(kinds.as_array().map(Vec::len), Some(15), "{answer}");
 }
 
 #[test]

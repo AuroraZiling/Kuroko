@@ -6,7 +6,7 @@ use std::{collections::BTreeMap, path::Path};
 use anyhow::ensure;
 use kuroko_project::{TextRow, TextState, is_language};
 use kuroko_tools::{
-    Game, exchange, layers,
+    Game, exchange, layers, models,
     voices::{self, Sheet},
 };
 use schemars::JsonSchema;
@@ -71,6 +71,17 @@ pub(crate) fn tools() -> Vec<Tool> {
              each expression, outfit and pose. Run it again when the file changed: names and what \
              the card says otherwise stay. Tells what of the file it left out.",
             draw,
+        )
+        .changing(),
+        Tool::new(
+            "character_model",
+            "The model of a character",
+            "What is in the model a character is played with instead of pictures: its motions, its \
+             parameters with their ranges, what it can wear, and what opens its mouth and closes \
+             its eyes. The `model` of the card says with those names what it does for each \
+             expression, pose and outfit. With `from`, takes a model into the game for them first, \
+             with all that belongs to it.",
+            model,
         )
         .changing(),
     ]
@@ -200,6 +211,23 @@ struct FromPsd {
     file: String,
     /// The character's id; the one the file is named after without it.
     character: Option<String>,
+}
+
+#[derive(Deserialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+struct ModelOf {
+    /// The character's id.
+    character: String,
+    /// The file of a model to take in: an absolute path, or one relative to the
+    /// game's folder. `.inp` and `.inx` of Inochi2D are shown by every player;
+    /// `.model3.json` of Live2D, and `.skel` or `.json` of Spine only by those
+    /// that were built for them.
+    from: Option<String>,
+}
+
+fn model(dir: &Path, asked: ModelOf) -> anyhow::Result<Answer> {
+    let from = asked.from.map(|from| dir.join(from));
+    Answer::new(&models::describe(dir, &asked.character, from.as_deref())?)
 }
 
 fn draw(dir: &Path, asked: FromPsd) -> anyhow::Result<Answer> {

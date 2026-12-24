@@ -84,8 +84,9 @@ pub(crate) fn tools() -> Vec<Tool> {
             "asset_register",
             "Add an asset",
             "Copies a picture, a sound, a font or an effect into the game under the key that \
-             scripts and the theme use, so that it replaces the placeholder. A sprite also gets into its character's card. A file that \
-             was there before is kept in `.cache/recovered`.",
+             scripts and the theme use, so that it replaces the placeholder. A sprite also gets into \
+             its character's card, and so does a model, whose key is the character. A file that was \
+             there before is kept in `.cache/recovered`.",
             register,
         )
         .changing(),
@@ -180,6 +181,7 @@ enum Kind {
     Mask,
     Sprite,
     Face,
+    Model,
     Prop,
     Bgm,
     Bgs,
@@ -199,6 +201,7 @@ impl From<Kind> for AssetKind {
             Kind::Mask => Self::Mask,
             Kind::Sprite => Self::Sprite,
             Kind::Face => Self::Face,
+            Kind::Model => Self::Model,
             Kind::Prop => Self::Prop,
             Kind::Bgm => Self::Bgm,
             Kind::Bgs => Self::Bgs,
@@ -236,6 +239,7 @@ fn overview(dir: &Path, _: Nothing) -> anyhow::Result<Answer> {
                 "poses": character.poses,
                 "expressions": expressions,
                 "face": character.face,
+                "model": character.model,
                 "voiced": character.voiced,
             })
         })

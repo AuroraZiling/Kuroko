@@ -1,5 +1,7 @@
 //! The tools that need no Studio, on the starter game.
 
+use std::fs;
+
 use serde_json::{Value, json};
 
 use crate::{Client, starter};
@@ -248,6 +250,29 @@ fn a_drawing_becomes_a_character() {
         .contains(&"mio")
     );
     assert_eq!(client.call("scene_validate", json!({}))["errors"], 0);
+}
+
+#[test]
+fn a_character_is_played_with_a_model() {
+    let game = starter();
+    let doll = game.path().join("doll.inp");
+    fs::write(&doll, kuroko_model::sample::doll()).expect("written");
+    let mut client = Client::new(game.path());
+    let model = json!({ "kind": "model", "key": "rin", "file": "doll.inp" });
+    let added = client.call("asset_register", model);
+    let changed = json!(["assets/models/rin.inp", "characters/rin.yaml"]);
+    assert_eq!(
+        (&added["changed"], &added["resolved"]),
+        (&changed, &json!(true))
+    );
+    let model = client.call("character_model", json!({ "character": "rin" }));
+    assert_eq!(model["file"], "assets/models/rin.inp", "{model}");
+    assert!(
+        !names(&model["has"]["motions"], "name").is_empty(),
+        "{model}"
+    );
+    let nobody = json!({ "character": "haru", "from": "kuroko.json" });
+    client.refused("character_model", nobody);
 }
 
 #[test]

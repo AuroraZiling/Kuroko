@@ -1,3 +1,4 @@
+use kuroko_script::ast::Tone;
 use kuroko_vm::{AudioCommand, Transition};
 
 use crate::started;
@@ -30,6 +31,8 @@ fn bgm(key: &str, fade_ms: u32) -> AudioCommand {
         volume: 1.0,
         loop_start: None,
         loop_end: None,
+        tone: Tone::default(),
+        next: None,
     }
 }
 
@@ -48,20 +51,25 @@ fn every_bus_has_its_commands() {
                 fade_ms: 0,
                 volume: 0.5,
                 loop_start: Some(1.5),
-                loop_end: Some(60.0)
+                loop_end: Some(60.0),
+                tone: Tone::default(),
+                next: None,
             },
             AudioCommand::PlayBgs {
                 id: key("rain"),
                 key: key("rain_loop"),
                 path: None,
                 fade_ms: 2000,
-                volume: 1.0
+                volume: 1.0,
+                tone: Tone::default(),
             },
             AudioCommand::PlaySe {
                 key: key("bell"),
                 path: None,
                 volume: 0.3,
-                rate: 1.2
+                rate: 1.2,
+                tone: Tone::default(),
+                repeat: None,
             },
             AudioCommand::PlayVoice {
                 key: key("rin/001"),
@@ -109,6 +117,7 @@ fn going_back_only_changes_what_differs() {
         path: None,
         fade_ms: 300,
         volume: 1.0,
+        tone: Tone::default(),
     };
     assert_eq!(
         staged(&vm.rollback(1).unwrap()),
@@ -126,4 +135,45 @@ fn going_back_only_changes_what_differs() {
     );
     // The music plays on, and sound effects are not repeated.
     assert_eq!(staged(&vm.rollback(1).unwrap()), []);
+}
+
+#[test]
+fn sounds_have_a_side_go_on_and_follow_one_another() {
+    let (mut vm, transition) = started(
+        "@bgm theme next=sad loop_start=2 lowpass=800\n@se clock loop pan=-0.5 fade=1s\n@se bell pan=1\nOne.\n\n@stop se:clock fade=2s\nTwo.\n\n@se clock loop\n@stop se\nThree.\n",
+    );
+    let json = |audio: &[AudioCommand]| {
+        let text = |command| serde_json::to_string(command).unwrap();
+        audio.iter().map(text).collect::<Vec<_>>().join("\n")
+    };
+    let first = json(&staged(&transition));
+    for says in [
+        r#""tone":{"lowpass":800.0},"next":{"key":"sad","path":"assets/audio/bgm/sad.ogg"}"#,
+        r#""tone":{"pan":-0.5},"repeat":1000"#,
+        r#""tone":{"pan":1.0}}"#,
+    ] {
+        assert!(first.contains(says), "{says}\n{first}");
+    }
+    // What follows was heard, too, and the music room has both.
+    assert_eq!(vm.persistent().heard_bgm.len(), 2);
+    let music = vm.story().music().iter();
+    let music: Vec<_> = music.map(|piece| (&*piece.key, piece.loop_start)).collect();
+    assert_eq!(music, [("theme", None), ("sad", Some(2.0))]);
+
+    let clock = |key: Option<&str>, fade_ms| AudioCommand::StopSe {
+        key: key.map(str::to_owned),
+        fade_ms,
+    };
+    vm.skip();
+    let second = vm.step_advance().unwrap();
+    assert_eq!(staged(&second), [clock(Some("clock"), 2000)]);
+    let back = json(&staged(&vm.rollback(1).unwrap()));
+    assert!(
+        back.contains(r#""key":"clock""#) && back.contains(r#""repeat":300"#),
+        "{back}"
+    );
+    vm.step_advance().unwrap();
+    let third = staged(&vm.step_advance().unwrap());
+    assert_eq!(third.last(), Some(&clock(None, 500)));
+    assert!(vm.stage().se.is_empty());
 }

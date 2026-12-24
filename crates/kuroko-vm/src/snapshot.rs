@@ -1,12 +1,17 @@
 //! The stage as a renderer sees it.
 
-use kuroko_project::{AssetKind, Character, Dress, Facing, FitMode, Project};
+use kuroko_project::{
+    AssetKind, Character, Dress, Facing, FitMode, Frames, Keyframes, Project, Tint,
+};
 use kuroko_script::ast::{Placement, Slot};
 use serde::{Deserialize, Serialize};
+use std::collections::BTreeMap;
 
 use crate::{
     audio::AudioCommand,
-    stage::{Camera, CharacterState, PropState, StageState},
+    stage::{
+        Blend, Camera, CharacterState, LookState, PropState, StageState, is_one, is_zero, one,
+    },
 };
 
 /// How tall a sprite of scale 1 is drawn, against the stage.
@@ -43,6 +48,9 @@ pub struct StageSnapshot {
     pub props: Vec<CharacterSnapshot>,
     /// The camera.
     pub camera: Camera,
+    /// What repeats on the camera.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub camera_animation: Option<AnimationSnapshot>,
     /// Lasting screen effects, by name.
     pub effects: Vec<EffectSnapshot>,
 }
@@ -134,6 +142,44 @@ pub struct CharacterSnapshot {
     pub brightness: f64,
     /// Whether it is the character's line.
     pub speaking: bool,
+    /// How far it is turned about its anchor, in degrees; clockwise is positive.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub rotate: f64,
+    /// From 0 to 1.
+    #[serde(default = "one", skip_serializing_if = "is_one")]
+    pub opacity: f64,
+    /// What its colors are multiplied by.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tint: Option<Tint>,
+    /// How it lies over what is behind it.
+    #[serde(default, skip_serializing_if = "Blend::is_normal")]
+    pub blend: Blend,
+    /// Lasting effects on it alone, by name.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub effects: Vec<EffectSnapshot>,
+    /// What repeats on it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub animation: Option<AnimationSnapshot>,
+    /// The pictures that follow one another; `layers` is the first of them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub frames: Option<Frames>,
+    /// What lies over the layers as they speak: the mouth hardly open first,
+    /// wide open last. When it opens is for the renderer to say.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mouth: Vec<String>,
+    /// What lies over the layers as they blink: the eyes half closed first,
+    /// closed last.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub blink: Vec<String>,
+}
+
+/// An animation that repeats.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct AnimationSnapshot {
+    /// Its name. One that has it already goes on where it is.
+    pub name: String,
+    /// What it does.
+    pub keyframes: Keyframes,
 }
 
 /// A lasting screen effect.
@@ -190,15 +236,34 @@ pub enum StageCue {
         duration_ms: u32,
         ease: String,
     },
+    /// An animation plays once. The snapshot has where it ends.
+    ///
+    /// Places, sizes and angles are against that end, so the last keys change
+    /// nothing. The opacity and the tint are what they are at each time, with
+    /// what they were before in them.
+    Animate {
+        /// The id of a character or a prop, or `camera`.
+        on: String,
+        keyframes: Keyframes,
+    },
     /// The camera moves.
     Camera { duration_ms: u32 },
     /// The camera shakes and comes to rest.
     Shake { intensity: f64, duration_ms: u32 },
     /// A lasting effect comes in or goes away.
-    Effect { name: String, duration_ms: u32 },
+    Effect {
+        name: String,
+        /// The id of the character or the prop it is on, if on one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        on: Option<String>,
+        duration_ms: u32,
+    },
     /// An effect that is over by itself.
     Burst {
         name: String,
+        /// The id of the character or the prop it is on, if on one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        on: Option<String>,
         intensity: f64,
         duration_ms: u32,
     },
@@ -229,15 +294,27 @@ pub(crate) fn snapshot(project: &Project, stage: &StageState) -> StageSnapshot {
         characters,
         props,
         camera: stage.camera,
-        effects: stage
-            .effects
-            .iter()
-            .map(|(name, intensity)| EffectSnapshot {
-                name: name.clone(),
-                intensity: *intensity,
-            })
-            .collect(),
+        camera_animation: repeating(project, stage.camera_animation.as_deref()),
+        effects: effects(&stage.effects),
     }
+}
+
+fn effects(effects: &BTreeMap<String, f64>) -> Vec<EffectSnapshot> {
+    let effect = |(name, intensity): (&String, &f64)| EffectSnapshot {
+        name: name.clone(),
+        intensity: *intensity,
+    };
+    effects.iter().map(effect).collect()
+}
+
+/// The animation `name`, if the project has one that repeats.
+fn repeating(project: &Project, name: Option<&str>) -> Option<AnimationSnapshot> {
+    let name = name?;
+    let keyframes = project.animations().get(name)?;
+    keyframes.looped.then(|| AnimationSnapshot {
+        name: name.to_owned(),
+        keyframes: keyframes.clone(),
+    })
 }
 
 /// The characters and the props.
@@ -289,6 +366,7 @@ fn sprites(
         let speaking = focus == Some(id);
         let emphasis = if speaking { SPEAKER_SCALE } else { 1.0 };
         let (anchor_x, anchor_y) = card.map_or((0.5, 1.0), |card| card.anchor);
+        let LookState { opacity, tint, .. } = character.look;
         CharacterSnapshot {
             id: id.clone(),
             prop: false,
@@ -312,6 +390,15 @@ fn sprites(
                 _ => 1.0,
             },
             speaking,
+            rotate: character.look.rotate,
+            opacity,
+            tint,
+            blend: character.look.blend,
+            effects: effects(&character.look.effects),
+            animation: repeating(project, character.look.animation.as_deref()),
+            frames: sprite.frames,
+            mouth: sprite.mouth,
+            blink: sprite.blink,
         }
     };
     let characters = shown.iter().zip(positions).zip(ranks).map(snapshot);
@@ -351,6 +438,15 @@ fn thing(project: &Project, prop: &PropState, z: usize) -> CharacterSnapshot {
         z,
         brightness: 1.0,
         speaking: false,
+        rotate: prop.look.rotate,
+        opacity: prop.look.opacity,
+        tint: prop.look.tint,
+        blend: prop.look.blend,
+        effects: effects(&prop.look.effects),
+        animation: repeating(project, prop.look.animation.as_deref()),
+        frames: project.prop_frames(&prop.key),
+        mouth: Vec::new(),
+        blink: Vec::new(),
     }
 }
 
@@ -417,6 +513,7 @@ mod tests {
                 flip: false,
                 z: 0,
                 behind_cg: false,
+                look: LookState::default(),
             })
             .collect();
         let characters: Vec<_> = characters.iter().collect();

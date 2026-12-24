@@ -169,8 +169,29 @@ impl Files<'_> {
                     key: Some(key),
                     clear: false,
                     ..
-                } => self.asset(AssetKind::Prop, key),
-                Directive::Bgm { key, .. } => self.asset(AssetKind::Bgm, key),
+                } => {
+                    self.asset(AssetKind::Prop, key);
+                    let frames = self.story.project.prop_frames(key);
+                    for path in frames.map(|frames| frames.files).unwrap_or_default() {
+                        self.push(path);
+                    }
+                }
+                Directive::Fx {
+                    effect,
+                    clear: false,
+                    ..
+                } => {
+                    let particles = self.story.project.particles().remove(effect);
+                    for path in particles.map(|own| own.pictures).unwrap_or_default() {
+                        self.push(path);
+                    }
+                }
+                Directive::Bgm { key, next, .. } => {
+                    self.asset(AssetKind::Bgm, key);
+                    if let Some(next) = next {
+                        self.asset(AssetKind::Bgm, next);
+                    }
+                }
                 Directive::Bgs { key, .. } => self.asset(AssetKind::Bgs, key),
                 Directive::Se { key, .. } => self.asset(AssetKind::Se, key),
                 Directive::Voice { key, .. } => {
@@ -255,7 +276,10 @@ impl Files<'_> {
             pose: pose.as_deref(),
         };
         let sprite = expression.and_then(|expression| project.sprite(&card.id, expression, dress));
-        for path in sprite.unwrap_or_default().layers {
+        let sprite = sprite.unwrap_or_default();
+        let frames = sprite.frames.map(|frames| frames.files).unwrap_or_default();
+        let steps = sprite.mouth.into_iter().chain(sprite.blink);
+        for path in sprite.layers.into_iter().chain(frames).chain(steps) {
             self.push(path);
         }
     }

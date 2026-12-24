@@ -5,26 +5,31 @@ use std::{
     collections::{BTreeMap, VecDeque},
 };
 
-use kuroko_project::{AssetKind, Dress, LOCAL_PREFIX, PERSISTENT_PREFIX};
+use kuroko_project::{
+    AssetKind, Dress, Key, Keyframes, LOCAL_PREFIX, PERSISTENT_PREFIX, Rest, Tint,
+};
 use kuroko_script::{
     Expr, Value,
     ast::{
         Action, Animation, AssignOp, CallDirective, ChoiceLimit, Dialogue, DialogueMode, Directive,
-        Inline, ModeChange, RULE, StopTarget,
+        Inline, Look, ModeChange, Placement, RULE, StopTarget, Subject, TRANSITIONS,
     },
     expr::{assign, evaluate},
     fill_name,
 };
 
 use crate::{
-    audio::{AudioCommand, play_bgm, play_bgs},
+    audio::{AudioCommand, play_bgm, play_bgs, play_se},
     compile::{Op, OptionOp, StopOp},
     dice::Dice,
     error::VmError,
     language::{Teller, spoken_after},
     persistent::PersistentStore,
     snapshot::{PROP_PLACE, PROP_SIZE, StageCue, StageFrame, prop_id, snapshot},
-    stage::{Bgm, Bgs, Camera, CharacterState, ImageState, PropState, StageState, VideoState},
+    stage::{
+        Bgm, Bgs, Blend, Camera, CharacterState, ImageState, LookState, NextBgm, PropState, SeLoop,
+        StageState, VideoState,
+    },
     story::Story,
     text::{TextRun, flatten},
     vars::StoryVars,
@@ -851,8 +856,12 @@ impl<'a> Reducer<'a> {
         let mask = transition.and_then(|transition| transition.mask.as_deref());
         let mask = mask.and_then(|key| self.story.project.asset(AssetKind::Mask, key));
         let mask = mask.map(str::to_owned);
+        let own = self.story.project.transitions();
         let name = match name.as_ref() {
             RULE if mask.is_none() => "dissolve".to_owned(),
+            name if !TRANSITIONS.contains(&name) && !own.contains_key(name) => {
+                "dissolve".to_owned()
+            }
             _ => name.into_owned(),
         };
         self.cue(|| StageCue::Backdrop {
@@ -930,6 +939,7 @@ impl<'a> Reducer<'a> {
                 character,
                 at,
                 scale,
+                look,
                 duration_ms,
                 ease,
                 wait,
@@ -942,6 +952,7 @@ impl<'a> Reducer<'a> {
                 };
                 character.at = at.or(character.at);
                 character.scale = scale.unwrap_or(character.scale);
+                apply(&mut character.look, look);
                 let duration_ms = duration_ms.unwrap_or(default::MOVE);
                 let ease = ease.clone().unwrap_or_else(|| "ease_in_out".to_owned());
                 self.cue(|| StageCue::Move {
@@ -978,6 +989,14 @@ impl<'a> Reducer<'a> {
                 };
                 self.wait(*wait, duration);
             }
+            Directive::Animate {
+                on,
+                animation,
+                wait,
+            } => {
+                let duration = self.animate(on, animation.as_deref(), op);
+                self.wait(*wait, duration);
+            }
             Directive::Camera {
                 zoom,
                 pan,
@@ -990,7 +1009,9 @@ impl<'a> Reducer<'a> {
                 let before = *camera;
                 if *reset {
                     *camera = Camera::default();
+                    self.session.stage.camera_animation = None;
                 }
+                let camera = &mut self.session.stage.camera;
                 camera.zoom = zoom.unwrap_or(camera.zoom);
                 (camera.x, camera.y) = pan.unwrap_or((camera.x, camera.y));
                 let moved = *camera != before;
@@ -1015,8 +1036,16 @@ impl<'a> Reducer<'a> {
                 intensity,
                 duration_ms,
                 clear,
+                on,
             } => {
-                self.effect(effect, intensity.unwrap_or(1.0), *duration_ms, *clear);
+                let on = match on {
+                    None => None,
+                    Some(on) => match self.sprite(on, op) {
+                        Some(id) => Some(id),
+                        None => return,
+                    },
+                };
+                self.effect(on, effect, intensity.unwrap_or(1.0), *duration_ms, *clear);
             }
             Directive::Hud { visible } => self.session.stage.hud = *visible,
             Directive::Mode { mode, own } => {
@@ -1053,6 +1082,107 @@ impl<'a> Reducer<'a> {
         }
     }
 
+    /// The id of a character or a prop that is on stage.
+    fn sprite(&mut self, on: &Subject, op: usize) -> Option<String> {
+        let id = match on {
+            Subject::Character(name) => self.known(name, op)?,
+            Subject::Prop(key) => prop_id(key),
+            Subject::Camera => return None,
+        };
+        if look_of(&mut self.session.stage, &id).is_none() {
+            self.notice(op, &format!("`{on}` is not on stage"));
+            return None;
+        }
+        Some(id)
+    }
+
+    /// `@animate`; returns how long it takes. One that repeats takes no time.
+    fn animate(&mut self, on: &Subject, name: Option<&str>, op: usize) -> u32 {
+        let story = self.story;
+        let animation = name.map(|name| story.project.animations().get(name).ok_or(name));
+        let animation = match animation.transpose() {
+            Ok(animation) => animation,
+            Err(name) => {
+                self.notice(op, &format!("there is no animation `{name}`"));
+                return 0;
+            }
+        };
+        let id = match on {
+            Subject::Camera => None,
+            on => match self.sprite(on, op) {
+                Some(id) => Some(id),
+                None => return 0,
+            },
+        };
+        let once = animation.filter(|animation| !animation.looped);
+        let Some(once) = once else {
+            let repeats = name.map(str::to_owned);
+            let stage = &mut self.session.stage;
+            match &id {
+                None => stage.camera_animation = repeats,
+                Some(id) => {
+                    if let Some(look) = look_of(stage, id) {
+                        look.animation = repeats;
+                    }
+                }
+            }
+            return 0;
+        };
+        let rest = once.rest();
+        let before = match &id {
+            None => {
+                let camera = &mut self.session.stage.camera;
+                camera.x = tidy(camera.x + rest.x);
+                camera.y = tidy(camera.y + rest.y);
+                camera.zoom = tidy(camera.zoom * rest.scale);
+                LookState::default()
+            }
+            Some(id) => self.leave(id, rest),
+        };
+        self.cue(|| StageCue::Animate {
+            on: id.unwrap_or_else(|| "camera".to_owned()),
+            keyframes: against_its_end(once, &before),
+        });
+        once.duration_ms
+    }
+
+    /// Leaves the character or the prop `id` where an animation ends; returns
+    /// how it was drawn before.
+    fn leave(&mut self, id: &str, rest: Rest) -> LookState {
+        let moved = (rest.x, rest.y) != (0.0, 0.0);
+        // Where the formation has put them is known only with all of them.
+        let place = moved.then(|| snapshot(&self.story.project, &self.session.stage));
+        let place = place.and_then(|stage| {
+            let mut sprites = stage.sprites();
+            let sprite = sprites.find(|sprite| sprite.id == *id)?;
+            Some(Placement::Point(
+                tidy(sprite.x + rest.x),
+                tidy(sprite.y + rest.y),
+            ))
+        });
+        let stage = &mut self.session.stage;
+        if let Some(character) = on_stage(stage, id) {
+            character.at = place.or(character.at);
+            character.scale = tidy(character.scale * rest.scale);
+        } else if let Some(prop) = stage
+            .props
+            .iter_mut()
+            .find(|prop| prop_id(&prop.key) == *id)
+        {
+            prop.at = place.unwrap_or(prop.at);
+            prop.size = tidy(prop.size * rest.scale);
+        }
+        let Some(look) = look_of(stage, id) else {
+            return LookState::default();
+        };
+        let before = look.clone();
+        look.rotate = tidy(look.rotate + rest.rotate);
+        look.opacity = tidy(look.opacity * rest.opacity);
+        let tint = look.tint.unwrap_or(Tint::NONE).over(rest.tint);
+        look.tint = (tint != Tint::NONE).then_some(tint);
+        before
+    }
+
     /// `@show`; returns how long the entrance takes.
     fn show(&mut self, id: String, directive: &Directive) -> u32 {
         let Directive::Show {
@@ -1063,6 +1193,7 @@ impl<'a> Reducer<'a> {
             scale,
             flip,
             z,
+            look,
             enter,
             ..
         } = directive
@@ -1085,6 +1216,7 @@ impl<'a> Reducer<'a> {
                 flip: false,
                 z: 0,
                 behind_cg: false,
+                look: LookState::default(),
             });
         }
         if let Some(outfit) = outfit {
@@ -1100,6 +1232,7 @@ impl<'a> Reducer<'a> {
             character.scale = scale.unwrap_or(character.scale);
             character.flip = flip.unwrap_or(character.flip);
             character.z = z.unwrap_or(character.z);
+            apply(&mut character.look, look);
         }
         if !entering && enter.is_none() {
             return 0;
@@ -1153,6 +1286,7 @@ impl<'a> Reducer<'a> {
             size,
             flip,
             z,
+            look,
             enter,
             duration_ms,
             ease,
@@ -1173,11 +1307,12 @@ impl<'a> Reducer<'a> {
                 flip: false,
                 z: 0,
                 behind_cg: false,
+                look: LookState::default(),
             });
             props.len() - 1
         });
         let prop = &mut props[i];
-        let before = (prop.at, prop.size);
+        let before = (prop.at, prop.size, prop.look.clone());
         prop.behind_cg = false;
         if description.is_some() {
             prop.description.clone_from(description);
@@ -1186,7 +1321,8 @@ impl<'a> Reducer<'a> {
         prop.size = size.unwrap_or(prop.size);
         prop.flip = flip.unwrap_or(prop.flip);
         prop.z = z.unwrap_or(prop.z);
-        let moved = (prop.at, prop.size) != before;
+        apply(&mut prop.look, look);
+        let moved = (prop.at, prop.size, &prop.look) != (before.0, before.1, &before.2);
 
         let mut longest = 0;
         if moved && !entering {
@@ -1244,25 +1380,49 @@ impl<'a> Reducer<'a> {
         duration_ms
     }
 
-    fn effect(&mut self, effect: &str, intensity: f64, duration_ms: Option<u32>, clear: bool) {
+    /// `@fx`, on the whole stage or on one that is there.
+    fn effect(
+        &mut self,
+        on: Option<String>,
+        effect: &str,
+        intensity: f64,
+        duration_ms: Option<u32>,
+        clear: bool,
+    ) {
         let name = effect.to_owned();
-        let effects = &mut self.session.stage.effects;
+        let stage = &mut self.session.stage;
+        let effects = match &on {
+            None => &mut stage.effects,
+            Some(id) => match look_of(stage, id) {
+                Some(look) => &mut look.effects,
+                None => return,
+            },
+        };
         // A flash is over by itself, and so is a glitch of a given length.
         let burst = effect == "flash" || (effect == "glitch" && duration_ms.is_some());
         let duration_ms = duration_ms.unwrap_or(default::EFFECT);
         if clear {
             if effects.remove(effect).is_some() {
-                self.cue(|| StageCue::Effect { name, duration_ms });
+                self.cue(|| StageCue::Effect {
+                    name,
+                    on,
+                    duration_ms,
+                });
             }
         } else if burst {
             self.cue(|| StageCue::Burst {
                 name,
+                on,
                 intensity,
                 duration_ms,
             });
         } else {
             effects.insert(name.clone(), intensity);
-            self.cue(|| StageCue::Effect { name, duration_ms });
+            self.cue(|| StageCue::Effect {
+                name,
+                on,
+                duration_ms,
+            });
         }
     }
 
@@ -1270,8 +1430,10 @@ impl<'a> Reducer<'a> {
         match directive {
             Directive::Bgm {
                 key,
+                next,
                 fade_ms,
                 volume,
+                tone,
                 loop_start,
                 loop_end,
             } => {
@@ -1281,6 +1443,11 @@ impl<'a> Reducer<'a> {
                     volume: volume.unwrap_or(1.0),
                     loop_start: *loop_start,
                     loop_end: *loop_end,
+                    tone: *tone,
+                    next: next.as_ref().map(|key| NextBgm {
+                        key: key.clone(),
+                        path: self.path(AssetKind::Bgm, key),
+                    }),
                 };
                 let before = self.session.stage.bgm.replace(bgm.clone());
                 let default = if before.is_some() {
@@ -1288,7 +1455,8 @@ impl<'a> Reducer<'a> {
                 } else {
                     0
                 };
-                self.persistent.heard_bgm.insert(key.clone());
+                let heard = [Some(key), next.as_ref()].into_iter().flatten();
+                self.persistent.heard_bgm.extend(heard.cloned());
                 self.audio(|| play_bgm(&bgm, fade_ms.unwrap_or(default)));
             }
             Directive::Bgs {
@@ -1296,22 +1464,43 @@ impl<'a> Reducer<'a> {
                 key,
                 fade_ms,
                 volume,
+                tone,
             } => {
                 let bgs = Bgs {
                     key: key.clone(),
                     path: self.path(AssetKind::Bgs, key),
                     volume: volume.unwrap_or(1.0),
+                    tone: *tone,
                 };
                 self.session.stage.bgs.insert(id.clone(), bgs.clone());
                 self.audio(|| play_bgs(id, &bgs, fade_ms.unwrap_or(default::CROSSFADE)));
             }
-            Directive::Se { key, volume, rate } => {
-                let path = self.path(AssetKind::Se, key);
-                self.audio(|| AudioCommand::PlaySe {
-                    key: key.clone(),
-                    path,
+            Directive::Se {
+                key,
+                volume,
+                rate,
+                tone,
+                looped,
+                fade_ms,
+            } => {
+                let se = SeLoop {
+                    path: self.path(AssetKind::Se, key),
                     volume: volume.unwrap_or(1.0),
                     rate: rate.unwrap_or(1.0),
+                    tone: *tone,
+                };
+                if *looped {
+                    self.session.stage.se.insert(key.clone(), se.clone());
+                    self.audio(|| play_se(key, &se, fade_ms.unwrap_or(0)));
+                    return;
+                }
+                self.audio(|| AudioCommand::PlaySe {
+                    key: key.clone(),
+                    path: se.path,
+                    volume: se.volume,
+                    rate: se.rate,
+                    tone: se.tone,
+                    repeat: None,
                 });
             }
             Directive::Stop { target, fade_ms } => {
@@ -1331,6 +1520,14 @@ impl<'a> Reducer<'a> {
                             fade_ms,
                         }
                     }
+                    StopTarget::Se(key) => {
+                        let stays = |known: &String| key.as_ref().is_some_and(|key| key != known);
+                        stage.se.retain(|known, _| stays(known));
+                        AudioCommand::StopSe {
+                            key: key.clone(),
+                            fade_ms,
+                        }
+                    }
                     StopTarget::Voice => {
                         stage.voice = None;
                         AudioCommand::StopVoice { fade_ms }
@@ -1338,6 +1535,7 @@ impl<'a> Reducer<'a> {
                     StopTarget::All => {
                         stage.bgm = None;
                         stage.bgs.clear();
+                        stage.se.clear();
                         stage.voice = None;
                         AudioCommand::StopAll { fade_ms }
                     }
@@ -1384,6 +1582,59 @@ fn on_stage<'s>(stage: &'s mut StageState, id: &str) -> Option<&'s mut Character
         .characters
         .iter_mut()
         .find(|character| character.id == id)
+}
+
+/// How the character or the prop `id` is drawn.
+fn look_of<'s>(stage: &'s mut StageState, id: &str) -> Option<&'s mut LookState> {
+    let props = stage.props.iter_mut().find(|prop| prop_id(&prop.key) == id);
+    if let Some(prop) = props {
+        return Some(&mut prop.look);
+    }
+    let mut characters = stage.characters.iter_mut();
+    let character = characters.find(|character| character.id == id)?;
+    Some(&mut character.look)
+}
+
+/// Changes what a directive says of how something is drawn.
+fn apply(state: &mut LookState, look: &Look) {
+    state.rotate = look.rotate.unwrap_or(state.rotate);
+    state.opacity = look.opacity.unwrap_or(state.opacity);
+    if let Some(tint) = &look.tint {
+        // What is no color is none, which is what `none` is.
+        state.tint = Tint::parse(tint).filter(|tint| *tint != Tint::NONE);
+    }
+    if let Some(blend) = &look.blend {
+        state.blend = Blend::named(blend);
+    }
+}
+
+/// A number as a script could have it: sums of fractions have long tails.
+fn tidy(number: f64) -> f64 {
+    (number * 1e6).round() / 1e6
+}
+
+/// An animation that plays once, as a [`StageCue::Animate`] has it.
+fn against_its_end(animation: &Keyframes, before: &LookState) -> Keyframes {
+    fn each<T: Copy>(track: &[Key<T>], value: impl Fn(T) -> T) -> Vec<Key<T>> {
+        let key = |key: &Key<T>| Key {
+            at: key.at,
+            value: value(key.value),
+            ease: key.ease.clone(),
+        };
+        track.iter().map(key).collect()
+    }
+    let rest = animation.rest();
+    let tint = before.tint.unwrap_or(Tint::NONE);
+    Keyframes {
+        duration_ms: animation.duration_ms,
+        looped: false,
+        x: each(&animation.x, |x| tidy(x - rest.x)),
+        y: each(&animation.y, |y| tidy(y - rest.y)),
+        scale: each(&animation.scale, |scale| tidy(scale / rest.scale)),
+        rotate: each(&animation.rotate, |angle| tidy(angle - rest.rotate)),
+        opacity: each(&animation.opacity, |opacity| tidy(opacity * before.opacity)),
+        tint: each(&animation.tint, |color| tint.over(color)),
+    }
 }
 
 /// The name and duration of an animation; `none` takes no time.

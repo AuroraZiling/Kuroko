@@ -1,8 +1,9 @@
 //! What the VM asks of the audio layer.
 
+use kuroko_script::ast::Tone;
 use serde::{Deserialize, Serialize};
 
-use crate::stage::{Bgm, Bgs, StageState};
+use crate::stage::{Bgm, Bgs, NextBgm, SeLoop, StageState};
 
 /// A command of the 4-bus audio layer. Every backend runs the same stream.
 ///
@@ -25,6 +26,13 @@ pub enum AudioCommand {
         loop_start: Option<f64>,
         /// Where the loop ends, in seconds.
         loop_end: Option<f64>,
+        /// Where it comes from, and how dull it is.
+        #[serde(default, skip_serializing_if = "Tone::is_plain")]
+        tone: Tone,
+        /// What follows without a break once it came to its end, repeating
+        /// between the loop's ends. Then it plays once itself.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        next: Option<NextBgm>,
     },
     /// Fades the music out.
     StopBgm {
@@ -43,6 +51,9 @@ pub enum AudioCommand {
         fade_ms: u32,
         /// From 0 to 1.
         volume: f64,
+        /// Where it comes from, and how dull it is.
+        #[serde(default, skip_serializing_if = "Tone::is_plain")]
+        tone: Tone,
     },
     /// Fades one ambient loop out, or all of them.
     StopBgs {
@@ -61,6 +72,20 @@ pub enum AudioCommand {
         volume: f64,
         /// The playback rate.
         rate: f64,
+        /// Where it comes from, and how dull it is.
+        #[serde(default, skip_serializing_if = "Tone::is_plain")]
+        tone: Tone,
+        /// The fade of one that repeats until it is stopped, in milliseconds.
+        /// It takes the place of the one with the same key.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        repeat: Option<u32>,
+    },
+    /// Fades one sound effect that repeats out, or all of them.
+    StopSe {
+        /// The key scripts use; `None` means all.
+        key: Option<String>,
+        /// The fade, in milliseconds.
+        fade_ms: u32,
     },
     /// Plays a sound of the interface once. It is no part of the story: it goes
     /// on over everything, and nothing makes way for it.
@@ -68,7 +93,9 @@ pub enum AudioCommand {
         /// The file.
         path: String,
     },
-    /// Plays a voice line, replacing the one before.
+    /// Plays a voice line. It takes the place of those from before the last
+    /// [`Advance`](Self::Advance), and of the same character's: two who speak at
+    /// the same beat are heard together.
     PlayVoice {
         /// The key scripts use.
         key: String,
@@ -79,7 +106,7 @@ pub enum AudioCommand {
         /// The character's `voice_gain`.
         gain: f64,
     },
-    /// Fades the voice line out.
+    /// Fades the voice lines out.
     StopVoice {
         /// The fade, in milliseconds.
         fade_ms: u32,
@@ -118,6 +145,17 @@ pub(crate) fn restore(from: &StageState, to: &StageState) -> Vec<AudioCommand> {
             commands.push(play_bgs(id, bgs, fade_ms));
         }
     }
+    for key in from.se.keys().filter(|key| !to.se.contains_key(*key)) {
+        commands.push(AudioCommand::StopSe {
+            key: Some(key.clone()),
+            fade_ms,
+        });
+    }
+    for (key, se) in &to.se {
+        if from.se.get(key) != Some(se) {
+            commands.push(play_se(key, se, fade_ms));
+        }
+    }
     commands
 }
 
@@ -129,6 +167,20 @@ pub(crate) fn play_bgm(bgm: &Bgm, fade_ms: u32) -> AudioCommand {
         volume: bgm.volume,
         loop_start: bgm.loop_start,
         loop_end: bgm.loop_end,
+        tone: bgm.tone,
+        next: bgm.next.clone(),
+    }
+}
+
+/// A sound effect that repeats.
+pub(crate) fn play_se(key: &str, se: &SeLoop, fade_ms: u32) -> AudioCommand {
+    AudioCommand::PlaySe {
+        key: key.to_owned(),
+        path: se.path.clone(),
+        volume: se.volume,
+        rate: se.rate,
+        tone: se.tone,
+        repeat: Some(fade_ms),
     }
 }
 
@@ -139,5 +191,6 @@ pub(crate) fn play_bgs(id: &str, bgs: &Bgs, fade_ms: u32) -> AudioCommand {
         path: bgs.path.clone(),
         fade_ms,
         volume: bgs.volume,
+        tone: bgs.tone,
     }
 }

@@ -1,7 +1,7 @@
-use kuroko_project::AssetKind;
-use kuroko_vm::{PersistentStore, StageCue, StageSnapshot, Vm};
+use kuroko_project::{AssetKind, Key};
+use kuroko_vm::{Blend, PersistentStore, StageCue, StageSnapshot, Vm};
 
-use crate::started;
+use crate::{source, started, story_of};
 
 /// `id x scale brightness z` of every character.
 fn characters(snapshot: &StageSnapshot) -> Vec<(String, f64, f64, f64, usize)> {
@@ -427,15 +427,18 @@ fn camera_and_effects() {
             },
             StageCue::Effect {
                 name: "sepia".to_owned(),
+                on: None,
                 duration_ms: 400
             },
             StageCue::Burst {
                 name: "flash".to_owned(),
+                on: None,
                 intensity: 1.0,
                 duration_ms: 400
             },
             StageCue::Burst {
                 name: "glitch".to_owned(),
+                on: None,
                 intensity: 1.0,
                 duration_ms: 200
             },
@@ -450,6 +453,7 @@ fn camera_and_effects() {
             StageCue::Camera { duration_ms: 600 },
             StageCue::Effect {
                 name: "sepia".to_owned(),
+                on: None,
                 duration_ms: 1000
             },
         ]
@@ -512,4 +516,105 @@ fn files_are_loaded_five_beats_ahead_on_every_way() {
     // Past the menu only the way that was chosen counts.
     vm.choose(1).unwrap();
     assert!(vm.upcoming_assets().is_empty());
+}
+
+/// A project with an animation that ends elsewhere, one that ends where it
+/// began, and one that repeats.
+fn animated(scene: &str) -> Vm {
+    let source = source(scene)
+        .with(
+            "animations/fall.yaml",
+            "ease: linear\ntracks:\n  y: [{ at: 0.5s, value: 0.2 }, { at: 1s, value: 0.1 }]\n  \
+             scale: [{ at: 1s, value: 0.5 }]\n  rotate: [{ at: 1s, value: 90 }]\n  \
+             opacity: [{ at: 1s, value: 0.5 }]\n  tint: [{ at: 1s, value: \"#808080\" }]\n",
+        )
+        .with(
+            "animations/nod.yaml",
+            "tracks: { y: [{ at: 0.2s, value: 0.02 }, { at: 0.4s, value: 0 }] }\n",
+        )
+        .with(
+            "animations/sway.yaml",
+            "loop: true\ntracks: { x: [{ at: 1s, value: 0.01 }, { at: 2s, value: 0 }] }\n",
+        );
+    Vm::new(story_of(&source), PersistentStore::default())
+}
+
+#[test]
+fn an_animation_leaves_things_where_it_ends() {
+    let mut vm = animated(
+        "@show rin at=(0.5,0.8) opacity=0.8\n@show sora\n@animate rin fall wait\n@animate sora nod\n\
+         @animate camera fall\nOne.\n\n@animate rin sway\n@animate camera sway\nTwo.\n\n\
+         @animate rin stop\n@camera reset\nThree.\n",
+    );
+    let transition = vm.start().unwrap();
+    let last = transition.frames.last().unwrap();
+    let rin = &last
+        .snapshot
+        .characters
+        .iter()
+        .find(|c| c.id == "rin")
+        .unwrap();
+    assert_eq!((rin.x, rin.y, rin.scale), (0.5, 0.9, 0.75));
+    assert_eq!((rin.rotate, rin.opacity), (90.0, 0.4));
+    assert_eq!(rin.tint.unwrap().to_string(), "#808080");
+    let cues = || transition.frames.iter().flat_map(|frame| &frame.cues);
+    let of = |id: &str| {
+        let found = cues().find_map(|cue| match cue {
+            StageCue::Animate { on, keyframes } if on == id => Some(keyframes),
+            _ => None,
+        });
+        found.unwrap()
+    };
+    // Against its end: the last keys change nothing, the opacity is what it is.
+    let fall = of("rin");
+    let values = |keys: &[Key<f64>]| keys.iter().map(|key| key.value).collect::<Vec<_>>();
+    assert_eq!(values(&fall.y), [-0.1, 0.1, 0.0]);
+    assert_eq!(values(&fall.scale), [2.0, 1.0]);
+    assert_eq!(values(&fall.opacity), [0.8, 0.4]);
+    // Who ends where they were stays in the formation.
+    assert_eq!(of("sora").y.len(), 3);
+    let sora = vm
+        .stage()
+        .characters
+        .iter()
+        .find(|c| c.id == "sora")
+        .unwrap();
+    assert_eq!(sora.at, None);
+    assert_eq!(vm.stage().camera.zoom, 0.5);
+
+    vm.step_advance().unwrap();
+    let snapshot = vm.snapshot();
+    let rin = snapshot.characters.iter().find(|c| c.id == "rin").unwrap();
+    assert_eq!(rin.animation.as_ref().unwrap().name, "sway");
+    assert!(snapshot.camera_animation.is_some());
+    vm.step_advance().unwrap();
+    let snapshot = vm.snapshot();
+    assert!(snapshot.characters.iter().all(|c| c.animation.is_none()));
+    assert!(snapshot.camera_animation.is_none());
+}
+
+#[test]
+fn looks_and_effects_are_of_one_thing() {
+    let (mut vm, transition) = started(
+        "@show rin rotate=5 tint=#ffcc88 blend=screen\n@prop lamp at=center blend=add opacity=0.5\n\
+         @fx sepia on=rin\n@fx flash on=prop:lamp\nOne.\n\n@move rin tint=none rotate=0\n\
+         @fx sepia on=rin clear\n@fx blur on=sora\nTwo.\n",
+    );
+    let frame = &transition.frames[0];
+    let rin = &frame.snapshot.characters[0];
+    assert_eq!((rin.rotate, rin.blend), (5.0, Blend::Screen));
+    assert_eq!(rin.effects.len(), 1);
+    assert!(frame.snapshot.effects.is_empty());
+    let lamp = &frame.snapshot.props[0];
+    assert_eq!((lamp.opacity, lamp.blend), (0.5, Blend::Add));
+    let on = frame.cues.iter().filter_map(|cue| match cue {
+        StageCue::Effect { on, .. } | StageCue::Burst { on, .. } => on.as_deref(),
+        _ => None,
+    });
+    assert_eq!(on.collect::<Vec<_>>(), ["rin", "prop:lamp"]);
+    let next = vm.step_advance().unwrap();
+    // Nobody called Sora is there.
+    assert_eq!(next.notices.len(), 1);
+    assert!(vm.stage().characters[0].look.tint.is_none());
+    assert!(vm.snapshot().characters[0].effects.is_empty());
 }

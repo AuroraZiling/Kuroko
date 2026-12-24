@@ -554,24 +554,38 @@ impl Compiler<'_> {
                 }
                 if let Directive::Bgm {
                     key,
+                    next,
                     loop_start,
                     loop_end,
                     ..
                 } = staging
                 {
-                    for key in self.keys(AssetKind::Bgm, key) {
-                        if self.played.insert(key.clone()) {
-                            let path = self.project.asset(AssetKind::Bgm, &key);
-                            self.program.music.push(MusicPiece {
-                                path: path.map(str::to_owned),
-                                loop_start: *loop_start,
-                                loop_end: *loop_end,
-                                key,
-                            });
+                    let ends = (*loop_start, *loop_end);
+                    match next {
+                        None => self.music(key, ends),
+                        // The one that follows is the one that repeats.
+                        Some(next) => {
+                            self.music(key, (None, None));
+                            self.music(next, ends);
                         }
                     }
                 }
                 self.push(Op::Stage(staging.clone()), offset);
+            }
+        }
+    }
+
+    /// Notes the pieces of music that `key` can mean, for the music room.
+    fn music(&mut self, key: &str, (loop_start, loop_end): (Option<f64>, Option<f64>)) {
+        for key in self.keys(AssetKind::Bgm, key) {
+            if self.played.insert(key.clone()) {
+                let path = self.project.asset(AssetKind::Bgm, &key);
+                self.program.music.push(MusicPiece {
+                    path: path.map(str::to_owned),
+                    loop_start,
+                    loop_end,
+                    key,
+                });
             }
         }
     }

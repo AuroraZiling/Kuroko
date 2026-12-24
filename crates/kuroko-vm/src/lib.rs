@@ -48,6 +48,8 @@ mod view;
 mod visits;
 mod vm;
 
+pub use kuroko_script::ast::Tone;
+
 pub use crate::{
     audio::AudioCommand,
     dice::Dice,
@@ -64,10 +66,13 @@ pub use crate::{
     replay::ReplayView,
     save::{LoadOutcome, SAVE_FORMAT, SaveInfo, SaveSlot, SavedBeat, SavedCall},
     snapshot::{
-        Backdrop, CharacterSnapshot, EffectSnapshot, StageCue, StageFrame, StageSnapshot,
-        VideoSnapshot,
+        AnimationSnapshot, Backdrop, CharacterSnapshot, EffectSnapshot, StageCue, StageFrame,
+        StageSnapshot, VideoSnapshot,
     },
-    stage::{Bgm, Bgs, Camera, CharacterState, ImageState, PropState, StageState, VideoState},
+    stage::{
+        Bgm, Bgs, Blend, Camera, CharacterState, ImageState, LookState, NextBgm, PropState, SeLoop,
+        StageState, VideoState,
+    },
     story::{EndingInfo, GalleryImage, MusicPiece, Story},
     text::{TextMark, TextMarkKind, TextRun},
     vars::StoryVars,

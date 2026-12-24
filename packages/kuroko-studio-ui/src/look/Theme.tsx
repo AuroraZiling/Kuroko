@@ -26,6 +26,7 @@ import {
   Tabs,
 } from "../ui";
 import { colorsOf, hardToRead } from "./colors";
+import { Edges, InterfaceSounds, ReaderFonts } from "./Words";
 
 const PRESETS = StudioProject.presets() as ThemeInfo[];
 const TITLES: { [preset: string]: string } = {
@@ -46,12 +47,17 @@ const VALUES = {
   dialogue_bg: { path: ["tokens", "dialogue_bg"], title: "Dialogue box" },
   dialogue_text: { path: ["tokens", "dialogue_text"], title: "Dialogue text" },
   nameplate_bg: { path: ["tokens", "nameplate_bg"], title: "Nameplate" },
+  read_text: { path: ["tokens", "read_text"], title: "Text read before" },
   radius_px: { path: ["tokens", "radius_px"], title: "Corners" },
   backdrop_blur_px: { path: ["tokens", "backdrop_blur_px"], title: "Blur behind" },
   font_family: { path: ["typography", "font_family"], title: "Font" },
   title_font_family: { path: ["typography", "title_font_family"], title: "Headings" },
   dialogue_font_size: { path: ["typography", "dialogue_font_size"], title: "Size" },
   line_height: { path: ["typography", "line_height"], title: "Line height" },
+  reader_fonts: { path: ["typography", "reader_fonts"], title: "Fonts for the player" },
+  outline: { path: ["typography", "outline"], title: "Outline" },
+  shadow: { path: ["typography", "shadow"], title: "Shadow" },
+  glow: { path: ["typography", "glow"], title: "Shadow" },
   dialogue_position: { path: ["dialogue", "position"], title: "Place" },
   dialogue_width_px: { path: ["dialogue", "width_px"], title: "Width" },
   dialogue_lines: { path: ["dialogue", "lines"], title: "Lines" },
@@ -100,7 +106,7 @@ export function Theme(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Elem
   const theme = () => studio.snapshot().theme;
   const look = () => studio.snapshot().look;
   const preset = () => PRESETS.find(({ preset }) => preset === look().preset) ?? PRESETS[0]!;
-  const set = (name: Name, value: string | number | null) => studio.setTheme(VALUES[name].path, value);
+  const set = (name: Name, value: Json) => studio.setTheme(VALUES[name].path, value);
   /** What `theme.json` says itself. */
   const given = (name: Name): unknown => {
     const [part, key] = VALUES[name].path;
@@ -157,7 +163,8 @@ export function Theme(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Elem
       />,
       hint,
     );
-  const hard = () => hardToRead(look().dialogue_text, look().dialogue_bg);
+  // An outline can be read on every picture.
+  const hard = () => (look().outline ? null : hardToRead(look().dialogue_text, look().dialogue_bg));
   /** A color of the menus that moves: the small menu shows it before it is chosen. */
   const moving = signal<MenuColors>({});
   const menus = () => gameTheme({ ...look(), menu: { ...look().menu, ...moving() } }).cssVars!.light as { [token: string]: string };
@@ -237,6 +244,17 @@ export function Theme(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Elem
             )}
           </If>
           {color("nameplate_bg", "Behind a name that has no color of its own.")}
+          {row(
+            "read_text",
+            <ColorInput
+              label="Text read before"
+              swatches={colorsOf(studio.snapshot())}
+              value={look().read_text ?? look().dialogue_text}
+              onInput={(value) => trial({ read_text: value })}
+              onChange={(value) => set("read_text", value)}
+            />,
+            "Lines the player knows already, and options they chose. As any other text until it has a color.",
+          )}
         </View>
       </Section>
       <Section title="Shape">
@@ -355,6 +373,9 @@ export function Theme(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Elem
           )}
         </View>
       </Section>
+      <Edges studio={studio} ink={textOn(look().dialogue_text)} />
+      <ReaderFonts studio={studio} fonts={fonts()} />
+      <InterfaceSounds studio={studio} />
     </Sheet>
   );
 }

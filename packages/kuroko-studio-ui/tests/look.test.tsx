@@ -38,7 +38,7 @@ test("a preset dresses the game", async () => {
   await app.waitFor("label:Dialogue text as text");
   await app.keyboard.press("Escape");
   await app.wait(200);
-  for (let tab = 0; tab < 60 && (await theme()).preset === "paper-novel"; tab++) {
+  for (let tab = 0; tab < 100 && (await theme()).preset === "paper-novel"; tab++) {
     await app.keyboard.press("shift+tab");
     await app.keyboard.press("ArrowRight");
     await app.wait(50);
@@ -109,7 +109,7 @@ test("the title screen has a picture of its own", async () => {
 test("the font and the size of the text", async () => {
   const { app } = studio;
   await app.press("label:Font");
-  await app.press("Serif");
+  await app.press("role:option[Serif]");
   await app.wait(300);
   expect((await theme()).typography.font_family).toBe("serif");
   // The size comes after the fonts.
@@ -120,6 +120,49 @@ test("the font and the size of the text", async () => {
     await app.wait(300);
   }
   expect(await size()).toBe(23);
+});
+
+test("words stand on the picture itself, with an edge", async () => {
+  const { app } = studio;
+  await app.drag("label:Outline", { x: 60, y: 0 });
+  await app.waitFor("label:Color of the outline: #14141b");
+  const { width, color } = (await theme()).typography.outline;
+  expect(width).toBeGreaterThan(0);
+  expect(color).toBe("#14141b");
+  await app.press("Around");
+  await app.waitFor("label:Softness of the shadow");
+  expect((await theme()).typography.glow).toEqual({ color: "#14141b", blur: 8 });
+  // There is one or the other, and the color stays.
+  await app.press("Below");
+  await app.waitUntil(() => studio.app.accessibility("role:tab[Below]")!.selected === true);
+  const { shadow, glow } = (await theme()).typography;
+  expect(shadow).toEqual({ color: "#14141b", x: 0, y: 2, blur: 6 });
+  expect(glow).toBe(undefined);
+  await app.waitFor("Your own, whichever you take: accent, nameplate, outline, shadow.");
+  await picture(app, "edges");
+  await app.press("None");
+  await app.waitUntil(() => !app.shows("label:Softness of the shadow"));
+  expect((await theme()).typography.shadow).toBe(undefined);
+});
+
+test("players get fonts to choose from, and the menus sounds", async () => {
+  const { app } = studio;
+  await app.press("role:switch[Serif]");
+  await app.press("role:switch[Monospace]");
+  await app.wait(200);
+  expect((await theme()).typography.reader_fonts).toEqual(["serif", "mono"]);
+  await app.press("role:switch[Serif]");
+  await app.press("role:switch[Monospace]");
+  await app.wait(200);
+  expect((await theme()).typography.reader_fonts).toBe(undefined);
+
+  await app.press("label:Pressing a button");
+  await app.press("paper");
+  await app.wait(300);
+  expect((await theme()).sounds).toEqual({ press: "paper" });
+  await app.press("label:Pressing a button: silent again");
+  await app.wait(300);
+  expect((await theme()).sounds?.press).toBe(undefined);
 });
 
 test("the box stands somewhere else, and is drawn with a picture", async () => {

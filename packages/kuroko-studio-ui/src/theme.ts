@@ -14,6 +14,8 @@ const STORY = [
   "dialogue-foreground",
   "dialogue-muted",
   "dialogue-border",
+  "dialogue-read",
+  "dialogue-ground",
   "nameplate",
   "nameplate-foreground",
   "stage",

@@ -49,6 +49,11 @@ const NOTHING_KEPT = {
   save: () => Promise.reject(new Error("a rehearsal has no saves")),
   load: () => Promise.reject(new Error("a rehearsal has no saves")),
   deleteSave: async () => {},
+  autosave: async () => null,
+  choiceSave: async () => null,
+  markSave: () => Promise.reject(new Error("a rehearsal has no saves")),
+  exportSaves: async () => null,
+  importSaves: () => Promise.reject(new Error("a rehearsal has no saves")),
 };
 
 /**

@@ -1,7 +1,7 @@
 // The JSON of `kuroko-studio`: the Rust types of the same names, field by
 // field. Lines and columns count from 0, columns in UTF-16 units.
 
-import type { Boxes, Json, MenuColors, ThemeInfo } from "kuroko-player-ui";
+import type { Boxes, InterfaceSound, Json, MenuColors, ThemeInfo } from "kuroko-player-ui";
 
 export type { Json, ThemeInfo };
 
@@ -86,11 +86,23 @@ export interface GameTheme {
     nameplate_bg?: string;
     radius_px?: number;
     backdrop_blur_px?: number;
+    read_text?: string;
   };
-  typography: { font_family?: string; title_font_family?: string; dialogue_font_size?: number; line_height?: number };
+  typography: {
+    font_family?: string;
+    title_font_family?: string;
+    dialogue_font_size?: number;
+    line_height?: number;
+    reader_fonts?: string[];
+    shadow?: NonNullable<ThemeInfo["shadow"]>;
+    glow?: NonNullable<ThemeInfo["glow"]>;
+    outline?: NonNullable<ThemeInfo["outline"]>;
+  };
   menu?: MenuColors;
   dialogue?: { position?: ThemeInfo["dialogue_position"]; width_px?: number; lines?: number };
   boxes?: Boxes;
+  /** The keys of the sounds. */
+  sounds?: Partial<Record<InterfaceSound, string>>;
   hud: { enabled: boolean; position: HudPosition; items: HudItem[] };
 }
 

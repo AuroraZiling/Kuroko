@@ -105,7 +105,7 @@ export class Play {
     speak(STUDIO_LANGUAGE);
     player.stopSkip();
     player.dispose();
-    await player.flush();
+    await player.leave();
     native.dispose();
   }
 }

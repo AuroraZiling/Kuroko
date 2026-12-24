@@ -1,0 +1,177 @@
+import { type JSX, View } from "nsh";
+import type { InterfaceSound } from "kuroko-player-ui";
+
+import { AssetSelect } from "../script/CardForm";
+import type { Json } from "../native/types";
+import type { Studio } from "../studio";
+import { ColorInput, Field, IconButton, type Option, Section, Slider, Switch, Tabs } from "../ui";
+import { colorsOf } from "./colors";
+
+/** What an edge starts as: dark around light words, and the other way round. */
+const START = { width: 2, below: { x: 0, y: 2, blur: 6 }, around: { blur: 8 } };
+
+const SHADOWS = [
+  { value: "none", label: "None" },
+  { value: "shadow", label: "Below" },
+  { value: "glow", label: "Around" },
+] as const;
+type Shadow = (typeof SHADOWS)[number]["value"];
+
+const points = (value: number) => (value === 0 ? "None" : `${value} pt`);
+
+/** What the letters have around them, for words that stand on the picture itself. `ink` can be read behind them. */
+export function Edges(props: { studio: Studio; ink: string }): JSX.Element {
+  const { studio } = props;
+  const look = () => studio.snapshot().look;
+  const set = (key: "outline" | "shadow" | "glow", value: Json) => studio.setTheme(["typography", key], value);
+  const kind = (): Shadow => (look().shadow ? "shadow" : look().glow ? "glow" : "none");
+  const shadow = () => look().shadow ?? look().glow;
+  const take = (next: Shadow) => {
+    const color = shadow()?.color ?? props.ink;
+    // There is one or the other.
+    if (next !== "shadow" && look().shadow) set("shadow", null);
+    if (next !== "glow" && look().glow) set("glow", null);
+    if (next === "shadow") set("shadow", { color, ...START.below });
+    if (next === "glow") set("glow", { color, ...START.around });
+  };
+  const change = (change: { color?: string; blur?: number }) => {
+    const now = shadow();
+    if (now !== null) set(look().shadow ? "shadow" : "glow", { ...now, ...change });
+  };
+  return (
+    <Section title="Edge of the words" hint="For words right on the picture: let all of it through the dialogue box, and give the letters an edge.">
+      <View class="gap-1.5">
+        <Field layout="row" label="Outline">
+          <View class="pr-8">
+            <Slider
+              label="Outline"
+              min={0}
+              max={6}
+              step={0.5}
+              format={points}
+              value={look().outline?.width ?? 0}
+              onChange={(width) => set("outline", width === 0 ? null : { color: look().outline?.color ?? props.ink, width })}
+            />
+          </View>
+        </Field>
+        <If when={look().outline}>
+          {(outline) => (
+            <Field layout="row" label="Color of the outline">
+              <View class="pr-8">
+                <ColorInput
+                  label="Color of the outline"
+                  swatches={colorsOf(studio.snapshot())}
+                  value={outline().color}
+                  onChange={(color) => set("outline", { ...outline(), color })}
+                />
+              </View>
+            </Field>
+          )}
+        </If>
+        <Field layout="row" label="Shadow">
+          <View class="flex-row pr-8">
+            <Tabs label="Shadow of the words" items={SHADOWS} value={kind()} onChange={take} />
+          </View>
+        </Field>
+        <If when={shadow()}>
+          {(now) => (
+            <>
+              <Field layout="row" label="Color of the shadow">
+                <View class="pr-8">
+                  <ColorInput
+                    label="Color of the shadow"
+                    alpha
+                    swatches={colorsOf(studio.snapshot())}
+                    value={now().color}
+                    onChange={(color) => change({ color })}
+                  />
+                </View>
+              </Field>
+              <Field layout="row" label="Softness">
+                <View class="pr-8">
+                  <Slider
+                    label="Softness of the shadow"
+                    min={0}
+                    max={24}
+                    format={(value) => `${value} pt`}
+                    value={now().blur}
+                    onChange={(blur) => change({ blur })}
+                  />
+                </View>
+              </Field>
+            </>
+          )}
+        </If>
+      </View>
+    </Section>
+  );
+}
+
+/** The fonts a player may read in instead of the game's own. */
+export function ReaderFonts(props: { studio: Studio; fonts: readonly Option[] }): JSX.Element {
+  const { studio } = props;
+  const chosen = () => studio.snapshot().look.reader_fonts;
+  const turn = (font: string, on: boolean) => {
+    const next = on ? [...chosen(), font] : chosen().filter((other) => other !== font);
+    studio.setTheme(["typography", "reader_fonts"], next.length > 0 ? next : null);
+  };
+  const others = () => props.fonts.filter(({ value }) => value !== studio.snapshot().look.font_family);
+  return (
+    <Section title="Fonts for the player" hint="Some read one font better than another. Players find these in the settings, beside the game's own.">
+      <View class="gap-0.5">
+        <Each of={others()} key={({ value }) => value}>
+          {(font) => (
+            <Switch label={font().title} checked={chosen().includes(font().value)} onChange={(on) => turn(font().value, on)} />
+          )}
+        </Each>
+      </View>
+    </Section>
+  );
+}
+
+const SOUNDS: { name: InterfaceSound; title: string }[] = [
+  { name: "press", title: "Pressing a button" },
+  { name: "move", title: "Coming to one" },
+  { name: "open", title: "Opening the menu" },
+  { name: "close", title: "Closing it" },
+];
+
+/** What is heard of the game's own buttons and menus. */
+export function InterfaceSounds(props: { studio: Studio }): JSX.Element {
+  const { studio } = props;
+  const key = (name: InterfaceSound) => studio.snapshot().theme.sounds?.[name] ?? null;
+  const set = (name: InterfaceSound, value: string | null) => studio.setTheme(["sounds", name], value || null);
+  return (
+    <Section title="Sounds of the menus" hint="Silent until you choose some. Short and soft ones wear off least. Players have a volume for them.">
+      <View class="gap-1.5">
+        <Each of={SOUNDS} key={({ name }) => name}>
+          {(sound) => (
+            <Field layout="row" label={sound().title}>
+              <View class="flex-row items-center gap-1">
+                <View class="min-w-0 flex-1">
+                  <AssetSelect
+                    studio={studio}
+                    label={sound().title}
+                    kind="se"
+                    value={key(sound().name)}
+                    placeholder="Silent"
+                    onChange={(value) => set(sound().name, value)}
+                  />
+                </View>
+                <View class={key(sound().name) ? "" : "invisible"}>
+                  <IconButton
+                    size="sm"
+                    icon="restart"
+                    label={`${sound().title}: silent again`}
+                    disabled={!key(sound().name)}
+                    onPress={() => set(sound().name, null)}
+                  />
+                </View>
+              </View>
+            </Field>
+          )}
+        </Each>
+      </View>
+    </Section>
+  );
+}

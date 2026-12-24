@@ -118,6 +118,11 @@ It has three pages, and each shows what it changes as players see it.
   leaves it for the preset's; the notice of that has the way back. A value of its own has a way back beside it, too.
 - **The dialogue box** has its place, its width and its lines, and a picture in its stead, for the nameplate and the
   choices too. A new picture starts with a likely edge, a quarter of it. The stage beside it shows each at once.
+- **The edge of the words** is for a game without a box. An outline is a slider that starts at none, and a shadow is one of
+  three. Their colors show once there is something to color, and start as what can be told from the text. With an outline
+  the hint about text that is hard to read goes away.
+- **Fonts for the player** are switches, one for each font but the game's own. **Sounds of the menus** are chosen like
+  pictures and say "Silent" until then.
 - **Menus** have a small page beside their colors, since the stage never shows one. Until a color is set it shows what
   follows from the others.
 - **Fonts** are the files of the game first, then the three every player has. A file is chosen where the font is.

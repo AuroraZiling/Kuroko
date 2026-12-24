@@ -59,8 +59,12 @@ impl Room {
 /// A smaller file for the picture `bytes`, and the format it has, or `None`
 /// where there is none: the picture is not larger than it has to be, and `webp`
 /// has nothing to gain. What cannot be read stays as it is, too: whoever plays
-/// the game sees what the author sees.
+/// the game sees what the author sees. So does a picture that moves, of which
+/// only the first frame would be left.
 pub(crate) fn smaller(bytes: &[u8], room: Room, webp: bool) -> Option<(Vec<u8>, &'static str)> {
+    if moves(bytes) {
+        return None;
+    }
     let reader = ImageReader::new(Cursor::new(bytes)).with_guessed_format();
     let reader = reader.ok()?;
     let format = reader.format()?;
@@ -93,6 +97,16 @@ pub(crate) fn smaller(bytes: &[u8], room: Room, webp: bool) -> Option<(Vec<u8>, 
         _ => (lossless(&picture)?, "webp"),
     };
     (made.0.len() < bytes.len()).then_some(made)
+}
+
+/// Whether a PNG or a WebP has more than one frame. Both say so before the
+/// first of them.
+fn moves(bytes: &[u8]) -> bool {
+    let head = &bytes[..bytes.len().min(4096)];
+    let has = |name: &[u8]| head.windows(name.len()).any(|part| part == name);
+    let png = bytes.starts_with(b"\x89PNG") && has(b"acTL");
+    let webp = bytes.starts_with(b"RIFF") && head.get(8..12) == Some(b"WEBP") && has(b"ANIM");
+    png || webp
 }
 
 /// Whether a color profile is the one everybody assumes.
@@ -204,6 +218,19 @@ mod tests {
         let read = image::load_from_memory(&webp).expect("a picture");
         assert_eq!(read.to_rgba8(), picture.to_rgba8());
         assert!(smaller(&png, Room::AsIs, false).is_none());
+    }
+
+    #[test]
+    fn a_picture_that_moves_stays_as_it_is() {
+        let png = encoded(&picture(400, 300), ImageFormat::Png);
+        assert!(smaller(&png, Room::Height(30), true).is_some());
+        // The chunk that says how many frames there are, after the header.
+        let mut moving = png[..33].to_vec();
+        moving.extend(b"\0\0\0\x08acTL\0\0\0\x02\0\0\0\0\xf3\x8d\x93\x70");
+        moving.extend(&png[33..]);
+        assert_eq!(smaller(&moving, Room::Height(30), true), None);
+        let webp = b"RIFF\0\0\0\0WEBPVP8X\x0a\0\0\0\x02\0\0\0\0\0\0\0\0\0ANIM";
+        assert!(moves(webp) && !moves(&png));
     }
 
     #[test]

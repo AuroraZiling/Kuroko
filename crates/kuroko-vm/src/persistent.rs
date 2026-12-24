@@ -21,6 +21,8 @@ pub struct PersistentStore {
     pub heard_bgm: BTreeSet<String>,
     /// Ids of the endings reached.
     pub endings: BTreeSet<String>,
+    /// Options the player has chosen before, as opaque keys.
+    pub chosen: BTreeSet<String>,
     /// The player's settings.
     pub preferences: Preferences,
     /// How many passes of each [`Op::Set::once`](crate::compile::Op::Set) count
@@ -58,6 +60,23 @@ pub struct Preferences {
     pub language: Option<String>,
     /// A second language, shown under the first.
     pub subtitles: Option<String>,
+    /// Whether the game saves by itself.
+    pub autosave: bool,
+    /// Whether skipping goes on once an option is chosen.
+    pub skip_after_choice: bool,
+    /// How large the story's text is, as a multiple of the size the theme has.
+    pub text_scale: f64,
+    /// The font the story is read in, one of the theme's `reader_fonts`; the
+    /// theme's own when absent.
+    pub font: Option<String>,
+    /// How solid the dialogue box is, from 0 to 1, as a part of what the theme
+    /// has.
+    pub box_opacity: f64,
+    /// Volume of the interface's sounds.
+    pub interface_volume: f64,
+    /// The keys the player chose, by action; an empty one is none. Actions that
+    /// are not here have the player's own.
+    pub keys: BTreeMap<String, String>,
 }
 
 /// The setting of one character's voice.
@@ -94,6 +113,13 @@ impl Default for Preferences {
             voices: BTreeMap::new(),
             language: None,
             subtitles: None,
+            autosave: true,
+            skip_after_choice: false,
+            text_scale: 1.0,
+            font: None,
+            box_opacity: 1.0,
+            interface_volume: 0.7,
+            keys: BTreeMap::new(),
         }
     }
 }
@@ -137,6 +163,7 @@ impl PersistentStore {
             unlocked_cgs: names("unlocked_cgs"),
             heard_bgm: names("heard_bgm"),
             endings: names("endings"),
+            chosen: names("chosen"),
             preferences: Preferences::salvaged(&stored["preferences"]),
             counted: BTreeMap::new(),
         };

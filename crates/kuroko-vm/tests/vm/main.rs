@@ -3,6 +3,7 @@
 
 mod audio;
 mod calls;
+mod choices;
 mod determinism;
 mod flow;
 mod jump;

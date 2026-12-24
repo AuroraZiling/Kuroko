@@ -58,7 +58,7 @@ pub use crate::{
         VideoSnapshot,
     },
     stage::{Bgm, Bgs, Camera, CharacterState, ImageState, PropState, StageState, VideoState},
-    story::{EndingInfo, GalleryImage, Story},
+    story::{EndingInfo, GalleryImage, MusicPiece, Story},
     text::{TextMark, TextMarkKind, TextRun},
     vars::StoryVars,
     view::{

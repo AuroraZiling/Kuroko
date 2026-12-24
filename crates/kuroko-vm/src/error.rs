@@ -59,6 +59,9 @@ pub enum VmError {
     /// There is no earlier beat to go back to.
     #[error("there is no earlier beat to go back to")]
     NothingToRollBack,
+    /// No choice comes before, or none that the history still has.
+    #[error("there is no earlier choice to go back to")]
+    NoEarlierChoice,
     /// The save is of another game or a newer format.
     #[error("the save cannot be loaded: {0}")]
     IncompatibleSave(String),

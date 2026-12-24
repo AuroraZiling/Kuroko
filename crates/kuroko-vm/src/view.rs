@@ -170,6 +170,8 @@ pub struct OptionView {
     pub enabled: bool,
     /// Why not.
     pub hint: Option<String>,
+    /// Whether the player has chosen it before, in any playthrough.
+    pub chosen: bool,
 }
 
 /// A suspended `@call`.

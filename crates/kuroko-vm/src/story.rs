@@ -46,6 +46,19 @@ pub struct GalleryImage {
     pub path: Option<String>,
 }
 
+/// A piece of music the story plays.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct MusicPiece {
+    /// The key scripts use.
+    pub key: String,
+    /// The file.
+    pub path: Option<String>,
+    /// Where the loop starts, in seconds, as the script first has it.
+    pub loop_start: Option<f64>,
+    /// Where the loop ends, in seconds.
+    pub loop_end: Option<f64>,
+}
+
 impl Story {
     /// Compiles `project`. References that lead nowhere are passed over while
     /// playing; run [`check`](kuroko_project::check()) to find them.
@@ -87,6 +100,11 @@ impl Story {
     /// Every CG that unlocks in the gallery, in script order.
     pub fn gallery(&self) -> &[GalleryImage] {
         &self.program.gallery
+    }
+
+    /// Every piece of music, in script order.
+    pub fn music(&self) -> &[MusicPiece] {
+        &self.program.music
     }
 
     /// How many beats the story has.
@@ -134,13 +152,30 @@ impl Story {
             .expect("beats are numbered as the project numbers them")
     }
 
+    /// The keys a player's profile may remember a beat by: the one it is
+    /// written under now, then the one from before the beat had a frozen id.
+    pub(crate) fn profile_keys(&self, op: usize) -> impl Iterator<Item = String> + use<> {
+        let anchor = self.anchor(op);
+        let unfrozen = format!("{}#{}:{}", anchor.scene, anchor.label, anchor.text_hash);
+        anchor.beat_id.into_iter().chain([unfrozen])
+    }
+
     /// The key under which a player's profile remembers having read a beat.
     pub(crate) fn seen_key(&self, op: usize) -> String {
-        let anchor = self.anchor(op);
-        match anchor.beat_id {
-            Some(id) => id,
-            None => format!("{}#{}:{}", anchor.scene, anchor.label, anchor.text_hash),
-        }
+        let mut keys = self.profile_keys(op);
+        keys.next().expect("every beat has a key")
+    }
+
+    /// Whether the beat at `op` is a menu.
+    pub(crate) fn is_choice(&self, op: usize) -> bool {
+        let op = &self.program.ops[op];
+        matches!(
+            op,
+            Op::Beat {
+                stop: StopOp::Choice { .. },
+                ..
+            }
+        )
     }
 
     /// The first op of an option of the menu at `op`.

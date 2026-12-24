@@ -13,7 +13,7 @@ use kuroko_script::{
     name_vars,
 };
 
-use crate::story::GalleryImage;
+use crate::story::{GalleryImage, MusicPiece};
 
 /// The operations of every scene, one after the other.
 #[derive(Debug, Default)]
@@ -27,6 +27,7 @@ pub(crate) struct Program {
     /// Scene ids, by [`Origin::scene`].
     pub(crate) scenes: Vec<String>,
     pub(crate) gallery: Vec<GalleryImage>,
+    pub(crate) music: Vec<MusicPiece>,
 }
 
 #[derive(Debug, Clone, Copy)]
@@ -116,6 +117,7 @@ impl Program {
             program: Self::default(),
             jumps: Vec::new(),
             shown: BTreeSet::new(),
+            played: BTreeSet::new(),
             label: String::new(),
             ordinal: 0,
             counters: 0,
@@ -182,6 +184,8 @@ struct Compiler<'a> {
     jumps: Vec<(usize, (String, String))>,
     /// CGs already in the gallery.
     shown: BTreeSet<String>,
+    /// Music already listed.
+    played: BTreeSet<String>,
     label: String,
     ordinal: usize,
     /// How many ops of the label have a place in [`Op::Set::once`].
@@ -305,6 +309,15 @@ impl Compiler<'_> {
         }
     }
 
+    /// The keys a script's `key` can mean: every file that the variables in it
+    /// can choose.
+    fn keys(&self, kind: AssetKind, key: &str) -> Vec<String> {
+        match name_vars(key).next() {
+            Some(_) => self.project.asset_choices(kind, key),
+            None => vec![key.to_owned()],
+        }
+    }
+
     fn directive(&mut self, directive: &Directive, offset: usize) {
         match directive {
             Directive::Set { var, op, value, .. } => {
@@ -384,17 +397,31 @@ impl Compiler<'_> {
                 } = staging
                     && *unlock != Some(false)
                 {
-                    // Every picture that the variables can choose.
-                    let keys = match name_vars(key).next() {
-                        Some(_) => self.project.asset_choices(AssetKind::Cg, key),
-                        None => vec![key.clone()],
-                    };
-                    for key in keys {
+                    for key in self.keys(AssetKind::Cg, key) {
                         if self.shown.insert(key.clone()) {
                             let path = self.project.asset(AssetKind::Cg, &key);
                             self.program.gallery.push(GalleryImage {
                                 path: path.map(str::to_owned),
                                 description: description.clone(),
+                                key,
+                            });
+                        }
+                    }
+                }
+                if let Directive::Bgm {
+                    key,
+                    loop_start,
+                    loop_end,
+                    ..
+                } = staging
+                {
+                    for key in self.keys(AssetKind::Bgm, key) {
+                        if self.played.insert(key.clone()) {
+                            let path = self.project.asset(AssetKind::Bgm, &key);
+                            self.program.music.push(MusicPiece {
+                                path: path.map(str::to_owned),
+                                loop_start: *loop_start,
+                                loop_end: *loop_end,
                                 key,
                             });
                         }

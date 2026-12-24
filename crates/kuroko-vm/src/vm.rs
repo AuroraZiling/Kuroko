@@ -15,6 +15,7 @@ use crate::{
     language::Teller,
     persistent::PersistentStore,
     reduce::{Recorder, Reducer, Session, Staging, Stop, lookup, shown},
+    save::SaveSlot,
     snapshot::{StageFrame, StageSnapshot, snapshot},
     stage::StageState,
     story::Story,
@@ -24,6 +25,15 @@ use crate::{
 
 /// How many beats the player can go back.
 pub const BACKLOG_LIMIT: usize = 200;
+/// How many beats [`Vm::skip_to_choice`] passes at most: a story may go round
+/// in a circle without ever asking.
+const SKIP_LIMIT: usize = 5000;
+
+/// The key under which a profile remembers that an option was chosen, from
+/// that of its menu.
+fn option_key(menu: &str, index: usize) -> String {
+    format!("{menu}/{index}")
+}
 
 /// A playthrough of a [`Story`].
 #[derive(Debug, Clone)]
@@ -215,9 +225,13 @@ impl Vm {
         {
             return Err(VmError::InvalidChoice(index));
         }
-        let target = self.at.and_then(|op| self.story.option_target(op, index));
+        let at = self.at.ok_or(VmError::InvalidChoice(index))?;
+        let target = self.story.option_target(at, index);
         let target = target.ok_or(VmError::InvalidChoice(index))?;
-        self.decide(Decision::Choice(index), target)
+        let transition = self.decide(Decision::Choice(index), target)?;
+        let key = option_key(&self.story.seen_key(at), index);
+        self.persistent.chosen.insert(key);
+        Ok(transition)
     }
 
     /// Ends the suspended call `id` with what it returned.
@@ -296,6 +310,71 @@ impl Vm {
         let decisions = self.decisions[..checkpoint.decisions].to_vec();
         let Checkpoint { op, before, .. } = checkpoint;
         self.settle(op, before, history, decisions)
+    }
+
+    /// Goes back to the last menu before the current beat, where the player
+    /// can choose again. [`VmError::NoEarlierChoice`] when the history does not
+    /// reach one: it holds [`BACKLOG_LIMIT`] beats, and a loaded save fewer.
+    pub fn rollback_to_choice(&mut self) -> Result<Transition, VmError> {
+        // The beats before the current one.
+        let earlier = self.history.iter().take(self.view.rollback);
+        let steps = earlier.rev().position(|at| self.story.is_choice(at.op));
+        let steps = steps.ok_or(VmError::NoEarlierChoice)?;
+        self.rollback(steps + 1)
+    }
+
+    /// Whether `slot` was made at the last menu the player chose at, on the
+    /// way they came: loading it is going back to that choice.
+    pub fn is_last_choice(&self, slot: &SaveSlot) -> bool {
+        let chose = |decision: &Decision| matches!(decision, Decision::Choice(_));
+        let Some(last) = self.decisions.iter().rposition(chose) else {
+            return false;
+        };
+        let place = self.story.project.find_beat(&slot.beat.anchor);
+        let op = place.and_then(|place| {
+            let program = &self.story.program;
+            program.beat(&place.scene, &place.label, place.ordinal?)
+        });
+        slot.decisions == self.decisions[..last] && op.is_some_and(|op| self.story.is_choice(op))
+    }
+
+    /// Whether the player may pass the current beat without looking: a line,
+    /// a pause or a video they know, or any if their settings say so.
+    pub fn may_skip(&self) -> bool {
+        let passes = matches!(
+            self.view.beat,
+            Beat::Line(_) | Beat::Wait(_) | Beat::Video(_)
+        );
+        passes && (self.view.seen || self.persistent.preferences.skip_unread)
+    }
+
+    /// Goes on to the next beat that wants the player: a menu, a call, an
+    /// ending, or a line they have not read and may not [skip](Self::may_skip).
+    /// Nothing on the way is played; the beat is shown at once.
+    pub fn skip_to_choice(&mut self) -> Result<Transition, VmError> {
+        let stage = self.session.stage.clone();
+        let mut transition = self.step_advance()?;
+        for _ in 1..SKIP_LIMIT {
+            if !self.may_skip() {
+                break;
+            }
+            // Where the story cannot go on, the player stands at the beat before.
+            match self.step_advance() {
+                Ok(next) => {
+                    transition.view = next.view;
+                    transition.notices.extend(next.notices);
+                }
+                Err(error) => {
+                    transition.notices.push(error.to_string());
+                    break;
+                }
+            }
+        }
+        self.pending = Pending::default();
+        let audio = restore(&stage, &self.session.stage);
+        transition.frames = vec![self.settled_frame(audio)];
+        transition.instant = true;
+        Ok(transition)
     }
 
     /// The lines the player can go back to, oldest first, the current one included.
@@ -520,14 +599,28 @@ impl Vm {
             }
         };
         self.beat = beat;
-        self.view.seen = self.at.is_some_and(|op| {
-            self.persistent
-                .seen_beats
-                .contains(&self.story.seen_key(op))
-        });
+        self.recall();
         self.view.rollback = self.history.len() - usize::from(self.recorded);
         self.view.mode = self.session.stage.mode;
         self.retell();
+    }
+
+    /// Takes up what the player's profile knows of the current beat.
+    pub(crate) fn recall(&mut self) {
+        let keys: Vec<String> = match self.at {
+            Some(op) => self.story.profile_keys(op).collect(),
+            None => Vec::new(),
+        };
+        let PersistentStore {
+            seen_beats, chosen, ..
+        } = &self.persistent;
+        self.view.seen = keys.iter().any(|key| seen_beats.contains(key));
+        if let Beat::Choice(choice) = &mut self.beat {
+            for option in &mut choice.options {
+                let known = |key: &String| chosen.contains(&option_key(key, option.index));
+                option.chosen = keys.iter().any(known);
+            }
+        }
     }
 
     pub(crate) fn teller(&self) -> Teller<'_> {

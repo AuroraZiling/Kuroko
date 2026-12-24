@@ -100,10 +100,8 @@ impl Vm {
         let settled = self.settle(target, way.before, way.history, way.decisions);
         self.persistent = profile;
         let mut transition = settled?;
-        self.view.seen = self
-            .at
-            .is_some_and(|op| self.persistent.seen_beats.contains(&story.seen_key(op)));
-        transition.view.seen = self.view.seen;
+        self.recall();
+        transition.view = self.retell().clone();
         Ok(JumpOutcome {
             transition,
             level: found.level,

@@ -471,6 +471,8 @@ impl<'a> Reducer<'a> {
                 subtitle: None,
                 enabled: disabled.is_none(),
                 hint: disabled.and_then(|disabled| disabled.hint.clone()),
+                // What the profile knows of it is for the VM to say.
+                chosen: false,
             });
         }
         if !shown.iter().any(|option| option.enabled) {

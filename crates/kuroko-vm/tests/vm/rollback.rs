@@ -23,7 +23,13 @@ fn going_back_over_a_choice_reverts_the_story_and_keeps_the_profile() {
     let transition = vm.rollback(1).unwrap();
     assert!(transition.instant);
     assert_eq!((vm.snapshot(), vm.vars().clone()), (menu.1, menu.2));
-    assert_eq!(vm.view().beat, menu.0.beat);
+    // The same menu, but for the mark on the option taken.
+    let mut marked = menu.0.beat;
+    let Beat::Choice(choice) = &mut marked else {
+        panic!("expected a menu")
+    };
+    choice.options[0].chosen = true;
+    assert_eq!(vm.view().beat, marked);
     assert_eq!(vm.view().rollback, 1);
     assert_eq!(vm.decisions(), []);
     assert_eq!(vm.persistent(), &profile);

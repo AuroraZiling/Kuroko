@@ -16,6 +16,7 @@ use kuroko_tools::{
     init::{self, Template},
     layers::{self, Look, Naming},
     live::Place,
+    models,
     player::Target,
     voices::{self, Wanted},
 };
@@ -470,6 +471,28 @@ impl StudioProject {
         newer.then(|| file.to_string_lossy().into_owned())
     }
 
+    /// Copies a model in, with all that belongs to it, and has the character
+    /// played with it.
+    pub fn import_model(&mut self, id: String, from: String) -> Result<(), String> {
+        let root = self.workspace.root();
+        let (file, _) = models::copy(root, &id, Path::new(&from)).map_err(chain)?;
+        let card = self.workspace.project().cast.get(&id);
+        let has_one = card.is_some_and(|card| card.model.is_some());
+        let (path, value) = match has_one {
+            true => (vec!["model", "file"], json!(file)),
+            false => (vec!["model"], json!({ "file": file })),
+        };
+        let path = path.into_iter().map(str::to_owned).collect();
+        self.set_character(id, path, value)?;
+        self.sync().map(|_| ())
+    }
+
+    /// What is in the model of a character: `Described`, or `null` without one.
+    pub fn model(&self, id: String) -> JsonValue {
+        let card = self.workspace.project().cast.get(&id);
+        json(&card.and_then(|card| self.workspace.models().described(card)))
+    }
+
     /// Has an expression drawn with the layers of the card.
     pub fn stack_expression(&mut self, id: String, expression: String) -> Result<(), String> {
         let file = format!("characters/{id}.yaml");
@@ -543,6 +566,22 @@ impl StudioProject {
         let card = self.workspace.project().cast.get(id);
         let card = card.ok_or_else(|| format!("the game has no character `{id}`"))?;
         Ok(card.layers.clone())
+    }
+
+    /// What the model of a character does for an expression, in this outfit and
+    /// this pose, as the stage hears it; `null` without a model.
+    pub fn model_state(
+        &self,
+        id: String,
+        expression: String,
+        outfit: Option<String>,
+        pose: Option<String>,
+    ) -> JsonValue {
+        let dress = Dress {
+            outfit: outfit.as_deref(),
+            pose: pose.as_deref(),
+        };
+        json(&self.workspace.project().model(&id, &expression, dress))
     }
 
     /// What an expression of a character is drawn with in this outfit and this

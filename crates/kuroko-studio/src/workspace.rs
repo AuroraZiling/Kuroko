@@ -1312,8 +1312,12 @@ pub(crate) mod tests {
 
     #[test]
     fn a_picture_that_is_drawn_again_is_heard_of() {
-        let (folder, mut game) = game("picture");
-        let picture = "assets/bg/hill.png";
+        made_again("picture", "assets/bg/hill.png");
+        made_again("model", "assets/models/rin.inp");
+    }
+
+    fn made_again(name: &str, picture: &str) {
+        let (folder, mut game) = game(name);
         folder.write(picture, "one");
         let changes = game.sync().expect("read");
         assert!(changes.listing && changes.files.is_empty(), "it is new");

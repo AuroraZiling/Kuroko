@@ -1,7 +1,7 @@
-//! Pictures that were drawn again while the Studio is open.
+//! Pictures and models that were made again while the Studio is open.
 //!
 //! NSH keeps a picture by the real path of its file for as long as the program
-//! runs, whatever is in the file by then. One that was replaced is therefore
+//! runs, whatever is in the file by then, and the stage keeps models so. One that was replaced is therefore
 //! shown from a copy, whose folder says which version it is.
 
 use std::{
@@ -31,15 +31,17 @@ pub(crate) fn stamp(path: &Path) -> Option<Stamp> {
     Some((about.modified().ok()?, about.len()))
 }
 
-/// Remembers that the picture at `path` is not the one of before. Other files
-/// are none of its business.
+/// Remembers that the picture or the model at `path` is not the one of before.
+/// Other files are none of its business. A model of several files keeps its
+/// place, as it finds the others from there.
 pub(crate) fn replaced(path: &Path) {
     let extension = path.extension().and_then(|extension| extension.to_str());
-    let is_picture = extension.is_some_and(|extension| {
+    let is_kept = extension.is_some_and(|extension| {
         let extension = extension.to_ascii_lowercase();
         AssetKind::Bg.extensions().contains(&extension.as_str())
+            || ["inp", "inx"].contains(&extension.as_str())
     });
-    if is_picture {
+    if is_kept {
         known().insert(path.to_owned());
     }
 }

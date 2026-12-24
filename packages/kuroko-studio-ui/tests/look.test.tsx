@@ -33,11 +33,12 @@ test("a preset dresses the game", async () => {
   await app.wait(200);
   expect((await theme()).tokens.accent).toBe("#f59e0b");
   // The presets are one stop of the keyboard, and the arrow keys lead from one to the next.
+  // Without a window the way back starts at the end of the page, past everything on it.
   await app.press("label:/^Dialogue text: /");
   await app.waitFor("label:Dialogue text as text");
   await app.keyboard.press("Escape");
   await app.wait(200);
-  for (let tab = 0; tab < 20 && (await theme()).preset === "paper-novel"; tab++) {
+  for (let tab = 0; tab < 60 && (await theme()).preset === "paper-novel"; tab++) {
     await app.keyboard.press("shift+tab");
     await app.keyboard.press("ArrowRight");
     await app.wait(50);

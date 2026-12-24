@@ -30,7 +30,7 @@ When implementing NSH integrations (`nshm` crates, `nsh.json`, `nsh-core`, `nsh-
 
 ## Code Style & Verification
 
-- Rust edition `2024`, MSRV `1.97` (matching NSH `0.10.1`), license `Apache-2.0` (`Copyright 2026 Kuroko Contributors`).
+- Rust edition `2024`, MSRV `1.97` (matching NSH `0.11.0`), license `Apache-2.0` (`Copyright 2026 Kuroko Contributors`).
 - Use clear English comments, docstrings on public APIs, and typed errors (`thiserror` in libraries, `anyhow` in CLI/binaries).
 - Keep all CLI commands deterministic with `--json` machine-readable output and explicit exit codes.
 - Before marking any milestone task ready for review, run the applicable checks:

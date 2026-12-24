@@ -152,6 +152,8 @@ function Layer(props: LayerProps): JSX.Element {
               <Input
                 accessibilityLabel="The words"
                 accessibilityHint="Enter keeps them, Escape leaves them as they were"
+                // The words hold tags and names, which are not to be corrected.
+                autoCorrect={false}
                 multiline
                 submitBehavior="submit"
                 autoFocus

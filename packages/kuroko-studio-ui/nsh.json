@@ -2,7 +2,7 @@
   "name": "Kuroko Studio",
   "id": "app.kuroko.studio",
   "version": "0.1.0",
-  "nsh": ">=0.10",
+  "nsh": ">=0.11",
   "rust": "../../crates/kuroko-studio",
   "dependencies": { "kuroko-player-ui": { "path": "../kuroko-player-ui" } },
   "theme": "theme.json",

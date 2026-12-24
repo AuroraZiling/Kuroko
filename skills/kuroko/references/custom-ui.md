@@ -52,7 +52,7 @@ export default function NameInput(props: CallProps) {
   const name = signal("");
   return (
     <View class="w-96 gap-4 rounded-(--radius-lg) bg-card p-6">
-      <Input autoFocus accessibilityLabel="Your name" value={name()} onChange={({ value }) => name.set(value)} />
+      <Input autoFocus autoCorrect={false} accessibilityLabel="Your name" value={name()} onChange={({ value }) => name.set(value)} />
       <Button disabled={name().trim() === ""} onPress={() => props.complete(name().trim())} class="h-11 bg-primary">
         <Text class="text-primary-foreground">Done</Text>
       </Button>

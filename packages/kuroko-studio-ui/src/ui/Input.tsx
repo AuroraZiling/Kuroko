@@ -65,6 +65,8 @@ export function TextInput(props: TextInputProps) {
         accessibilityLabel={props.label}
         value={draft()}
         placeholder={props.placeholder}
+        // Names, keys and tags: Windows and macOS would put other words in their place.
+        autoCorrect={false}
         multiline={props.rows !== undefined}
         disabled={props.disabled}
         autoFocus={props.autoFocus}

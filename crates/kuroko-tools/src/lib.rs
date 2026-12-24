@@ -12,6 +12,7 @@ mod beside;
 pub mod cache;
 pub mod change;
 mod effects;
+pub mod exchange;
 pub mod export;
 pub mod fault;
 pub mod fetch;
@@ -33,6 +34,7 @@ pub mod psd;
 pub mod release;
 pub mod report;
 pub mod ui;
+pub mod voices;
 pub mod yaml_edit;
 
 pub use effects::check;

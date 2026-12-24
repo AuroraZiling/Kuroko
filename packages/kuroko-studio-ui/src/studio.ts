@@ -1,4 +1,5 @@
 import { type Accessor, batch, computed, type Signal, signal } from "nsh";
+import type { Keyframes } from "kuroko-player-ui";
 import { StudioProject } from "kuroko/studio";
 
 import { Buffer, type Origin } from "./buffer";
@@ -6,6 +7,7 @@ import { urlOf } from "./files";
 import type { Dress } from "./library/faces";
 import { Hand } from "./library/hand";
 import { Listener } from "./library/listener";
+import { Motion } from "./motion/motion";
 import { takeDirectives } from "./native/script";
 import type { AssetKind, Changes, CharacterCard, Flow, Found, Json, Position, Saved, SceneInfo, Snapshot } from "./native/types";
 import { complain, focusNext, say } from "./ui";
@@ -19,7 +21,7 @@ export type LookPart = "theme" | "title" | "screen" | "again";
 /** What is wrong with the game, and the files it lacks. */
 export type ChecksPart = "problems" | "missing";
 /** What is made in a dialog of its own. */
-export type Made = "scene" | "character" | "page" | "entry";
+export type Made = "scene" | "character" | "page" | "entry" | "movement";
 export type ScriptMode = "visual" | "source";
 
 /** The sections that are used with the script: it stays beside their lists. */
@@ -69,6 +71,8 @@ export class Studio {
   /** What is dragged out of the lists. */
   readonly hand = new Hand();
   readonly listener: Listener;
+  /** The movement that is open below the stage. */
+  readonly motion: Motion;
 
   // Where the writer is
 
@@ -98,6 +102,7 @@ export class Studio {
     takeDirectives(snapshot.directives);
     this.#snapshot = signal(snapshot);
     this.listener = new Listener(snapshot.folder);
+    this.motion = new Motion(this);
     const { scenes, characters, lore } = snapshot;
     this.scene = signal((scenes.find((scene) => scene.entry) ?? scenes[0])?.file ?? null);
     this.person = signal(characters[0]?.id ?? null);
@@ -225,7 +230,7 @@ export class Studio {
 
   /** Takes the last change to the script in view back, or does it `again`, wherever the keyboard is. */
   retrace(again: boolean): void {
-    this.#editing?.retrace(again);
+    if (!this.motion.retrace(again)) this.#editing?.retrace(again);
   }
 
   /** Writes a tag into the line at the caret. */
@@ -327,6 +332,23 @@ export class Studio {
 
   addCharacter(name: string, color: string): void {
     this.#do("The character was not made", () => this.openPerson(this.project.addCharacter(name, color)));
+  }
+
+  /** Makes a movement and opens it; its name, or `null` where that failed. */
+  addAnimation(title: string, who: string | null = null): string | null {
+    let name: string | null = null;
+    this.#do("The movement was not made", () => {
+      name = this.project.addAnimation(title);
+    });
+    if (name !== null) this.motion.open(name, who);
+    return name;
+  }
+
+  /** Writes a movement into its file. Whether it could be. */
+  setAnimation(name: string, keyframes: Keyframes): boolean {
+    const done = this.#do("The movement was not changed", () => this.project.setAnimation(name, keyframes as unknown as Json));
+    this.#reread([`animations/${name}.yaml`]);
+    return done;
   }
 
   addPage(title: string): void {
@@ -487,7 +509,13 @@ export class Studio {
       say({ title: "The game's own directives are edited outside Studio", detail: `${file}, line ${at.line + 1}` });
       return;
     }
-    const { characters, lore, glossary, problems } = this.#snapshot();
+    const { characters, lore, glossary, problems, animations } = this.#snapshot();
+    const movement = /^animations\/(.+)\.yaml$/.exec(file)?.[1];
+    if (movement !== undefined && movement in animations) return this.motion.open(movement);
+    if (/^(animations|assets)\//.test(file)) {
+      say({ title: "This file is edited outside Studio", detail: `${file}, line ${at.line + 1}` });
+      return;
+    }
     const unread = problems.find((problem) => problem.file === file);
     if (/^(scenes|characters|world|glossary)\//.test(file) && unread && this.project.text(file) === null) {
       say({ title: `${file} cannot be shown`, detail: `${unread.message}: ${unread.help ?? "read the file again later"}.` });

@@ -8,7 +8,8 @@ it is not needed.
 
 - **The files are the truth.** Every panel shows what is in the game's folder. Controls save as they are used, text
   saves when it is left, and nothing the Studio keeps for itself is needed to open a game elsewhere.
-- **The caret is the playhead.** Where the caret is, the stage is. There is no separate timeline to keep in step.
+- **The caret is the playhead.** Where the caret is, the stage is. There is no timeline of the story to keep in step; the
+  only one there is draws a single movement.
 - **One script, two ways to write it.** What the visual editor cannot say it shows as it is written. Neither way
   rewrites what the writer did not touch.
 - **Say what is missing where it is missing.** A picture that is not there yet is a dashed frame with its description,
@@ -31,7 +32,7 @@ Everything has one place, and stays there. The window is 1480 × 920 at first an
 |---|---|---|
 | Scenes | The scenes and their labels (closed at first) | The script |
 | Cast | The characters | One character |
-| Pictures | Backgrounds, event pictures, props, masks, videos | The script, to put them in |
+| Pictures | Backgrounds, event pictures, props, masks, videos, movements; weather, effects and transitions if the game has any of its own | The script, to put them in |
 | Sound | Music, ambience, sounds, voices | The script, to put them in |
 | Notes | The pages | One page |
 | Variables | Those of one game, those across games | The script, to put them in |
@@ -39,7 +40,8 @@ Everything has one place, and stays there. The window is 1480 × 920 at first an
 
 The stage stays beside every page, at the line of the caret. Beside the script it has the details of that line below
 it. The story map has the panel to itself. Problems open as a drawer under either, on what there is to look at: what is
-wrong, or else the files that are missing. Missing files are no problem and are not counted as one.
+wrong, or else the files that are missing. Missing files are no problem and are not counted as one. A movement that is
+being drawn has the same place, under page and stage, and the problems wait behind it.
 
 Without a game there is the start screen: the games of before by their covers, or, the first time, the three ways to one.
 
@@ -107,6 +109,21 @@ While it stands still, what is on the stage is there to be changed. While it pla
   of the script is said there.
 - **From this line on.** A change goes into the staging right before the line, or a new chip there. Its popup stays open,
   so that several can be tried, and each is on the stage at once.
+
+## Movements
+
+A movement is a file, and here it is drawn: how somebody nods, how a lamp swings. It opens below the page and the stage,
+from the card that calls it or from the list, and closes by itself with neither.
+
+- **A lane for each thing that changes**, all of them there from the start: sideways, up and down, size, turn, opacity,
+  color. The camera has the first three. The values are said in percent and degrees, as they are read, and the file has
+  what it had.
+- **A key is a diamond** on its lane, at its time. The one that is chosen has its value, its time and its pace at the
+  right. The plus of a lane makes one where the line is, with the value the lane has there, so that nothing jumps.
+- **The line is the moment the stage shows.** On the ruler and the lanes it goes with the pointer, and it goes to a key
+  that is chosen or dragged: what is changed is what is seen. It shows with less motion as well, since it stands still.
+- **Shown on** says who shows it. Opened from a card it is whoever the card moves, as they stood before that line.
+- Each change is written to the file when the pointer lets go, and is taken back by Ctrl+Z as all else.
 
 A page fits its room. The script is never wider than 960 points, so that its lines stay readable without the stage;
 below 460 its speakers stand over their lines. Below 560 the two sides of a page of notes stand one above the other.
@@ -304,6 +321,10 @@ file's last version stays in `.cache/recovered`.
 | Somebody is dragged on the stage | They follow the pointer, and hold on to the script's named places | Same |
 | The pointer comes to something on the stage | Its edge and its name fade in, fast | Same |
 | Something on the stage is changed | None: it is there at once | |
+| A movement opens, closes | None: it is there at once | |
+| A key, or the line of the timeline, is dragged | Follows the pointer, a key between its neighbors, and the stage follows | Same |
+| A key is chosen | It takes the accent, fast | Same |
+| A movement is played | The line runs, and the stage with it | Same: it was asked for |
 | The rehearsal moves the caret | The script scrolls to it | Same |
 | Exporting | A bar that breathes, and what is being done | A still bar |
 | The game opens in Studio, and is left | None: it is there at once | |
@@ -346,6 +367,8 @@ file's last version stays in `.cache/recovered`.
 | Arrows on somebody on the stage | Move them by a hundredth, with Shift by five |
 | Enter, Escape in the words on the stage | Keeps them, leaves them as they were. Shift+Enter breaks the line |
 | Arrows on presets, corners, beginnings | Take the next one; together they are one stop of Tab |
+| Arrows, Home, End on the ruler of a movement | Move its line by 50 ms, with Shift by 10. Space plays |
+| Arrows, Delete on a key of a movement | Move it by 50 ms, with Shift by 10; remove it |
 | Shift+F10 on a game of the start screen | Open it, show its folder, take it off the list |
 | Ctrl+Z, Ctrl+Shift+Z outside of a field | Takes the last change to the script back, does it again |
 

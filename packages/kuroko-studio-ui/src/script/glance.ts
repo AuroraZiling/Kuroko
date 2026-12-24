@@ -53,6 +53,10 @@ function wordsOf(studio: Studio, card: Card): string {
   const value = (key: string) => card.fields.find((field) => field.key === key)?.value ?? "";
   const on = (key: string) => value(key) === "true";
   const who = () => (value("character") === "all" ? "Everyone" : (characterOf(studio, value("character"))?.name ?? value("character")));
+  const what = (subject: string) => {
+    if (subject === "camera") return "Camera";
+    return subject.startsWith("prop:") ? spaced(subject.slice("prop:".length)) : (characterOf(studio, subject)?.name ?? subject);
+  };
   const some = (...parts: string[]) => parts.filter((part) => part !== "").join(" ");
   switch (card.name) {
     case "show": {
@@ -75,8 +79,12 @@ function wordsOf(studio: Studio, card: Card): string {
       ].filter(Boolean);
       return parts.join(", ") || "camera";
     }
-    case "fx":
-      return on("clear") ? `${spaced(value("effect"))} off` : spaced(value("effect"));
+    case "animate":
+      return value("animation") === "stop" ? `${what(value("on"))} stands still` : `${what(value("on"))}: ${spaced(value("animation"))}`;
+    case "fx": {
+      const where = value("on") === "" ? "" : `on ${what(value("on"))}`;
+      return some(spaced(value("effect")), where, on("clear") ? "off" : "");
+    }
     case "stop": {
       const [channel = "", name] = value("target").split(":");
       return some(name ? spaced(name) : (STOPPED[channel] ?? channel), "off");

@@ -38,7 +38,7 @@ export function example(studio: Studio, directive: DirectiveInfo): string {
 }
 
 function likely(studio: Studio, field: Field): string | null {
-  const { assets, characters, unresolved, calls } = studio.snapshot();
+  const { animations, assets, characters, unresolved, calls } = studio.snapshot();
   switch (field.kind) {
     case "asset": {
       const kind = field.asset;
@@ -46,6 +46,10 @@ function likely(studio: Studio, field: Field): string | null {
     }
     case "character":
       return field.value === "all" ? null : (characters[0]?.id ?? null);
+    case "subject":
+      return characters[0]?.id ?? "camera";
+    case "keyframes":
+      return Object.keys(animations)[0] ?? null;
     case "variable":
       return variableOptions(studio.snapshot())[0]?.value ?? null;
     case "label":

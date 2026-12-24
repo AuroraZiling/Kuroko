@@ -7,7 +7,8 @@ import { spaced } from "../library/items";
 import { setField } from "../native/script";
 import type { AssetKind, Card, Field as CardField, Snapshot } from "../native/types";
 import type { Studio } from "../studio";
-import { complain, Field, IconButton, NumberInput, type Option, Select, Suggest, Switch, TextInput } from "../ui";
+import { colorsOf } from "../look/colors";
+import { ColorInput, complain, Field, IconButton, NumberInput, type Option, Select, Suggest, Switch, TextInput } from "../ui";
 import { ConditionInput } from "./ConditionInput";
 import { numberOf, typeOf, unquoted } from "./conditions";
 import { directiveName, fieldTitle, readCard } from "./directives";
@@ -180,7 +181,7 @@ function Control(props: ValueProps): JSX.Element {
         <Select
           label={label}
           clearable={clearable}
-          options={[...named(first.options), ...(first.key === "effect" ? ownEffects(snapshot()) : [])]}
+          options={[...named(first.options), ...(first.key === "effect" ? ownOnes(snapshot(), "effect", "particle") : [])]}
           value={value()}
           placeholder="As usual"
           onChange={change}
@@ -201,7 +202,7 @@ function Control(props: ValueProps): JSX.Element {
               class="flex-1"
               label={label}
               clearable
-              options={named(first.options)}
+              options={[...named(first.options), ...(first.key === "transition" ? ownOnes(snapshot(), "transition") : [])]}
               value={now().name}
               placeholder="As usual"
               onChange={choose}
@@ -227,6 +228,42 @@ function Control(props: ValueProps): JSX.Element {
               value={now().mask}
               onChange={(mask) => mask && change(withTime("rule", now().seconds, mask))}
             />
+          </If>
+        </View>
+      );
+    }
+    case "subject":
+      return (
+        <Select
+          label={label}
+          clearable={clearable}
+          options={subjects(snapshot(), first.camera)}
+          value={value()}
+          placeholder="The whole stage"
+          onChange={change}
+        />
+      );
+    case "keyframes": {
+      const who = () => props.card()?.fields.find((other) => other.kind === "subject")?.value ?? null;
+      return <MovementSelect studio={studio} label={label} value={value()} who={who()} onChange={change} />;
+    }
+    case "tint": {
+      const colored = () => value()?.startsWith("#") ?? false;
+      return (
+        <View class="gap-1.5">
+          <Select
+            label={label}
+            clearable
+            options={[
+              { value: "none", title: "None" },
+              { value: "color", title: "A color" },
+            ]}
+            value={colored() ? "color" : value()}
+            placeholder="As before"
+            onChange={(next) => change(next === "color" ? "#ffd9b0" : next)}
+          />
+          <If when={colored()}>
+            <ColorInput label={label} swatches={colorsOf(snapshot())} value={value()!} onChange={change} />
           </If>
         </View>
       );
@@ -480,9 +517,43 @@ function Point(props
   );
 }
 
-/** The effects that the game brings itself. */
-const ownEffects = ({ assets }: Snapshot): Option[] =>
-  assets.filter(({ kind }) => kind === "effect").map(({ key }) => ({ value: key, title: words(key), group: "The game's own" }));
+/** What of these kinds the game brings itself. */
+const ownOnes = ({ assets }: Snapshot, ...kinds: AssetKind[]): Option[] =>
+  assets.flatMap(({ kind, key }) => (kind !== null && kinds.includes(kind) ? [{ value: key, title: words(key), group: "The game's own" }] : []));
+
+/** What moves by itself, who that is, and how else they may be: the props among them are those of the script. */
+function subjects({ assets, characters, unresolved }: Snapshot, camera: boolean): Option[] {
+  const things = [...assets, ...unresolved].filter(({ kind }) => kind === "prop");
+  return [
+    ...(camera ? [{ value: "camera", title: "The camera" }] : []),
+    ...characters.map(({ id, name }) => ({ value: id, title: name, group: "People" })),
+    ...things.map(({ key }) => ({ value: `prop:${key}`, title: spaced(key), group: "Props" })),
+  ];
+}
+
+/** A movement of the game's, or a new one, with the way to where it is made. */
+function MovementSelect(props: { studio: Studio; label: string; value: string | null; who: string | null; onChange: (value: string) => void }): JSX.Element {
+  const { studio } = props;
+  const names = () => Object.keys(studio.snapshot().animations);
+  const known = () => names().includes(props.value ?? "");
+  const work = () => {
+    if (known()) return studio.motion.open(props.value!, props.who);
+    const made = studio.addAnimation(props.value === null || props.value === "stop" ? "movement" : props.value, props.who);
+    if (made !== null) props.onChange(made);
+  };
+  return (
+    <View class="flex-row items-center gap-1">
+      <Suggest
+        class="flex-1"
+        label={props.label}
+        options={[...names().map((name) => ({ value: name, title: spaced(name) })), { value: "stop", title: "Stands still", group: "What repeats, ends" }]}
+        value={props.value ?? ""}
+        onChange={(value) => value !== null && value !== "" && props.onChange(value)}
+      />
+      <IconButton icon={known() ? "move" : "plus"} label={known() ? "Change this movement" : "Make this movement"} onPress={work} />
+    </View>
+  );
+}
 
 /** The pictures or sounds of a kind, and those the script already names. */
 function assetOptions({ assets, unresolved }: Snapshot, kind: AssetKind): Option[] {

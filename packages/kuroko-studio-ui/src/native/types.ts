@@ -1,7 +1,7 @@
 // The JSON of `kuroko-studio`: the Rust types of the same names, field by
 // field. Lines and columns count from 0, columns in UTF-16 units.
 
-import type { Boxes, InterfaceSound, Json, MenuColors, ThemeInfo } from "kuroko-player-ui";
+import type { Boxes, InterfaceSound, Json, Keyframes, MenuColors, ThemeInfo } from "kuroko-player-ui";
 
 export type { Json, ThemeInfo };
 
@@ -32,6 +32,8 @@ export interface Snapshot {
   /** The directives the game brings itself. */
   directives: OwnDirective[];
   calls: string[];
+  /** How people, props and the camera move by themselves, by name. */
+  animations: { [name: string]: Keyframes };
   assets: AssetFile[];
   /** Where the pictures that were replaced are read from. */
   copies: { [file: string]: string };
@@ -305,7 +307,9 @@ export type AssetKind =
   | "video"
   | "font"
   | "ui"
-  | "effect";
+  | "effect"
+  | "transition"
+  | "particle";
 
 export interface AssetFile {
   file: string;
@@ -361,6 +365,8 @@ export type FieldKind =
   | { kind: "asset"; asset: AssetKind }
   | { kind: "choice" | "animation"; options: string[] }
   | { kind: "number"; min: number; max: number; step: number }
+  /** Somebody or something on the stage, or the `camera` where it can be that. */
+  | { kind: "subject"; camera: boolean }
   /** A value of a directive of the game's own, and what it is without one. */
   | { kind: "param"; usual: string | null }
   | {
@@ -376,6 +382,8 @@ export type FieldKind =
         | "bool"
         | "placement"
         | "point"
+        | "keyframes"
+        | "tint"
         | "shake"
         | "variable"
         | "local"

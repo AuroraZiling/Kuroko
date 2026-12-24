@@ -6,6 +6,7 @@ import { follow, loadFonts, PlayerView } from "kuroko-player-ui";
 import { Agents } from "../agents";
 import { sourceOf } from "../library/items";
 import { Held } from "../library/Lift";
+import { Timeline } from "../motion/Timeline";
 import { writeBelow } from "../script/passage";
 import { remember, settings } from "../settings";
 import type { Caret, Studio, View as StudioView } from "../studio";
@@ -140,6 +141,8 @@ export function Shell(props: ShellProps): JSX.Element {
     { label: "Open another game…", icon: "folder", run: props.onOpen },
     { label: "Close the game", icon: "close", run: props.onLeave },
   ];
+  /** A movement is open below the stage, which shows it. */
+  const moving = () => studio.motion.opened() !== null && studio.view() === "write";
   const unsaved = () => studio.snapshot().unsaved.length;
   return (
     <>
@@ -185,7 +188,12 @@ export function Shell(props: ShellProps): JSX.Element {
                 <Kept shown={studio.view() === "write"}>{() => <Write studio={studio} rehearsal={rehearsal} />}</Kept>
                 <Kept shown={studio.view() === "map"}>{() => <Board studio={studio} onPlay={startAt} />}</Kept>
               </ResizablePanel>
-              <Pane name="problems" fixed visible={settings().problems}>
+              <Pane name="motion" fixed visible={moving()}>
+                <If when={moving()}>
+                  <Timeline studio={studio} />
+                </If>
+              </Pane>
+              <Pane name="problems" fixed visible={settings().problems && !moving()}>
                 <Checks studio={studio} />
               </Pane>
             </Panes>

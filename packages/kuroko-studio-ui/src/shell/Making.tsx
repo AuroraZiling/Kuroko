@@ -16,6 +16,7 @@ export function Making(props: { studio: Studio }): JSX.Element {
       <Titled studio={studio} made="scene" title="New scene" placeholder="The last train" onCreate={(title) => studio.addScene(title)} />
       <Titled studio={studio} made="page" title="New page" placeholder="The post office" onCreate={(title) => studio.addPage(title)} />
       <Titled studio={studio} made="entry" title="New glossary entry" placeholder="Night mail" onCreate={(title) => studio.addEntry(title)} />
+      <Titled studio={studio} made="movement" title="New movement" placeholder="Nod" onCreate={(title) => studio.addAnimation(title)} />
       <Somebody studio={studio} />
     </>
   );

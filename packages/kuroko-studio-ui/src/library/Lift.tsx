@@ -6,7 +6,7 @@ import type { Point } from "./hand";
 import { type Item, lookOf } from "./items";
 
 /** The pointer has moved, and not only pressed. */
-const SLACK = 4;
+export const SLACK = 4;
 
 export interface LiftProps {
   /** Takes it up. */

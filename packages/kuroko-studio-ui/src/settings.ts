@@ -11,7 +11,7 @@ export interface Recent {
 }
 
 /** The panes whose size the writer sets: widths, and the height of the problems. */
-export type Pane = "list" | "page" | "stage" | "problems";
+export type Pane = "list" | "page" | "stage" | "problems" | "motion";
 
 /** What Studio remembers on this computer; a game's own files hold none of it. */
 export interface Settings {

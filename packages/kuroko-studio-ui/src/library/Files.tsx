@@ -85,8 +85,10 @@ export interface ShelfProps {
   /** What can be done with what is in it. */
   hint: string;
   kinds: readonly FileKind[];
+  /** What stands below them, for what is looked for. */
+  after?: (query: Accessor<string>) => JSX.Element;
   /** Draws the files of a kind. */
-  children: (entries: Accessor<Entry[]>) => JSX.Element;
+  children: (entries: Accessor<Entry[]>, kind: FileKind) => JSX.Element;
 }
 
 /** The files of a few kinds, to be found and dragged into the script. */
@@ -124,7 +126,7 @@ export function Shelf(props: ShelfProps): JSX.Element {
                         onPress={() => void bring(studio, kind(), null)}
                       />
                     </View>
-                    <If when={entries().length === 0} else={props.children(entries)}>
+                    <If when={entries().length === 0} else={props.children(entries, kind())}>
                       <Base
                         accessibilityLabel={`Import the first ${FILES[kind()].one}`}
                         onPress={() => void bring(studio, kind(), null)}
@@ -138,6 +140,7 @@ export function Shelf(props: ShelfProps): JSX.Element {
               );
             }}
           </Each>
+          {props.after?.(query)}
         </View>
       </Scroll>
     </View>

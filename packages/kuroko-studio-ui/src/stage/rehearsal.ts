@@ -1,4 +1,4 @@
-import { type Accessor, type Signal, signal, type ViewRef } from "nsh";
+import { type Accessor, computed, type Signal, signal, type ViewRef } from "nsh";
 import {
   type Backdrop,
   type CharacterSnapshot,
@@ -11,8 +11,9 @@ import {
 } from "kuroko-player-ui";
 
 import type { Point } from "../library/hand";
-import type { Item } from "../library/items";
+import { type Item, sourceOf } from "../library/items";
 import type { Json, Position, Range } from "../native/types";
+import { writeBelow } from "../script/passage";
 import { settings } from "../settings";
 import type { Studio } from "../studio";
 import { complain } from "../ui";
@@ -85,18 +86,26 @@ export class Rehearsal {
   readonly targeted: Signal<boolean> = signal(false);
   readonly #draft = signal<StageState | null>(null);
   readonly #ended = signal(false);
+  /** The stage with the movement that is open below it. */
+  readonly #moved: Accessor<StageState | null>;
 
   constructor(studio: Studio) {
     this.studio = studio;
+    studio.motion.scene = () => this.scene();
+    this.#moved = computed(() => {
+      const now = this.scene();
+      const changes = now && !this.playing() ? studio.motion.changes(now) : null;
+      return changes && { snapshot: { ...now!, ...changes }, cues: [], instant: true };
+    });
   }
 
   /** The player on the stage; `null` while the files are no game yet. */
   get player(): Accessor<Player | null> {
     return this.#player;
   }
-  /** The stage as it would be, while someone is moved on it. */
+  /** The stage as it would be, while someone is moved on it, or shows a movement. */
   get draft(): Accessor<StageState | null> {
-    return this.#draft;
+    return () => this.#draft() ?? this.#moved();
   }
   /** The story is over: there is no next step. */
   get ended(): Accessor<boolean> {
@@ -321,8 +330,13 @@ export class Rehearsal {
       }
       case "font":
       case "ui":
-      case "effect":
         return false;
+      case "effect":
+      case "particle":
+      case "transition":
+      case "animation":
+        writeBelow(this.studio, sourceOf(this.studio, item));
+        return true;
       default:
         return this.#change("It was not written", (anchor) => project.play(anchor, item.kind, key));
     }

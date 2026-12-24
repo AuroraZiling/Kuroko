@@ -1,5 +1,7 @@
 // What the lists hold, and what the script says to have it.
 
+import { spritesOf } from "kuroko-player-ui";
+
 import { setField } from "../native/script";
 import type { AssetKind, Json, Snapshot, VariableDecl } from "../native/types";
 import { directiveName, readCard } from "../script/directives";
@@ -11,6 +13,8 @@ import { layersOf, usualFace } from "./faces";
 export type FileKind = Exclude<AssetKind, "sprite" | "face">;
 export type PictureKind = "bg" | "cg" | "prop" | "mask" | "video";
 export type SoundKind = "bgm" | "bgs" | "se" | "voice";
+/** What a game brings itself to be seen on its stage, written and not drawn. */
+export type ProgramKind = "effect" | "particle" | "transition";
 
 /** Something of the game that can be put into the script. */
 export type Item =
@@ -18,7 +22,9 @@ export type Item =
   /** Somebody, by id: with one of their faces, or as they usually look. */
   | { kind: "character"; key: string; expression?: string }
   /** A variable, as scripts write it. */
-  | { kind: "variable"; key: string };
+  | { kind: "variable"; key: string }
+  /** A movement, by name. */
+  | { kind: "animation"; key: string };
 
 export const FILES: { readonly [kind in FileKind]: { title: string; one: string; icon: IconName } } = {
   bg: { title: "Backgrounds", one: "background", icon: "image" },
@@ -33,10 +39,15 @@ export const FILES: { readonly [kind in FileKind]: { title: string; one: string;
   font: { title: "Fonts", one: "font", icon: "paragraph" },
   ui: { title: "Pictures of the interface", one: "picture of the interface", icon: "palette" },
   effect: { title: "Effects", one: "effect", icon: "effect" },
+  particle: { title: "Weather", one: "kind of weather", icon: "effect" },
+  transition: { title: "Transitions", one: "transition", icon: "layers" },
 };
 
 /** How a picture follows a mask: `rule("wipe", 1s)`. */
 const following = (mask: string) => `rule(${JSON.stringify(mask)}, 1s)`;
+
+/** How a picture comes with a transition of the game's own. */
+const through = (transition: string) => `${transition}(1s)`;
 
 /** What declares a variable; nothing for one that is not there. */
 export function declared(snapshot: Snapshot, path: string): VariableDecl | undefined {
@@ -68,6 +79,17 @@ export function sourceOf(studio: Studio, item: Item): string {
       const shown = studio.hand.scenery();
       return setField(`@${shown?.kind ?? "bg"} ${shown?.key ?? "next_place"}`, "transition", following(key));
     }
+    case "transition": {
+      const shown = studio.hand.scenery();
+      return setField(`@${shown?.kind ?? "bg"} ${shown?.key ?? "next_place"}`, "transition", through(key));
+    }
+    case "effect":
+    case "particle":
+      return `@fx ${key}`;
+    case "animation": {
+      const scene = studio.motion.scene();
+      return `@animate ${(scene && spritesOf(scene)[0]?.id) ?? "camera"} ${key}`;
+    }
     case "bgs":
       return `@bgs ${key} ${key}`;
     default:
@@ -94,6 +116,13 @@ export function inPlaceOf(source: string, item: Item): string | null {
       return null;
     case "mask":
       return name === "bg" || name === "cg" ? written({ transition: following(item.key) }) : null;
+    case "transition":
+      return name === "bg" || name === "cg" ? written({ transition: through(item.key) }) : null;
+    case "effect":
+    case "particle":
+      return name === "fx" ? written({ effect: item.key }) : null;
+    case "animation":
+      return name === "animate" ? written({ animation: item.key }) : null;
     case "bg":
     case "cg":
       if (name !== "bg" && name !== "cg") return null;
@@ -128,6 +157,7 @@ export interface Look {
 export function lookOf(studio: Studio, item: Item): Look {
   const { key } = item;
   if (item.kind === "variable") return { name: key, icon: "variable", layers: [] };
+  if (item.kind === "animation") return { name: spaced(key), icon: "move", layers: [] };
   if (item.kind === "character") {
     const card = studio.character(key);
     const face = item.expression ?? (card ? usualFace(card) : "normal");

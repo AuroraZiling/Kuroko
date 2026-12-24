@@ -9,6 +9,7 @@ const SIZES: { [name in Name]: { size: number; min: number; max?: number } } = {
   page: { size: 600, min: 320 },
   stage: { size: 690, min: 360 },
   problems: { size: 240, min: 140, max: 480 },
+  motion: { size: 304, min: 200, max: 480 },
 };
 
 /** Panes in a row, or one below the other, with a line between them to drag. */

@@ -18,7 +18,7 @@ Staging directives run together, at once, up to the next beat. Add `wait` to one
 | `@hide rin`, `@hide all` | `exit=name(duration)`, `wait` |
 | `@prop key "description"` | A thing on the stage: `at=`, `size=0.3` (of the stage's height), `flip=true`, `z=2`, `enter=name(duration)`, `wait`, and a look. Written again it changes, over `duration=` with `ease=` |
 | `@prop key clear`, `@prop all clear` | `exit=name(duration)`, `wait` |
-| `@camera` | `zoom=1.2`, `pan=(-0.05, 0)`, `shake=0.6(400ms)`, `duration=`, `reset`, `wait` |
+| `@camera` | `zoom=1.2`, `pan=(-0.05, 0)`, `roll=8` (leans to the right by so many degrees, to the left below 0), `shake=0.6(400ms)`, `duration=`, `reset`, `wait` |
 | `@animate rin nod` | Moves somebody, a prop (`prop:lamp`) or the `camera` as `animations/nod.yaml` says: [Movements](#movements). `wait`. `@animate rin stop` ends one that repeats |
 | `@fx name` | `on=rin` or `on=prop:lamp` for one alone, `intensity=0.6`, `duration=`, `clear`. Without a duration or with one it lasts until `clear`; `flash` is over by itself |
 | `@video key` | `skippable=false`, `loop=true` (behind the characters, muted) |
@@ -26,6 +26,8 @@ Staging directives run together, at once, up to the next beat. Add `wait` to one
 - **Places** (`at=`): `far_left`, `left`, `center_left`, `center`, `center_right`, `right`, `far_right`, or `(x, y)`
   from 0 to 1, which is where their feet are. Without `at`, characters share the stage evenly and make room for each
   other. For a prop `(x, y)` is its middle, and a named place is that far across, a little above the middle.
+- **Leaning**: `roll` stays until it is set again or `reset`. The camera goes as near as it has to for no corner to be empty,
+  so a wide lean shows less of the picture.
 - **Transitions**: `none`, `dissolve`, `fade_black`, `fade_white`, `wipe_left`, `blinds`, and `rule("clock", 0.8s)`,
   which follows a picture: see below. A game can bring more: [look.md](look.md)
 - **Entrances and exits**: `none`, `fade`, `slide_left`, `slide_right`, `slide_up`, `slide_down`, `pop`. Left and
@@ -80,7 +82,8 @@ tracks:
 ```
 
 - **Tracks**: `x` and `y` (added to the place, in widths and heights of the stage), `scale` (a factor), `rotate` (added,
-  in degrees), `opacity` (a factor), `tint` (a color over it). The camera has the first three.
+  in degrees), `opacity` (a factor), `tint` (a color over it). The camera has the first
+  four.
 - A track starts with what changes nothing unless it has a key at `0s`, and stays as its last key has it. So a movement
   that ends elsewhere has moved who it was for: end with `value: 0` for one that comes back.
 - `ease` of a key is the pace up to it, and `ease` of the file goes for keys that have none: any but `spring`.
@@ -156,6 +159,7 @@ A key is a file name without its ending.
 | `@cg kiss` | `assets/cg/kiss.png` | the same |
 | `rule("clock")` | `assets/masks/clock.png`, grayscale, 16:9 like the stage | the same |
 | `rin/shy` | what the card says, else `assets/chars/rin_shy.png` | the same |
+| Rin as a model | `assets/models/rin.inp`, named in the card: [models.md](models.md) | inp, inx, model3.json, skel |
 | `@prop lantern` | `assets/props/lantern.png`, cut out, on nothing | the same, or yaml: see [Pictures that move](#pictures-that-move) |
 | `@animate rin nod` | `animations/nod.yaml` | yaml |
 | `@bgm`, `@bgs`, `@se`, voices | `assets/audio/bgm/`, `bgs/`, `se/`, `voice/` | ogg, mp3, wav, flac |
@@ -262,7 +266,8 @@ top left corner (0 to 1).
 
 ## Pictures that move
 
-Everything here is for games that have the pictures. A card without it looks as before.
+Everything here is for games that have the pictures. A card without it looks as before. For somebody who moves as a whole,
+see [models.md](models.md).
 
 ```yaml
 expressions:

@@ -19,7 +19,7 @@ directives.yaml          directives of the game's own, made of the ones every ga
 glossary/*.md            words of the story that players can look up
 world/*.md               the lorebook: facts to keep consistent (never shipped)
 locales/<language>.json  the texts in another language, by beat
-assets/                  bg/ cg/ chars/ props/ masks/ audio/{bgm,bgs,se,voice}/ video/ fonts/ ui/ effects/
+assets/                  bg/ cg/ chars/ models/ props/ masks/ audio/{bgm,bgs,se,voice}/ video/ fonts/ ui/ effects/
 ```
 
 `.kuroko/`, `.cache/` and `dist/` are made by Kuroko and its Studio: read nothing from them, and commit none of them.
@@ -54,6 +54,7 @@ dialogue on it: [agent-tools.md](references/agent-tools.md) has the steps.
 |---|---|
 | Writing or changing a script; parts that are called, chance, time limits, the glossary | [scene-script.md](references/scene-script.md) |
 | Characters, their clothes, faces and layers, PSD files, props, pictures, sound, voices, camera, placeholders, directives of the game's own | [staging.md](references/staging.md) |
+| Characters who are models of Inochi2D, Live2D or Spine | [models.md](references/models.md) |
 | Colors, fonts, where the parts of the screens are, the dialogue box and the face in it, the gallery, scenes to play again, the players' map of the story, the icon, effects of the game's own | [look.md](references/look.md) |
 | Commands, their JSON, diagnostics | [commands.md](references/commands.md) |
 | Exports and their size, releases, updates, patches, extra content | [releasing.md](references/releasing.md) |

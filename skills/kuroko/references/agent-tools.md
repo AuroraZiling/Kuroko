@@ -19,8 +19,9 @@ tools: the server changes nothing but assets, translations, the cards of charact
 | `scene_read` | A script with the line, speaker and frozen id of each beat |
 | `scene_validate` | Checks a scene, a version of it you have not written yet, or the whole game |
 | `playtest_run` | One route as the player reads it, with the `returns` of its calls and the `rolls` of its `@random`, or every way: `kuroko playtest`. `set` starts it with other values: `{ "affection.rin": 5 }` |
-| `asset_register` | Copies a picture, sound, font or effect into the game under its key, and a sprite into the character's card |
+| `asset_register` | Copies a picture, sound, font or effect into the game under its key, and a sprite or a model into the character's card |
 | `character_from_psd` | Makes a character of the layers of a PSD file, or reads it again: [staging.md](staging.md) |
+| `character_model` | What is in the model of a character, after taking one in for them: [models.md](models.md) |
 | `story_stats` | How much there is to read, by scene, speaker and language, and how far voices and translations are |
 | `translation_read` | The texts of a language with their `key` and `state`: ask for `missing` or `outdated` ones |
 | `translation_write` | Gives texts their translation by those keys, and says which variable or tag it lost |

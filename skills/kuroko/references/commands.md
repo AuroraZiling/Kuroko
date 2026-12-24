@@ -19,6 +19,7 @@ stdout. The same input prints the same output. Exit codes: 0 well, 1 the game ha
 | `kuroko voice script [dir] --out <folder>` | What each voice actor reads, with the names their files get. `--missing` leaves out what is recorded |
 | `kuroko voice import [dir] --from <folder>` | Takes recordings into the game |
 | `kuroko psd <file> [dir] [--character rin]` | Makes a character of the layers of a PSD file: [staging.md](staging.md) |
+| `kuroko model <character> [dir] [--from Rin.inp]` | Says what is in the model of a character, after taking one in for them: [models.md](models.md) |
 | `kuroko stats [dir]` | Counts what there is to read, by scene, character and language |
 | `kuroko export [dir] --target web --out <dir>` | A folder to give to players. Also `windows`, `macos`, `linux` |
 | `kuroko export [dir] --patch-from <export> --key <file> --out <dir>` | A pack with what changed since an export: a patch, or with `--extra <id>` extra content |
@@ -51,6 +52,7 @@ stdout. The same input prints the same output. Exit codes: 0 well, 1 the game ha
 | `KRK-W003` | A way that ends without an ending, or a call that never comes back |
 | `KRK-W004` | A very long line |
 | `KRK-W005` | A text that is not translated, or was translated from other words; a language file nobody can choose |
+| `KRK-W006` | What a card says of its model that the model does not have, or a model that cannot be shown: [models.md](models.md) |
 | `TS…`, `nsh-…` | A problem in `ui/*.tsx` |
 
 `ui.status` is `none` without screens, and `skipped` with a `reason` where the `nsh` command is not installed: say so

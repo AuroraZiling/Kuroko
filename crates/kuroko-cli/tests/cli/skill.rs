@@ -110,7 +110,7 @@ fn listed_directives_are_read() {
 @fx blur on=rin intensity=0.6 duration=1s
 @fx glitch on=prop:key
 @fx blur on=rin clear
-@camera zoom=1.2 pan=(-0.05, 0) shake=0.6(400ms) duration=300ms wait
+@camera zoom=1.2 pan=(-0.05, 0) roll=8 shake=0.6(400ms) duration=300ms wait
 @camera reset
 @fx rain intensity=0.6 duration=1s
 @fx rain clear
@@ -332,4 +332,23 @@ fn the_cards_and_the_calls_are_read() {
         found.iter().all(|found| found.starts_with("KRK-W001")),
         "{found:#?}"
     );
+}
+
+#[test]
+fn the_cards_of_models_are_read() {
+    let [whole, slides] = &blocks("references/models.md", "yaml")[..] else {
+        panic!("a card's model, and what moves its mouth and eyes")
+    };
+    for model in [whole, slides] {
+        let card = format!(
+            "id: haru\nname: Haru\noutfits: [casual, uniform]\nposes: [stand, wave]\n\
+             expressions:\n  normal: Calm\n  smile: Glad\n  shy: Turned away\n{model}"
+        );
+        let found = codes("characters/haru.yaml", &card);
+        // The files are missing, and nothing else is wrong.
+        assert!(
+            found.iter().all(|found| found.starts_with("KRK-W001")),
+            "{found:#?}"
+        );
+    }
 }

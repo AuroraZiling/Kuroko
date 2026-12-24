@@ -465,3 +465,59 @@ fn directories_leave_generated_files_out() {
         ["main", "two"]
     );
 }
+
+#[test]
+fn what_changed_turns_the_old_game_into_the_new_one() {
+    let old = source(SCENE)
+        .with("scenes/gone.scene.md", "---\nid: gone\n---\n")
+        .with(
+            "locales/ja.json",
+            r#"{ "a": { "text": "あ" }, "b": { "text": "い" }, "c": 1 }"#,
+        )
+        .with_asset("assets/bg/old.png")
+        .with_asset("assets/bg/same.png");
+    let new = source("## start\nHi.\n\n@ending done\n")
+        .with(
+            "locales/ja.json",
+            r#"{ "a": { "text": "ア" }, "b": { "text": "い" }, "d": 2 }"#,
+        )
+        .with_asset("assets/bg/new.png")
+        .with_asset("assets/bg/same.png");
+    let [old, new] = [&old, &new].map(|source| ProjectBundle::new(source).unwrap());
+    let (over, removed) = new.since(&old);
+    let changed: Vec<_> = over.files.keys().map(String::as_str).collect();
+    assert_eq!(changed, ["locales/ja.json", "scenes/main.scene.md"]);
+    assert_eq!(
+        over.files["locales/ja.json"],
+        r#"{"a":{"text":"ア"},"c":null,"d":2}"#
+    );
+    assert_eq!(over.assets, ["assets/bg/new.png"]);
+    assert_eq!(removed, ["scenes/gone.scene.md", "assets/bg/old.png"]);
+
+    let mut laid = old.clone();
+    laid.lay(over.clone(), &removed);
+    let json = |bundle: &ProjectBundle| -> serde_json::Value {
+        serde_json::from_str(&bundle.files["locales/ja.json"]).unwrap()
+    };
+    assert_eq!(json(&laid), json(&new));
+    laid.files.insert(
+        "locales/ja.json".to_owned(),
+        new.files["locales/ja.json"].clone(),
+    );
+    let mut assets = laid.assets.clone();
+    assets.sort();
+    assert_eq!((&laid.files, assets), (&new.files, new.assets.clone()));
+
+    // Of two that change one file, what the other says stays.
+    let mut both = old;
+    let line = r#"{ "e": 3 }"#.to_owned();
+    let extra = ProjectBundle {
+        files: [("locales/ja.json".to_owned(), line)].into(),
+        assets: Vec::new(),
+        ..over.clone()
+    };
+    both.lay(extra, &[]);
+    both.lay(over, &[]);
+    assert_eq!(json(&both)["e"], 3);
+    assert_eq!(json(&both)["d"], 2);
+}

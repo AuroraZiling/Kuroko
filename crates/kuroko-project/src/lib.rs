@@ -23,6 +23,7 @@ mod graph;
 mod lore;
 mod manifest;
 mod project;
+mod shipping;
 mod source;
 mod theme;
 mod translation;
@@ -44,6 +45,7 @@ pub use crate::{
     project::{
         EFFECT_UNIFORMS, LoadError, LoadedProject, MANIFEST_FILE, Project, Scene, THEME_FILE,
     },
+    shipping::{ExportSettings, UpdateSettings},
     source::{MemorySource, ProjectSource, SourceError},
     theme::{
         BoxImage, Boxes, DialogueLayout, DialoguePosition, Hud, HudItem, HudPosition, MenuColors,

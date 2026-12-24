@@ -5,7 +5,11 @@ use std::collections::{BTreeMap, BTreeSet};
 use kuroko_script::{Code, Diagnostic, Value, ValueType, expr::ExprKind};
 use serde::{Deserialize, Serialize};
 
-use crate::{assets::AssetKind, data::DataFile};
+use crate::{
+    assets::AssetKind,
+    data::DataFile,
+    shipping::{ExportSettings, UpdateSettings},
+};
 
 /// The manifest schema this version reads.
 pub const SCHEMA_VERSION: u32 = 1;
@@ -58,6 +62,12 @@ pub struct Manifest {
     /// What the music room says about the music, by the keys scripts use.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub music: BTreeMap<String, MusicInfo>,
+    /// What an export makes of the game's files.
+    #[serde(default, skip_serializing_if = "ExportSettings::is_empty")]
+    pub export: ExportSettings,
+    /// Where newer versions of the game come from.
+    #[serde(default, skip_serializing_if = "UpdateSettings::is_empty")]
+    pub updates: UpdateSettings,
 }
 
 /// How the gallery shows its pictures.
@@ -270,6 +280,11 @@ impl Manifest {
             let message = "`voice_ducking_db` is between -60 and 0".to_owned();
             report(Code::Syntax, "voice_ducking_db", message);
         }
+        self.export.validate(file, diagnostics);
+        self.updates.validate(&self.version, file, diagnostics);
+        let mut report = |code: Code, key: &str, message: String| {
+            diagnostics.push(file.at_key(code, key, message));
+        };
         let mut grouped = BTreeSet::new();
         for group in &self.gallery.groups {
             if group.cgs.is_empty() {

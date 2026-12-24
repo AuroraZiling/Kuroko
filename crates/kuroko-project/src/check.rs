@@ -20,6 +20,7 @@ use crate::{
     graph::StoryGraph,
     manifest::{PERSISTENT_PREFIX, TITLE_KEY, is_picture},
     project::{LoadedProject, Project, Scene},
+    shipping::matches as fits,
     translation::check_translations,
 };
 
@@ -35,6 +36,10 @@ pub struct CheckReport {
     /// The lines of the scenes that read or change each variable.
     #[serde(skip)]
     pub variables: BTreeMap<String, Vec<AssetUse>>,
+    /// The files the game shows and plays, and what for. A name that is put
+    /// together at run time stands for every file it can mean.
+    #[serde(skip)]
+    pub files: BTreeMap<String, BTreeSet<AssetKind>>,
 }
 
 impl CheckReport {
@@ -56,6 +61,7 @@ pub fn check(loaded: &LoadedProject) -> CheckReport {
         beat_ids: BTreeMap::new(),
         variables: BTreeMap::new(),
         used: BTreeMap::new(),
+        files: BTreeMap::new(),
     };
     checker.entry(&graph);
     checker.hud();
@@ -74,6 +80,7 @@ pub fn check(loaded: &LoadedProject) -> CheckReport {
         mut diagnostics,
         unresolved,
         variables,
+        files,
         ..
     } = checker;
     let unresolved: Vec<UnresolvedAsset> = unresolved.into_values().collect();
@@ -91,6 +98,7 @@ pub fn check(loaded: &LoadedProject) -> CheckReport {
         unresolved,
         graph,
         variables,
+        files,
     }
 }
 
@@ -156,6 +164,7 @@ struct Checker<'a> {
     variables: BTreeMap<String, Vec<AssetUse>>,
     /// The keys of the pictures and the music that scripts use.
     used: BTreeMap<AssetKind, BTreeSet<String>>,
+    files: BTreeMap<String, BTreeSet<AssetKind>>,
 }
 
 impl Checker<'_> {
@@ -214,16 +223,36 @@ impl Checker<'_> {
         }
     }
 
+    /// Remembers that the game uses `file`.
+    fn uses(&mut self, kind: AssetKind, file: &str) {
+        match self.files.get_mut(file) {
+            Some(kinds) => _ = kinds.insert(kind),
+            None => _ = self.files.insert(file.to_owned(), BTreeSet::from([kind])),
+        }
+    }
+
     /// The pictures and the music that `kuroko.json` speaks of and no script
-    /// uses.
+    /// uses, and the files it would have an export keep that are not there.
     fn extras(&mut self) {
         let manifest = &self.project.manifest;
         let file = &self.project.data.manifest;
+        for pattern in &manifest.export.keep {
+            let mut files = self.project.asset_files();
+            if pattern.starts_with("assets/") && !files.any(|file| fits(pattern, file)) {
+                let message = format!("no file is called `{pattern}`");
+                let found = file.at_key(Code::UnresolvedAsset, pattern, message);
+                self.diagnostics.push(found);
+            }
+        }
         let cgs = manifest.gallery.groups.iter().flat_map(|group| &group.cgs);
         let cgs = cgs.map(|key| (AssetKind::Cg, "shows the picture", key));
         let music = manifest.music.keys();
         let music = music.map(|key| (AssetKind::Bgm, "plays the music", key));
         for (kind, uses, key) in cgs.chain(music) {
+            // The gallery has them all the same.
+            if let Some(found) = self.project.asset(kind, key) {
+                self.uses(kind, found);
+            }
             let title = kind == AssetKind::Bgm && key == TITLE_KEY;
             let known = self.used.get(&kind);
             if known.is_some_and(|known| known.contains(key)) || title {
@@ -238,9 +267,26 @@ impl Checker<'_> {
         }
     }
 
-    /// The game's icon, and the fonts and pictures the theme names.
+    /// The game's icon, the fonts and pictures the theme names, and what the
+    /// player finds by itself: the title screen's picture and music, and every
+    /// font and effect.
     fn look(&mut self) {
         let project = self.project;
+        for kind in [AssetKind::Bg, AssetKind::Bgm] {
+            if let Some(file) = project.asset(kind, TITLE_KEY) {
+                self.uses(kind, file);
+            }
+        }
+        for kind in [AssetKind::Font, AssetKind::Effect] {
+            for file in project.asset_files() {
+                let format = file.rsplit_once('.').map(|(_, format)| format);
+                if file.starts_with(kind.directories()[0])
+                    && format.is_some_and(|format| kind.extensions().contains(&format))
+                {
+                    self.uses(kind, file);
+                }
+            }
+        }
         // Another path is reported with the manifest.
         let icon = project.manifest.icon.as_deref();
         let icon = icon.filter(|icon| is_picture(icon));
@@ -250,7 +296,9 @@ impl Checker<'_> {
             assets.map(move |(kind, key)| (file, key, (kind, key)))
         });
         for (file, place, (kind, key)) in icon.into_iter().chain(theme) {
-            if project.asset(kind, key).is_none() {
+            if let Some(found) = project.asset(kind, key) {
+                self.uses(kind, found);
+            } else {
                 let (line, col) = file.line_col(file.find_key(place));
                 let at = AssetUse {
                     file: file.path.clone(),
@@ -303,7 +351,9 @@ impl Checker<'_> {
         let (found, voices) = check_translations(self.project);
         self.diagnostics.extend(found);
         for (key, at) in voices {
-            if self.project.asset(AssetKind::Voice, &key).is_none() {
+            if let Some(found) = self.project.asset(AssetKind::Voice, &key) {
+                self.uses(AssetKind::Voice, found);
+            } else {
                 let expected = vec![Project::expected_path(AssetKind::Voice, &key)];
                 self.missing_asset(AssetKind::Voice, &key, None, expected, at);
             }
@@ -762,6 +812,9 @@ impl Checker<'_> {
         let sprites: Vec<_> = dresses
             .filter_map(|dress| project.sprite(id, expression, dress))
             .collect();
+        for file in sprites.iter().flat_map(|sprite| &sprite.layers) {
+            self.uses(AssetKind::Sprite, file);
+        }
         let mut expected = Vec::new();
         for path in sprites.iter().flat_map(|sprite| &sprite.missing) {
             if !expected.contains(path) {
@@ -798,6 +851,11 @@ impl Checker<'_> {
             Some(_) => !choices.is_empty(),
             None => self.project.asset(kind, key).is_some(),
         };
+        for key in &choices {
+            if let Some(file) = self.project.asset(kind, key) {
+                self.uses(kind, file);
+            }
+        }
         if matches!(kind, AssetKind::Cg | AssetKind::Bgm) {
             self.used.entry(kind).or_default().extend(choices);
         }

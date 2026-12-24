@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 
 use crate::{
     project::{
@@ -25,6 +26,10 @@ pub struct ProjectBundle {
     pub files: BTreeMap<String, String>,
     /// The asset files and TSX modules that exist, by project-relative path.
     pub assets: Vec<String>,
+    /// The assets whose files have another name than in the project, as after
+    /// a change of their format.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub stored: BTreeMap<String, String>,
 }
 
 impl ProjectBundle {
@@ -35,6 +40,7 @@ impl ProjectBundle {
             format: BUNDLE_FORMAT,
             files: BTreeMap::new(),
             assets: Vec::new(),
+            stored: BTreeMap::new(),
         };
         for path in source.files() {
             let text = matches!(path.as_str(), MANIFEST_FILE | THEME_FILE | EXTENSIONS_FILE)
@@ -53,6 +59,111 @@ impl ProjectBundle {
             }
         }
         Ok(bundle)
+    }
+
+    /// The files that are others in it than in `base`, which
+    /// [`lay`](Self::lay) turns into it, and the paths that are gone. Of its
+    /// assets are those that `base` has not, too: whether one that both have is
+    /// another one now is for the caller to see.
+    ///
+    /// A JSON file that both have becomes a merge patch (RFC 7386) with what
+    /// changed in it: then two that change the same file, one after the other,
+    /// both count.
+    pub fn since(&self, base: &Self) -> (Self, Vec<String>) {
+        let mut files = BTreeMap::new();
+        for (path, text) in &self.files {
+            let Some(old) = base.files.get(path) else {
+                files.insert(path.clone(), text.clone());
+                continue;
+            };
+            if old == text {
+                continue;
+            }
+            let change = change(path, old, text).unwrap_or_else(|| Some(text.clone()));
+            if let Some(change) = change {
+                files.insert(path.clone(), change);
+            }
+        }
+        let known = |all: &Vec<String>, path: &String| all.contains(path);
+        let assets = self.assets.iter();
+        let assets = assets.filter(|path| !known(&base.assets, path));
+        let gone = (base.files.keys())
+            .filter(|path| !self.files.contains_key(*path))
+            .chain((base.assets.iter()).filter(|path| !known(&self.assets, path)));
+        let removed = gone.cloned().collect();
+        let over = Self {
+            format: self.format,
+            files,
+            assets: assets.cloned().collect(),
+            stored: BTreeMap::new(),
+        };
+        (over, removed)
+    }
+
+    /// Lays `over` on it, as [`since`](Self::since) makes one: files it has
+    /// take the place of those by their name, and `removed` are gone. Where
+    /// the assets are is not looked at: each of the two has its own.
+    pub fn lay(&mut self, over: Self, removed: &[String]) {
+        self.files.retain(|path, _| !removed.contains(path));
+        for (path, text) in over.files {
+            let old = self.files.get(&path);
+            let text = old
+                .and_then(|old| changed(&path, old, &text))
+                .unwrap_or(text);
+            self.files.insert(path, text);
+        }
+        self.assets.retain(|path| !removed.contains(path));
+        self.assets.extend(over.assets);
+        self.assets.sort();
+        self.assets.dedup();
+    }
+}
+
+fn objects(path: &str, one: &str, other: &str) -> Option<(Map<String, Value>, Map<String, Value>)> {
+    let object = |text: &str| match serde_json::from_str(text) {
+        Ok(Value::Object(object)) => Some(object),
+        _ => None,
+    };
+    let json = path.ends_with(".json");
+    json.then(|| Some((object(one)?, object(other)?)))?
+}
+
+/// The merge patch that turns the file `old` into `new`: `None` for a file
+/// that has none, `Some(None)` when they say the same.
+fn change(path: &str, old: &str, new: &str) -> Option<Option<String>> {
+    let (old, new) = objects(path, old, new)?;
+    let patch = merge_patch(&old, &new);
+    Some((!patch.is_empty()).then(|| Value::Object(patch).to_string()))
+}
+
+fn merge_patch(old: &Map<String, Value>, new: &Map<String, Value>) -> Map<String, Value> {
+    let gone = old.keys().filter(|key| !new.contains_key(*key));
+    let mut patch: Map<_, _> = gone.map(|key| (key.clone(), Value::Null)).collect();
+    for (key, new) in new {
+        let change = match (old.get(key), new) {
+            (Some(old), new) if old == new => continue,
+            (Some(Value::Object(old)), Value::Object(new)) => Value::Object(merge_patch(old, new)),
+            _ => new.clone(),
+        };
+        patch.insert(key.clone(), change);
+    }
+    patch
+}
+
+/// The file `old` with a merge patch.
+fn changed(path: &str, old: &str, patch: &str) -> Option<String> {
+    let (mut old, patch) = objects(path, old, patch)?;
+    merge(&mut old, patch);
+    Some(Value::Object(old).to_string())
+}
+
+fn merge(to: &mut Map<String, Value>, patch: Map<String, Value>) {
+    for (key, new) in patch {
+        match (to.get_mut(&key), new) {
+            (_, Value::Null) => _ = to.remove(&key),
+            (Some(Value::Object(old)), Value::Object(new)) => merge(old, new),
+            (_, new) => _ = to.insert(key, new),
+        }
     }
 }
 

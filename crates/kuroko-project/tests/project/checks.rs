@@ -455,6 +455,94 @@ fn the_gallery_and_the_music_room_speak_of_what_there_is() {
 }
 
 #[test]
+fn a_report_has_the_files_a_game_uses() {
+    let manifest = crate::MANIFEST.replace(
+        "\"persistent_variables\"",
+        "\"music\": { \"hidden\": {} },\n  \"persistent_variables\"",
+    );
+    let body = "## start\n@bg roof\n@bg street_{{mood}} transition=rule(\"clock\")\n\
+        **Rin**: Hi.\n@ending done\n";
+    let used = [
+        "assets/audio/bgm/hidden.ogg",
+        "assets/audio/bgm/title.ogg",
+        "assets/bg/roof.png",
+        "assets/bg/street_1.png",
+        "assets/bg/street_2.png",
+        "assets/bg/title.png",
+        "assets/effects/ripple.wgsl",
+        "assets/fonts/Lora.ttf",
+        "assets/masks/clock.png",
+    ];
+    let unused = [
+        "assets/bg/stret_1.png",
+        "assets/cg/roof.png",
+        "assets/fonts/readme.txt",
+        "assets/notes.txt",
+    ];
+    let mut game = source(body).with("kuroko.json", manifest);
+    for file in used.iter().chain(&unused) {
+        game = game.with_asset(*file);
+    }
+    let report = report(&game);
+    let mut files: Vec<_> = report.files.keys().map(String::as_str).collect();
+    files.retain(|file| !file.starts_with("assets/chars/"));
+    assert_eq!(files, used);
+    let kinds = &report.files["assets/bg/roof.png"];
+    assert_eq!(kinds.iter().collect::<Vec<_>>(), [&AssetKind::Bg]);
+}
+
+#[test]
+fn what_is_said_about_shipping_is_checked() {
+    let game = |extra: &str| {
+        let game = format!("\"title\": \"Test\", {extra}");
+        let manifest = crate::MANIFEST.replace("\"title\": \"Test\"", &game);
+        source("## start\n@ending done\n")
+            .with("kuroko.json", manifest)
+            .with_asset("assets/maps/a.png")
+    };
+    let key = "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=";
+    for sound in [
+        r#""export": { "keep": ["assets/maps/*"], "webp": true, "pack": true }"#.to_owned(),
+        format!(r#""updates": {{ "public_key": "{key}" }}"#),
+        format!(r#""updates": {{ "public_key": "{key}", "github": "someone/a.game" }}"#),
+        format!(
+            r#""updates": {{ "public_key": "{key}", "url": "https://a.example/latest.json" }}"#
+        ),
+    ] {
+        assert_eq!(findings(&game(&sound)), [""; 0], "{sound}");
+    }
+    for (wrong, says) in [
+        (
+            r#""export": { "keep": ["ui/*"] }"#.to_owned(),
+            "is not in `assets/`",
+        ),
+        (
+            r#""export": { "keep": ["assets/map/*"] }"#.to_owned(),
+            "no file is called `assets/map/*`",
+        ),
+        (
+            r#""updates": { "github": "someone/game" }"#.to_owned(),
+            "updates need a `public_key`",
+        ),
+        (
+            r#""updates": { "public_key": "secret" }"#.to_owned(),
+            "no key that `kuroko keys` made",
+        ),
+        (
+            format!(r#""updates": {{ "public_key": "{key}", "url": "http://a.example" }}"#),
+            "over `https://`",
+        ),
+        (
+            format!(r#""updates": {{ "public_key": "{key}", "github": "game" }}"#),
+            "`owner/repository`",
+        ),
+    ] {
+        let found = findings(&game(&wrong));
+        assert!(found.len() == 1 && found[0].contains(says), "{found:?}");
+    }
+}
+
+#[test]
 fn w001_effects() {
     let source =
         source("## start\n@fx rain\n@fx ripple\n@fx vignete\n@fx rippel clear\n@ending done\n")

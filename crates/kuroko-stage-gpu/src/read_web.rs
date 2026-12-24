@@ -89,6 +89,7 @@ async fn fetch(source: &str, largest: u32) -> Result<Film<Pixels>, JsValue> {
     let pixels = Pixels {
         width: bitmap.width(),
         height: bitmap.height(),
+        drawn: (width, height),
         rgba: Vec::new(),
         bitmap: Some(bitmap),
     };

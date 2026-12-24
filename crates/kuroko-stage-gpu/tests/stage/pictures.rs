@@ -198,6 +198,29 @@ fn layers_of_other_shapes_stand_on_the_same_ground() {
     assert_color(at(&taken, 0.5, 0.9), RED, 1);
 }
 
+#[test]
+fn a_layer_lies_where_the_card_has_it() {
+    let mut set = Set::new();
+    set.plain("bg.png", GRAY);
+    set.picture("body.png", (100, 200), |_, _| RED);
+    // A face as large as a quarter of the body, in the middle of its top.
+    set.picture("face.png", (50, 50), |_, _| BLUE);
+    let mut rin = someone(&["body.png", "face.png"]);
+    rin["offsets"] = json!([null, [25, 20]]);
+    set.show(state(Some("bg.png"), vec![rin], json!([])));
+    let taken = set.take(0.0);
+    // The body is 0.9 of the stage high, from 0.1 down: a pixel is 0.0045.
+    let down = |pixels: f32| 0.1 + pixels * 0.0045;
+    assert_color(at(&taken, 0.5, down(10.0)), RED, 1);
+    assert_color(at(&taken, 0.5, down(45.0)), BLUE, 1);
+    assert_color(at(&taken, 0.5, down(80.0)), RED, 1);
+    // Left and right of the face is the body still.
+    let aside = 35.0 * 0.0045 * 9.0 / 16.0;
+    for x in [0.5 - aside, 0.5 + aside] {
+        assert_color(at(&taken, x, down(45.0)), RED, 1);
+    }
+}
+
 /// As the interface tells it: a state on the stage, and nothing on it again.
 #[test]
 fn a_stage_without_a_state_is_empty_again() {

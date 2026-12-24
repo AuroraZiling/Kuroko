@@ -440,7 +440,7 @@ fn same_face(a: &CharacterSnapshot, b: &CharacterSnapshot) -> bool {
             c.placeholder.clone(),
         )
     };
-    let pictures = (&a.layers, &a.frames) == (&b.layers, &b.frames);
+    let pictures = (&a.layers, &a.offsets, &a.frames) == (&b.layers, &b.offsets, &b.frames);
     pictures && (!a.layers.is_empty() || card(a) == card(b))
 }
 

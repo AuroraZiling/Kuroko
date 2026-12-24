@@ -7,6 +7,7 @@ use std::{
 };
 
 use bytemuck::{Pod, Zeroable};
+use kuroko_project::Offset;
 use kuroko_vm::Blend;
 use nsh_core::shader::Shader;
 #[cfg(target_arch = "wasm32")]
@@ -598,7 +599,8 @@ impl Gpu {
     /// drawn from when it is far away.
     pub(crate) fn upload(&mut self, pixels: &Pixels) -> Texture {
         let (width, height) = (pixels.width, pixels.height);
-        let (picture, whole) = self.halved(width, height);
+        let (mut picture, whole) = self.halved(width, height);
+        picture.drawn = pixels.drawn;
         #[cfg(target_arch = "wasm32")]
         if let Some(bitmap) = &pixels.bitmap {
             self.queue.copy_external_image_to_texture(
@@ -639,19 +641,33 @@ impl Gpu {
         picture
     }
 
-    /// Puts pictures over each other into one, from the bottom up, each as
-    /// large as it fits with its foot on the lower edge.
-    pub(crate) fn stack(&mut self, layers: &[Arc<Texture>]) -> Option<Texture> {
+    /// Puts pictures over each other into one, from the bottom up: each as large
+    /// as it fits with its foot on the lower edge, or with its left and top
+    /// where it says, as large against the lowest as it was drawn.
+    pub(crate) fn stack(&mut self, layers: &[(Arc<Texture>, Offset)]) -> Option<Texture> {
         debug_assert!(self.noted.is_empty(), "a picture is being noted");
-        let (width, height) = layers.first().map(|base| (base.width, base.height))?;
+        let (width, height) = layers.first().map(|(base, _)| (base.width, base.height))?;
+        let (wide, high) = layers.first().map(|(base, _)| base.drawn)?;
+        let (wide, high) = (wide.max(1) as f32, high.max(1) as f32);
         let (picture, whole) = self.halved(width, height);
         let shape = width as f32 / height as f32;
         let draws: Vec<_> = layers
             .iter()
-            .map(|layer| {
-                let wide = (layer.aspect() / shape).min(1.0);
-                let high = (shape / layer.aspect()).min(1.0);
-                let place = [(1.0 - wide) / 2.0, 1.0 - high, wide, high];
+            .map(|(layer, offset)| {
+                let place = if let Some((x, y)) = offset {
+                    let (width, height) = layer.drawn;
+                    let part = |length: f32, whole: f32| length / whole;
+                    [
+                        part(*x as f32, wide),
+                        part(*y as f32, high),
+                        part(width as f32, wide),
+                        part(height as f32, high),
+                    ]
+                } else {
+                    let wide = (layer.aspect() / shape).min(1.0);
+                    let high = (shape / layer.aspect()).min(1.0);
+                    [(1.0 - wide) / 2.0, 1.0 - high, wide, high]
+                };
                 Draw {
                     program: Program::Layer,
                     params: self.note(&place),
@@ -685,6 +701,7 @@ impl Gpu {
                 view: level(whole, small - 1),
                 width: 1,
                 height: 1,
+                drawn: (1, 1),
                 bytes: 0,
             };
             let draw = Draw {
@@ -747,6 +764,7 @@ fn texture(
         view: texture.create_view(&Default::default()),
         width,
         height,
+        drawn: (width, height),
         // The smaller ones take a third of the whole.
         bytes: if levels > 1 { bytes * 4 / 3 } else { bytes },
     };

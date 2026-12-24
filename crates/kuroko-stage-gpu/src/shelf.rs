@@ -17,6 +17,7 @@ use image::{
     AnimationDecoder, DynamicImage, ImageFormat,
     codecs::{png::PngDecoder, webp::WebPDecoder},
 };
+use kuroko_project::Offset;
 use nsh_gpu::{GpuWaker, wgpu};
 
 use crate::{card::Card, read::Readers};
@@ -39,8 +40,9 @@ pub(crate) enum Art {
     /// The card for one that does not exist.
     Card(Card),
     /// Files over each other, put together on the graphics card: each with the
-    /// number of its picture, for those that have more than one.
-    Stack(Vec<(String, usize)>),
+    /// number of its picture, for those that have more than one, and with where
+    /// it lies on the lowest.
+    Stack(Vec<(String, usize, Offset)>),
 }
 
 /// A picture on the graphics card.
@@ -49,6 +51,8 @@ pub(crate) struct Texture {
     pub(crate) view: wgpu::TextureView,
     pub(crate) width: u32,
     pub(crate) height: u32,
+    /// How large the picture is in its file.
+    pub(crate) drawn: (u32, u32),
     pub(crate) bytes: u64,
 }
 
@@ -63,6 +67,8 @@ impl Texture {
 pub(crate) struct Pixels {
     pub(crate) width: u32,
     pub(crate) height: u32,
+    /// How large it is in its file: `width` and `height` can be less.
+    pub(crate) drawn: (u32, u32),
     pub(crate) rgba: Vec<u8>,
     /// What the browser read, in place of the rows.
     #[cfg(target_arch = "wasm32")]
@@ -272,6 +278,7 @@ pub(crate) fn drawn(card: &Card, size: Size, largest: u32) -> Pixels {
     Pixels {
         width: card.width(),
         height: card.height(),
+        drawn: (card.width(), card.height()),
         rgba: card.take(),
         #[cfg(target_arch = "wasm32")]
         bitmap: None,
@@ -342,6 +349,7 @@ fn halve(pixels: &mut Pixels) {
 }
 
 fn pixels(mut picture: DynamicImage, largest: u32) -> Pixels {
+    let drawn = (picture.width(), picture.height());
     if picture.width().max(picture.height()) > largest {
         picture = picture.thumbnail(largest, largest);
     }
@@ -354,6 +362,7 @@ fn pixels(mut picture: DynamicImage, largest: u32) -> Pixels {
     Pixels {
         width: picture.width(),
         height: picture.height(),
+        drawn,
         rgba: picture.into_raw(),
         #[cfg(target_arch = "wasm32")]
         bitmap: None,

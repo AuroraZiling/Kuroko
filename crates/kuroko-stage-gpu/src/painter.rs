@@ -12,7 +12,7 @@ use std::{
     time::Duration,
 };
 
-use kuroko_project::{AssetKind, Particles, PieceShape, Project};
+use kuroko_project::{AssetKind, Offset, Particles, PieceShape, Project};
 use kuroko_vm::{Backdrop, Blend, CharacterSnapshot, StageSnapshot};
 use nsh_core::{
     geometry::{Percentage, Points, Size},
@@ -710,6 +710,7 @@ impl Painter {
         if files.is_empty() {
             return self.shelf.get(&card(face.character), size);
         }
+        let (files, offsets): (Vec<_>, Vec<_>) = files.into_iter().unzip();
         let files: Vec<_> = files.into_iter().map(Art::File).collect();
         for file in &files {
             self.shelf.get(file, size);
@@ -734,9 +735,10 @@ impl Painter {
         if let [(_, only)] = seen.as_slice() {
             return only.clone();
         }
-        let named = files.into_iter().zip(&seen).filter_map(|(file, (i, _))| {
+        let named = files.into_iter().zip(&offsets).zip(&seen);
+        let named = named.filter_map(|((file, offset), (i, _))| {
             let Art::File(file) = file else { return None };
-            Some((file, *i))
+            Some((file, *i, *offset))
         });
         let art = Art::Stack(named.collect());
         if let Some(known) = self.shelf.get(&art, size) {
@@ -744,7 +746,8 @@ impl Painter {
         }
         let pictures: Vec<_> = seen
             .into_iter()
-            .filter_map(|(_, picture)| picture)
+            .zip(offsets)
+            .filter_map(|((_, picture), offset)| Some((picture?, offset)))
             .collect();
         let stack = self.gpu.stack(&pictures)?;
         Some(self.shelf.put(art, stack))
@@ -962,19 +965,27 @@ fn plays(snapshot: &StageSnapshot) -> bool {
     video.is_some_and(|video| video.path.is_some())
 }
 
-/// The files a character is drawn from, from the bottom up; none for one who
-/// has no picture.
-fn files(character: &CharacterSnapshot, look: Look) -> Vec<String> {
-    let mut files = character.layers.clone();
+/// The files a character is drawn from, from the bottom up, and where each lies
+/// on the lowest; none for one who has no picture.
+fn files(character: &CharacterSnapshot, look: Look) -> Vec<(String, Offset)> {
+    let offsets = character.offsets.iter().copied();
+    let offsets = offsets.chain(std::iter::repeat(None));
+    let mut files: Vec<_> = character.layers.iter().cloned().zip(offsets).collect();
     let frames = character.frames.as_ref();
     if let Some(frame) = frames.and_then(|frames| frames.files.get(look.frame))
-        && let Some(base) = files.first_mut()
+        && let Some((base, _)) = files.first_mut()
     {
         base.clone_from(frame);
     }
     if !files.is_empty() {
-        files.extend(look.blink.and_then(|i| character.blink.get(i)).cloned());
-        files.extend(look.mouth.and_then(|i| character.mouth.get(i)).cloned());
+        let blink = look.blink.and_then(|i| character.blink.get(i));
+        let mouth = look.mouth.and_then(|i| character.mouth.get(i));
+        files.extend(
+            blink
+                .into_iter()
+                .chain(mouth)
+                .map(|file| (file.clone(), None)),
+        );
     }
     files
 }

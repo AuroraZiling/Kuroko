@@ -57,6 +57,15 @@ export default function Tuner(props: CallProps) {
     if (station === null) return strength() > 0 ? words().near : words().noise;
     return station === "ship" ? words().ship : words()[station][night]!;
   };
+  // A controller turns the dial with its left and right.
+  const dial = props.reach(() => {}, {
+    slide: (by) => at.set(Math.min(HIGH, Math.max(LOW, at() + by * 20))),
+    label: () => words().dial,
+    // What is heard there tells more than the number.
+    state: () => `${at()}. ${caption()}`,
+  });
+  const stay = props.reach(() => props.complete(found() ?? "static"), { label: () => words().stay });
+  const ring = "outline-2 outline-offset-2 outline-ring";
   const place = (value: number) => `${((value - LOW) / (HIGH - LOW)) * 100}%` as const;
 
   return (
@@ -75,7 +84,7 @@ export default function Tuner(props: CallProps) {
         </View>
       </View>
 
-      <View class="gap-1">
+      <View {...dial.props} class={`gap-1 rounded-(--radius) ${dial.marked() ? ring : ""}`}>
         <View class="relative h-12">
           {NUMBERS.map((number) => (
             <View class="absolute top-0 w-16 items-center gap-1" style={{ left: place(number), transform: [{ translateX: -32 }] }}>
@@ -105,8 +114,9 @@ export default function Tuner(props: CallProps) {
           {caption()}
         </Text>
         <Button
-          onPress={() => props.complete(found() ?? "static")}
-          class="h-12 items-center justify-center rounded-(--radius) bg-primary px-6 transition duration-120 hover:bg-primary/90 active:scale-97 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:active:scale-100"
+          {...stay.props}
+          onPress={stay.press}
+          class={`h-12 items-center justify-center rounded-(--radius) bg-primary px-6 transition duration-120 hover:bg-primary/90 active:scale-97 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:active:scale-100 ${stay.marked() ? ring : ""}`}
         >
           <Text class="text-base font-medium text-primary-foreground">{words().stay}</Text>
         </Button>

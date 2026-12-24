@@ -13,6 +13,7 @@ mod i18n;
 mod init;
 mod output;
 mod playtest;
+mod psd;
 mod release;
 mod render;
 
@@ -132,6 +133,19 @@ enum Command {
         #[command(subcommand)]
         command: I18n,
     },
+    /// Make a character out of the layers of a PSD file, or read it again when it
+    /// changed: folders called `faces`, `outfits` and `poses` have a layer for
+    /// each
+    Psd {
+        /// The file
+        file: PathBuf,
+        /// The game's folder
+        #[arg(default_value = ".")]
+        dir: PathBuf,
+        /// The character's id; the one the file is named after without it
+        #[arg(long, value_name = "ID")]
+        character: Option<String>,
+    },
     /// Make a folder that players can open, or a pack for those who have an
     /// earlier one
     Export {
@@ -248,6 +262,11 @@ fn main() -> ExitCode {
         Command::I18n {
             command: I18n::Extract { dir, lang, menu },
         } => i18n::extract(&output, &dir, &lang, menu),
+        Command::Psd {
+            file,
+            dir,
+            character,
+        } => psd::run(&output, &dir, character.as_deref(), &file),
         Command::Export {
             dir,
             target: Some(target),

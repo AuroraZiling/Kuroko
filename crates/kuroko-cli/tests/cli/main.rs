@@ -2,6 +2,7 @@
 
 mod export;
 mod i18n;
+mod psd;
 mod release;
 mod render;
 mod sample;

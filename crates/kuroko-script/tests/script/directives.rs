@@ -1,5 +1,8 @@
 use kuroko_script::{
-    ast::{Animation, AssignOp, BlockKind, Directive, ModeChange, Placement, Slot, StopTarget},
+    ast::{
+        Animation, AssignOp, BlockKind, Directive, Look, ModeChange, Placement, Slot, StopTarget,
+        Subject, Tone,
+    },
     format_directive, format_expr,
 };
 
@@ -102,6 +105,7 @@ fn show_reads_every_option() {
             scale: Some(1.1),
             flip: Some(true),
             z: Some(-2),
+            look: Look::default(),
             enter: animation("fade", 300),
             wait: true,
         }
@@ -169,6 +173,7 @@ fn prop_comes_on_moves_and_leaves() {
             size: Some(0.25),
             flip: Some(true),
             z: Some(-1),
+            look: Look::default(),
             enter: animation("pop", 200),
             duration_ms: Some(500),
             ease: Some("spring".into()),
@@ -214,11 +219,77 @@ fn move_reads_duration_and_ease() {
             character: "rin".into(),
             at: Some(Placement::Slot(Slot::Right)),
             scale: Some(0.9),
+            look: Look::default(),
             duration_ms: Some(500),
             ease: Some("ease_in_out".into()),
             wait: true,
         }
     );
+}
+
+#[test]
+fn a_look_turns_fades_and_colors() {
+    for line in [
+        "@show rin/shy at=left rotate=-5 opacity=0.5 tint=#ffcc88 blend=screen enter=fade",
+        "@move rin rotate=370 opacity=0 tint=none duration=0.5s",
+        "@prop lantern size=0.2 opacity=0.8 blend=add",
+    ] {
+        assert_eq!(format_directive(&directive(line)), line);
+    }
+    for (line, message) in [
+        ("@show rin tint=red", "`#ffcc88`, or `none`"),
+        ("@show rin opacity=2", "between 0 and 1"),
+        ("@show rin blend=ad", "did you mean `add`?"),
+        ("@move rin blend=add", "unexpected `blend`"),
+    ] {
+        let found = problem(line);
+        assert!(found.contains(message), "{line}: {found}");
+    }
+}
+
+#[test]
+fn animations_and_effects_are_on_something() {
+    for line in [
+        "@animate rin nod wait",
+        "@animate prop:lantern swing",
+        "@animate camera stop",
+        "@fx blur on=rin intensity=0.4",
+        "@fx ripple on=prop:lantern clear",
+    ] {
+        assert_eq!(format_directive(&directive(line)), line);
+    }
+    let Directive::Animate { on, animation, .. } = directive("@animate prop:lantern stop") else {
+        panic!()
+    };
+    assert_eq!((on, animation), (Subject::Prop("lantern".into()), None));
+    for (line, message) in [
+        ("@animate rin", "expected an animation, or `stop`"),
+        ("@animate lamp:rin nod", "not a valid character id"),
+        ("@fx rain on=rin", "for the whole stage"),
+        ("@fx blur on=camera", "leave `on=` out"),
+    ] {
+        let found = problem(line);
+        assert!(found.contains(message), "{line}: {found}");
+    }
+}
+
+#[test]
+fn a_sound_has_a_side_and_can_go_on() {
+    for line in [
+        "@bgm intro next=theme fade=1s pan=-0.3 lowpass=800 loop_start=2",
+        "@bgs rain rain_heavy volume=0.5 lowpass=1200",
+        "@se door/creak rate=0.8 pan=1 loop fade=0.5s",
+    ] {
+        assert_eq!(format_directive(&directive(line)), line);
+    }
+    for (line, message) in [
+        ("@se door pan=2", "between -1 and 1"),
+        ("@se door fade=1s", "unexpected `fade`"),
+        ("@bgm a next=b/../c", "between folders"),
+    ] {
+        let found = problem(line);
+        assert!(found.contains(message), "{line}: {found}");
+    }
 }
 
 #[test]
@@ -269,7 +340,8 @@ fn fx_names_are_checked() {
             effect: "sepia".into(),
             intensity: Some(0.6),
             duration_ms: Some(1000),
-            clear: false
+            clear: false,
+            on: None,
         }
     );
     let Directive::Fx { clear, .. } = directive("@fx rain clear") else {
@@ -302,8 +374,10 @@ fn bgm_reads_loop_points() {
         directive("@bgm sunset fade=1.5s volume=0.8 loop_start=12.5 loop_end=96.25"),
         Directive::Bgm {
             key: "sunset".into(),
+            next: None,
             fade_ms: Some(1500),
             volume: Some(0.8),
+            tone: Tone::default(),
             loop_start: Some(12.5),
             loop_end: Some(96.25),
         }
@@ -319,7 +393,8 @@ fn bgs_se_and_voice() {
             id: "rain".into(),
             key: "rain_heavy".into(),
             fade_ms: Some(2000),
-            volume: Some(0.5)
+            volume: Some(0.5),
+            tone: Tone::default(),
         }
     );
     assert_eq!(
@@ -327,7 +402,10 @@ fn bgs_se_and_voice() {
         Directive::Se {
             key: "door/slam".into(),
             volume: Some(1.0),
-            rate: Some(1.25)
+            rate: Some(1.25),
+            tone: Tone::default(),
+            looped: false,
+            fade_ms: None,
         }
     );
     assert_eq!(
@@ -350,6 +428,11 @@ fn stop_targets_one_bus_one_loop_or_everything() {
     assert_eq!(
         target("@stop bgs:rain"),
         StopTarget::Bgs(Some("rain".into()))
+    );
+    assert_eq!(target("@stop se"), StopTarget::Se(None));
+    assert_eq!(
+        target("@stop se:door/creak"),
+        StopTarget::Se(Some("door/creak".into()))
     );
     assert_eq!(target("@stop voice"), StopTarget::Voice);
     assert_eq!(target("@stop all"), StopTarget::All);
@@ -485,7 +568,8 @@ fn directives_that_stop_the_player_are_beats() {
 fn unknown_directives_and_options_suggest_the_closest() {
     assert!(problem("@shwo rin").contains("did you mean `@show`?"));
     assert!(problem("@bg roof transitoin=dissolve(1s)").contains("did you mean `transition`?"));
-    assert!(problem("@bg roof transition=disolve(1s)").contains("did you mean `dissolve`?"));
+    // A game may have it: only the check of the project knows.
+    directive("@bg roof transition=ink(1s)");
     assert!(problem("@show rin at=centre").contains("did you mean `center`?"));
     assert!(problem("@show rin at=(960, 1080)").contains("from 0 to 1"));
     assert!(problem("@bgm sunset volume=80").contains("between 0 and 1"));

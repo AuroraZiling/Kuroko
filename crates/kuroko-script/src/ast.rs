@@ -335,6 +335,92 @@ pub enum Placement {
     Point(f64, f64),
 }
 
+/// How a character or a prop is drawn, beyond its picture. What a directive
+/// leaves out stays as it is.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Look {
+    /// How far it is turned about its anchor, in degrees; clockwise is positive.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub rotate: Option<f64>,
+    /// From 0, where it is not to be seen, to 1.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub opacity: Option<f64>,
+    /// The color its picture is multiplied by, `#rrggbb`, or [`NO_TINT`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tint: Option<String>,
+    /// How it lies over what is behind it: one of [`BLENDS`].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub blend: Option<String>,
+}
+
+impl Look {
+    /// Whether the directive says nothing about it.
+    pub fn is_empty(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+/// What an animation or an effect is on: `rin`, `prop:lantern` or `camera`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(from = "String", into = "String")]
+pub enum Subject {
+    /// A character, by id, name or alias.
+    Character(String),
+    /// A prop, by key.
+    Prop(String),
+    /// The camera.
+    Camera,
+}
+
+/// What stands before the key of a prop in a [`Subject`].
+const PROP_SUBJECT: &str = "prop:";
+
+impl From<String> for Subject {
+    fn from(text: String) -> Self {
+        match text.strip_prefix(PROP_SUBJECT) {
+            Some(key) => Subject::Prop(key.to_owned()),
+            None if text == "camera" => Subject::Camera,
+            None => Subject::Character(text),
+        }
+    }
+}
+
+impl From<Subject> for String {
+    fn from(subject: Subject) -> Self {
+        subject.to_string()
+    }
+}
+
+impl std::fmt::Display for Subject {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self {
+            Subject::Character(id) => f.write_str(id),
+            Subject::Prop(key) => write!(f, "{PROP_SUBJECT}{key}"),
+            Subject::Camera => f.write_str("camera"),
+        }
+    }
+}
+
+/// Where a sound comes from, and how dull it is.
+#[derive(Debug, Clone, Copy, PartialEq, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Tone {
+    /// From -1, all on the left, to 1.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pan: Option<f64>,
+    /// What is above this many hertz is taken away, as a wall does.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub lowpass: Option<f64>,
+}
+
+impl Tone {
+    /// Whether the sound is as it was recorded.
+    pub fn is_plain(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
 /// The named slots.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -396,6 +482,8 @@ pub enum StopTarget {
     Bgm,
     /// One ambient loop, or all of them.
     Bgs(Option<String>),
+    /// One sound effect that repeats, by its key, or all of them.
+    Se(Option<String>),
     /// The voice line.
     Voice,
     /// Every bus.
@@ -556,6 +644,8 @@ pub enum Directive {
         scale: Option<f64>,
         flip: Option<bool>,
         z: Option<i32>,
+        #[serde(default, skip_serializing_if = "Look::is_empty")]
+        look: Look,
         enter: Option<Animation>,
         wait: bool,
     },
@@ -563,6 +653,9 @@ pub enum Directive {
         character: String,
         at: Option<Placement>,
         scale: Option<f64>,
+        /// Everything but how it blends, which cannot move.
+        #[serde(default, skip_serializing_if = "Look::is_empty")]
+        look: Look,
         duration_ms: Option<u32>,
         ease: Option<String>,
         wait: bool,
@@ -584,12 +677,21 @@ pub enum Directive {
         size: Option<f64>,
         flip: Option<bool>,
         z: Option<i32>,
+        #[serde(default, skip_serializing_if = "Look::is_empty")]
+        look: Look,
         enter: Option<Animation>,
         duration_ms: Option<u32>,
         ease: Option<String>,
         /// It leaves.
         clear: bool,
         exit: Option<Animation>,
+        wait: bool,
+    },
+    /// Plays an animation of the project's, `animations/<name>.yaml`.
+    Animate {
+        on: Subject,
+        /// `None` ends the one that repeats.
+        animation: Option<String>,
         wait: bool,
     },
     Camera {
@@ -606,6 +708,9 @@ pub enum Directive {
         intensity: Option<f64>,
         duration_ms: Option<u32>,
         clear: bool,
+        /// The one it is on; the whole stage without one.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        on: Option<Subject>,
     },
     Video {
         key: String,
@@ -615,8 +720,13 @@ pub enum Directive {
     },
     Bgm {
         key: String,
+        /// The music that follows once this one came to its end.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        next: Option<String>,
         fade_ms: Option<u32>,
         volume: Option<f64>,
+        #[serde(default, skip_serializing_if = "Tone::is_plain")]
+        tone: Tone,
         /// Seconds.
         loop_start: Option<f64>,
         /// Seconds.
@@ -627,11 +737,21 @@ pub enum Directive {
         key: String,
         fade_ms: Option<u32>,
         volume: Option<f64>,
+        #[serde(default, skip_serializing_if = "Tone::is_plain")]
+        tone: Tone,
     },
     Se {
         key: String,
         volume: Option<f64>,
         rate: Option<f64>,
+        #[serde(default, skip_serializing_if = "Tone::is_plain")]
+        tone: Tone,
+        /// It repeats until a `@stop se`.
+        #[serde(rename = "loop", default, skip_serializing_if = "std::ops::Not::not")]
+        looped: bool,
+        /// How long one that repeats takes to come in.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        fade_ms: Option<u32>,
     },
     Voice {
         key: String,
@@ -698,6 +818,7 @@ impl Directive {
             Directive::Move { .. } => "move",
             Directive::Hide { .. } => "hide",
             Directive::Prop { .. } => "prop",
+            Directive::Animate { .. } => "animate",
             Directive::Camera { .. } => "camera",
             Directive::Fx { .. } => "fx",
             Directive::Video { .. } => "video",
@@ -740,8 +861,8 @@ impl Directive {
                 ..
             } => [expression.as_ref(), outfit.as_ref(), pose.as_ref()],
             Directive::Prop { key, .. } => [key.as_ref(), None, None],
+            Directive::Bgm { key, next, .. } => [Some(key), next.as_ref(), None],
             Directive::Video { key, .. }
-            | Directive::Bgm { key, .. }
             | Directive::Bgs { key, .. }
             | Directive::Se { key, .. }
             | Directive::Voice { key, .. } => [Some(key), None, None],
@@ -767,8 +888,8 @@ impl Directive {
                 ..
             } => [expression.as_mut(), outfit.as_mut(), pose.as_mut()],
             Directive::Prop { key, .. } => [key.as_mut(), None, None],
+            Directive::Bgm { key, next, .. } => [Some(key), next.as_mut(), None],
             Directive::Video { key, .. }
-            | Directive::Bgm { key, .. }
             | Directive::Bgs { key, .. }
             | Directive::Se { key, .. }
             | Directive::Voice { key, .. } => [Some(key), None, None],
@@ -819,6 +940,7 @@ impl Directive {
             | Directive::Move { .. }
             | Directive::Hide { .. }
             | Directive::Prop { .. }
+            | Directive::Animate { .. }
             | Directive::Camera { .. }
             | Directive::Fx { .. }
             | Directive::Bgm { .. }
@@ -846,7 +968,8 @@ impl Directive {
 /// The transition that follows a grayscale picture: what is black there
 /// changes first, what is white last.
 pub const RULE: &str = "rule";
-/// Names of `@bg` and `@cg` transitions.
+/// Names of the `@bg` and `@cg` transitions that every game has. A game adds
+/// its own as `assets/transitions/<name>.wgsl`.
 pub const TRANSITIONS: [&str; 7] = [
     "none",
     "dissolve",
@@ -867,10 +990,17 @@ pub const SPRITE_ANIMATIONS: [&str; 7] = [
     "pop",
 ];
 /// Names of the `@fx` screen effects that every game has. A game adds its own
-/// as `assets/effects/<name>.wgsl`.
+/// as `assets/effects/<name>.wgsl` or `assets/particles/<name>.yaml`.
 pub const EFFECTS: [&str; 9] = [
     "sepia", "blur", "flash", "vignette", "glitch", "rain", "snow", "sakura", "dust",
 ];
+/// Those of them that can be on one character or prop: the others fall or lie
+/// over the whole stage.
+pub const SPRITE_EFFECTS: [&str; 4] = ["sepia", "blur", "flash", "glitch"];
+/// How a character or a prop lies over what is behind it.
+pub const BLENDS: [&str; 4] = ["normal", "add", "multiply", "screen"];
+/// The `tint` that is none.
+pub const NO_TINT: &str = "none";
 /// Names of `@move` easing curves.
 pub const EASINGS: [&str; 6] = [
     "linear",

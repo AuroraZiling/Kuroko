@@ -2,8 +2,9 @@
 
 use crate::{
     ast::{
-        Action, Animation, AssignOp, CallDirective, ChoiceLimit, Directive, EASINGS, JumpTarget,
-        LabelCall, ModeChange, Placement, RULE, SPRITE_ANIMATIONS, Slot, StopTarget, TRANSITIONS,
+        Action, Animation, AssignOp, BLENDS, CallDirective, ChoiceLimit, Directive, EASINGS,
+        EFFECTS, JumpTarget, LabelCall, Look, ModeChange, NO_TINT, Placement, RULE,
+        SPRITE_ANIMATIONS, SPRITE_EFFECTS, Slot, StopTarget, Subject, Tone,
     },
     diagnostic::{Problem, did_you_mean},
     expr::{Expr, ExprError, parse_expr},
@@ -18,7 +19,7 @@ type Result<T> = std::result::Result<T, Problem>;
 /// The usage line of every directive, shown as help for a malformed one.
 /// `@if`, `@elif`, `@else`, `@endif` and `@choice` are read by the block
 /// parser but listed here for suggestions.
-const USAGE: [(&str, &str); 29] = [
+const USAGE: [(&str, &str); 30] = [
     (
         "bg",
         r#"@bg <key> ["description"] [transition=<name>(<dur>)|rule("<mask>", <dur>)] [wait]"#,
@@ -29,34 +30,50 @@ const USAGE: [(&str, &str); 29] = [
     ),
     (
         "show",
-        "@show <char>[/<expr>] [outfit=<name>] [pose=<name>] [at=<slot|(x,y)>] [scale=<f>] [flip=true|false] [z=<int>] [enter=<anim>(<dur>)] [wait]",
+        "@show <char>[/<expr>] [outfit=<name>] [pose=<name>] [at=<slot|(x,y)>] [scale=<f>] [flip=true|false] [z=<int>] [rotate=<deg>] [opacity=<f>] [tint=<#rrggbb|none>] [blend=normal|add|multiply|screen] [enter=<anim>(<dur>)] [wait]",
     ),
     (
         "move",
-        "@move <char> [at=<slot|(x,y)>] [scale=<f>] [duration=<dur>] [ease=<curve>] [wait]",
+        "@move <char> [at=<slot|(x,y)>] [scale=<f>] [rotate=<deg>] [opacity=<f>] [tint=<#rrggbb|none>] [duration=<dur>] [ease=<curve>] [wait]",
     ),
     ("hide", "@hide <char|all> [exit=<anim>(<dur>)] [wait]"),
     (
         "prop",
-        r#"@prop <key> ["description"] [at=<slot|(x,y)>] [size=<f>] [flip=true|false] [z=<int>] [enter=<anim>(<dur>)] [duration=<dur>] [ease=<curve>] [wait] or @prop <key|all> clear [exit=<anim>(<dur>)] [wait]"#,
+        r#"@prop <key> ["description"] [at=<slot|(x,y)>] [size=<f>] [flip=true|false] [z=<int>] [rotate=<deg>] [opacity=<f>] [tint=<#rrggbb|none>] [blend=normal|add|multiply|screen] [enter=<anim>(<dur>)] [duration=<dur>] [ease=<curve>] [wait] or @prop <key|all> clear [exit=<anim>(<dur>)] [wait]"#,
+    ),
+    (
+        "animate",
+        "@animate <char|prop:<key>|camera> <name|stop> [wait]",
     ),
     (
         "camera",
         "@camera [zoom=<f>] [pan=(x,y)] [shake=<intensity>(<dur>)] [duration=<dur>] [reset] [wait]",
     ),
-    ("fx", "@fx <name> [intensity=<f>] [duration=<dur>] [clear]"),
+    (
+        "fx",
+        "@fx <name> [on=<char|prop:<key>>] [intensity=<f>] [duration=<dur>] [clear]",
+    ),
     (
         "video",
         "@video <key> [skippable=true|false] [loop=true|false]",
     ),
     (
         "bgm",
-        "@bgm <key> [fade=<dur>] [volume=<f>] [loop_start=<sec>] [loop_end=<sec>]",
+        "@bgm <key> [next=<key>] [fade=<dur>] [volume=<f>] [pan=<f>] [lowpass=<hz>] [loop_start=<sec>] [loop_end=<sec>]",
     ),
-    ("bgs", "@bgs <id> <key> [fade=<dur>] [volume=<f>]"),
-    ("se", "@se <key> [volume=<f>] [rate=<f>]"),
+    (
+        "bgs",
+        "@bgs <id> <key> [fade=<dur>] [volume=<f>] [pan=<f>] [lowpass=<hz>]",
+    ),
+    (
+        "se",
+        "@se <key> [volume=<f>] [rate=<f>] [pan=<f>] [lowpass=<hz>] [loop] [fade=<dur>]",
+    ),
     ("voice", "@voice <key> [char=<id>]"),
-    ("stop", "@stop bgm|bgs[:<id>]|voice|all [fade=<dur>]"),
+    (
+        "stop",
+        "@stop bgm|bgs[:<id>]|se[:<key>]|voice|all [fade=<dur>]",
+    ),
     ("mode", "@mode adv|nvl|nvl_clear|bubble|chat [as=<char>]"),
     ("hud", "@hud show|hide"),
     ("wait", "@wait <dur> [lock]"),
@@ -225,13 +242,13 @@ fn parse_named(name: &str, name_span: Span, rest: &str, base: usize) -> Result<D
         "bg" => Directive::Bg {
             key: args.key("a background key")?,
             description: args.string(),
-            transition: args.animation("transition", &TRANSITIONS)?,
+            transition: args.transition()?,
             wait: args.flag("wait"),
         },
         "cg" => Directive::Cg {
             key: args.key("a CG key")?,
             description: args.string(),
-            transition: args.animation("transition", &TRANSITIONS)?,
+            transition: args.transition()?,
             unlock: args.bool("unlock")?,
             wait: args.flag("wait"),
         },
@@ -254,6 +271,7 @@ fn parse_named(name: &str, name_span: Span, rest: &str, base: usize) -> Result<D
                 scale: args.number("scale", 0.01, 10.0)?,
                 flip: args.bool("flip")?,
                 z: args.integer("z")?,
+                look: args.look(true)?,
                 enter: args.animation("enter", &SPRITE_ANIMATIONS)?,
                 wait: args.flag("wait"),
             }
@@ -262,6 +280,7 @@ fn parse_named(name: &str, name_span: Span, rest: &str, base: usize) -> Result<D
             character: args.id("a character")?,
             at: args.placement()?,
             scale: args.number("scale", 0.01, 10.0)?,
+            look: args.look(false)?,
             duration_ms: args.duration("duration")?,
             ease: args.one_of("ease", &EASINGS)?,
             wait: args.flag("wait"),
@@ -275,6 +294,17 @@ fn parse_named(name: &str, name_span: Span, rest: &str, base: usize) -> Result<D
             }
         }
         "prop" => parse_prop(name_span, &mut args)?,
+        "animate" => {
+            let wait = args.flag("wait");
+            let word = args.word("a character, `prop:<key>` or `camera`")?;
+            let on = subject(word)?;
+            let name = args.id("an animation, or `stop`")?;
+            Directive::Animate {
+                on,
+                animation: (name != "stop").then_some(name),
+                wait,
+            }
+        }
         "camera" => {
             let camera = Directive::Camera {
                 zoom: args.number("zoom", 0.1, 10.0)?,
@@ -302,11 +332,28 @@ fn parse_named(name: &str, name_span: Span, rest: &str, base: usize) -> Result<D
         "fx" => {
             let word = args.word("an effect")?;
             check_id(word.text, word.span, "effect")?;
+            let on = args.take_named("on");
+            let on = on.map(|on| subject(on).map(|found| (found, on.span)));
+            let on = on.transpose()?;
+            if let Some((on, span)) = &on {
+                if *on == Subject::Camera {
+                    let problem = Problem::new(*span, "an effect on the camera is on the stage");
+                    return Err(problem.help("leave `on=` out"));
+                }
+                if EFFECTS.contains(&word.text) && !SPRITE_EFFECTS.contains(&word.text) {
+                    let message = format!("`{}` is for the whole stage", word.text);
+                    let known = SPRITE_EFFECTS.join("`, `");
+                    let problem = Problem::new(*span, message);
+                    let help = format!("on one character or prop there are `{known}`");
+                    return Err(problem.help(help));
+                }
+            }
             Directive::Fx {
                 effect: word.text.to_owned(),
                 intensity: args.number("intensity", 0.0, 1.0)?,
                 duration_ms: args.duration("duration")?,
                 clear: args.flag("clear"),
+                on: on.map(|(on, _)| on),
             }
         }
         "video" => Directive::Video {
@@ -316,8 +363,10 @@ fn parse_named(name: &str, name_span: Span, rest: &str, base: usize) -> Result<D
         },
         "bgm" => {
             let key = args.key("a music key")?;
+            let next = args.named_key("next")?;
             let fade_ms = args.duration("fade")?;
             let volume = args.number("volume", 0.0, 1.0)?;
+            let tone = args.tone()?;
             let loop_start = args.number("loop_start", 0.0, f64::MAX)?;
             let end_span = args.span_of("loop_end");
             let loop_end = args.number("loop_end", 0.0, f64::MAX)?;
@@ -331,8 +380,10 @@ fn parse_named(name: &str, name_span: Span, rest: &str, base: usize) -> Result<D
             }
             Directive::Bgm {
                 key,
+                next,
                 fade_ms,
                 volume,
+                tone,
                 loop_start,
                 loop_end,
             }
@@ -342,12 +393,22 @@ fn parse_named(name: &str, name_span: Span, rest: &str, base: usize) -> Result<D
             key: args.key("an ambience key")?,
             fade_ms: args.duration("fade")?,
             volume: args.number("volume", 0.0, 1.0)?,
+            tone: args.tone()?,
         },
-        "se" => Directive::Se {
-            key: args.key("a sound key")?,
-            volume: args.number("volume", 0.0, 1.0)?,
-            rate: args.number("rate", 0.1, 8.0)?,
-        },
+        "se" => {
+            let looped = args.flag("loop");
+            Directive::Se {
+                key: args.key("a sound key")?,
+                volume: args.number("volume", 0.0, 1.0)?,
+                rate: args.number("rate", 0.1, 8.0)?,
+                tone: args.tone()?,
+                looped,
+                fade_ms: match looped {
+                    true => args.duration("fade")?,
+                    false => None,
+                },
+            }
+        }
         "voice" => {
             let key = args.key("a voice key")?;
             Directive::Voice {
@@ -356,17 +417,21 @@ fn parse_named(name: &str, name_span: Span, rest: &str, base: usize) -> Result<D
             }
         }
         "stop" => {
-            let word = args.word("`bgm`, `bgs`, `voice` or `all`")?;
+            let word = args.word("`bgm`, `bgs`, `se`, `voice` or `all`")?;
             let target = match word.text.split_once(':') {
                 None => match word.text {
                     "bgm" => Some(StopTarget::Bgm),
                     "bgs" => Some(StopTarget::Bgs(None)),
+                    "se" => Some(StopTarget::Se(None)),
                     "voice" => Some(StopTarget::Voice),
                     "all" => Some(StopTarget::All),
                     _ => None,
                 },
                 Some(("bgs", id)) if !id.is_empty() && id.chars().all(is_id) => {
                     Some(StopTarget::Bgs(Some(id.to_owned())))
+                }
+                Some(("se", key)) if check_key(key, word.span).is_ok() => {
+                    Some(StopTarget::Se(Some(key.to_owned())))
                 }
                 Some(_) => None,
             };
@@ -442,6 +507,7 @@ fn parse_prop(name: Span, args: &mut Args<'_>) -> Result<Directive> {
             size: None,
             flip: None,
             z: None,
+            look: Look::default(),
             enter: None,
             duration_ms: None,
             ease: None,
@@ -461,6 +527,7 @@ fn parse_prop(name: Span, args: &mut Args<'_>) -> Result<Directive> {
         size: args.number("size", 0.01, 3.0)?,
         flip: args.bool("flip")?,
         z: args.integer("z")?,
+        look: args.look(true)?,
         enter: args.animation("enter", &SPRITE_ANIMATIONS)?,
         duration_ms: args.duration("duration")?,
         ease: args.one_of("ease", &EASINGS)?,
@@ -468,6 +535,23 @@ fn parse_prop(name: Span, args: &mut Args<'_>) -> Result<Directive> {
         exit: None,
         wait,
     })
+}
+
+/// Reads what an animation or an effect is on.
+fn subject(word: Word<'_>) -> Result<Subject> {
+    let subject = Subject::from(word.text.to_owned());
+    match &subject {
+        Subject::Character(id) => check_id(id, word.span, "character")?,
+        Subject::Prop(key) => check_key(key, word.span)?,
+        Subject::Camera => {}
+    }
+    Ok(subject)
+}
+
+/// Whether `text` is a color as `@show tint=` takes it.
+fn is_color(text: &str) -> bool {
+    let digits = text.strip_prefix('#').unwrap_or_default();
+    digits.len() == 6 && digits.bytes().all(|c| c.is_ascii_hexdigit())
 }
 
 fn expr_problem(error: ExprError) -> Problem {
@@ -767,6 +851,12 @@ pub(crate) fn parse_duration(text: &str, span: Span) -> Result<u32> {
     }
 }
 
+/// The milliseconds of `0.8s` or `800ms`, as scripts and data files write a
+/// duration.
+pub fn duration_ms(text: &str) -> Option<u32> {
+    parse_duration(text, Span::default()).ok()
+}
+
 /// Reads an unsigned decimal number, rejecting `f64::from_str`'s other forms
 /// (`inf`, `nan`, exponents).
 fn decimal(text: &str) -> Option<f64> {
@@ -972,6 +1062,43 @@ impl<'a> Args<'a> {
             .transpose()
     }
 
+    /// The key of an asset given as `name=`.
+    fn named_key(&mut self, name: &'static str) -> Result<Option<String>> {
+        self.take_named(name)
+            .map(|word| check_key(word.text, word.span).map(|()| word.text.to_owned()))
+            .transpose()
+    }
+
+    /// How something is drawn; `blends` where it says how it lies over the
+    /// rest, too.
+    fn look(&mut self, blends: bool) -> Result<Look> {
+        let tint = self.take_named("tint").map(|word| match word.text {
+            NO_TINT => Ok(NO_TINT.to_owned()),
+            color if is_color(color) => Ok(color.to_ascii_lowercase()),
+            _ => Err(Problem::new(
+                word.span,
+                "a `tint` is a color such as `#ffcc88`, or `none`",
+            )),
+        });
+        Ok(Look {
+            rotate: self.number("rotate", -3600.0, 3600.0)?,
+            opacity: self.number("opacity", 0.0, 1.0)?,
+            tint: tint.transpose()?,
+            blend: match blends {
+                true => self.one_of("blend", &BLENDS)?,
+                false => None,
+            },
+        })
+    }
+
+    /// Where a sound comes from, and how dull it is.
+    fn tone(&mut self) -> Result<Tone> {
+        Ok(Tone {
+            pan: self.number("pan", -1.0, 1.0)?,
+            lowpass: self.number("lowpass", 20.0, 20_000.0)?,
+        })
+    }
+
     /// The id given as `name=`, which may have variables in it.
     fn open_id(&mut self, name: &'static str) -> Result<Option<String>> {
         self.take_named(name)
@@ -1040,15 +1167,31 @@ impl<'a> Args<'a> {
             .transpose()
     }
 
+    /// How a backdrop changes. A game may bring the one that is named: only the
+    /// check of the project knows.
+    fn transition(&mut self) -> Result<Option<Animation>> {
+        self.named_animation("transition", |word| {
+            check_id(word.text, word.span, "transition")
+        })
+    }
+
     fn animation(
         &mut self,
         name: &'static str,
         known: &[&'static str],
     ) -> Result<Option<Animation>> {
+        self.named_animation(name, |word| check_name(word.text, word.span, name, known))
+    }
+
+    fn named_animation(
+        &mut self,
+        name: &'static str,
+        check: impl Fn(Word<'_>) -> Result<()>,
+    ) -> Result<Option<Animation>> {
         self.take_named(name)
             .map(|word| {
                 let (animation, duration) = split_call(word)?;
-                check_name(animation.text, animation.span, name, known)?;
+                check(animation)?;
                 let (mask, duration) = match animation.text {
                     RULE => {
                         let (mask, duration) = rule(word.span, duration)?;

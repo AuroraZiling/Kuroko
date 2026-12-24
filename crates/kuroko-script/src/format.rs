@@ -10,7 +10,7 @@ use std::fmt::Write;
 use crate::{
     ast::{
         Action, Animation, Block, BlockKind, ChoiceOption, Dialogue, Directive, Inline, InlineKind,
-        Placement, SceneAst, StopTarget,
+        Look, Placement, SceneAst, StopTarget, Tone,
     },
     expr::{Expr, ExprKind, UnaryOp},
     scan::quote,
@@ -353,6 +353,7 @@ pub fn format_directive(directive: &Directive) -> String {
             scale,
             flip,
             z,
+            look,
             enter,
             wait,
         } => {
@@ -366,6 +367,7 @@ pub fn format_directive(directive: &Directive) -> String {
             line.option("scale", scale);
             line.option("flip", flip);
             line.option("z", z);
+            line.look(look);
             line.animation("enter", enter);
             line.flag("wait", *wait);
         }
@@ -373,6 +375,7 @@ pub fn format_directive(directive: &Directive) -> String {
             character,
             at,
             scale,
+            look,
             duration_ms,
             ease,
             wait,
@@ -380,6 +383,7 @@ pub fn format_directive(directive: &Directive) -> String {
             line.word(character);
             line.placement(at);
             line.option("scale", scale);
+            line.look(look);
             line.duration("duration", duration_ms);
             line.option("ease", ease);
             line.flag("wait", *wait);
@@ -400,6 +404,7 @@ pub fn format_directive(directive: &Directive) -> String {
             size,
             flip,
             z,
+            look,
             enter,
             duration_ms,
             ease,
@@ -414,10 +419,20 @@ pub fn format_directive(directive: &Directive) -> String {
             line.option("size", size);
             line.option("flip", flip);
             line.option("z", z);
+            line.look(look);
             line.animation("enter", enter);
             line.duration("duration", duration_ms);
             line.option("ease", ease);
             line.animation("exit", exit);
+            line.flag("wait", *wait);
+        }
+        Directive::Animate {
+            on,
+            animation,
+            wait,
+        } => {
+            line.word(&on.to_string());
+            line.word(animation.as_deref().unwrap_or("stop"));
             line.flag("wait", *wait);
         }
         Directive::Camera {
@@ -446,8 +461,10 @@ pub fn format_directive(directive: &Directive) -> String {
             intensity,
             duration_ms,
             clear,
+            on,
         } => {
             line.word(effect);
+            line.option("on", on);
             line.option("intensity", intensity);
             line.duration("duration", duration_ms);
             line.flag("clear", *clear);
@@ -463,14 +480,18 @@ pub fn format_directive(directive: &Directive) -> String {
         }
         Directive::Bgm {
             key,
+            next,
             fade_ms,
             volume,
+            tone,
             loop_start,
             loop_end,
         } => {
             line.word(key);
+            line.option("next", next);
             line.duration("fade", fade_ms);
             line.option("volume", volume);
+            line.tone(tone);
             line.option("loop_start", loop_start);
             line.option("loop_end", loop_end);
         }
@@ -479,16 +500,28 @@ pub fn format_directive(directive: &Directive) -> String {
             key,
             fade_ms,
             volume,
+            tone,
         } => {
             line.word(id);
             line.word(key);
             line.duration("fade", fade_ms);
             line.option("volume", volume);
+            line.tone(tone);
         }
-        Directive::Se { key, volume, rate } => {
+        Directive::Se {
+            key,
+            volume,
+            rate,
+            tone,
+            looped,
+            fade_ms,
+        } => {
             line.word(key);
             line.option("volume", volume);
             line.option("rate", rate);
+            line.tone(tone);
+            line.flag("loop", *looped);
+            line.duration("fade", fade_ms);
         }
         Directive::Voice { key, character } => {
             line.word(key);
@@ -499,6 +532,8 @@ pub fn format_directive(directive: &Directive) -> String {
                 StopTarget::Bgm => line.word("bgm"),
                 StopTarget::Bgs(None) => line.word("bgs"),
                 StopTarget::Bgs(Some(id)) => line.word(&format!("bgs:{id}")),
+                StopTarget::Se(None) => line.word("se"),
+                StopTarget::Se(Some(key)) => line.word(&format!("se:{key}")),
                 StopTarget::Voice => line.word("voice"),
                 StopTarget::All => line.word("all"),
             }
@@ -617,6 +652,18 @@ impl Line {
         self.option(name, &text);
     }
 
+    fn look(&mut self, look: &Look) {
+        self.option("rotate", &look.rotate);
+        self.option("opacity", &look.opacity);
+        self.option("tint", &look.tint);
+        self.option("blend", &look.blend);
+    }
+
+    fn tone(&mut self, tone: &Tone) {
+        self.option("pan", &tone.pan);
+        self.option("lowpass", &tone.lowpass);
+    }
+
     fn placement(&mut self, at: &Option<Placement>) {
         let text = at.map(|at| match at {
             Placement::Slot(slot) => slot.name().to_owned(),
@@ -626,7 +673,8 @@ impl Line {
     }
 }
 
-fn format_duration(ms: u32) -> String {
+/// Writes a duration as scripts and data files have it: `0.8s`.
+pub fn format_duration(ms: u32) -> String {
     format!("{}s", f64::from(ms) / 1000.0)
 }
 

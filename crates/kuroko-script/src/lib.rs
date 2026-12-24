@@ -32,11 +32,11 @@ pub mod value;
 pub use crate::{
     ast::SceneAst,
     diagnostic::{Code, Diagnostic, Problem, Severity},
-    directive::directive_usage,
+    directive::{directive_usage, duration_ms},
     expr::{Expr, parse_expr},
     format::{
-        format_directive, format_expr, format_inlines, format_line, format_option_text,
-        format_scene, format_speaker,
+        format_directive, format_duration, format_expr, format_inlines, format_line,
+        format_option_text, format_scene, format_speaker,
     },
     inline::{parse_text, parse_text_with},
     lint::{LintConfig, display_width, lint_scene},

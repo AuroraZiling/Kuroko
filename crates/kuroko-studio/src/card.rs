@@ -4,13 +4,15 @@
 //! `(0.5, 1)`, and a changed form is written as a line and parsed again, so
 //! that the parser has the only say in what is valid.
 
+use std::borrow::Cow;
+
 use kuroko_script::{
-    Expr,
+    Expr, Shorthands,
     ast::{
-        Animation, AssignOp, BlockKind, Directive, EASINGS, EFFECTS, ModeChange, Placement,
-        SPRITE_ANIMATIONS, StopTarget, TRANSITIONS,
+        Animation, AssignOp, BlockKind, Directive, EASINGS, EFFECTS, InlineKind, ModeChange,
+        Placement, SPRITE_ANIMATIONS, StopTarget, TRANSITIONS,
     },
-    format_directive, format_expr, parse_scene,
+    format_directive, format_expr, parse_scene_with, parse_text_with,
 };
 use serde::Serialize;
 
@@ -29,7 +31,7 @@ pub struct Card {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Field {
     /// Its name, unique in its card.
-    pub key: &'static str,
+    pub key: Cow<'static, str>,
     /// What it takes.
     #[serde(flatten)]
     pub kind: FieldKind,
@@ -97,10 +99,17 @@ pub enum FieldKind {
     Expr,
     /// A label, as `#label` or `scene#label`.
     Label,
-    /// The target of a call.
+    /// The target of a call: one of the game's own screens, or a label.
     Call,
     /// A call's arguments.
     Args,
+    /// The name of a value that lives until the called label returns.
+    Local,
+    /// What a directive of the project's own is given, as it is written.
+    Param {
+        /// What it is when it is left out.
+        usual: Option<String>,
+    },
 }
 
 /// How a field is written.
@@ -116,8 +125,9 @@ enum Form {
     Flag,
 }
 
-/// Reads the card written in `source`; what is wrong with it otherwise.
-pub fn read(source: &str) -> Result<Card, String> {
+/// Reads the card written in `source`, `own` being the project's directives;
+/// what is wrong with it otherwise.
+pub fn read(source: &str, own: &Shorthands) -> Result<Card, String> {
     if let Some((name, condition)) = branch(source) {
         let condition = condition.map(|text| kuroko_script::parse_expr(text, 0));
         let condition = condition.transpose().map_err(|error| error.message)?;
@@ -134,16 +144,21 @@ pub fn read(source: &str) -> Result<Card, String> {
             fields: fields.into_iter().collect(),
         });
     }
-    let directive = parse(source)?;
+    let directive = parse(source, own)?;
     Ok(Card {
         name: directive.name().to_owned(),
-        fields: fields(&directive),
+        fields: fields(&directive, own),
     })
 }
 
 /// `source` with the field `key` set to `value`, or left out.
-pub fn with(source: &str, key: &str, value: Option<&str>) -> Result<String, String> {
-    let mut card = read(source)?;
+pub fn with(
+    source: &str,
+    key: &str,
+    value: Option<&str>,
+    own: &Shorthands,
+) -> Result<String, String> {
+    let mut card = read(source, own)?;
     let field = card.fields.iter_mut().find(|field| field.key == key);
     let field = field.ok_or_else(|| format!("`@{}` has no `{key}`", card.name))?;
     let value = value.map(str::trim).filter(|value| !value.is_empty());
@@ -156,8 +171,8 @@ pub fn with(source: &str, key: &str, value: Option<&str>) -> Result<String, Stri
     let leaves = card.name == "prop" && key == "clear" && value.is_some();
     for field in &mut card.fields {
         let gone = match key {
-            "character" => matches!(field.key, "expression" | "outfit" | "pose"),
-            _ => leaves && !matches!(field.key, "key" | "clear" | "wait"),
+            "character" => matches!(&*field.key, "expression" | "outfit" | "pose"),
+            _ => leaves && !matches!(&*field.key, "key" | "clear" | "wait"),
         };
         if gone {
             field.value = None;
@@ -165,15 +180,25 @@ pub fn with(source: &str, key: &str, value: Option<&str>) -> Result<String, Stri
     }
     let line = card.write();
     match branch(&line) {
-        Some(_) => read(&line).map(|card| card.write()),
-        None => parse(&line).map(|directive| format_directive(&directive)),
+        Some(_) => read(&line, own).map(|card| card.write()),
+        None => parse(&line, own).map(|directive| format_directive(&directive)),
     }
 }
 
 /// The directives of an option or a `{do: ...}`, each as its own source.
-pub fn split_actions(source: &str) -> Vec<String> {
+pub fn split_actions(source: &str, own: &Shorthands) -> Vec<String> {
+    // What a line runs is no action of an option, and the other way around.
+    let line = parse_text_with(&format!("{{do: {source}}}"), own).ok();
+    if let Some([inline]) = line.as_deref()
+        && let InlineKind::Do(actions) = &inline.kind
+    {
+        let actions = actions.iter();
+        return actions
+            .map(|action| format_directive(&action.directive))
+            .collect();
+    }
     let scene = format!("## x\n\n@choice\n- x -> {source}\n");
-    let parsed = parse_scene("", &scene);
+    let parsed = parse_scene_with("", &scene, own);
     let block = parsed
         .ast
         .labels
@@ -212,6 +237,11 @@ pub fn branch_name(source: &str) -> Option<&'static str> {
 pub fn in_row(source: &str) -> bool {
     let source = source.trim().trim_start_matches('@');
     let name = source.split(|c: char| !c.is_ascii_lowercase()).next();
+    // What is called is a part of the story, or a screen of the game's own.
+    if name == Some("call") {
+        let target = source.split_whitespace().nth(1).unwrap_or_default();
+        return !target.split('(').next().unwrap_or_default().contains('#');
+    }
     const ALONE: [&str; 8] = [
         "choice", "if", "elif", "else", "endif", "jump", "ending", "return",
     ];
@@ -221,7 +251,10 @@ pub fn in_row(source: &str) -> bool {
 /// Whether the field `key` of the directive `name` is written by its place
 /// and not by its name.
 pub fn is_word(name: &str, key: &str) -> bool {
-    let named = matches!((name, key), ("show", "character") | ("call", "target"));
+    let named = matches!(
+        (name, key),
+        ("show", "character") | ("call", "target") | ("local" | "random", "var")
+    );
     named || form(name, key) == Form::Word
 }
 
@@ -240,9 +273,9 @@ fn branch(source: &str) -> Option<(&'static str, Option<&str>)> {
     }
 }
 
-fn parse(source: &str) -> Result<Directive, String> {
+fn parse(source: &str, own: &Shorthands) -> Result<Directive, String> {
     let line = source.lines().next().unwrap_or_default();
-    let parsed = parse_scene("", &format!("## x\n\n{line}\n"));
+    let parsed = parse_scene_with("", &format!("## x\n\n{line}\n"), own);
     if let Some(problem) = parsed.diagnostics.into_iter().next() {
         return Err(match problem.help {
             Some(help) => format!("{}: {help}", problem.message),
@@ -272,25 +305,36 @@ impl Card {
         };
         for field in &self.fields {
             let Some(text) = &field.value else { continue };
-            match (self.name.as_str(), field.key) {
+            match (self.name.as_str(), &*field.key) {
+                _ if matches!(field.kind, FieldKind::Param { .. }) => {
+                    word(&format!("{}={text}", field.key));
+                }
                 ("show", "character") => match value("expression") {
                     Some(expression) => word(&format!("{text}/{expression}")),
                     None => word(text),
                 },
-                ("show", "expression") | ("call", "args" | "bind") => {}
+                ("show", "expression") | ("call", "args" | "bind") | ("random", "high") => {}
+                ("local" | "random", "var") => word(&format!("{text} =")),
+                ("random", "low") => {
+                    word(&format!("{text}..{}", value("high").unwrap_or_default()));
+                }
+                ("return", "value") => word(text),
                 ("call", "target") => {
-                    word(&format!("{text}({})", value("args").unwrap_or_default()));
+                    match value("args") {
+                        None if text.contains('#') => word(text),
+                        args => word(&format!("{text}({})", args.unwrap_or_default())),
+                    }
                     if let Some(bind) = value("bind") {
                         word(&format!("-> {bind}"));
                     }
                 }
-                _ => match form(&self.name, field.key) {
+                _ => match form(&self.name, &field.key) {
                     Form::Word => word(text),
                     Form::Quoted => word(&quote(text)),
                     Form::Option => word(&format!("{}={text}", field.key)),
                     Form::Flag => {
                         if text == "true" {
-                            word(field.key);
+                            word(&field.key);
                         }
                     }
                 },
@@ -307,21 +351,22 @@ fn form(name: &str, key: &str) -> Form {
         ("wait", "duration")
         | (_, "key" | "id" | "effect" | "target" | "mode" | "visible" | "label" | "condition")
         | ("move" | "hide", "character")
-        | ("set", _) => Form::Word,
+        | ("set" | "local" | "random", _) => Form::Word,
         _ => Form::Option,
     }
 }
 
 fn field(key: &'static str, kind: FieldKind, value: Option<String>, required: bool) -> Field {
     Field {
-        key,
+        key: Cow::Borrowed(key),
         kind,
         value,
         required,
     }
 }
 
-fn seconds(ms: u32) -> String {
+/// A time, as the script writes it.
+pub(crate) fn seconds(ms: u32) -> String {
     format!("{}s", f64::from(ms) / 1000.0)
 }
 
@@ -354,7 +399,7 @@ fn call_args(args: &[(String, Expr)]) -> Option<String> {
     (!args.is_empty()).then(|| args.join(", "))
 }
 
-fn fields(directive: &Directive) -> Vec<Field> {
+fn fields(directive: &Directive, own: &Shorthands) -> Vec<Field> {
     use FieldKind as Kind;
     let asset = |asset, key: &String| field("key", Kind::Asset { asset }, Some(key.clone()), true);
     let flag = |key, set: bool| field(key, Kind::Flag, set.then(|| "true".to_owned()), false);
@@ -650,13 +695,25 @@ fn fields(directive: &Directive) -> Vec<Field> {
                 field("value", Kind::Expr, Some(format_expr(value)), true),
             ]
         }
+        Directive::Local { var, value, .. } => vec![
+            field("var", Kind::Local, Some(var.clone()), true),
+            field("value", Kind::Expr, Some(format_expr(value)), true),
+        ],
+        Directive::Random { var, low, high, .. } => vec![
+            field("var", Kind::Variable, Some(var.clone()), true),
+            field("low", Kind::Expr, Some(format_expr(low)), true),
+            field("high", Kind::Expr, Some(format_expr(high)), true),
+        ],
         Directive::Jump(target) => {
-            let scene = target.scene.as_deref().unwrap_or_default();
-            let label = format!("{scene}#{}", target.label);
-            vec![field("label", Kind::Label, Some(label), true)]
+            vec![field("label", Kind::Label, Some(target.to_string()), true)]
         }
         Directive::Call(call) => vec![
             field("target", Kind::Call, Some(call.target.clone()), true),
+            field("args", Kind::Args, call_args(&call.args), false),
+            field("bind", Kind::Variable, call.bind.clone(), false),
+        ],
+        Directive::CallLabel(call) => vec![
+            field("target", Kind::Call, Some(call.target.to_string()), true),
             field("args", Kind::Args, call_args(&call.args), false),
             field("bind", Kind::Variable, call.bind.clone(), false),
         ],
@@ -664,12 +721,35 @@ fn fields(directive: &Directive) -> Vec<Field> {
             field("id", Kind::Name, Some(id.clone()), true),
             text("title", title),
         ],
-        Directive::Return => Vec::new(),
+        Directive::Return { value } => {
+            let value = value.as_ref().map(format_expr);
+            vec![field("value", Kind::Expr, value, false)]
+        }
+        Directive::Custom(custom) => {
+            let params = own.get(&custom.custom).into_iter();
+            let params = params.flat_map(|known| &known.params);
+            let given = |param: &str| {
+                let mut args = custom.args.iter();
+                args.find_map(|(name, value)| (name == param).then(|| value.clone()))
+            };
+            params
+                .map(|(param, usual)| Field {
+                    key: Cow::Owned(param.clone()),
+                    kind: Kind::Param {
+                        usual: usual.clone(),
+                    },
+                    value: given(param),
+                    required: usual.is_none(),
+                })
+                .collect()
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
+    use kuroko_script::Shorthand;
+
     use super::*;
 
     const LINES: &[&str] = &[
@@ -704,19 +784,98 @@ mod tests {
         "@jump #end",
         "@call ui:NameInput(default=\"Yuma\", maxLength=12) -> player.name",
         "@call logic:Roll()",
+        "@call #greet",
+        "@call ch02#greet(name=\"Rin\", times=2) -> player.name",
+        "@local n = 1 + 2",
+        "@random roll = 1..6",
         "@ending lamp \"The lamp\"",
         "@return",
+        "@return local.n * 2",
+        "@enter from=left who=rin",
+        "@enter who=\"the two\"",
         "@if a > 1 && !b",
         "@elif a",
         "@else",
         "@endif",
     ];
 
+    fn own() -> Shorthands {
+        let mut own = Shorthands::default();
+        let params = [("who", None), ("from", Some("right"))];
+        let params = params.map(|(name, usual)| (name.to_owned(), usual.map(str::to_owned)));
+        let enter = Shorthand {
+            description: "Somebody comes in".to_owned(),
+            params: params.into(),
+            lines: vec!["@bg {from}".to_owned(), "@bgm x".to_owned()],
+        };
+        own.insert("enter", enter);
+        own
+    }
+
+    fn with(source: &str, key: &str, value: Option<&str>) -> Result<String, String> {
+        super::with(source, key, value, &own())
+    }
+
     #[test]
     fn every_directive_is_a_form_and_back() {
         for line in LINES {
-            let card = read(line).unwrap_or_else(|error| panic!("{line}: {error}"));
+            let card = read(line, &own()).unwrap_or_else(|error| panic!("{line}: {error}"));
             assert_eq!(&card.write(), line);
+        }
+    }
+
+    #[test]
+    fn a_directive_of_the_project_is_a_form() {
+        let card = read("@enter who=rin", &own()).expect("a card");
+        let usual = Some("right".to_owned());
+        assert_eq!(card.fields[0].kind, FieldKind::Param { usual });
+        assert_eq!(
+            with("@enter who=rin", "from", Some("left")).unwrap(),
+            "@enter from=left who=rin"
+        );
+        assert!(with("@enter who=rin", "who", None).is_err());
+        assert!(read("@enter who=rin", &Shorthands::default()).is_err());
+        assert_eq!(
+            split_actions("@enter who=rin; @se x", &own()),
+            ["@enter who=rin", "@se x"]
+        );
+    }
+
+    #[test]
+    fn a_call_leads_to_a_screen_or_a_label() {
+        let call = "@call ui:Name(size=2) -> name";
+        let changed = |key, value| with(call, key, value).unwrap();
+        assert_eq!(
+            changed("target", Some("#ask")),
+            "@call #ask(size=2) -> name"
+        );
+        assert_eq!(with("@call #ask", "target", Some("ui:Name")).unwrap(), {
+            "@call ui:Name()"
+        });
+        assert_eq!(
+            with("@random roll = 1..6", "high", Some("20")).unwrap(),
+            "@random roll = 1..20"
+        );
+        assert_eq!(with("@return x", "value", None).unwrap(), "@return");
+    }
+
+    #[test]
+    fn what_leads_the_story_stands_alone() {
+        for alone in [
+            "@call #ask",
+            "@call ch02#ask(who=\"#1\") -> x",
+            "@return",
+            "@jump #a",
+        ] {
+            assert!(!in_row(alone), "{alone}");
+        }
+        for row in [
+            "@call ui:Name(text=\"#1\")",
+            "@enter who=rin",
+            "@random a = 1..6",
+            "@se door",
+        ] {
+            assert!(in_row(row), "{row}");
         }
     }
 
@@ -764,9 +923,9 @@ mod tests {
     #[test]
     fn actions_are_told_apart() {
         assert_eq!(
-            split_actions("@set a = \"x; y\"; @jump #end"),
+            split_actions("@set a = \"x; y\"; @jump #end", &own()),
             ["@set a = \"x; y\"", "@jump #end"]
         );
-        assert!(split_actions("").is_empty());
+        assert!(split_actions("", &own()).is_empty());
     }
 }

@@ -63,11 +63,14 @@ pub fn schema() -> Value {
             ["call_block", card],
             ["choice_block", {
                 "group": "block", "content": "choice_option+", "defining": true,
-                "attrs": { "id": id, "gap": gap, "trailing": none },
+                "attrs": { "id": id, "gap": gap, "timeout": none, "trailing": none },
             }],
             ["choice_option", {
                 "content": "option_text option_effect",
-                "attrs": { "leading": { "default": [] }, "trailing": none },
+                "attrs": {
+                    "leading": { "default": [] }, "trailing": none,
+                    "fallback": { "default": false, "keepOnSplit": false },
+                },
             }],
             ["option_text", { "content": "(text | tag)*" }],
             ["option_effect", {
@@ -85,6 +88,9 @@ pub fn schema() -> Value {
             ["speed", { "attrs": { "factor": { "default": 0.5 } } }],
             ["size", { "attrs": { "factor": { "default": 1.2 } } }],
             ["color", { "attrs": { "color": { "default": "#d1492e" } } }],
+            ["font", { "attrs": { "font": { "default": "font" } } }],
+            ["bold", {}],
+            ["italic", {}],
             ["shake", {}],
             ["wave", {}],
         ],
@@ -874,6 +880,7 @@ fn put(state: &EditorState, slice: &Slice, to: usize) -> Option<Transaction> {
 
 #[cfg(test)]
 mod tests {
+    use kuroko_script::Shorthands;
     use nsh_base::rich_editor::model::SchemaSpec;
 
     use super::*;
@@ -884,7 +891,7 @@ mod tests {
     fn editor(source: &str) -> EditorState {
         let schema = SchemaSpec::from_json(&super::schema()).unwrap();
         let plain = source.replace('«', "");
-        let doc = Doc::read(&plain).doc.to_json();
+        let doc = Doc::read(&plain, &Shorthands::default()).doc.to_json();
         let doc = Node::from_json(&schema, &doc).unwrap();
         doc.check().unwrap();
         let mut found = None;
@@ -934,7 +941,7 @@ mod tests {
         Some(
             Doc::from_json(&state.doc().to_json())
                 .unwrap()
-                .merge("")
+                .merge("", &Shorthands::default())
                 .text,
         )
     }
@@ -1059,7 +1066,7 @@ mod tests {
         let card = selected(&state).and_then(source);
         let text = Doc::from_json(&state.doc().to_json())
             .unwrap()
-            .merge("")
+            .merge("", &Shorthands::default())
             .text;
         (text, card.unwrap_or_default())
     }
@@ -1168,7 +1175,8 @@ mod tests {
     fn a_condition_goes_as_a_whole() {
         let inside = "## a\n\n@if b\n@if c\n\nOne.\n\n@endif\n@else\n\nTwo.\n\n@endif\n\nThree.\n";
         // As a scene is written that nobody wrote by hand.
-        let plain = |source: &str| Doc::read(source).doc.merge("").text;
+        let own = Shorthands::default();
+        let plain = |source: &str| Doc::read(source, &own).doc.merge("", &own).text;
         let rest = plain("## a\n\n@if c\n\nOne.\n\n@endif\n\nTwo.\n\nThree.\n");
         assert_eq!(
             chosen(&inside.replacen("@if b", "«@if b", 1), backspace).0,
@@ -1214,7 +1222,7 @@ mod tests {
             };
             Doc::from_json(&state.doc().to_json())
                 .unwrap()
-                .merge("")
+                .merge("", &Shorthands::default())
                 .text
         };
         // Text does not come between the cards of a row.

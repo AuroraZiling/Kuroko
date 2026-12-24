@@ -6,7 +6,7 @@
 use kuroko_project::{BeatAnchor, Project, Scene};
 use kuroko_script::{
     ast::{Block, BlockKind, Dialogue, Directive, Inline, InlineKind, Slot},
-    format_inlines, format_line, format_speaker, parse_text,
+    format_inlines, format_line, format_speaker, parse_text_with,
 };
 
 use crate::{card, document::quote};
@@ -136,7 +136,8 @@ pub fn dress(
             _ => {}
         }
     }
-    let line = card::with(&format!("@show {character}"), what, Some(value))?;
+    let own = &project.shorthands;
+    let line = card::with(&format!("@show {character}"), what, Some(value), own)?;
     Ok(beat.before(&line, Side::Beat))
 }
 
@@ -182,7 +183,7 @@ pub fn prop(
     let line = changes
         .into_iter()
         .try_fold(format!("@prop {key}"), |line, (field, value)| {
-            card::with(&line, field, value)
+            card::with(&line, field, value, &project.shorthands)
         })?;
     Ok(beat.before(&line, Side::Beat))
 }
@@ -260,8 +261,9 @@ pub fn reveal(
         return beat.with(staged.span, &[("transition", Some(&rule))]);
     }
     let (kind, key) = shown;
-    let line = card::with(&format!("@{kind} {key}"), "transition", Some(&rule))?;
-    Ok(beat.before(&line, Side::Setup))
+    let own = &project.shorthands;
+    let line = card::with(&format!("@{kind} {key}"), "transition", Some(&rule), own)?;
+    Ok(beat.before(&line, beat.behind()))
 }
 
 /// The picture `key` is behind everything at the beat `anchor`: `kind` is `bg`
@@ -282,20 +284,20 @@ pub fn backdrop(
         .into_iter()
         .find(|staged| staged.is_backdrop());
     let Some(shown) = shown else {
-        return Ok(beat.before(&line, Side::Setup));
+        return Ok(beat.before(&line, beat.behind()));
     };
     if shown.directive.name() == kind {
         // The description is of the picture that was there.
         return beat.with(shown.span, &[("key", Some(key)), ("description", None)]);
     }
-    let old = card::read(beat.source(shown.span))?;
+    let own = &project.shorthands;
+    let old = card::read(beat.source(shown.span), own)?;
     let kept = old.fields.iter().filter_map(|field| {
-        matches!(field.key, "transition" | "wait").then_some((field.key, field.value.as_deref()))
+        let kept = matches!(&*field.key, "transition" | "wait");
+        Some((&field.key, field.value.as_deref().filter(|_| kept)?))
     });
     let line = kept.into_iter().try_fold(line, |line, (key, value)| {
-        value.map_or(Ok(line.clone()), |value| {
-            card::with(&line, key, Some(value))
-        })
+        card::with(&line, key, Some(value), own)
     })?;
     Ok(beat.replaced(shown.span, &line))
 }
@@ -319,7 +321,7 @@ pub fn say(project: &Project, anchor: &BeatAnchor, words: &str) -> Result<Change
     if lines.is_empty() {
         return Err("a line needs words".to_owned());
     }
-    let text = parse_text(&lines.join("\n")).map_err(|problems| {
+    let text = parse_text_with(&lines.join("\n"), &project.shorthands).map_err(|problems| {
         let messages = problems.into_iter().map(|problem| problem.message);
         messages.collect::<Vec<_>>().join("; ")
     })?;
@@ -414,12 +416,23 @@ impl<'a> Beat<'a> {
 
     /// Whether `character` goes: what is before is not about them any more.
     fn leaves(&self, staged: &Staged<'_>, character: &str) -> bool {
-        match staged.directive {
+        staged.directive.parts().iter().any(|part| match part {
             Directive::Hide { character: who, .. } => {
                 who.as_deref().is_none_or(|who| self.means(who, character))
             }
             _ => false,
-        }
+        })
+    }
+
+    /// Where a picture goes that is to be behind everything: before all that
+    /// is staged, unless one of the project's own directives brings another.
+    fn behind(&self) -> Side {
+        let mut own = self.staged().into_iter().filter(|staged| !staged.cue);
+        let covered = own.any(|staged| {
+            let mut parts = staged.directive.parts().iter();
+            parts.any(|part| matches!(part, Directive::Bg { .. } | Directive::Cg { .. }))
+        });
+        if covered { Side::Beat } else { Side::Setup }
     }
 
     /// What stages the beat, from the last to the first: what the words are
@@ -445,10 +458,14 @@ impl<'a> Beat<'a> {
     }
 
     /// The directives before the beat that are for it, and the comments among
-    /// them, from the last to the first.
+    /// them, from the last to the first. What is before the call of a label is
+    /// for what is said there.
     fn setup(&self) -> impl Iterator<Item = &'a Block> + use<'a> {
         self.blocks[..self.at].iter().rev().take_while(|block| {
-            let stages = matches!(block.kind, BlockKind::Directive(_) | BlockKind::Comment(_));
+            let stages = match &block.kind {
+                BlockKind::Directive(directive) => !matches!(directive, Directive::CallLabel(_)),
+                kind => matches!(kind, BlockKind::Comment(_)),
+            };
             stages && !block.is_beat()
         })
     }
@@ -504,7 +521,7 @@ impl<'a> Beat<'a> {
     ) -> Result<Changed, String> {
         let mut line = self.source(span).to_owned();
         for (key, value) in values {
-            line = card::with(&line, key, *value)?;
+            line = card::with(&line, key, *value, &self.project.shorthands)?;
         }
         Ok(self.replaced(span, &line))
     }
@@ -565,12 +582,7 @@ fn collect_cues<'a>(words: &'a [Inline], cues: &mut Vec<Staged<'a>>) {
                 span: (action.span.start, action.span.end),
                 cue: true,
             })),
-            InlineKind::Speed(_, children)
-            | InlineKind::Size(_, children)
-            | InlineKind::Color(_, children)
-            | InlineKind::Shake(children)
-            | InlineKind::Wave(children) => collect_cues(children, cues),
-            _ => {}
+            kind => collect_cues(kind.children().unwrap_or_default(), cues),
         }
     }
 }
@@ -619,6 +631,10 @@ mod tests {
         let source = MemorySource::new()
             .with("kuroko.json", r#"{ "schema_version": 1, "id": "a.b", "title": "T", "version": "1", "entry_scene": "a" }"#)
             .with("characters/rin.yaml", "id: rin\nname: Rin\naliases: [R]\n")
+            .with(
+                "directives.yaml",
+                "night:\n  params: { place: hill }\n  do: [\"@bg {place}\", \"@hide rin\"]\n",
+            )
             .with("scenes/a.scene.md", &scene);
         let project = Project::load(&source).expect("a game").project;
         let anchor = project
@@ -937,6 +953,33 @@ mod tests {
         assert_eq!(
             revealed("@show rin\n\nOne.\n"),
             "@cg hug transition=rule(\"wipe\", 1s)\n@show rin\n\nOne.\n"
+        );
+    }
+
+    #[test]
+    fn what_a_directive_of_the_project_brings_is_covered() {
+        let shown = |body: &str| {
+            changed(body, 0, |project, anchor| {
+                backdrop(project, anchor, "bg", "sea")
+            })
+        };
+        assert_eq!(
+            shown("@night place=moor\n@show rin\n\nOne.\n").as_deref(),
+            Ok("@night place=moor\n@show rin\n@bg sea\n\nOne.\n")
+        );
+        // Rin left with the night: where they stood before is not about them.
+        assert_eq!(
+            placed_at("@show rin at=left\n@night\n\nOne.\n", 0, (1.0, 1.0)),
+            "@show rin at=left\n@night\n@move rin at=(1, 1)\n\nOne.\n"
+        );
+    }
+
+    #[test]
+    fn a_call_ends_what_sets_a_beat_up() {
+        // The label may have moved them since.
+        assert_eq!(
+            placed_at("@show rin at=left\n@call #start\n\nOne.\n", 0, (0.5, 1.0)),
+            "@show rin at=left\n@call #start\n\n@move rin at=center\n\nOne.\n"
         );
     }
 

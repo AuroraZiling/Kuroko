@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 
 use kuroko_project::{AssetKind, BeatAnchor, Dress, PRESETS, ProjectBundle, Theme};
 use kuroko_runtime::{Game, KurokoSession, Player, RemoteCommand};
+use kuroko_script::Shorthands;
 use kuroko_tools::{
     cache, change, import,
     init::{self, Template},
@@ -298,6 +299,15 @@ impl StudioProject {
     pub fn add_page(&mut self, title: String) -> Result<String, String> {
         let id = self.free_name(&title, "page", |id| format!("world/{id}.md"));
         self.add(format!("world/{id}.md"), &change::new_page(title.trim()))
+    }
+
+    /// Adds an entry to the glossary for the word `title` and returns its file.
+    pub fn add_entry(&mut self, title: String) -> Result<String, String> {
+        let id = self.free_name(&title, "word", |id| format!("glossary/{id}.md"));
+        self.add(
+            format!("glossary/{id}.md"),
+            &change::new_entry(title.trim()),
+        )
     }
 
     /// Takes a text of the writer's into the lorebook and returns its file.
@@ -775,7 +785,8 @@ impl StudioPlaytest {
     }
 }
 
-/// Scenes as documents of the visual editor.
+/// Scenes as documents of the visual editor. `own` are the directives of the
+/// game that is open, as its snapshot has them.
 #[module]
 pub struct StudioScript;
 
@@ -783,34 +794,39 @@ pub struct StudioScript;
 impl StudioScript {
     /// The document of a scene, where each of its blocks is written, and how
     /// deep each is inside conditions.
-    pub fn read(source: String) -> JsonValue {
-        let Placed { doc, spans } = Doc::read(&source);
-        placed(&doc, &source, &spans)
+    pub fn read(source: String, own: JsonValue) -> Result<JsonValue, String> {
+        let Placed { doc, spans } = Doc::read(&source, &shorthands(own)?);
+        Ok(placed(&doc, &source, &spans))
     }
 
     /// `source` with the edited document in it. What was not edited stays as
     /// it is written.
-    pub fn merge(source: String, doc: JsonValue) -> Result<JsonValue, String> {
+    pub fn merge(source: String, doc: JsonValue, own: JsonValue) -> Result<JsonValue, String> {
         let doc = Doc::from_json(&doc).map_err(message)?;
-        let merged = doc.merge(&source);
+        let merged = doc.merge(&source, &shorthands(own)?);
         let mut placed = placed(&doc, &merged.text, &merged.spans);
         placed["text"] = json!(merged.text);
         Ok(placed)
     }
 
     /// The form of a directive.
-    pub fn card(source: String) -> Result<JsonValue, String> {
-        card::read(&source).map(|card| json(&card))
+    pub fn card(source: String, own: JsonValue) -> Result<JsonValue, String> {
+        card::read(&source, &shorthands(own)?).map(|card| json(&card))
     }
 
     /// `source` with one field of its form changed, or left out.
-    pub fn set_field(source: String, key: String, value: Option<String>) -> Result<String, String> {
-        card::with(&source, &key, value.as_deref())
+    pub fn set_field(
+        source: String,
+        key: String,
+        value: Option<String>,
+        own: JsonValue,
+    ) -> Result<String, String> {
+        card::with(&source, &key, value.as_deref(), &shorthands(own)?)
     }
 
-    /// The directives that a choice's option runs, one by one.
-    pub fn actions(source: String) -> Vec<String> {
-        card::split_actions(&source)
+    /// The directives that a choice's option or a `{do: ...}` runs, one by one.
+    pub fn actions(source: String, own: JsonValue) -> Result<Vec<String>, String> {
+        Ok(card::split_actions(&source, &shorthands(own)?))
     }
 
     /// What is wrong with an expression, or `null`.
@@ -846,6 +862,10 @@ impl StudioScript {
             })
             .collect()
     }
+}
+
+fn shorthands(own: JsonValue) -> Result<Shorthands, String> {
+    parse(own).map(snapshot::shorthands)
 }
 
 fn placed(doc: &Doc, source: &str, spans: &[Option<(usize, usize)>]) -> JsonValue {

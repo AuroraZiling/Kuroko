@@ -7,10 +7,11 @@ use kuroko_project::{
     AssetKind, AssetUse, Character, Dress, LoreEntry, Manifest, Node, Project, ResolvedTheme,
     Theme, UnresolvedAsset,
 };
-use kuroko_script::Diagnostic;
-use serde::Serialize;
+use kuroko_script::{Diagnostic, Shorthand, Shorthands};
+use serde::{Deserialize, Serialize};
 
 use crate::{
+    complete,
     text::{Lines, Position, Range},
     workspace::Workspace,
 };
@@ -27,6 +28,8 @@ pub struct Snapshot<'a> {
     characters: Vec<Card<'a>>,
     scenes: Vec<SceneInfo<'a>>,
     lore: Vec<Page<'a>>,
+    glossary: Vec<Entry<'a>>,
+    directives: Vec<OwnDirective>,
     calls: Vec<&'a str>,
     assets: Vec<AssetFile<'a>>,
     /// Where the pictures that were replaced are read from.
@@ -94,6 +97,55 @@ struct Page<'a> {
     tags: &'a [String],
     /// How it begins, below its title.
     excerpt: String,
+}
+
+/// An entry of the glossary.
+#[derive(Serialize)]
+struct Entry<'a> {
+    key: &'a str,
+    file: &'a str,
+    title: &'a str,
+    excerpt: String,
+}
+
+/// A directive of the project's own. What reads and writes scenes takes them
+/// too, so that it works for every game alike.
+#[derive(Serialize, Deserialize)]
+pub struct OwnDirective {
+    name: String,
+    description: String,
+    /// What each parameter is where a script leaves it out; `None` for one that
+    /// has to be given.
+    params: BTreeMap<String, Option<String>>,
+    lines: Vec<String>,
+    /// One use of it.
+    example: String,
+}
+
+impl OwnDirective {
+    fn new(name: &str, own: &Shorthand) -> Self {
+        Self {
+            name: name.to_owned(),
+            description: own.description.clone(),
+            params: own.params.clone(),
+            lines: own.lines.clone(),
+            example: complete::example(name, own),
+        }
+    }
+}
+
+/// The directives of a project, as [`Snapshot`] has them, for reading scenes.
+pub fn shorthands(own: Vec<OwnDirective>) -> Shorthands {
+    let mut known = Shorthands::default();
+    for own in own {
+        let shorthand = Shorthand {
+            description: own.description,
+            params: own.params,
+            lines: own.lines,
+        };
+        known.insert(own.name, shorthand);
+    }
+    known
 }
 
 #[derive(Serialize)]
@@ -165,6 +217,13 @@ pub fn of(workspace: &Workspace) -> Snapshot<'_> {
         tags: &page.tags,
         excerpt: excerpt(&page.body),
     });
+    let glossary = project.glossary.iter().map(|entry| Entry {
+        key: &entry.key,
+        file: &entry.file,
+        title: &entry.title,
+        excerpt: excerpt(&entry.text),
+    });
+    let own = project.shorthands.iter();
     let broken = workspace.broken();
     let broken_at = broken.and_then(|broken| broken.diagnostic.as_ref());
     Snapshot {
@@ -176,6 +235,10 @@ pub fn of(workspace: &Workspace) -> Snapshot<'_> {
         characters: characters.collect(),
         scenes: scenes.collect(),
         lore: lore.collect(),
+        glossary: glossary.collect(),
+        directives: own
+            .map(|(name, own)| OwnDirective::new(name, own))
+            .collect(),
         calls: project
             .extensions
             .calls
@@ -270,7 +333,7 @@ pub fn sprite(
 fn asset(file: &str) -> AssetFile<'_> {
     use AssetKind::*;
     let kinds = [
-        Bg, Cg, Mask, Sprite, Prop, Bgm, Bgs, Se, Voice, Video, Font, Ui, Effect,
+        Bg, Cg, Mask, Sprite, Face, Prop, Bgm, Bgs, Se, Voice, Video, Font, Ui, Effect,
     ];
     let found = kinds.into_iter().find_map(|kind| {
         let key = file.strip_prefix(kind.directories()[0])?;

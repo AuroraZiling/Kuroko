@@ -12,10 +12,13 @@
 //! source.
 
 use kuroko_script::{
+    Shorthands,
     ast::{self, BlockKind, Inline, InlineKind, SceneAst},
-    format_directive, format_expr, format_inlines, format_scene, parse_scene,
+    format_directive, format_expr, format_inlines, format_scene, parse_scene_with,
 };
 use serde_json::{Map, Value, json};
+
+use crate::card::seconds;
 
 /// A scene as the visual editor shows it.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -76,6 +79,9 @@ pub enum Block {
     Choice {
         /// Its options.
         options: Vec<DocOption>,
+        /// How long the player has, as the script writes it. The option that is
+        /// taken then says so itself.
+        timeout: Option<String>,
         /// The comment at the end of the `@choice` line.
         trailing: Option<String>,
     },
@@ -113,6 +119,8 @@ pub struct DocOption {
     pub actions: String,
     /// The comment at the end of its line.
     pub trailing: Option<String>,
+    /// Whether it is the one that is taken when the time is over.
+    pub fallback: bool,
 }
 
 /// A piece of inline content without children.
@@ -145,6 +153,12 @@ pub struct Marks {
     pub size: Option<f64>,
     /// `{color=#hex}`
     pub color: Option<String>,
+    /// `{font=letter}`
+    pub font: Option<String>,
+    /// `{b}`
+    pub bold: bool,
+    /// `{i}`
+    pub italic: bool,
     /// `{shake}`
     pub shake: bool,
     /// `{wave}`
@@ -152,7 +166,7 @@ pub struct Marks {
 }
 
 /// How many kinds of marks there are.
-const MARKS: usize = 5;
+const MARKS: usize = 8;
 
 /// A document with where each of its blocks is written.
 #[derive(Debug, Clone, PartialEq)]
@@ -185,9 +199,10 @@ struct Segment {
 }
 
 impl Doc {
-    /// The document of `source`, whose lines end in `\n`.
-    pub fn read(source: &str) -> Placed {
-        let (segments, _) = segments(source);
+    /// The document of `source`, whose lines end in `\n`. `own` are the
+    /// project's directives, here and below.
+    pub fn read(source: &str, own: &Shorthands) -> Placed {
+        let (segments, _) = segments(source, own);
         Placed {
             spans: segments
                 .iter()
@@ -218,8 +233,8 @@ impl Doc {
     }
 
     /// `source` with this document in place of its own.
-    pub fn merge(&self, source: &str) -> Merged {
-        let (old, canonical) = segments(source);
+    pub fn merge(&self, source: &str, own: &Shorthands) -> Merged {
+        let (old, canonical) = segments(source, own);
         let source = canonical.as_deref().unwrap_or(source);
         let depths = self.depths();
         let kept = align(&old, &self.blocks);
@@ -235,7 +250,7 @@ impl Doc {
                 Some(same) if old[same].depth == depth => {
                     source[old[same].start..old[same].end].to_owned()
                 }
-                _ => block.write(depth),
+                _ => block.write(depth, own),
             };
             if text.is_empty() {
                 spans.push(None);
@@ -419,12 +434,13 @@ impl Block {
 /// The blocks of `source`. Where they do not follow each other, as when a
 /// comment stands between a frozen id and its beat, they are those of its
 /// canonical form, which comes along.
-fn segments(source: &str) -> (Vec<Segment>, Option<String>) {
-    if let Some(segments) = segments_of(source, &parse_scene("", source).ast) {
+fn segments(source: &str, own: &Shorthands) -> (Vec<Segment>, Option<String>) {
+    let ast = parse_scene_with("", source, own).ast;
+    if let Some(segments) = segments_of(source, &ast) {
         return (segments, None);
     }
-    let canonical = format_scene(&parse_scene("", source).ast);
-    let ast = parse_scene("", &canonical).ast;
+    let canonical = format_scene(&ast);
+    let ast = parse_scene_with("", &canonical, own).ast;
     let segments = segments_of(&canonical, &ast).unwrap_or_default();
     (segments, Some(canonical))
 }
@@ -539,11 +555,19 @@ impl Reader<'_> {
             BlockKind::Narration(text) => leaves(text).map_or_else(raw, Block::Narration),
             BlockKind::Choice(choice) => {
                 let options: Option<Vec<_>> = choice.options.iter().map(option).collect();
+                let limit = choice.limit;
                 match options {
-                    Some(options) => Block::Choice {
-                        options,
-                        trailing: block.trailing_comment.clone(),
-                    },
+                    Some(mut options) => {
+                        let taken = limit.and_then(|limit| options.get_mut(limit.default));
+                        if let Some(taken) = taken {
+                            taken.fallback = true;
+                        }
+                        Block::Choice {
+                            options,
+                            timeout: limit.map(|limit| seconds(limit.timeout_ms)),
+                            trailing: block.trailing_comment.clone(),
+                        }
+                    }
                     None => raw(),
                 }
             }
@@ -607,6 +631,7 @@ fn option(option: &ast::ChoiceOption) -> Option<DocOption> {
         hint: disabled.and_then(|disabled| disabled.hint.clone()),
         actions: actions.join("; "),
         trailing: option.trailing_comment.clone(),
+        fallback: false,
     })
 }
 
@@ -649,6 +674,18 @@ fn flatten(inlines: &[Inline], marks: &Marks, out: &mut Vec<Leaf>) -> Option<()>
                 inner.color = marks.color.is_none().then(|| Some(color.clone()))?;
                 children
             }
+            InlineKind::Font(font, children) => {
+                inner.font = marks.font.is_none().then(|| Some(font.clone()))?;
+                children
+            }
+            InlineKind::Bold(children) => {
+                inner.bold = (!marks.bold).then_some(true)?;
+                children
+            }
+            InlineKind::Italic(children) => {
+                inner.italic = (!marks.italic).then_some(true)?;
+                children
+            }
             InlineKind::Shake(children) => {
                 inner.shake = (!marks.shake).then_some(true)?;
                 children
@@ -660,6 +697,7 @@ fn flatten(inlines: &[Inline], marks: &Marks, out: &mut Vec<Leaf>) -> Option<()>
             InlineKind::Pause(_)
             | InlineKind::NoWait
             | InlineKind::Ruby { .. }
+            | InlineKind::Term { .. }
             | InlineKind::Do(_)
             | InlineKind::Var(_)
             | InlineKind::Comment(_) => {
@@ -681,7 +719,7 @@ fn flatten(inlines: &[Inline], marks: &Marks, out: &mut Vec<Leaf>) -> Option<()>
 
 impl DocBlock {
     /// The block's lines, indented; empty for one without content.
-    fn write(&self, depth: usize) -> String {
+    fn write(&self, depth: usize, own: &Shorthands) -> String {
         let comment = |comment: &Option<String>| match comment {
             Some(comment) => format!(" <!-- {} -->", uncommented(comment)),
             None => String::new(),
@@ -695,18 +733,30 @@ impl DocBlock {
             Block::Comment(text) if text.trim().is_empty() => return String::new(),
             Block::Comment(text) => format!("<!-- {} -->", uncommented(text)),
             Block::Dialogue { speaker, text } => {
-                let line = write_leaves(text, Position::Line);
+                let line = write_leaves(text, Position::Line, own);
                 format!("{} {line}", speaker.write()).trim_end().to_owned()
             }
-            Block::Narration(text) => write_leaves(text, Position::Paragraph),
+            Block::Narration(text) => write_leaves(text, Position::Paragraph, own),
             Block::Card { source, trailing } => format!("{source}{}", comment(trailing)),
-            Block::Choice { options, trailing } => {
-                let mut lines = vec![format!("@choice{}", comment(trailing))];
-                for option in options.iter().filter(|option| !option.is_empty()) {
+            Block::Choice {
+                options,
+                timeout,
+                trailing,
+            } => {
+                let options = options.iter().filter(|option| !option.is_empty(own));
+                let taken = options.clone().position(|option| option.fallback);
+                let limit = timeout.as_ref().map_or_else(String::new, |timeout| {
+                    // The option that was taken is gone.
+                    let taken = taken.unwrap_or_default() + 1;
+                    format!(" timeout={timeout} default={taken}")
+                });
+                let mut lines = vec![format!("@choice{limit}{}", comment(trailing))];
+                for option in options {
                     for leading in &option.leading {
                         lines.push(format!("<!-- {} -->", uncommented(leading)));
                     }
-                    lines.push(format!("{}{}", option.write(), comment(&option.trailing)));
+                    let written = option.write(own);
+                    lines.push(format!("{written}{}", comment(&option.trailing)));
                 }
                 if lines.len() == 1 {
                     return String::new();
@@ -753,17 +803,18 @@ impl Speaker {
 
 impl DocOption {
     /// Whether nothing is written in it yet, as in a paragraph without text.
-    fn is_empty(&self) -> bool {
-        let text = write_leaves(&self.text, Position::Option);
+    fn is_empty(&self, own: &Shorthands) -> bool {
+        let text = write_leaves(&self.text, Position::Option, own);
         text.is_empty()
             && Self {
                 text: Vec::new(),
+                fallback: false,
                 ..self.clone()
             } == Self::default()
     }
 
-    fn write(&self) -> String {
-        let mut line = format!("- {}", write_leaves(&self.text, Position::Option));
+    fn write(&self, own: &Shorthands) -> String {
+        let mut line = format!("- {}", write_leaves(&self.text, Position::Option, own));
         if let Some(condition) = &self.condition {
             line.push_str(&format!(" [if: {condition}]"));
         }
@@ -801,8 +852,8 @@ enum Position {
     Option,
 }
 
-fn write_leaves(leaves: &[Leaf], position: Position) -> String {
-    let inlines = nest(leaves, 0);
+fn write_leaves(leaves: &[Leaf], position: Position, own: &Shorthands) -> String {
+    let inlines = nest(leaves, 0, own);
     let text = match position {
         Position::Paragraph => format_inlines(&inlines),
         Position::Line => kuroko_script::format_line(&inlines),
@@ -818,26 +869,35 @@ impl Marks {
             0 => self.speed == other.speed,
             1 => self.size == other.size,
             2 => self.color == other.color,
-            3 => self.shake == other.shake,
+            3 => self.font == other.font,
+            4 => self.bold == other.bold,
+            5 => self.italic == other.italic,
+            6 => self.shake == other.shake,
             _ => self.wave == other.wave,
         }
     }
 
     /// `children` in the tag of rank `rank`, if there is one.
     fn wrap(&self, rank: usize, children: Vec<Inline>) -> Vec<Inline> {
-        let kind = match rank {
-            0 => self.speed.map(|factor| (factor, true)),
-            1 => self.size.map(|factor| (factor, false)),
-            _ => None,
-        };
-        let kind = match (kind, rank) {
-            (Some((factor, true)), _) => InlineKind::Speed(factor, children),
-            (Some((factor, false)), _) => InlineKind::Size(factor, children),
-            (None, 2) if self.color.is_some() => {
-                InlineKind::Color(self.color.clone().unwrap_or_default(), children)
-            }
-            (None, 3) if self.shake => InlineKind::Shake(children),
-            (None, 4) if self.wave => InlineKind::Wave(children),
+        let kind = match (rank, self) {
+            (
+                0,
+                Self {
+                    speed: Some(to), ..
+                },
+            ) => InlineKind::Speed(*to, children),
+            (1, Self { size: Some(to), .. }) => InlineKind::Size(*to, children),
+            (
+                2,
+                Self {
+                    color: Some(to), ..
+                },
+            ) => InlineKind::Color(to.clone(), children),
+            (3, Self { font: Some(to), .. }) => InlineKind::Font(to.clone(), children),
+            (4, Self { bold: true, .. }) => InlineKind::Bold(children),
+            (5, Self { italic: true, .. }) => InlineKind::Italic(children),
+            (6, Self { shake: true, .. }) => InlineKind::Shake(children),
+            (7, Self { wave: true, .. }) => InlineKind::Wave(children),
             _ => return children,
         };
         vec![inline(kind)]
@@ -845,24 +905,23 @@ impl Marks {
 }
 
 /// Puts leaves back into tags.
-fn nest(leaves: &[Leaf], rank: usize) -> Vec<Inline> {
+fn nest(leaves: &[Leaf], rank: usize, own: &Shorthands) -> Vec<Inline> {
     if rank == MARKS {
-        return leaves.iter().flat_map(Leaf::inlines).collect();
+        return leaves.iter().flat_map(|leaf| leaf.inlines(own)).collect();
     }
     leaves
         .chunk_by(|a, b| a.marks.agrees(&b.marks, rank))
-        .flat_map(|run| run[0].marks.wrap(rank, nest(run, rank + 1)))
+        .flat_map(|run| run[0].marks.wrap(rank, nest(run, rank + 1, own)))
         .collect()
 }
 
 impl Leaf {
-    fn inlines(&self) -> Vec<Inline> {
+    fn inlines(&self, own: &Shorthands) -> Vec<Inline> {
         match &self.kind {
             LeafKind::Text(text) => vec![inline(InlineKind::Text(text.clone()))],
             LeafKind::Break => vec![inline(InlineKind::Text("\n".to_owned()))],
-            LeafKind::Tag(source) => {
-                read_tag(source).unwrap_or_else(|| vec![inline(InlineKind::Text(source.clone()))])
-            }
+            LeafKind::Tag(source) => read_tag(source, own)
+                .unwrap_or_else(|| vec![inline(InlineKind::Text(source.clone()))]),
         }
     }
 }
@@ -875,9 +934,9 @@ fn inline(kind: InlineKind) -> Inline {
 }
 
 /// The one tag written in `source`.
-pub(crate) fn read_tag(source: &str) -> Option<Vec<Inline>> {
+pub(crate) fn read_tag(source: &str, own: &Shorthands) -> Option<Vec<Inline>> {
     // After a word, so that a comment is part of the paragraph.
-    let parsed = parse_scene("", &format!("## x\n\nx{source}"));
+    let parsed = parse_scene_with("", &format!("## x\n\nx{source}"), own);
     let block = parsed.ast.labels.first()?.body.first()?;
     let BlockKind::Narration(inlines) = &block.kind else {
         return None;
@@ -980,9 +1039,14 @@ impl DocBlock {
                 let attrs = json!({ "id": id, "gap": gap, "source": source, "trailing": trailing });
                 node(name, attrs, Vec::new())
             }
-            Block::Choice { options, trailing } => {
+            Block::Choice {
+                options,
+                timeout,
+                trailing,
+            } => {
                 let options = options.iter().map(DocOption::to_json).collect();
-                let attrs = json!({ "id": id, "gap": gap, "trailing": trailing });
+                let attrs =
+                    json!({ "id": id, "gap": gap, "timeout": timeout, "trailing": trailing });
                 node("choice_block", attrs, options)
             }
         }
@@ -1032,6 +1096,7 @@ impl DocBlock {
                     .iter()
                     .map(DocOption::from_json)
                     .collect::<Result<_, _>>()?,
+                timeout: text(attrs, "timeout"),
                 trailing: text(attrs, "trailing"),
             },
             other => return Err(DocError(other.to_owned())),
@@ -1056,7 +1121,11 @@ impl DocOption {
             node("option_text", json!({}), leaf_nodes(&self.text)),
             node("option_effect", effect, Vec::new()),
         ];
-        let attrs = json!({ "leading": self.leading, "trailing": self.trailing });
+        let attrs = json!({
+            "leading": self.leading,
+            "trailing": self.trailing,
+            "fallback": self.fallback,
+        });
         node("choice_option", attrs, content)
     }
 
@@ -1071,6 +1140,7 @@ impl DocOption {
                 })
                 .unwrap_or_default(),
             trailing: text(attrs, "trailing"),
+            fallback: attrs["fallback"].as_bool().unwrap_or(false),
             ..Self::default()
         };
         for child in children(value) {
@@ -1140,10 +1210,14 @@ impl Marks {
         };
         let plain = |name: &str, set: bool| set.then(|| json!({ "type": name }));
         let color = self.color.as_ref();
+        let font = self.font.as_ref();
         [
             factor("speed", self.speed),
             factor("size", self.size),
             color.map(|color| json!({ "type": "color", "attrs": { "color": color } })),
+            font.map(|font| json!({ "type": "font", "attrs": { "font": font } })),
+            plain("bold", self.bold),
+            plain("italic", self.italic),
             plain("shake", self.shake),
             plain("wave", self.wave),
         ]
@@ -1170,6 +1244,9 @@ fn read_leaves(nodes: &[Value]) -> Result<Vec<Leaf>, DocError> {
                 "speed" => marks.speed = attrs["factor"].as_f64(),
                 "size" => marks.size = attrs["factor"].as_f64(),
                 "color" => marks.color = text(attrs, "color"),
+                "font" => marks.font = text(attrs, "font"),
+                "bold" => marks.bold = true,
+                "italic" => marks.italic = true,
                 "shake" => marks.shake = true,
                 "wave" => marks.wave = true,
                 other => return Err(DocError(other.to_owned())),
@@ -1191,7 +1268,25 @@ fn read_leaves(nodes: &[Value]) -> Result<Vec<Leaf>, DocError> {
 
 #[cfg(test)]
 mod tests {
+    use kuroko_script::Shorthand;
+
     use super::*;
+
+    /// The directives of the project: `@enter who=...`.
+    fn own() -> Shorthands {
+        let enter = Shorthand {
+            params: [("who".to_owned(), None)].into(),
+            lines: vec!["@show {who}".to_owned()],
+            ..Shorthand::default()
+        };
+        let mut own = Shorthands::default();
+        own.insert("enter", enter);
+        own
+    }
+
+    fn ast_of(source: &str) -> SceneAst {
+        parse_scene_with("", source, &own()).ast
+    }
 
     const SCENE: &str = r#"---
 id: demo
@@ -1229,10 +1324,19 @@ A second line.
 
 @wat is this
 
+@choice timeout=5s default=2
+- {b}Up{/b} -> @call #end(n=1) -> found
+- Down ->
+
+@enter who=rin
+@random roll = 1..6
+
 ## end
 
-Bye. {do: @se paper; @show rin/sad}{ruby:base|rt}
+Bye. {do: @se paper; @enter who=rin}{ruby:base|rt}
+{font=hand}By {b}hand, {i}and bold{/i}{/b}{/font} at the {term:mill|old mill}.
 @call ui:NameInput(default="Yuma") -> player.name
+@return local.n + 1
 "#;
 
     fn through_json(doc: &Doc) -> Doc {
@@ -1241,18 +1345,18 @@ Bye. {do: @se paper; @show rin/sad}{ruby:base|rt}
 
     #[test]
     fn a_document_that_was_not_edited_leaves_the_source_alone() {
-        let placed = Doc::read(SCENE);
+        let placed = Doc::read(SCENE, &own());
         let doc = through_json(&placed.doc);
         assert_eq!(doc, placed.doc);
-        let merged = doc.merge(SCENE);
+        let merged = doc.merge(SCENE, &own());
         assert_eq!(merged.text, SCENE);
         assert_eq!(merged.spans, placed.spans);
-        assert_eq!(placed.doc.blocks.len(), 21);
+        assert_eq!(placed.doc.blocks.len(), 25);
     }
 
     #[test]
     fn blocks_know_where_they_are() {
-        let placed = Doc::read(SCENE);
+        let placed = Doc::read(SCENE, &own());
         let texts: Vec<_> = placed
             .spans
             .iter()
@@ -1263,7 +1367,7 @@ Bye. {do: @se paper; @show rin/sad}{ruby:base|rt}
         assert_eq!(
             placed.doc.depths(),
             [
-                0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0
+                0, 0, 0, 0, 0, 0, 0, 1, 1, 2, 1, 0, 1, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0
             ]
         );
     }
@@ -1271,26 +1375,32 @@ Bye. {do: @se paper; @show rin/sad}{ruby:base|rt}
     #[test]
     fn a_line_that_became_a_card_stands_with_the_cards() {
         let source = "## a\n\nHi.\n\n@se x\n\n/y\n\nYo.\n";
-        let mut doc = Doc::read(source).doc;
+        let mut doc = Doc::read(source, &own()).doc;
         doc.blocks[3].kind = Block::Card {
             source: "@se y".to_owned(),
             trailing: None,
         };
         doc.blocks[3].gap = false;
-        assert_eq!(doc.merge(source).text, source.replace("\n\n/y", "\n@se y"));
+        assert_eq!(
+            doc.merge(source, &own()).text,
+            source.replace("\n\n/y", "\n@se y")
+        );
         // Cards that stood apart stay apart.
         let source = source.replace("/y", "@se y");
-        let mut doc = Doc::read(&source).doc;
+        let mut doc = Doc::read(&source, &own()).doc;
         doc.blocks[3].kind = Block::Card {
             source: "@se z".to_owned(),
             trailing: None,
         };
-        assert_eq!(doc.merge(&source).text, source.replace("@se y", "@se z"));
+        assert_eq!(
+            doc.merge(&source, &own()).text,
+            source.replace("@se y", "@se z")
+        );
     }
 
     #[test]
     fn only_the_edited_block_is_written_anew() {
-        let mut doc = Doc::read(SCENE).doc;
+        let mut doc = Doc::read(SCENE, &own()).doc;
         let Block::Dialogue { speaker, text } = &mut doc.blocks[5].kind else {
             panic!("the line");
         };
@@ -1302,16 +1412,16 @@ Bye. {do: @se paper; @show rin/sad}{ruby:base|rt}
                 marks: Marks::default(),
             },
         );
-        let merged = doc.merge(SCENE);
+        let merged = doc.merge(SCENE, &own());
         let old = "**Rin** (smile, voice=v1): You ";
         let new = "**Rin** (sad, voice=v1): @Oh \\{no}. You ";
         assert_eq!(merged.text, SCENE.replace(old, new));
-        assert_eq!(Doc::read(&merged.text).doc, through_json(&doc));
+        assert_eq!(Doc::read(&merged.text, &own()).doc, through_json(&doc));
     }
 
     #[test]
     fn blocks_come_and_go() {
-        let mut doc = Doc::read(SCENE).doc;
+        let mut doc = Doc::read(SCENE, &own()).doc;
         let line = |text: &str| DocBlock {
             id: None,
             gap: false,
@@ -1322,7 +1432,7 @@ Bye. {do: @se paper; @show rin/sad}{ruby:base|rt}
         };
         doc.blocks.insert(5, line("# New"));
         doc.blocks.insert(6, line(""));
-        let merged = doc.merge(SCENE);
+        let merged = doc.merge(SCENE, &own());
         let place = "@show rin/normal <!-- she is early -->\n";
         let source = SCENE.replace(
             &format!("{place}\n\n<!-- @id"),
@@ -1334,48 +1444,82 @@ Bye. {do: @se paper; @show rin/sad}{ruby:base|rt}
 
         doc.blocks.remove(6);
         doc.blocks.remove(5);
-        assert_eq!(doc.merge(&merged.text).text.replace("\n\n\n", "\n\n"), {
-            SCENE.replace("\n\n\n", "\n\n")
-        });
+        assert_eq!(
+            doc.merge(&merged.text, &own())
+                .text
+                .replace("\n\n\n", "\n\n"),
+            { SCENE.replace("\n\n\n", "\n\n") }
+        );
     }
 
     #[test]
     fn every_scene_written_anew_means_the_same() {
-        let doc = Doc::read(SCENE).doc;
-        let merged = doc.merge("");
-        assert_eq!(Doc::read(&merged.text).doc, doc, "{}", merged.text);
-        let known = parse_scene("", SCENE).ast;
-        assert_eq!(parse_scene("", &merged.text).ast, known);
+        let doc = Doc::read(SCENE, &own()).doc;
+        let merged = doc.merge("", &own());
+        assert_eq!(Doc::read(&merged.text, &own()).doc, doc, "{}", merged.text);
+        let known = ast_of(SCENE);
+        assert_eq!(ast_of(&merged.text), known);
     }
 
     #[test]
     fn what_marks_cannot_say_stays_source() {
         let source = "## start\n\n{speed=2}a{speed=2}b{/speed}{/speed}\n\n**Rin**:\n\nx\n";
-        let placed = Doc::read(source);
+        let placed = Doc::read(source, &own());
         assert!(matches!(&placed.doc.blocks[1].kind, Block::Raw(_)));
         assert!(matches!(&placed.doc.blocks[2].kind, Block::Raw(text) if text == "**Rin**:"));
-        assert_eq!(placed.doc.merge(source).text, source);
-        assert_eq!(placed.doc.merge("").text, source);
+        assert_eq!(placed.doc.merge(source, &own()).text, source);
+        assert_eq!(placed.doc.merge("", &own()).text, source);
     }
 
     #[test]
     fn a_comment_between_an_id_and_its_beat_is_put_in_order() {
         let source = "## start\n\n<!-- @id a -->\n<!-- note -->\nOne.\n\nTwo.\n";
-        let placed = Doc::read(source);
+        let placed = Doc::read(source, &own());
         assert_eq!(placed.doc.blocks.len(), 4);
-        let merged = placed.doc.merge(source);
+        let merged = placed.doc.merge(source, &own());
+        assert_eq!(ast_of(&merged.text), ast_of(source));
+        assert_eq!(Doc::read(&merged.text, &own()).doc, placed.doc);
+    }
+
+    #[test]
+    fn the_option_that_is_taken_stays_the_same_one() {
+        let source = "## a\n\n@choice timeout=5s default=2\n- One ->\n- Two ->\n- Three ->\n";
+        let mut doc = Doc::read(source, &own()).doc;
+        let Block::Choice { options, .. } = &mut doc.blocks[1].kind else {
+            panic!("the menu");
+        };
+        options.swap(0, 1);
+        let first = "## a\n\n@choice timeout=5s default=1\n- Two ->\n- One ->\n- Three ->\n";
+        assert_eq!(doc.merge(source, &own()).text, first);
+        let Block::Choice { options, .. } = &mut doc.blocks[1].kind else {
+            panic!("the menu");
+        };
+        // Without it there is still one that can be taken.
+        options.remove(0);
+        let text = doc.merge(source, &own()).text;
         assert_eq!(
-            parse_scene("", &merged.text).ast,
-            parse_scene("", source).ast
+            text,
+            "## a\n\n@choice timeout=5s default=1\n- One ->\n- Three ->\n"
         );
-        assert_eq!(Doc::read(&merged.text).doc, placed.doc);
+    }
+
+    #[test]
+    fn a_directive_of_the_project_is_a_card() {
+        let source = "## a\n\n@enter who=rin\n";
+        let doc = Doc::read(source, &own()).doc;
+        assert!(
+            matches!(&doc.blocks[1].kind, Block::Card { source, .. } if source == "@enter who=rin")
+        );
+        // One that nobody knows is source.
+        let doc = Doc::read(source, &Shorthands::default()).doc;
+        assert!(matches!(&doc.blocks[1].kind, Block::Raw(_)));
     }
 
     #[test]
     fn an_open_if_stays_source() {
         let source = "## start\n\n@if a\nOne.\n";
-        let placed = Doc::read(source);
+        let placed = Doc::read(source, &own());
         assert!(matches!(&placed.doc.blocks[1].kind, Block::Raw(text) if text == "@if a\nOne."));
-        assert_eq!(placed.doc.merge(source).text, source);
+        assert_eq!(placed.doc.merge(source, &own()).text, source);
     }
 }

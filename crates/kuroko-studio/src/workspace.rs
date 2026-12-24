@@ -207,9 +207,12 @@ impl From<LoadError> for Broken {
 
 /// Whether the Studio keeps the content of the file `path`.
 fn is_text(path: &str) -> bool {
-    matches!(path, MANIFEST_FILE | "theme.json" | "ui/extensions.json")
-        || (path.starts_with("characters/") && path.ends_with(".yaml"))
+    matches!(
+        path,
+        MANIFEST_FILE | "theme.json" | "directives.yaml" | "ui/extensions.json"
+    ) || (path.starts_with("characters/") && path.ends_with(".yaml"))
         || (path.starts_with("world/") && path.ends_with(".md"))
+        || (path.starts_with("glossary/") && path.ends_with(".md"))
         || (path.starts_with("locales/") && path.ends_with(".json"))
         || (path.starts_with("scenes/") && path.ends_with(".scene.md"))
 }

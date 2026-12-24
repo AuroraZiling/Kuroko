@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use kuroko_project::{AssetKind, CheckReport, Dress, Project, Scene};
-use kuroko_script::ast::Slot;
+use kuroko_script::{Shorthand, Shorthands, ast::Slot};
 use serde::Serialize;
 
 use crate::{
@@ -77,16 +77,41 @@ pub const DIRECTIVES: &[(&str, &str, &str)] = &[
     ("hud", "@hud show", "Show or hide the HUD"),
     ("wait", "@wait 1s", "Pause for a moment"),
     ("set", "@set x = 1", "Change a variable"),
+    (
+        "random",
+        "@random x = 1..6",
+        "Roll a number into a variable",
+    ),
+    (
+        "local",
+        "@local x = 1",
+        "Keep a value until the called label returns",
+    ),
     ("choice", "", "Let the player choose"),
     ("if", "@if x", "Continue only when something holds"),
     ("elif", "@elif x", "Otherwise, when something else holds"),
     ("else", "@else", "Otherwise"),
     ("endif", "@endif", "End the condition"),
     ("jump", "@jump #x", "Continue at a label"),
-    ("call", "@call ui:X()", "Open one of the game's own screens"),
+    (
+        "call",
+        "@call ui:X()",
+        "Play a label and come back, or open one of the game's own screens",
+    ),
     ("ending", "@ending x", "End the story"),
-    ("return", "@return", "Go back to the title screen"),
+    (
+        "return",
+        "@return",
+        "Go back to the call, or to the title screen",
+    ),
 ];
+
+/// A directive of the project's own with everything it has to be given.
+pub fn example(name: &str, own: &Shorthand) -> String {
+    let needed = own.params.iter().filter(|(_, usual)| usual.is_none());
+    let needed = needed.map(|(param, _)| format!(" {param}=x"));
+    format!("@{name}{}", needed.collect::<String>())
+}
 
 /// What fits at `at` in `text`, the text of `file`. The editor narrows the
 /// list down by the word before the caret.
@@ -232,33 +257,75 @@ impl Finder<'_> {
             return self.directive(action.trim_start(), true);
         }
         let close = if self.after.starts_with('}') { "" } else { "}" };
+        if tag.strip_prefix("font=").is_some() {
+            let fonts = &self.project.theme.typography.fonts;
+            let fonts = fonts.keys().map(Item::new);
+            return fonts
+                .map(|item| {
+                    let text = format!("{}{close}", item.label);
+                    item.insert(text)
+                })
+                .collect();
+        }
+        if let Some(term) = tag.strip_prefix("term:") {
+            if term.contains('|') {
+                return Vec::new();
+            }
+            let entries = self.project.glossary.iter().map(|entry| {
+                Item::new(&entry.key)
+                    .detail(&entry.title)
+                    .insert(format!("{}|{}{close}", entry.key, entry.title))
+            });
+            return entries.collect();
+        }
         let tags = [
             ("w", "w", "wait for a click"),
             ("w=", "w=0.5", "pause for a moment"),
             ("speed", "speed=0.5", "until {/speed}"),
             ("size", "size=1.2", "until {/size}"),
             ("color", "color=#f59e0b", "until {/color}"),
+            ("b", "b", "bold until {/b}"),
+            ("i", "i", "slanted until {/i}"),
+            ("font", "font=", "a font of the theme until {/font}"),
             ("shake", "shake", "until {/shake}"),
             ("wave", "wave", "until {/wave}"),
             ("ruby", "ruby:text|reading", "a reading above the text"),
+            ("term", "term:", "words the glossary explains"),
             ("do", "do: @", "run a directive when the text gets here"),
         ];
         let tags = tags.map(|(label, text, detail)| {
-            // A directive still has to be written.
-            let close = if label == "do" { "" } else { close };
+            // The rest still has to be written.
+            let close = match label {
+                "do" | "font" | "term" => "",
+                _ => close,
+            };
             Item::new(label)
                 .detail(detail)
                 .insert(format!("{text}{close}"))
         });
-        let closing = ["speed", "size", "color", "shake", "wave"]
+        let written = |name: &str| {
+            let [plain, valued] = [format!("{{{name}}}"), format!("{{{name}=")];
+            before.contains(&plain) || before.contains(&valued)
+        };
+        let closing = ["speed", "size", "color", "font", "b", "i", "shake", "wave"]
             .into_iter()
-            .filter(|name| before.contains(&format!("{{{name}")))
+            .filter(|name| written(name))
             .map(|name| Item::new(format!("/{name}")).insert(format!("/{name}{close}")));
         tags.into_iter().chain(closing).collect()
     }
 
     fn directives(&self, prefix: &str, in_line: bool) -> Vec<Item> {
-        DIRECTIVES
+        let own = self.project.shorthands.iter().map(|(name, own)| {
+            let about = match own.description.is_empty() {
+                true => own.usage(name),
+                false => own.description.clone(),
+            };
+            let more = if own.params.is_empty() { "" } else { " " };
+            Item::new(format!("{prefix}{name}"))
+                .detail(about)
+                .insert(format!("{prefix}{name}{more}"))
+        });
+        let known = DIRECTIVES
             .iter()
             .filter(|(_, example, _)| {
                 let in_block = example.is_empty() || card::is_branch(example);
@@ -269,6 +336,27 @@ impl Finder<'_> {
                 Item::new(format!("{prefix}{name}"))
                     .detail(*about)
                     .insert(format!("{prefix}{name}{more}"))
+            });
+        own.chain(known).collect()
+    }
+
+    /// What is not given yet to a directive of the project's own.
+    fn params(&self, own: &Shorthand, arguments: &str) -> Vec<Item> {
+        if arguments.rsplit(' ').next().is_some_and(is_given) {
+            return Vec::new();
+        }
+        let given = |param: &str| {
+            let mut words = arguments.split(' ');
+            words.any(|word| word.split_once('=').is_some_and(|(name, _)| name == param))
+        };
+        let params = own.params.iter().filter(|(param, _)| !given(param));
+        params
+            .map(|(param, usual)| {
+                Item::new(param)
+                    .detail(usual.as_ref().map_or("needed".to_owned(), |usual| {
+                        format!("{usual}, unless it is given")
+                    }))
+                    .insert(format!("{param}="))
             })
             .collect()
     }
@@ -297,9 +385,27 @@ impl Finder<'_> {
             };
             return self.variables().into_iter().map(close).collect();
         }
+        if let Some(own) = self.project.shorthands.get(name) {
+            return self.params(own, arguments);
+        }
+        if name == "choice" {
+            return ["timeout", "default"]
+                .into_iter()
+                .filter(|option| !arguments.contains(&format!("{option}=")))
+                .filter(|_| !arguments.rsplit(' ').next().is_some_and(is_given))
+                .map(|option| {
+                    Item::new(option)
+                        .detail(match option {
+                            "timeout" => "how long the player has",
+                            _ => "the option taken when the time is over",
+                        })
+                        .insert(format!("{option}="))
+                })
+                .collect();
+        }
         let known = DIRECTIVES.iter().find(|(known, _, _)| *known == name);
         let Some(fields) = known
-            .and_then(|(_, example, _)| card::read(example).ok())
+            .and_then(|(_, example, _)| card::read(example, &Shorthands::default()).ok())
             .map(|card| card.fields)
         else {
             return Vec::new();
@@ -310,19 +416,21 @@ impl Finder<'_> {
             "set" if position == 1 => {
                 return ["=", "+=", "-=", "*="].map(Item::new).into();
             }
-            "set" if position > 1 => return self.expression(),
-            "if" | "elif" => return self.expression(),
+            "local" | "random" if position == 1 => return vec![Item::new("=")],
+            "local" if position == 0 => return Vec::new(),
+            "set" | "local" | "random" if position > 1 => return self.expression(),
+            "if" | "elif" | "return" => return self.expression(),
             "jump" => return self.labels(word),
             "call" => return self.call(arguments),
             _ => {}
         }
         if let Some((key, _)) = word.split_once('=') {
-            let field = fields.iter().find(|field| field.key == key);
+            let field = fields.iter().find(|field| *field.key == *key);
             return field.map_or_else(Vec::new, |field| self.values(&field.kind, arguments));
         }
         let places: Vec<_> = fields
             .iter()
-            .filter(|field| card::is_word(name, field.key))
+            .filter(|field| card::is_word(name, &field.key))
             .collect();
         if let Some(field) = places.get(position) {
             if let (FieldKind::Character, Some((character, _))) =
@@ -340,11 +448,11 @@ impl Finder<'_> {
         });
         options
             .filter_map(|field| {
-                let item = Item::new(field.key);
+                let item = Item::new(&*field.key);
                 match field.kind {
-                    FieldKind::Flag => Some(item.insert(field.key)),
+                    FieldKind::Flag => Some(item.insert(&*field.key)),
                     FieldKind::Text => None,
-                    _ if card::is_word(name, field.key) || field.key == "expression" => None,
+                    _ if card::is_word(name, &field.key) || field.key == "expression" => None,
                     _ => Some(item.insert(format!("{}=", field.key))),
                 }
             })
@@ -454,8 +562,23 @@ impl Finder<'_> {
 
     fn expression(&self) -> Vec<Item> {
         let mut items = self.variables();
+        items.extend(self.locals().into_iter().map(Item::new));
         items.extend(["true", "false"].map(Item::new));
         items
+    }
+
+    /// The values of a call that this scene names: those it sets, and those it
+    /// reads because a call gives them.
+    fn locals(&self) -> BTreeSet<String> {
+        let source = self.scene.map_or("", |scene| &scene.source);
+        let name = |rest: &str| {
+            let end = rest.find(|c: char| !(c.is_alphanumeric() || c == '_'));
+            let name = &rest[..end.unwrap_or(rest.len())];
+            (!name.is_empty()).then(|| format!("local.{name}"))
+        };
+        let set = source.split("@local ").skip(1);
+        let read = source.split("local.").skip(1);
+        set.chain(read).filter_map(name).collect()
     }
 
     /// The labels of this scene as `#label`, and the scenes.
@@ -488,7 +611,13 @@ impl Finder<'_> {
         if before.contains("->") {
             return self.variables();
         }
+        if before.contains('#') && !before.contains('(') {
+            return self.labels(before.trim_start());
+        }
         if let Some((target, arguments)) = before.split_once('(') {
+            if target.contains('#') {
+                return self.expression();
+            }
             let Some(spec) = calls.get(target.trim()) else {
                 return Vec::new();
             };
@@ -516,8 +645,14 @@ impl Finder<'_> {
                     .insert(format!("{label}(")),
             )
         });
-        targets.collect()
+        let labels = prefix.is_none().then(|| self.labels(before));
+        targets.chain(labels.into_iter().flatten()).collect()
     }
+}
+
+/// Whether `word` is a parameter whose value is being written.
+fn is_given(word: &str) -> bool {
+    word.contains('=')
 }
 
 #[cfg(test)]
@@ -540,6 +675,12 @@ mod tests {
                 "ui/extensions.json",
                 r#"{ "calls": { "ui:Name": { "kind": "ui", "module": "./Name.tsx", "args_schema": { "size": { "type": "int" } } } } }"#,
             )
+            .with(
+                "directives.yaml",
+                "beat:\n  description: The heart\n  params: { how: 0.5, who: }\n  do: [\"@fx {how}\"]\n",
+            )
+            .with("theme.json", r#"{ "typography": { "fonts": { "hand": "mono" } } }"#)
+            .with("glossary/mill.md", "# The old mill\n\nIt stands still.\n")
             .with("scenes/a.scene.md", SCENE)
             .with("scenes/b.scene.md", "## end\n")
             .with_asset("assets/bg/hill.png")
@@ -582,10 +723,33 @@ mod tests {
         assert_eq!(at("@jump "), ["#start", "#later", "a#", "b#"]);
         assert_eq!(at("@jump #"), ["start", "later"]);
         assert_eq!(at("@jump b#"), ["end"]);
-        assert_eq!(at("@call "), ["ui:Name("]);
+        assert_eq!(at("@call "), ["ui:Name(", "#start", "#later", "a#", "b#"]);
+        assert_eq!(at("@call #"), ["start", "later"]);
         assert_eq!(at("@call ui:"), ["Name("]);
         assert_eq!(at("@call ui:Name("), ["size="]);
         assert_eq!(at("@call ui:Name() -> "), ["rin.love"]);
+    }
+
+    #[test]
+    fn what_the_project_brings_itself() {
+        assert_eq!(at("@")[0], "beat ");
+        assert_eq!(at("@beat "), ["how=", "who="]);
+        assert_eq!(at("@beat how=1 "), ["who="]);
+        assert!(at("@beat how=").is_empty());
+        assert_eq!(at("**Rin**: Hi {font="), ["hand}"]);
+        assert_eq!(at("**Rin**: Hi {term:"), ["mill|The old mill}"]);
+        assert!(at("**Rin**: Hi {b}x{").contains(&"/b}".to_owned()));
+        assert!(!at("**Rin**: Hi {").contains(&"/b}".to_owned()));
+    }
+
+    #[test]
+    fn calls_and_chance() {
+        assert_eq!(at("@random "), ["rin.love"]);
+        assert_eq!(at("@random rin.love "), ["="]);
+        assert_eq!(at("@return "), ["rin.love", "true", "false"]);
+        assert_eq!(at("@choice "), ["timeout=", "default="]);
+        assert_eq!(at("@choice timeout=5s "), ["default="]);
+        assert!(at("@choice timeout=").is_empty());
     }
 
     #[test]

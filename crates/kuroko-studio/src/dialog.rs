@@ -64,6 +64,7 @@ fn known_as(kind: AssetKind) -> &'static str {
         AssetKind::Bg
         | AssetKind::Cg
         | AssetKind::Sprite
+        | AssetKind::Face
         | AssetKind::Prop
         | AssetKind::Mask
         | AssetKind::Ui => "Pictures",

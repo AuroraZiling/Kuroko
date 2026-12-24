@@ -18,7 +18,7 @@ const LIMIT: usize = 60;
 /// A place where the words are.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Hit {
-    /// `line`, `label`, `character` or `lore`.
+    /// `line`, `label`, `character`, `lore` or `glossary`.
     pub kind: String,
     /// The file.
     pub file: String,
@@ -274,6 +274,15 @@ fn passages(project: &Project) -> BTreeMap<String, Vec<Passage>> {
         };
         files.insert(page.file.clone(), vec![passage]);
     }
+    for entry in &project.glossary {
+        let passage = Passage {
+            kind: "glossary",
+            title: entry.title.clone(),
+            body: entry.text.clone(),
+            start: 0,
+        };
+        files.insert(entry.file.clone(), vec![passage]);
+    }
     files
 }
 
@@ -287,6 +296,7 @@ mod tests {
             .with("kuroko.json", r#"{ "schema_version": 1, "id": "a.b", "title": "T", "version": "1", "entry_scene": "a" }"#)
             .with("characters/rin.yaml", "id: rin\nname: Rin\nprofile: Sorts the mail.\n")
             .with("world/hill.md", "# Lantern Hill\n\n山の上の郵便局。 A 100% quiet place.\n")
+            .with("glossary/post.md", "# Night post\n\nLetters nobody sent.\n")
             .with("scenes/a.scene.md", format!("## start | Closing\n\n**rin**: {line}\n"));
         Project::load(&source).expect("a game").project
     }
@@ -307,6 +317,7 @@ mod tests {
         assert_eq!((hits[0].title.as_str(), hits[0].start), ("Rin", 20));
         assert_eq!(kinds(&index, "lantern"), ["lore", "line"]);
         assert_eq!(kinds(&index, "mail"), ["character"]);
+        assert_eq!(kinds(&index, "letters"), ["glossary"]);
         assert_eq!(kinds(&index, "closing"), ["label"]);
         // Two letters are a word in Japanese and Chinese.
         assert_eq!(kinds(&index, "郵便"), ["lore"]);

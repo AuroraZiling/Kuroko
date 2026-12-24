@@ -1869,6 +1869,7 @@ dependencies = [
  "anyhow",
  "clap",
  "image",
+ "kuroko-model",
  "kuroko-project",
  "kuroko-runtime",
  "kuroko-script",

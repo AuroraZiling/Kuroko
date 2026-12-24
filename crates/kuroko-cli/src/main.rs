@@ -11,6 +11,7 @@ mod freeze;
 mod graph;
 mod i18n;
 mod init;
+mod model;
 mod output;
 mod playtest;
 mod psd;
@@ -152,6 +153,19 @@ enum Command {
         /// The character's id; the one the file is named after without it
         #[arg(long, value_name = "ID")]
         character: Option<String>,
+    },
+    /// Say what is in the model of a character: its motions, its parameters and
+    /// what moves its mouth and its eyes
+    Model {
+        /// The character's id
+        character: String,
+        /// The game's folder
+        #[arg(default_value = ".")]
+        dir: PathBuf,
+        /// A model to take into the game for them first, with all that belongs
+        /// to it
+        #[arg(long, value_name = "FILE")]
+        from: Option<PathBuf>,
     },
     /// Count what there is to read, by scene, by character and by language
     Stats {
@@ -365,6 +379,11 @@ fn main() -> ExitCode {
             dir,
             character,
         } => psd::run(&output, &dir, character.as_deref(), &file),
+        Command::Model {
+            character,
+            dir,
+            from,
+        } => model::run(&output, &dir, &character, from.as_deref()),
         Command::Stats { dir } => stats::run(&output, &dir),
         Command::Export {
             dir,

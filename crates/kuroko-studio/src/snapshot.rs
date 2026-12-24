@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use kuroko_project::{
-    AssetKind, AssetUse, Character, Dress, Keyframes, LoreEntry, Manifest, Node, Project,
+    AssetKind, AssetUse, Character, Dress, Keyframes, LoreEntry, Manifest, Node, Offset, Project,
     ResolvedTheme, Theme, UnresolvedAsset,
 };
 use kuroko_script::{Diagnostic, Shorthand, Shorthands};
@@ -66,6 +66,7 @@ struct Card<'a> {
 #[derive(Serialize)]
 pub struct SpriteFiles {
     layers: Vec<String>,
+    offsets: Vec<Offset>,
     missing: Vec<String>,
     description: Option<String>,
 }
@@ -328,6 +329,7 @@ pub fn sprite(
     let sprite = project.sprite(id, expression, dress)?;
     Some(SpriteFiles {
         layers: sprite.layers,
+        offsets: sprite.offsets,
         missing: sprite.missing,
         description: sprite.description,
     })

@@ -2,19 +2,22 @@
 
 use std::path::{Path, PathBuf};
 
-use kuroko_project::{AssetKind, BeatAnchor, Dress, Keyframes, PRESETS, ProjectBundle, Theme};
+use kuroko_project::{
+    AssetKind, BeatAnchor, Dress, Keyframes, Layer, PRESETS, ProjectBundle, Theme,
+};
 use kuroko_runtime::{Game, KurokoSession, Player, RemoteCommand};
 use kuroko_script::Shorthands;
 use kuroko_stage_gpu::StageExtras;
 use kuroko_tools::{
     cache, change, import,
     init::{self, Template},
+    layers::{self, Look, Naming},
     live::Place,
     player::Target,
 };
 use kuroko_vm::StageSnapshot;
 use nsh_core::{JsonValue, prelude::*};
-use serde::{Serialize, de::DeserializeOwned};
+use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::json;
 use tokio::sync::mpsc;
 
@@ -441,6 +444,103 @@ impl StudioProject {
         self.sync().map(|_| ())
     }
 
+    /// Makes the layers of a PSD file those of a character: of a new one named
+    /// after the file without an `id`. What it did: `Drawn`.
+    pub fn import_psd(&mut self, id: Option<String>, from: String) -> Result<JsonValue, String> {
+        let (root, project) = (self.workspace.root(), self.workspace.project());
+        let drawn = layers::import_psd(root, project, id.as_deref(), Path::new(&from));
+        let drawn = drawn.map_err(chain)?;
+        self.sync()?;
+        Ok(json(&drawn))
+    }
+
+    /// Where the PSD file of a character is, when it is newer than the pictures
+    /// that were made from it.
+    pub fn newer_psd(&self, id: String) -> Option<String> {
+        let (root, project) = (self.workspace.root(), self.workspace.project());
+        let card = project.cast.get(&id)?;
+        let file = root.join(&card.psd.as_ref()?.file);
+        let changed = |file: &Path| std::fs::metadata(file)?.modified();
+        let drawn = changed(&root.join(format!("characters/{id}.yaml"))).ok()?;
+        let newer = changed(&file).ok()? > drawn;
+        newer.then(|| file.to_string_lossy().into_owned())
+    }
+
+    /// Has an expression drawn with the layers of the card.
+    pub fn stack_expression(&mut self, id: String, expression: String) -> Result<(), String> {
+        let file = format!("characters/{id}.yaml");
+        let path = ["expressions".to_owned(), expression];
+        self.write(file, &path, Some(&JsonValue::Null), change::character)
+    }
+
+    /// Copies pictures in as layers over the others.
+    pub fn add_layers(&mut self, id: String, from: Vec<String>) -> Result<(), String> {
+        let (root, project) = (self.workspace.root(), self.workspace.project());
+        let from: Vec<_> = from.iter().map(Path::new).collect();
+        let added = layers::add(root, project, &id, &from).map_err(chain)?;
+        let mut layers = self.layers_of(&id)?;
+        layers.extend(added);
+        self.set_character(id, vec!["layers".to_owned()], json!(layers))?;
+        self.sync().map(|_| ())
+    }
+
+    /// Makes a file the picture of a layer as somebody looks now, the lowest
+    /// layer being 0.
+    pub fn replace_layer(
+        &mut self,
+        id: String,
+        layer: usize,
+        look: JsonValue,
+        from: String,
+    ) -> Result<(), String> {
+        let layers = self.layers_of(&id)?;
+        let layer = layers.get(layer).ok_or("there is no such layer")?;
+        let look = Seen::of(look)?;
+        let (root, project) = (self.workspace.root(), self.workspace.project());
+        layers::replace(root, project, &id, layer, look.look(), Path::new(&from)).map_err(chain)?;
+        self.sync().map(|_| ())
+    }
+
+    /// Gives a layer a picture for each `expression`, `outfit` or `pose`, as
+    /// many of those as `by` has, or one for all.
+    pub fn vary_layer(
+        &mut self,
+        id: String,
+        layer: usize,
+        look: JsonValue,
+        by: Vec<String>,
+    ) -> Result<(), String> {
+        let mut layers = self.layers_of(&id)?;
+        let place = layers.get_mut(layer).ok_or("there is no such layer")?;
+        let by: Vec<_> = by.iter().filter_map(|by| Naming::of(by)).collect();
+        let look = Seen::of(look)?;
+        let (root, project) = (self.workspace.root(), self.workspace.project());
+        *place = layers::vary(root, project, &id, place, &by, look.look()).map_err(chain)?;
+        self.set_character(id, vec!["layers".to_owned()], json!(layers))?;
+        self.sync().map(|_| ())
+    }
+
+    /// Gives an `expression`, an `outfit` or a `pose` another name, in the card
+    /// and in the names of its files.
+    pub fn rename_look(
+        &mut self,
+        id: String,
+        what: String,
+        from: String,
+        to: String,
+    ) -> Result<(), String> {
+        let what = Naming::of(&what).ok_or_else(|| format!("`{what}` has no names"))?;
+        let (root, project) = (self.workspace.root(), self.workspace.project());
+        layers::rename(root, project, &id, what, &from, &to).map_err(chain)?;
+        self.sync().map(|_| ())
+    }
+
+    fn layers_of(&self, id: &str) -> Result<Vec<Layer>, String> {
+        let card = self.workspace.project().cast.get(id);
+        let card = card.ok_or_else(|| format!("the game has no character `{id}`"))?;
+        Ok(card.layers.clone())
+    }
+
     /// What an expression of a character is drawn with in this outfit and this
     /// pose: `{ layers, missing, description }`, or `null` without one.
     pub fn sprite(
@@ -813,12 +913,47 @@ impl StudioProject {
         value: &JsonValue,
         change: Change,
     ) -> Result<(), String> {
+        self.write(file, path, (!value.is_null()).then_some(value), change)
+    }
+
+    fn write(
+        &mut self,
+        file: String,
+        path: &[String],
+        value: Option<&JsonValue>,
+        change: Change,
+    ) -> Result<(), String> {
         let text = self.workspace.text(&file);
         let text = text.ok_or_else(|| format!("the game has no file `{file}`"))?;
         let path: Vec<_> = path.iter().map(String::as_str).collect();
-        let text = change(text, &path, (!value.is_null()).then_some(value))?;
+        let text = change(text, &path, value)?;
         self.stale = true;
         self.workspace.put(&file, &text).map_err(message)
+    }
+}
+
+/// How somebody is looked at: an expression, and an outfit and a pose where they
+/// have any.
+#[derive(Deserialize)]
+struct Seen {
+    expression: String,
+    outfit: Option<String>,
+    pose: Option<String>,
+}
+
+impl Seen {
+    fn of(value: JsonValue) -> Result<Self, String> {
+        parse(value)
+    }
+
+    fn look(&self) -> Look<'_> {
+        Look {
+            expression: &self.expression,
+            dress: Dress {
+                outfit: self.outfit.as_deref(),
+                pose: self.pose.as_deref(),
+            },
+        }
     }
 }
 

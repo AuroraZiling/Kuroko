@@ -38,8 +38,8 @@ pub use crate::{
     graph::{Edge, EdgeKind, EndingRef, Node, NodeId, Scenery, StoryGraph},
     lore::LoreEntry,
     manifest::{
-        AudioSettings, FitMode, Locales, Manifest, PERSISTENT_PREFIX, SCHEMA_VERSION,
-        StageSettings, VariableDecl,
+        AudioSettings, CgGroup, FitMode, GallerySettings, Locales, Manifest, MusicInfo,
+        PERSISTENT_PREFIX, SCHEMA_VERSION, StageSettings, TITLE_KEY, VariableDecl,
     },
     project::{
         EFFECT_UNIFORMS, LoadError, LoadedProject, MANIFEST_FILE, Project, Scene, THEME_FILE,

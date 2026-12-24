@@ -18,7 +18,7 @@ use crate::{
     assets::{AssetKind, AssetUse, UnresolvedAsset},
     character::Character,
     graph::StoryGraph,
-    manifest::{PERSISTENT_PREFIX, is_picture},
+    manifest::{PERSISTENT_PREFIX, TITLE_KEY, is_picture},
     project::{LoadedProject, Project, Scene},
     translation::check_translations,
 };
@@ -55,6 +55,7 @@ pub fn check(loaded: &LoadedProject) -> CheckReport {
         unresolved: BTreeMap::new(),
         beat_ids: BTreeMap::new(),
         variables: BTreeMap::new(),
+        used: BTreeMap::new(),
     };
     checker.entry(&graph);
     checker.hud();
@@ -66,6 +67,7 @@ pub fn check(loaded: &LoadedProject) -> CheckReport {
             checker.blocks(scene, &label.body);
         }
     }
+    checker.extras();
     checker.flow(&graph);
     checker.translations();
     let Checker {
@@ -152,6 +154,8 @@ struct Checker<'a> {
     /// Frozen ids and where they were first seen.
     beat_ids: BTreeMap<String, (String, u32)>,
     variables: BTreeMap<String, Vec<AssetUse>>,
+    /// The keys of the pictures and the music that scripts use.
+    used: BTreeMap<AssetKind, BTreeSet<String>>,
 }
 
 impl Checker<'_> {
@@ -207,6 +211,30 @@ impl Checker<'_> {
                 },
             };
             self.diagnostics.push(problem);
+        }
+    }
+
+    /// The pictures and the music that `kuroko.json` speaks of and no script
+    /// uses.
+    fn extras(&mut self) {
+        let manifest = &self.project.manifest;
+        let file = &self.project.data.manifest;
+        let cgs = manifest.gallery.groups.iter().flat_map(|group| &group.cgs);
+        let cgs = cgs.map(|key| (AssetKind::Cg, "shows the picture", key));
+        let music = manifest.music.keys();
+        let music = music.map(|key| (AssetKind::Bgm, "plays the music", key));
+        for (kind, uses, key) in cgs.chain(music) {
+            let title = kind == AssetKind::Bgm && key == TITLE_KEY;
+            let known = self.used.get(&kind);
+            if known.is_some_and(|known| known.contains(key)) || title {
+                continue;
+            }
+            let message = format!("no script {uses} `{key}`");
+            let mut diagnostic = file.at_key(Code::UnknownReference, key, message);
+            let known = known.into_iter().flatten().map(String::as_str);
+            let meant = did_you_mean(key, known);
+            diagnostic.help = meant.map(|known| format!("did you mean `{known}`?"));
+            self.diagnostics.push(diagnostic);
         }
     }
 
@@ -762,10 +790,17 @@ impl Checker<'_> {
         span: Span,
     ) {
         self.name(scene, key, span);
+        let choices = match name_vars(key).next() {
+            Some(_) => self.project.asset_choices(kind, key),
+            None => vec![key.to_owned()],
+        };
         let found = match name_vars(key).next() {
-            Some(_) => !self.project.asset_choices(kind, key).is_empty(),
+            Some(_) => !choices.is_empty(),
             None => self.project.asset(kind, key).is_some(),
         };
+        if matches!(kind, AssetKind::Cg | AssetKind::Bgm) {
+            self.used.entry(kind).or_default().extend(choices);
+        }
         if !found {
             let expected = vec![Project::expected_path(kind, key)];
             self.missing_asset(kind, key, description, expected, use_at(scene, span));

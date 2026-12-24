@@ -38,7 +38,8 @@ pub struct Translation {
     /// The texts of the game.
     #[serde(default)]
     pub names: Words,
-    /// Titles: of the game, its scenes, their labels and the endings.
+    /// Titles: of the game, its scenes, their labels, the endings, the music
+    /// and the groups of the gallery.
     #[serde(default)]
     pub titles: Words,
     /// The labels of the HUD.
@@ -299,6 +300,15 @@ impl<'a> Texts<'a> {
             hints: BTreeSet::new(),
             beats: Vec::new(),
         };
+        let manifest = &project.manifest;
+        let groups = manifest.gallery.groups.iter();
+        texts
+            .titles
+            .extend(groups.filter_map(|group| group.title.as_deref()));
+        let music = manifest.music.values();
+        texts
+            .titles
+            .extend(music.filter_map(|piece| piece.title.as_deref()));
         if project.theme.hud.enabled {
             let labels = project.theme.hud.items.iter();
             texts.hud.extend(labels.map(|item| item.label.as_str()));

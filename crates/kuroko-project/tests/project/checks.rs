@@ -403,6 +403,58 @@ fn a_game_has_an_icon() {
 }
 
 #[test]
+fn the_gallery_and_the_music_room_speak_of_what_there_is() {
+    let game = |extra: &str| {
+        let manifest = crate::MANIFEST.replace(
+            "\"persistent_variables\"",
+            &format!("{extra},\n  \"persistent_variables\""),
+        );
+        source("## start\n@bgm theme\n@cg kiss_1 \"A\"\n@cg kiss_2 \"B\"\n@ending done\n")
+            .with("kuroko.json", manifest)
+            .with_asset("assets/audio/bgm/theme.ogg")
+            .with_asset("assets/audio/bgm/title.ogg")
+            .with_asset("assets/cg/kiss_1.png")
+            .with_asset("assets/cg/kiss_2.png")
+    };
+    let whole = r#""gallery": { "groups": [{ "title": "A kiss", "cgs": ["kiss_1", "kiss_2"] }] },
+  "music": { "theme": { "title": "Main theme", "composer": "A", "order": 1 }, "title": { "hidden": true } }"#;
+    assert_eq!(findings(&game(whole)), [""; 0]);
+
+    let wrong = r#""gallery": { "groups": [{ "cgs": ["kiss_1", "kiss_3"] }] }"#;
+    let report = crate::report(&game(wrong));
+    let found: Vec<_> = report.diagnostics.iter().map(crate::line).collect();
+    assert_only(&found, "KRK-");
+    assert!(
+        found[0].contains("kuroko.json")
+            && found[0].contains("no script shows the picture `kiss_3`")
+    );
+    assert!(
+        report.diagnostics[0]
+            .help
+            .as_deref()
+            .unwrap()
+            .contains("did you mean")
+    );
+    for (extra, expected) in [
+        (
+            r#""music": { "thene": {} }"#,
+            "no script plays the music `thene`",
+        ),
+        (
+            r#""gallery": { "groups": [{ "cgs": [] }] }"#,
+            "at least one picture",
+        ),
+        (
+            r#""gallery": { "groups": [{ "cgs": ["kiss_1"] }, { "cgs": ["kiss_1"] }] }"#,
+            "the picture `kiss_1` is in the gallery twice",
+        ),
+    ] {
+        let found = findings(&game(extra));
+        assert!(found.len() == 1 && found[0].contains(expected), "{found:?}");
+    }
+}
+
+#[test]
 fn w001_effects() {
     let source =
         source("## start\n@fx rain\n@fx ripple\n@fx vignete\n@fx rippel clear\n@ending done\n")

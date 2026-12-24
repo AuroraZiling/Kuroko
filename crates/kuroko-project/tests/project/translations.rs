@@ -65,6 +65,20 @@ fn findings(loaded: &LoadedProject) -> Vec<String> {
 }
 
 #[test]
+fn the_gallery_and_the_music_have_titles() {
+    let manifest = crate::MANIFEST.replace(
+        "\"persistent_variables\"",
+        r#""gallery": { "groups": [{ "title": "A kiss", "cgs": ["kiss"] }] },
+  "music": { "theme": { "title": "Main theme", "composer": "Someone" } },
+  "persistent_variables""#,
+    );
+    let game = crate::source("## start\nHi.\n@ending done\n").with("kuroko.json", manifest);
+    let extracted = crate::load(&game).project.extract("ja");
+    let titles: Vec<_> = extracted.titles.keys().map(String::as_str).collect();
+    assert_eq!(titles, ["A kiss", "Main theme", "Test"]);
+}
+
+#[test]
 fn everything_players_read_is_extracted_in_order() {
     let loaded = load(SCENE, None);
     let extracted = loaded.project.extract("ja");

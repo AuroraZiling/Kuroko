@@ -1,6 +1,6 @@
 //! `kuroko.json`.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use kuroko_script::{Code, Diagnostic, Value, ValueType, expr::ExprKind};
 use serde::{Deserialize, Serialize};
@@ -11,6 +11,8 @@ use crate::{assets::AssetKind, data::DataFile};
 pub const SCHEMA_VERSION: u32 = 1;
 /// What scripts write before a persistent variable's name.
 pub const PERSISTENT_PREFIX: &str = "persistent.";
+/// The key of the background and the music of the title screen.
+pub const TITLE_KEY: &str = "title";
 
 /// The project manifest.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -50,6 +52,56 @@ pub struct Manifest {
     /// Languages.
     #[serde(default)]
     pub locales: Locales,
+    /// How the gallery shows its pictures.
+    #[serde(default, skip_serializing_if = "GallerySettings::is_empty")]
+    pub gallery: GallerySettings,
+    /// What the music room says about the music, by the keys scripts use.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub music: BTreeMap<String, MusicInfo>,
+}
+
+/// How the gallery shows its pictures.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct GallerySettings {
+    /// Pictures that belong together. One that is in no group stands alone.
+    pub groups: Vec<CgGroup>,
+}
+
+impl GallerySettings {
+    fn is_empty(&self) -> bool {
+        self.groups.is_empty()
+    }
+}
+
+/// Pictures that share a place in the gallery, such as the variants of one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CgGroup {
+    /// What the gallery calls them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// The keys `@cg` uses, in the order they are looked at.
+    pub cgs: Vec<String>,
+}
+
+/// What the music room says about a piece of music.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct MusicInfo {
+    /// Its title; the key without one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// Who made it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub composer: Option<String>,
+    /// Its place in the list: smaller numbers come first, and pieces without
+    /// one after them, in the order of the scripts.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub order: Option<i32>,
+    /// Whether the music room leaves it out.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub hidden: bool,
 }
 
 /// Whether `file` is where the game's pictures are, and one by its name.
@@ -217,6 +269,19 @@ impl Manifest {
         if !(-60.0..=0.0).contains(&self.audio.voice_ducking_db) {
             let message = "`voice_ducking_db` is between -60 and 0".to_owned();
             report(Code::Syntax, "voice_ducking_db", message);
+        }
+        let mut grouped = BTreeSet::new();
+        for group in &self.gallery.groups {
+            if group.cgs.is_empty() {
+                let message = "a group of the gallery has at least one picture".to_owned();
+                report(Code::Syntax, "gallery", message);
+            }
+            for key in &group.cgs {
+                if !grouped.insert(key) {
+                    let message = format!("the picture `{key}` is in the gallery twice");
+                    report(Code::Syntax, key, message);
+                }
+            }
         }
         for (name, declared) in self
             .variables

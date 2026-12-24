@@ -61,6 +61,11 @@ pub struct Character {
     /// The face beside what they say; none is shown without it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub face: Option<FaceSource>,
+    /// Where a bubble points to on the sprite, from 0 at its left and top to 1:
+    /// their mouth. The middle of the `face` without it, or else about where a
+    /// face is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bubble_anchor: Option<(f64, f64)>,
     /// Whether every line of theirs is to have a voice: where the game finds
     /// voices by itself, the ones still to be recorded are then told.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
@@ -180,6 +185,16 @@ impl Character {
         self.picture(path, dress).replace(EXPRESSION, expression)
     }
 
+    /// Where a bubble with what they say points to on their sprite.
+    pub fn bubble_point(&self) -> (f64, f64) {
+        match (&self.bubble_anchor, &self.face) {
+            (Some(point), _) => *point,
+            // A little under the middle of a face is the mouth.
+            (None, Some(FaceSource::Cut(cut))) => (cut.x, (cut.y + cut.size * 0.2).min(1.0)),
+            (None, _) => (0.5, 0.16),
+        }
+    }
+
     /// Reads the card in `text`, the content of `file`.
     pub fn parse(file: &str, text: &str) -> Result<Self, Diagnostic> {
         DataFile::new(file, text.to_owned()).yaml()
@@ -229,6 +244,14 @@ impl Character {
             report(
                 "anchor",
                 "`anchor` is normalized: both values are between 0 and 1".to_owned(),
+            );
+        }
+        if let Some((x, y)) = self.bubble_anchor
+            && (!(0.0..=1.0).contains(&x) || !(0.0..=1.0).contains(&y))
+        {
+            report(
+                "bubble_anchor",
+                "`bubble_anchor` is normalized: both values are between 0 and 1".to_owned(),
             );
         }
         for (what, names) in [("outfit", &self.outfits), ("pose", &self.poses)] {

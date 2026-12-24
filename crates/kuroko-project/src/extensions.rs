@@ -18,7 +18,7 @@ pub struct UiPart {
 }
 
 /// Every part of the player a game may bring itself.
-pub const UI_PARTS: [UiPart; 5] = [
+pub const UI_PARTS: [UiPart; 7] = [
     UiPart {
         name: "title",
         file: "ui/TitleScreen.tsx",
@@ -26,6 +26,14 @@ pub const UI_PARTS: [UiPart; 5] = [
     UiPart {
         name: "dialogue",
         file: "ui/DialogueBox.tsx",
+    },
+    UiPart {
+        name: "bubble",
+        file: "ui/SpeechBubble.tsx",
+    },
+    UiPart {
+        name: "chat",
+        file: "ui/ChatScreen.tsx",
     },
     UiPart {
         name: "choices",

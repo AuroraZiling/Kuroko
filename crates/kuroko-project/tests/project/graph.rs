@@ -12,6 +12,7 @@ fn edges(graph: &StoryGraph) -> Vec<String> {
         EdgeKind::Jump => "jump",
         EdgeKind::Choice => "choice",
         EdgeKind::Fallthrough => "next",
+        EdgeKind::Call => "call",
     };
     let edge =
         |e: &kuroko_project::Edge| format!("{} {} {}", e.from.label, kind(e.kind), e.to.label);

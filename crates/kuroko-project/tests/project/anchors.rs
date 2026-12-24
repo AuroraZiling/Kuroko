@@ -1,7 +1,7 @@
 use std::collections::BTreeSet;
 
 use kuroko_project::{BeatAnchor, BeatKind, MatchLevel, Project, freeze_ids};
-use kuroko_script::parse_scene;
+use kuroko_script::{Shorthands, parse_scene};
 
 use crate::{load, source};
 
@@ -63,7 +63,7 @@ fn punctuation_tags_and_case_do_not_change_the_text() {
 
 #[test]
 fn frozen_ids_survive_everything() {
-    let frozen = freeze_ids("main", SCENE, &BTreeSet::new()).source;
+    let frozen = freeze_ids("main", SCENE, &BTreeSet::new(), &Shorthands::default()).source;
     let anchor = anchor(&frozen, 2);
     assert_eq!(anchor.beat_id.as_deref(), Some("main_003"));
     let edited = frozen
@@ -124,7 +124,12 @@ fn a_cursor_finds_its_beat() {
 #[test]
 fn freezing_adds_only_id_lines() {
     let source = "## start\r\n  @if met\r\n  A.\r\n  @endif\r\n<!-- @id main_007 -->\r\nB.\r\n\r\n@choice\r\n- x -> @jump #start\r\n";
-    let frozen = freeze_ids("main", source, &BTreeSet::from(["main_009".to_owned()]));
+    let frozen = freeze_ids(
+        "main",
+        source,
+        &BTreeSet::from(["main_009".to_owned()]),
+        &Shorthands::default(),
+    );
     assert_eq!(frozen.added, ["main_010", "main_011"]);
     let kept: String = frozen
         .source
@@ -134,6 +139,11 @@ fn freezing_adds_only_id_lines() {
     assert_eq!(kept, source);
     assert!(frozen.source.contains("  <!-- @id main_010 -->\r\n  A."));
     assert_eq!(parse_scene("", &frozen.source).diagnostics, []);
-    let again = freeze_ids("main", &frozen.source, &BTreeSet::new());
+    let again = freeze_ids(
+        "main",
+        &frozen.source,
+        &BTreeSet::new(),
+        &Shorthands::default(),
+    );
     assert_eq!((again.added.len(), again.source), (0, frozen.source));
 }

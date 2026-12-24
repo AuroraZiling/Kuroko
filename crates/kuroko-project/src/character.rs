@@ -58,6 +58,36 @@ pub struct Character {
     /// The expressions, by key.
     #[serde(default)]
     pub expressions: BTreeMap<String, ExpressionSource>,
+    /// The face beside what they say; none is shown without it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub face: Option<FaceSource>,
+    /// Whether every line of theirs is to have a voice: where the game finds
+    /// voices by itself, the ones still to be recorded are then told.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub voiced: bool,
+}
+
+/// What the face beside the text is made of.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(untagged)]
+pub enum FaceSource {
+    /// Pictures of their own: a path with `{expression}`, `{outfit}` and
+    /// `{pose}` in it where they differ by those.
+    Picture(String),
+    /// A square of the sprite.
+    Cut(FaceCut),
+}
+
+/// A square of a sprite.
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FaceCut {
+    /// The middle of the face, from 0 at the picture's left to 1 at its right.
+    pub x: f64,
+    /// The middle of the face, from 0 at the picture's top to 1 at its foot.
+    pub y: f64,
+    /// How high the square is, as a part of the picture's height.
+    pub size: f64,
 }
 
 fn default_color() -> String {
@@ -115,6 +145,8 @@ pub struct Dress<'a> {
 const OUTFIT: &str = "{outfit}";
 /// What stands for the pose in the path of a picture.
 const POSE: &str = "{pose}";
+/// What stands for the expression in the path of a face.
+const EXPRESSION: &str = "{expression}";
 
 impl Character {
     /// `dress`, with what the card has first where it says nothing.
@@ -141,6 +173,11 @@ impl Character {
         let dress = self.dressed(dress);
         path.replace(OUTFIT, dress.outfit.unwrap_or_default())
             .replace(POSE, dress.pose.unwrap_or_default())
+    }
+
+    /// The file a face at `path` is with this expression, in this dress.
+    pub(crate) fn face_picture(&self, path: &str, expression: &str, dress: Dress<'_>) -> String {
+        self.picture(path, dress).replace(EXPRESSION, expression)
     }
 
     /// Reads the card in `text`, the content of `file`.
@@ -204,22 +241,34 @@ impl Character {
                 }
             }
         }
+        match &self.face {
+            Some(FaceSource::Cut(cut)) => {
+                let on_picture = (0.0..=1.0).contains(&cut.x) && (0.0..=1.0).contains(&cut.y);
+                if !on_picture || !(0.01..=1.0).contains(&cut.size) {
+                    let message = "the middle of a `face` is between 0 and 1 of the picture, \
+                                   and so is its `size`";
+                    report("face", message.to_owned());
+                }
+            }
+            Some(FaceSource::Picture(path)) => {
+                let rest = path.replace(EXPRESSION, "");
+                if let Some(problem) = self.wrong_path(&rest) {
+                    report(
+                        "face",
+                        problem.replace("`{pose}`", "`{pose}`, `{expression}`"),
+                    );
+                }
+            }
+            None => {}
+        }
         for (key, expression) in &self.expressions {
             if !is_id(key) {
                 report(key, format!("`{key}` is not a valid expression key"));
             }
             for path in expression.paths() {
-                let rest = path.replace(OUTFIT, "").replace(POSE, "");
-                let problem = if path.contains(OUTFIT) && self.outfits.is_empty() {
-                    "`{outfit}` needs a list of `outfits`"
-                } else if path.contains(POSE) && self.poses.is_empty() {
-                    "`{pose}` needs a list of `poses`"
-                } else if rest.contains(['{', '}']) {
-                    "the path of a picture can have `{outfit}` and `{pose}`"
-                } else {
-                    continue;
-                };
-                report(path, problem.to_owned());
+                if let Some(problem) = self.wrong_path(path) {
+                    report(path, problem.to_owned());
+                }
             }
             if matches!(expression, ExpressionSource::Layers { layers } if layers.is_empty()) {
                 report(key, format!("`{key}` has no layers"));
@@ -228,7 +277,24 @@ impl Character {
     }
 }
 
-fn is_id(name: &str) -> bool {
+impl Character {
+    /// What is wrong with what stands for something else in the path of a
+    /// picture.
+    fn wrong_path(&self, path: &str) -> Option<&'static str> {
+        let rest = path.replace(OUTFIT, "").replace(POSE, "");
+        if path.contains(OUTFIT) && self.outfits.is_empty() {
+            Some("`{outfit}` needs a list of `outfits`")
+        } else if path.contains(POSE) && self.poses.is_empty() {
+            Some("`{pose}` needs a list of `poses`")
+        } else if rest.contains(['{', '}']) {
+            Some("the path of a picture can have `{outfit}` and `{pose}`")
+        } else {
+            None
+        }
+    }
+}
+
+pub(crate) fn is_id(name: &str) -> bool {
     !name.is_empty()
         && name
             .chars()

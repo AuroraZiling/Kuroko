@@ -2,7 +2,8 @@
 //!
 //! A project is a plain directory: `kuroko.json`, `theme.json`,
 //! `characters/*.yaml`, `scenes/*.scene.md`, `world/*.md`,
-//! `ui/extensions.json`, `locales/*.json` and `assets/`. This crate loads one from any
+//! `glossary/*.md`, `directives.yaml`, `ui/extensions.json`, `locales/*.json` and
+//! `assets/`. This crate loads one from any
 //! [`ProjectSource`] (a directory, memory, or an exported [`ProjectBundle`]),
 //! validates it into stable `KRK-*` diagnostics, and answers the questions
 //! every tool shares: which character a name means, which file an asset key
@@ -17,9 +18,12 @@ mod bundle;
 mod character;
 mod check;
 mod data;
+mod directives;
 mod extensions;
 mod freeze;
+mod glossary;
 mod graph;
+mod locals;
 mod lore;
 mod manifest;
 mod project;
@@ -29,18 +33,20 @@ mod theme;
 mod translation;
 
 pub use crate::{
-    assets::{AssetKind, AssetUse, Sprite, UnresolvedAsset},
+    assets::{AssetKind, AssetUse, Face, Sprite, UnresolvedAsset},
     beats::{AnchorMatch, BeatAnchor, BeatInfo, BeatKind, LabelBeats, MatchLevel},
     bundle::{BUNDLE_FORMAT, ProjectBundle},
-    character::{Cast, Character, Dress, ExpressionSource, Facing},
+    character::{Cast, Character, Dress, ExpressionSource, FaceCut, FaceSource, Facing},
     check::{CheckReport, check},
+    directives::DIRECTIVES_FILE,
     extensions::{ArgSpec, CallKind, CallSpec, Extensions, ReturnSpec, UI_PARTS, UiPart},
     freeze::{FrozenScene, freeze_ids},
+    glossary::GlossaryEntry,
     graph::{Edge, EdgeKind, EndingRef, Node, NodeId, Scenery, StoryGraph},
     lore::LoreEntry,
     manifest::{
-        AudioSettings, CgGroup, FitMode, GallerySettings, Locales, Manifest, MusicInfo,
-        PERSISTENT_PREFIX, SCHEMA_VERSION, StageSettings, TITLE_KEY, VariableDecl,
+        AudioSettings, CgGroup, FitMode, GallerySettings, LOCAL_PREFIX, Locales, Manifest,
+        MusicInfo, PERSISTENT_PREFIX, SCHEMA_VERSION, StageSettings, TITLE_KEY, VariableDecl,
     },
     project::{
         EFFECT_UNIFORMS, LoadError, LoadedProject, MANIFEST_FILE, Project, Scene, THEME_FILE,
@@ -48,12 +54,12 @@ pub use crate::{
     shipping::{ExportSettings, UpdateSettings},
     source::{MemorySource, ProjectSource, SourceError},
     theme::{
-        BoxImage, Boxes, DialogueLayout, DialoguePosition, Hud, HudItem, HudPosition, MenuColors,
-        PRESETS, ResolvedTheme, Sounds, TextGlow, TextOutline, TextShadow, Theme, ThemeTokens,
-        Typography,
+        BoxImage, Boxes, DialogueLayout, DialoguePosition, FaceLayout, FaceSide, Hud, HudItem,
+        HudPosition, MenuColors, PRESETS, ResolvedTheme, Sounds, TextGlow, TextOutline, TextShadow,
+        Theme, ThemeTokens, Typography,
     },
     translation::{
-        BeatText, OptionText, Progress, TRANSLATION_VERSION, Translation, Unused, Words,
+        BeatText, EntryText, OptionText, Progress, TRANSLATION_VERSION, Translation, Unused, Words,
         is_language, language_name, translation_file,
     },
 };

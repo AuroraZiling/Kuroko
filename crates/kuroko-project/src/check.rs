@@ -3,13 +3,13 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use kuroko_script::{
-    Code, Diagnostic, Expr, Span, ValueType,
+    Code, Diagnostic, Expr, Span, Value, ValueType,
     ast::{
         Action, AssignOp, Block, BlockKind, CallDirective, Dialogue, Directive, EFFECTS, Inline,
-        InlineKind,
+        InlineKind, JumpTarget, LabelCall,
     },
     diagnostic::did_you_mean,
-    expr::{BinaryOp, ExprError, infer_type},
+    expr::{BinaryOp, ExprError, evaluate, infer_type},
     name_fits, name_vars,
 };
 use serde::Serialize;
@@ -17,11 +17,13 @@ use serde::Serialize;
 use crate::{
     assets::{AssetKind, AssetUse, UnresolvedAsset},
     character::Character,
-    graph::StoryGraph,
-    manifest::{PERSISTENT_PREFIX, TITLE_KEY, is_picture},
+    glossary::each,
+    graph::{NodeId, StoryGraph},
+    locals::{Env, Gives, Locals, Step},
+    manifest::{LOCAL_PREFIX, PERSISTENT_PREFIX, TITLE_KEY, is_picture},
     project::{LoadedProject, Project, Scene},
     shipping::matches as fits,
-    translation::check_translations,
+    translation::{Texts, check_translations},
 };
 
 /// Everything known about the state of a project.
@@ -54,8 +56,12 @@ impl CheckReport {
 pub fn check(loaded: &LoadedProject) -> CheckReport {
     let project = &loaded.project;
     let graph = StoryGraph::new(project);
+    let locals = Locals::new(project);
     let mut checker = Checker {
         project,
+        graph: &graph,
+        locals: &locals,
+        env: Env::default(),
         diagnostics: loaded.diagnostics.clone(),
         unresolved: BTreeMap::new(),
         beat_ids: BTreeMap::new(),
@@ -68,11 +74,15 @@ pub fn check(loaded: &LoadedProject) -> CheckReport {
     checker.look();
     checker.cards();
     checker.modules();
+    checker.glossary();
     for scene in project.scenes() {
         for label in &scene.ast.labels {
-            checker.blocks(scene, &label.body);
+            let mut env = locals.entry(&scene.id, &label.id);
+            let mut see = |step: Step<'_>, env: &Env| checker.step(scene, step, env);
+            locals.walk(project, scene, &label.body, &mut env, &mut see);
         }
     }
+    checker.voices();
     checker.extras();
     checker.flow(&graph);
     checker.translations();
@@ -157,6 +167,10 @@ fn missing(project: &Project, asset: &UnresolvedAsset) -> Diagnostic {
 
 struct Checker<'a> {
     project: &'a Project,
+    graph: &'a StoryGraph,
+    locals: &'a Locals,
+    /// The local values there are where it is looking.
+    env: Env,
     diagnostics: Vec<Diagnostic>,
     unresolved: BTreeMap<(AssetKind, String), UnresolvedAsset>,
     /// Frozen ids and where they were first seen.
@@ -311,6 +325,108 @@ impl Checker<'_> {
         }
     }
 
+    /// What is wrong with the entries of the glossary.
+    fn glossary(&mut self) {
+        let project = self.project;
+        for entry in &project.glossary {
+            let file = &project.data.glossary[&entry.key];
+            if entry.text.is_empty() {
+                let message = format!("the entry `{}` says nothing yet", entry.key);
+                let found = file.diagnostic(Code::UnresolvedAsset, Span::default(), message);
+                self.diagnostics.push(found);
+            }
+            for (code, message, help) in project.wrong_in_entry(&entry.text) {
+                let mut wrong = file.diagnostic(code, Span::default(), message);
+                wrong.help = help;
+                self.diagnostics.push(wrong);
+            }
+        }
+    }
+
+    /// The voices that lines find by themselves: which ones are still to be
+    /// recorded, and which files no line finds.
+    fn voices(&mut self) {
+        let project = self.project;
+        if !project.manifest.audio.auto_voice {
+            return;
+        }
+        let languages: Vec<&str> = project
+            .translations()
+            .map(|t| t.language.as_str())
+            .collect();
+        let mut known = BTreeSet::new();
+        // By file: its first line without an id, and how many there are.
+        let mut unnamed: BTreeMap<&str, (Span, usize)> = BTreeMap::new();
+        for said in Texts::of(project).beats.iter().filter(|said| !said.menu) {
+            let card = said.speaker.and_then(|name| project.cast.resolve(name));
+            let wanted = !said.voiced && card.is_some_and(|card| card.voiced);
+            let span = said.texts[0].first().map_or(Span::default(), |i| *i.span);
+            let Some(id) = said.id else {
+                if wanted {
+                    unnamed.entry(&said.scene.file).or_insert((span, 0)).1 += 1;
+                }
+                continue;
+            };
+            let key = format!("{}/{id}", said.scene.id);
+            let told = languages.iter().map(|language| format!("{language}/{key}"));
+            for key in told.chain([key.clone()]) {
+                if let Some(file) = project.asset(AssetKind::Voice, &key) {
+                    self.uses(AssetKind::Voice, file);
+                }
+                known.insert(key);
+            }
+            if wanted && project.asset(AssetKind::Voice, &key).is_none() {
+                let expected = vec![Project::expected_path(AssetKind::Voice, &key)];
+                let words = crate::beats::plain_text(said.texts[0]);
+                let at = use_at(said.scene, span);
+                self.missing_asset(AssetKind::Voice, &key, Some(words), expected, at);
+            }
+        }
+        for (file, (span, count)) in unnamed {
+            let Some(scene) = project.scene_in(file) else {
+                continue;
+            };
+            let message = match count {
+                1 => "a line here has no id, so no voice can be named after it".to_owned(),
+                count => {
+                    format!("{count} lines here have no id, so no voice can be named after them")
+                }
+            };
+            let found = scene.diagnostic(Code::UnresolvedAsset, span, message);
+            let help = "run `kuroko freeze-ids`";
+            self.diagnostics.push(found.with_help(help));
+        }
+        let mut stray: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for key in project.asset_keys(AssetKind::Voice) {
+            let Some((folder, name)) = key.rsplit_once('/') else {
+                continue;
+            };
+            let scene = languages
+                .iter()
+                .find_map(|language| folder.strip_prefix(language)?.strip_prefix('/'))
+                .unwrap_or(folder);
+            let used = project.asset(AssetKind::Voice, &key);
+            let used = used.is_some_and(|file| self.files.contains_key(file));
+            if project.scene(scene).is_some() && !known.contains(&key) && !used {
+                let names = stray.entry(folder.to_owned()).or_default();
+                names.push(name.to_owned());
+            }
+        }
+        for (folder, names) in stray {
+            let folder = format!("{}{folder}/", AssetKind::Voice.directories()[0]);
+            let shown = names.iter().take(5).map(|name| format!("`{name}`"));
+            let mut shown = shown.collect::<Vec<_>>().join(", ");
+            if names.len() > 5 {
+                shown.push_str(&format!(" and {} more", names.len() - 5));
+            }
+            let message = format!("no line finds these voices in {folder}: {shown}");
+            let file = &project.data.manifest;
+            let found = file.at_key(Code::UnresolvedAsset, "auto_voice", message);
+            let help = "a voice has the id of its line as its name";
+            self.diagnostics.push(found.with_help(help));
+        }
+    }
+
     /// Expressions whose art is still to be made, used or not.
     fn cards(&mut self) {
         let project = self.project;
@@ -323,8 +439,28 @@ impl Checker<'_> {
                     line,
                     col,
                 };
-                self.sprite(&character.id, expression, at);
+                self.sprite(&character.id, expression, at.clone());
+                self.face(character, expression, at);
             }
+        }
+    }
+
+    /// The face of an expression beside the text.
+    fn face(&mut self, card: &Character, expression: &str, at: AssetUse) {
+        let faces = card.dresses();
+        let faces = faces.filter_map(|dress| self.project.face(&card.id, expression, dress));
+        let faces: Vec<_> = faces.filter(|face| face.cut.is_none()).collect();
+        let mut expected = Vec::new();
+        for face in faces {
+            face.layers
+                .iter()
+                .for_each(|file| self.uses(AssetKind::Face, file));
+            expected.extend(face.missing);
+        }
+        expected.dedup();
+        if !expected.is_empty() {
+            let key = format!("{}/{expression}", card.id);
+            self.missing_asset(AssetKind::Face, &key, None, expected, at);
         }
     }
 
@@ -389,53 +525,47 @@ impl Checker<'_> {
         }
     }
 
-    fn blocks(&mut self, scene: &Scene, blocks: &[Block]) {
-        for block in blocks {
-            if let Some(id) = &block.id {
-                let line = scene.line_col(id.span.start).0;
-                let first = (scene.file.clone(), line);
-                match self.beat_ids.get(&id.id) {
-                    None => {
-                        self.beat_ids.insert(id.id.clone(), first);
-                    }
-                    Some((file, line)) => {
-                        let message =
-                            format!("the beat id `{}` is already used at {file}:{line}", id.id);
-                        self.report(scene, Code::Syntax, *id.span, message);
-                    }
-                }
-            }
-            match &block.kind {
-                BlockKind::Comment(_) | BlockKind::Invalid(_) => {}
-                BlockKind::Directive(directive) => self.directive(scene, directive, *block.span),
-                BlockKind::Dialogue(dialogue) => self.dialogue(scene, dialogue),
-                BlockKind::Narration(text) => self.text(scene, text),
-                BlockKind::If(block) => {
-                    for branch in &block.branches {
-                        if let Some(condition) = &branch.condition {
-                            self.condition(scene, condition);
-                        }
-                        self.blocks(scene, &branch.body);
-                    }
-                }
-                BlockKind::Choice(choice) => {
-                    for option in &choice.options {
-                        self.text(scene, &option.label);
-                        let disabled = option.disabled_if.as_ref();
-                        let conditions = option.condition.iter();
-                        for condition in conditions.chain(disabled.map(|d| &d.condition)) {
-                            self.condition(scene, condition);
-                        }
-                        self.actions(scene, &option.actions);
-                    }
-                }
-            }
+    /// Looks at one part of a label, `env` being what is local there.
+    fn step(&mut self, scene: &Scene, step: Step<'_>, env: &Env) {
+        self.env.clone_from(env);
+        match step {
+            Step::Block(block) => self.block(scene, block),
+            Step::Condition(condition) => self.condition(scene, condition),
+            Step::Option(label) => self.text(scene, label),
+            Step::Directive(directive, span) => self.directive(scene, directive, span),
         }
     }
 
+    fn block(&mut self, scene: &Scene, block: &Block) {
+        if let Some(id) = &block.id {
+            let line = scene.line_col(id.span.start).0;
+            let first = (scene.file.clone(), line);
+            match self.beat_ids.get(&id.id) {
+                None => {
+                    self.beat_ids.insert(id.id.clone(), first);
+                }
+                Some((file, line)) => {
+                    let message =
+                        format!("the beat id `{}` is already used at {file}:{line}", id.id);
+                    self.report(scene, Code::Syntax, *id.span, message);
+                }
+            }
+        }
+        match &block.kind {
+            BlockKind::Dialogue(dialogue) => self.dialogue(scene, dialogue),
+            BlockKind::Narration(text) => self.text(scene, text),
+            // Their parts come one by one.
+            BlockKind::Directive(_) | BlockKind::If(_) | BlockKind::Choice(_) => {}
+            BlockKind::Comment(_) | BlockKind::Invalid(_) => {}
+        }
+    }
+
+    /// The staging among the words of a line.
     fn actions(&mut self, scene: &Scene, actions: &[Action]) {
         for action in actions {
-            self.directive(scene, &action.directive, *action.span);
+            for part in action.directive.parts() {
+                self.directive(scene, part, *action.span);
+            }
         }
     }
 
@@ -454,26 +584,20 @@ impl Checker<'_> {
     }
 
     fn text(&mut self, scene: &Scene, inlines: &[Inline]) {
-        for inline in inlines {
-            match &inline.kind {
-                InlineKind::Var(path) => {
-                    self.variable(scene, path, *inline.span);
-                    if self.project.manifest.variable_type(path).is_none() {
-                        self.undeclared(scene, path, *inline.span);
-                    }
+        each(inlines, &mut |inline| match &inline.kind {
+            InlineKind::Var(path) => {
+                self.variable(scene, path, *inline.span);
+                if self.variable_type(path).is_none() {
+                    self.undeclared(scene, path, *inline.span);
                 }
-                InlineKind::Do(actions) => self.actions(scene, actions),
-                InlineKind::Speed(_, children)
-                | InlineKind::Size(_, children)
-                | InlineKind::Color(_, children)
-                | InlineKind::Shake(children)
-                | InlineKind::Wave(children) => self.text(scene, children),
-                InlineKind::Text(_)
-                | InlineKind::Pause(_)
-                | InlineKind::NoWait
-                | InlineKind::Ruby { .. }
-                | InlineKind::Comment(_) => {}
             }
+            InlineKind::Do(actions) => self.actions(scene, actions),
+            _ => {}
+        });
+        for (span, message, help) in self.project.unknown_names(inlines) {
+            let mut wrong = scene.diagnostic(Code::UnknownReference, span, message);
+            wrong.help = help;
+            self.diagnostics.push(wrong);
         }
     }
 
@@ -544,28 +668,16 @@ impl Checker<'_> {
             } => {
                 self.assignment(scene, var, **var_span, *op, value);
             }
-            Directive::Jump(target) => {
-                let id = target.scene.as_ref().unwrap_or(&scene.id);
-                match self.project.scene(id) {
-                    None => {
-                        let known = self.project.scenes.keys().map(String::as_str);
-                        self.unknown(
-                            scene,
-                            Code::JumpTarget,
-                            span,
-                            "there is no scene",
-                            id,
-                            known,
-                        );
-                    }
-                    Some(to) if to.label(&target.label).is_none() => {
-                        let what = format!("the scene `{id}` has no label");
-                        let known = to.ast.labels.iter().map(|label| label.id.as_str());
-                        self.unknown(scene, Code::JumpTarget, span, &what, &target.label, known);
-                    }
-                    Some(_) => {}
-                }
-            }
+            Directive::Local { value, .. } => _ = self.typed(scene, value),
+            Directive::Random {
+                var,
+                var_span,
+                low,
+                high,
+            } => self.random(scene, var, **var_span, [low, high]),
+            Directive::Jump(target) => _ = self.target(scene, target, span),
+            Directive::CallLabel(call) => self.call_label(scene, call, span),
+            Directive::Return { value: Some(value) } => _ = self.typed(scene, value),
             Directive::Call(call) => self.call(scene, call, span),
             Directive::Fx { effect, .. } => {
                 if !EFFECTS.contains(&effect.as_str()) {
@@ -582,7 +694,99 @@ impl Checker<'_> {
             | Directive::Hud { .. }
             | Directive::Wait { .. }
             | Directive::Ending { .. }
-            | Directive::Return => {}
+            | Directive::Return { value: None } => {}
+            // What it stands for comes by itself.
+            Directive::Custom(_) => {}
+        }
+    }
+
+    /// The node of a label that the story goes to, or a report that there is none.
+    fn target(&mut self, scene: &Scene, target: &JumpTarget, span: Span) -> Option<NodeId> {
+        let id = target.scene.as_ref().unwrap_or(&scene.id);
+        match self.project.scene(id) {
+            None => {
+                let known = self.project.scenes.keys().map(String::as_str);
+                let what = "there is no scene";
+                self.unknown(scene, Code::JumpTarget, span, what, id, known);
+                None
+            }
+            Some(to) if to.label(&target.label).is_none() => {
+                let what = format!("the scene `{id}` has no label");
+                let known = to.ast.labels.iter().map(|label| label.id.as_str());
+                self.unknown(scene, Code::JumpTarget, span, &what, &target.label, known);
+                None
+            }
+            Some(_) => Some(NodeId::new(id, &target.label)),
+        }
+    }
+
+    fn call_label(&mut self, scene: &Scene, call: &LabelCall, span: Span) {
+        for (_, value) in &call.args {
+            self.typed(scene, value);
+        }
+        let found = self.target(scene, &call.target, span);
+        let node = found.and_then(|id| self.graph.node(&id));
+        let comes_back = node.is_some_and(|node| node.returns);
+        let target = &call.target;
+        if node.is_some() && !comes_back {
+            let message = format!("the story never comes back from `{target}`");
+            let found = scene.diagnostic(Code::DeadEnd, span, message);
+            let help = "end it with `@return`, or go there with `@jump`";
+            self.diagnostics.push(found.with_help(help));
+        }
+        let Some(var) = &call.bind else { return };
+        self.variable(scene, var, span);
+        let declared = self.project.manifest.variable_type(var);
+        if declared.is_none() && !var.starts_with(LOCAL_PREFIX) {
+            return self.undeclared(scene, var, span);
+        }
+        if !comes_back {
+            return;
+        }
+        let Gives { value, nothing } = self.locals.gives(scene, target);
+        let message = match (value, declared) {
+            (None, _) if nothing => {
+                format!("`{target}` returns nothing to store in `{var}`")
+            }
+            (Some(_), _) if nothing => {
+                format!("not every way through `{target}` returns something to store in `{var}`")
+            }
+            (Some(Some(value)), Some(declared)) if !declared.accepts(value) => {
+                format!("`{var}` is declared {declared}, but `{target}` returns {value}")
+            }
+            _ => return,
+        };
+        let found = scene.diagnostic(Code::Variable, span, message);
+        self.diagnostics.push(match nothing {
+            true => found.with_help("end it with `@return <value>`"),
+            false => found,
+        });
+    }
+
+    fn random(&mut self, scene: &Scene, var: &str, at: Span, ends: [&Expr; 2]) {
+        self.variable(scene, var, at);
+        let declared = self.project.manifest.variable_type(var);
+        if declared.is_none() && !var.starts_with(LOCAL_PREFIX) {
+            self.undeclared(scene, var, at);
+        }
+        if let Some(declared) = declared.filter(|declared| !declared.accepts(ValueType::Int)) {
+            let message = format!("`{var}` is declared {declared}, but this is a whole number");
+            self.report(scene, Code::Variable, at, message);
+        }
+        for end in ends {
+            if let Some(found) = self.typed(scene, end)
+                && found != ValueType::Int
+            {
+                let message = format!("a range has whole numbers at its ends, this is {found}");
+                self.report(scene, Code::Variable, *end.span, message);
+            }
+        }
+        let ends = ends.map(|end| evaluate(end, &|_| None).ok());
+        if let [Some(Value::Int(low)), Some(Value::Int(high))] = ends
+            && low > high
+        {
+            let message = format!("nothing is between {low} and {high}: the lower one comes first");
+            self.report(scene, Code::Variable, at, message);
         }
     }
 
@@ -608,9 +812,9 @@ impl Checker<'_> {
     fn name(&mut self, scene: &Scene, name: &str, span: Span) {
         for path in name_vars(name) {
             self.variable(scene, path, span);
-            match self.project.manifest.variable_type(path) {
+            match self.variable_type(path) {
                 None => self.undeclared(scene, path, span),
-                Some(ValueType::List) => {
+                Some(Some(ValueType::List)) => {
                     let message = format!("`{path}` is a list, which cannot be part of a name");
                     self.report(scene, Code::Variable, span, message);
                 }
@@ -653,8 +857,20 @@ impl Checker<'_> {
         }
     }
 
-    /// Notes that a line has to do with a variable.
+    /// The type of a variable, or `None` when there is none here. The type of a
+    /// local value can be another one on each way here.
+    fn variable_type(&self, path: &str) -> Option<Option<ValueType>> {
+        match path.strip_prefix(LOCAL_PREFIX) {
+            Some(name) => self.env.get(name),
+            None => self.project.manifest.variable_type(path).map(Some),
+        }
+    }
+
+    /// Notes that a line has to do with a variable of the story.
     fn variable(&mut self, scene: &Scene, path: &str, span: Span) {
+        if path.starts_with(LOCAL_PREFIX) {
+            return;
+        }
         let place = use_at(scene, span);
         let uses = self.variables.entry(path.to_owned()).or_default();
         if !uses
@@ -666,23 +882,25 @@ impl Checker<'_> {
     }
 
     fn infer(&self, expr: &Expr) -> Result<ValueType, ExprError> {
-        infer_type(expr, &|path| self.project.manifest.variable_type(path))
+        infer_type(expr, &|path| self.variable_type(path).flatten())
     }
 
     /// The type of `expr`, or a report of what is wrong with it.
     fn typed(&mut self, scene: &Scene, expr: &Expr) -> Option<ValueType> {
         // Every undeclared variable is worth its own report; inference stops at one.
         let mut undeclared = Vec::new();
+        let mut unsure = false;
         expr.visit_vars(&mut |path, span| {
             self.variable(scene, path, span);
-            if self.project.manifest.variable_type(path).is_none() {
-                undeclared.push((path.to_owned(), span));
+            match self.variable_type(path) {
+                None => undeclared.push((path.to_owned(), span)),
+                Some(known) => unsure |= known.is_none(),
             }
         });
         for (path, span) in &undeclared {
             self.undeclared(scene, path, *span);
         }
-        if !undeclared.is_empty() {
+        if unsure || !undeclared.is_empty() {
             return None;
         }
         match self.infer(expr) {
@@ -704,6 +922,19 @@ impl Checker<'_> {
     }
 
     fn undeclared(&mut self, scene: &Scene, path: &str, span: Span) {
+        if let Some(name) = path.strip_prefix(LOCAL_PREFIX) {
+            let message = format!("`{path}` has no value here, or not on every way");
+            let mut found = scene.diagnostic(Code::Variable, span, message);
+            found.help = Some(match did_you_mean(name, self.env.names()) {
+                Some(known) => format!("did you mean `{LOCAL_PREFIX}{known}`?"),
+                None => format!(
+                    "set it first with `@local {name} = …`, or give it with the `@call`: \
+                     `({name}=…)`"
+                ),
+            });
+            self.diagnostics.push(found);
+            return;
+        }
         let declared: BTreeSet<String> = self.project.manifest.variable_paths().collect();
         let what = "undeclared variable";
         let known = declared.iter().map(String::as_str);
@@ -721,11 +952,11 @@ impl Checker<'_> {
 
     fn assignment(&mut self, scene: &Scene, var: &str, at: Span, op: AssignOp, value: &Expr) {
         self.variable(scene, var, at);
-        let declared = self.project.manifest.variable_type(var);
+        let declared = self.variable_type(var);
         if declared.is_none() {
             self.undeclared(scene, var, at);
         }
-        let (Some(found), Some(declared)) = (self.typed(scene, value), declared) else {
+        let (Some(found), Some(Some(declared))) = (self.typed(scene, value), declared) else {
             return;
         };
         let op_symbol = op.symbol();
@@ -737,7 +968,8 @@ impl Checker<'_> {
         };
         let message = match result {
             None => format!("`{op_symbol}` does not apply to {declared} and {found}"),
-            Some(result) if !declared.accepts(result) => {
+            // What is local has the type of what it is given.
+            Some(result) if !declared.accepts(result) && !var.starts_with(LOCAL_PREFIX) => {
                 format!("`{var}` is declared {declared}, but this is {result}")
             }
             Some(_) => return,
@@ -781,7 +1013,10 @@ impl Checker<'_> {
         self.variable(scene, var, span);
         let returned = spec.returns_schema.as_ref().map(|schema| schema.value_type);
         let message = match (self.project.manifest.variable_type(var), returned) {
-            (None, _) => return self.undeclared(scene, var, span),
+            (None, Some(_)) if var.starts_with(LOCAL_PREFIX) => return,
+            (None, _) if !var.starts_with(LOCAL_PREFIX) => {
+                return self.undeclared(scene, var, span);
+            }
             (_, None) => format!("`{target}` returns nothing to store in `{var}`"),
             (Some(declared), Some(returned)) if !declared.accepts(returned) => {
                 format!("`{var}` is declared {declared}, but `{target}` returns {returned}")

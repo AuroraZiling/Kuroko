@@ -1,9 +1,16 @@
 //! `theme.json`: zero-code skinning and the built-in HUD.
 
+use std::collections::BTreeMap;
+
 use kuroko_script::{Code, Diagnostic, Expr, diagnostic::did_you_mean, parse_expr};
 use serde::{Deserialize, Serialize};
 
-use crate::{assets::AssetKind, character::is_hex_color, data::DataFile, project::Project};
+use crate::{
+    assets::AssetKind,
+    character::{is_hex_color, is_id},
+    data::DataFile,
+    project::Project,
+};
 
 /// The theme file.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
@@ -76,6 +83,10 @@ pub struct Typography {
     /// written as it is.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub reader_fonts: Vec<String>,
+    /// The fonts scripts set words in with `{font=<name>}`, by name, each
+    /// written as `font_family` is.
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub fonts: BTreeMap<String, String>,
     /// A shadow under what is said.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub shadow: Option<TextShadow>,
@@ -208,6 +219,31 @@ pub struct DialogueLayout {
     /// How many lines of text it always has room for.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lines: Option<f64>,
+    /// The face of who speaks, for characters whose card has one.
+    #[serde(skip_serializing_if = "is_default")]
+    pub face: FaceLayout,
+}
+
+/// Where the face of who speaks is, and how large.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct FaceLayout {
+    /// The side of the text it is on.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub side: Option<FaceSide>,
+    /// Its height and width, in points of a window 1280 wide.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub size_px: Option<f64>,
+}
+
+/// A side of the text.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+#[allow(missing_docs)]
+pub enum FaceSide {
+    #[default]
+    Left,
+    Right,
 }
 
 /// A height of the stage.
@@ -303,6 +339,8 @@ pub struct ResolvedTheme {
     pub line_height: f64,
     /// Other families or font files the player can choose for the story.
     pub reader_fonts: Vec<String>,
+    /// Families or font files that scripts set words in, by name.
+    pub fonts: BTreeMap<String, String>,
     pub shadow: Option<TextShadow>,
     pub glow: Option<TextGlow>,
     pub outline: Option<TextOutline>,
@@ -313,6 +351,8 @@ pub struct ResolvedTheme {
     pub dialogue_position: DialoguePosition,
     pub dialogue_width_px: f64,
     pub dialogue_lines: f64,
+    pub face_side: FaceSide,
+    pub face_size_px: f64,
     pub boxes: Boxes,
     pub sounds: Sounds,
 }
@@ -330,6 +370,9 @@ type Preset = (
 
 /// The family that stands in for a font file which is not there.
 const PLAIN_FONT: &str = "sans";
+
+/// How large the face of who speaks is.
+const FACE_SIZE: f64 = 132.0;
 
 /// The names of the built-in presets; the first is the default.
 pub const PRESETS: [&str; 4] = ["glass-light", "noir-suspense", "paper-novel", "cyber-neon"];
@@ -399,6 +442,7 @@ impl Theme {
             dialogue_font_size: self.typography.dialogue_font_size.unwrap_or(22.0),
             line_height: self.typography.line_height.unwrap_or(1.6),
             reader_fonts: self.typography.reader_fonts.clone(),
+            fonts: self.typography.fonts.clone(),
             shadow: self.typography.shadow.clone(),
             glow: self.typography.glow.clone(),
             outline: self.typography.outline.clone(),
@@ -407,6 +451,8 @@ impl Theme {
             dialogue_position: dialogue.position.unwrap_or_default(),
             dialogue_width_px: dialogue.width_px.unwrap_or(1160.0),
             dialogue_lines: dialogue.lines.unwrap_or(3.0),
+            face_side: dialogue.face.side.unwrap_or_default(),
+            face_size_px: dialogue.face.size_px.unwrap_or(FACE_SIZE),
             boxes: self.boxes.clone(),
             sounds: self.sounds.clone(),
             accent,
@@ -422,6 +468,7 @@ impl Theme {
         ];
         let fonts = fonts.into_iter().flatten();
         let fonts = fonts.chain(&self.typography.reader_fonts);
+        let fonts = fonts.chain(self.typography.fonts.values());
         let sounds = self.sounds.each().into_iter().flatten();
         let boxes = [
             &self.boxes.dialogue,
@@ -497,6 +544,7 @@ impl Theme {
             ("line_height", self.typography.line_height, 0.8, 4.0),
             ("width_px", self.dialogue.width_px, 240.0, 2400.0),
             ("lines", self.dialogue.lines, 1.0, 12.0),
+            ("size_px", self.dialogue.face.size_px, 32.0, 480.0),
         ] {
             if value.is_some_and(|value| !(min..=max).contains(&value)) {
                 report(key, format!("`{key}` is between {min} and {max}"));
@@ -530,6 +578,9 @@ impl Theme {
                     format!("a length of `{key}` is between {min} and {max}"),
                 );
             }
+        }
+        for name in self.typography.fonts.keys().filter(|name| !is_id(name)) {
+            report(name, format!("`{name}` is not a valid name"));
         }
         if shadow.is_some() && glow.is_some() {
             let message = "text has a shadow or a glow, not both: the glow is left out";
@@ -575,6 +626,10 @@ impl Project {
             false => Some(family),
         };
         look.reader_fonts = look.reader_fonts.into_iter().filter_map(there).collect();
+        // Words in a font that is not there are in that of the others.
+        let fonts = look.fonts.into_iter();
+        let fonts = fonts.filter_map(|(name, family)| Some((name, there(family)?)));
+        look.fonts = fonts.collect();
         if look.shadow.is_some() {
             look.glow = None;
         }

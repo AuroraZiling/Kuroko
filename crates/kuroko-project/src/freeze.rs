@@ -3,8 +3,9 @@
 use std::collections::BTreeSet;
 
 use kuroko_script::{
+    Shorthands,
     ast::{Block, BlockKind},
-    parse_scene,
+    parse_scene_with,
 };
 
 /// A script with an id on every beat.
@@ -17,11 +18,17 @@ pub struct FrozenScene {
 }
 
 /// Writes `<!-- @id <scene>_<NNN> -->` above every beat of `source` that has
-/// no id yet. `taken` holds the ids used elsewhere in the project. Existing
+/// no id yet. `taken` holds the ids used elsewhere in the project, and
+/// `shorthands` the project's own directives. Existing
 /// ids never change, and new numbers go on after the highest one, so ids
 /// handed to translators and voice actors stay valid.
-pub fn freeze_ids(scene_id: &str, source: &str, taken: &BTreeSet<String>) -> FrozenScene {
-    let ast = parse_scene("", source).ast;
+pub fn freeze_ids(
+    scene_id: &str,
+    source: &str,
+    taken: &BTreeSet<String>,
+    shorthands: &Shorthands,
+) -> FrozenScene {
+    let ast = parse_scene_with("", source, shorthands).ast;
     let mut starts = Vec::new();
     let mut existing = BTreeSet::new();
     for label in &ast.labels {

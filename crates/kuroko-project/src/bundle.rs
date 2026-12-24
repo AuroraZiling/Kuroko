@@ -6,6 +6,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::{
+    directives::DIRECTIVES_FILE,
+    glossary::GLOSSARY,
     project::{
         EFFECT_FOLDER, EFFECT_SUFFIX, EXTENSIONS_FILE, MANIFEST_FILE, SCENE_SUFFIX, THEME_FILE,
     },
@@ -43,7 +45,9 @@ impl ProjectBundle {
             stored: BTreeMap::new(),
         };
         for path in source.files() {
-            let text = matches!(path.as_str(), MANIFEST_FILE | THEME_FILE | EXTENSIONS_FILE)
+            let own = [MANIFEST_FILE, THEME_FILE, EXTENSIONS_FILE, DIRECTIVES_FILE];
+            let text = own.contains(&path.as_str())
+                || (path.starts_with(GLOSSARY) && path.ends_with(".md"))
                 || (path.starts_with(TRANSLATIONS) && path.ends_with(".json"))
                 || (path.starts_with(EFFECT_FOLDER) && path.ends_with(EFFECT_SUFFIX))
                 || (path.starts_with("characters/") && path.ends_with(".yaml"))

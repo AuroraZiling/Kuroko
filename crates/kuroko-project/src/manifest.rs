@@ -15,6 +15,9 @@ use crate::{
 pub const SCHEMA_VERSION: u32 = 1;
 /// What scripts write before a persistent variable's name.
 pub const PERSISTENT_PREFIX: &str = "persistent.";
+/// What scripts write before the name of a value that lives until the called
+/// label returns.
+pub const LOCAL_PREFIX: &str = "local.";
 /// The key of the background and the music of the title screen.
 pub const TITLE_KEY: &str = "title";
 
@@ -174,6 +177,10 @@ pub struct AudioSettings {
     pub voice_ducking_db: f64,
     /// Whether advancing cuts the voice line off.
     pub voice_interrupt_on_advance: bool,
+    /// Whether a line without a voice plays the file named after it, where
+    /// there is one: `assets/audio/voice/<scene>/<beat id>`.
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub auto_voice: bool,
 }
 
 impl Default for AudioSettings {
@@ -181,6 +188,7 @@ impl Default for AudioSettings {
         Self {
             voice_ducking_db: -6.0,
             voice_interrupt_on_advance: true,
+            auto_voice: false,
         }
     }
 }
@@ -310,6 +318,12 @@ impl Manifest {
             if name.starts_with(PERSISTENT_PREFIX) {
                 let message = format!(
                     "declare `{name}` under `persistent_variables`, without `{PERSISTENT_PREFIX}`"
+                );
+                report(Code::Syntax, name, message);
+            } else if name == "local" || name.starts_with(LOCAL_PREFIX) {
+                let message = format!(
+                    "`{LOCAL_PREFIX}` is for what `@local` and the arguments of a `@call` set: \
+                     give `{name}` another name"
                 );
                 report(Code::Syntax, name, message);
             } else if !valid {

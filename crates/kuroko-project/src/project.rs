@@ -3,9 +3,9 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use kuroko_script::{
-    Code, Diagnostic, LineIndex, LintConfig, SceneAst, Span,
+    Code, Diagnostic, LineIndex, LintConfig, SceneAst, Shorthands, Span,
     ast::{DialogueMode, Label},
-    lint_scene, parse_scene,
+    lint_scene, parse_scene_with,
 };
 use thiserror::Error;
 
@@ -13,7 +13,9 @@ use crate::{
     beats::{LabelBeats, label_beats},
     character::{Cast, Character},
     data::DataFile,
+    directives::{DIRECTIVES_FILE, read_directives},
     extensions::{Extensions, UI_PARTS, UiPart},
+    glossary::{GLOSSARY, GlossaryEntry},
     lore::{LoreEntry, parse_lore},
     manifest::Manifest,
     source::{ProjectSource, SourceError},
@@ -64,8 +66,8 @@ pub struct Scene {
 }
 
 impl Scene {
-    fn new(file: &str, source: String) -> (Self, Vec<Diagnostic>) {
-        let parsed = parse_scene(file, &source);
+    fn new(file: &str, source: String, shorthands: &Shorthands) -> (Self, Vec<Diagnostic>) {
+        let parsed = parse_scene_with(file, &source, shorthands);
         let ast = parsed.ast;
         let mut diagnostics = parsed.diagnostics;
         diagnostics.extend(lint_scene(file, &source, &ast, &LintConfig::default()));
@@ -148,6 +150,10 @@ pub struct Project {
     pub extensions: Extensions,
     /// `world/*.md`.
     pub lore: Vec<LoreEntry>,
+    /// `glossary/*.md`.
+    pub glossary: Vec<GlossaryEntry>,
+    /// `directives.yaml`.
+    pub shorthands: Shorthands,
     pub(crate) scenes: BTreeMap<String, Scene>,
     /// `locales/*.json`, by language.
     pub(crate) translations: BTreeMap<String, Translation>,
@@ -163,6 +169,8 @@ pub(crate) struct DataFiles {
     pub(crate) manifest: DataFile,
     pub(crate) theme: Option<DataFile>,
     pub(crate) extensions: Option<DataFile>,
+    /// By key.
+    pub(crate) glossary: BTreeMap<String, DataFile>,
     /// By character id.
     pub(crate) characters: BTreeMap<String, DataFile>,
     /// By language.
@@ -253,6 +261,21 @@ impl Project {
             }
         }
 
+        let mut glossary = Vec::new();
+        let mut glossary_files = BTreeMap::new();
+        for path in matching(&files, GLOSSARY, ".md") {
+            if let Some(file) = read(path, &mut diagnostics) {
+                let entry = GlossaryEntry::read(path, &file.text, &mut diagnostics);
+                glossary_files.insert(entry.key.clone(), file);
+                glossary.push(entry);
+            }
+        }
+
+        let directives = files.get(DIRECTIVES_FILE);
+        let directives = directives.and_then(|path| read(path, &mut diagnostics));
+        let shorthands = directives.map(|file| read_directives(&file, &mut diagnostics));
+        let shorthands = shorthands.unwrap_or_default();
+
         let mut translations = BTreeMap::new();
         let mut translation_files = BTreeMap::new();
         for path in matching(&files, TRANSLATIONS, ".json") {
@@ -284,7 +307,7 @@ impl Project {
             let Some(text) = text(path, &mut diagnostics) else {
                 continue;
             };
-            let (scene, problems) = Scene::new(path, text);
+            let (scene, problems) = Scene::new(path, text, &shorthands);
             diagnostics.extend(problems);
             if let Some(other) = scenes.get(&scene.id) {
                 let message = format!("`{}` already defines the scene `{}`", other.file, scene.id);
@@ -300,6 +323,7 @@ impl Project {
             manifest: manifest_file,
             theme: theme_file,
             extensions: extensions_file,
+            glossary: glossary_files,
             characters,
             translations: translation_files,
         };
@@ -309,6 +333,8 @@ impl Project {
             cast,
             extensions,
             lore,
+            glossary,
+            shorthands,
             scenes,
             translations,
             effects,

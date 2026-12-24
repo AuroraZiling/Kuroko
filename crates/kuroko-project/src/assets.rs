@@ -4,7 +4,7 @@ use kuroko_script::name_fits;
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    character::{Dress, ExpressionSource},
+    character::{Dress, ExpressionSource, FaceCut, FaceSource},
     project::Project,
 };
 
@@ -18,6 +18,8 @@ pub enum AssetKind {
     Cg,
     /// A character's expression, keyed `<character>/<expression>`.
     Sprite,
+    /// The face of an expression beside the text, keyed alike.
+    Face,
     /// A thing on stage.
     Prop,
     /// Music.
@@ -54,6 +56,7 @@ impl AssetKind {
             AssetKind::Bg => "bg",
             AssetKind::Cg => "cg",
             AssetKind::Sprite => "sprite",
+            AssetKind::Face => "face",
             AssetKind::Prop => "prop",
             AssetKind::Bgm => "bgm",
             AssetKind::Bgs => "bgs",
@@ -72,7 +75,7 @@ impl AssetKind {
     pub fn named(name: &str) -> Option<Self> {
         use AssetKind::*;
         let kinds = [
-            Bg, Cg, Sprite, Prop, Bgm, Bgs, Se, Voice, Video, Mask, Font, Ui, Effect, Module,
+            Bg, Cg, Sprite, Face, Prop, Bgm, Bgs, Se, Voice, Video, Mask, Font, Ui, Effect, Module,
         ];
         kinds.into_iter().find(|kind| kind.as_str() == name)
     }
@@ -82,7 +85,7 @@ impl AssetKind {
         match self {
             AssetKind::Bg => &["assets/bg/"],
             AssetKind::Cg => &["assets/cg/", "assets/bg/"],
-            AssetKind::Sprite => &["assets/chars/"],
+            AssetKind::Sprite | AssetKind::Face => &["assets/chars/"],
             AssetKind::Prop => &["assets/props/"],
             AssetKind::Bgm => &["assets/audio/bgm/"],
             AssetKind::Bgs => &["assets/audio/bgs/"],
@@ -115,6 +118,7 @@ impl AssetKind {
             AssetKind::Bg
             | AssetKind::Cg
             | AssetKind::Sprite
+            | AssetKind::Face
             | AssetKind::Prop
             | AssetKind::Mask
             | AssetKind::Ui => IMAGES,
@@ -137,6 +141,17 @@ pub struct Sprite {
     pub missing: Vec<String>,
     /// What the placeholder should show.
     pub description: Option<String>,
+}
+
+/// The face beside what a character says.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Face {
+    /// The images that exist, from bottom to top. Empty means a placeholder.
+    pub layers: Vec<String>,
+    /// The part of them that is shown; all of it without one.
+    pub cut: Option<FaceCut>,
+    /// The declared images that do not exist.
+    pub missing: Vec<String>,
 }
 
 /// One place that refers to an asset.
@@ -230,6 +245,48 @@ impl Project {
             missing,
             description: None,
         })
+    }
+
+    /// The face of the character `id` with this expression, in this dress. `None`
+    /// when their card has none.
+    pub fn face(&self, id: &str, expression: &str, dress: Dress<'_>) -> Option<Face> {
+        let card = self.cast.get(id)?;
+        Some(match card.face.as_ref()? {
+            FaceSource::Cut(cut) => {
+                let sprite = self.sprite(id, expression, dress).unwrap_or_default();
+                Face {
+                    layers: sprite.layers,
+                    cut: Some(*cut),
+                    missing: Vec::new(),
+                }
+            }
+            FaceSource::Picture(path) => {
+                let path = card.face_picture(path, expression, dress);
+                let there = self.files.contains(&path);
+                let (layers, missing) = match there {
+                    true => (vec![path], Vec::new()),
+                    false => (Vec::new(), vec![path]),
+                };
+                Face {
+                    layers,
+                    cut: None,
+                    missing,
+                }
+            }
+        })
+    }
+
+    /// The key of the voice that the line `beat` of `scene` finds by itself, in
+    /// `language` first and then in the language of the scripts. `None` where
+    /// there is no file, or the game does not look for one.
+    pub fn auto_voice(&self, scene: &str, beat: &str, language: Option<&str>) -> Option<String> {
+        if !self.manifest.audio.auto_voice {
+            return None;
+        }
+        let key = format!("{scene}/{beat}");
+        let told = language.map(|language| format!("{language}/{key}"));
+        let mut keys = told.into_iter().chain([key]);
+        keys.find(|key| self.asset(AssetKind::Voice, key).is_some())
     }
 
     /// The keys of the files that `name`, which has variables in it, can mean.

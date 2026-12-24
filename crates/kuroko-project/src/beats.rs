@@ -202,10 +202,15 @@ fn collect(blocks: &[Block], beats: &mut Vec<BeatInfo>) {
                 (BeatKind::Choice, text.clone(), text)
             }
             BlockKind::Directive(directive) => {
-                let Some((kind, text)) = directive_beat(directive) else {
-                    continue;
-                };
-                (kind, text.clone(), text)
+                let mut found = directive_beats(directive, *block.span);
+                // An id is for one beat, and a directive of the project's own may
+                // have several.
+                if directive.is_beat() {
+                    let id = block.id.as_ref().map(|id| id.id.clone());
+                    found.iter_mut().for_each(|beat| beat.id.clone_from(&id));
+                }
+                beats.append(&mut found);
+                continue;
             }
             BlockKind::If(block) => {
                 for branch in &block.branches {
@@ -230,35 +235,35 @@ fn collect(blocks: &[Block], beats: &mut Vec<BeatInfo>) {
         // A call among an option's actions stops the story too.
         if let BlockKind::Choice(choice) = &block.kind {
             for action in choice.options.iter().flat_map(|option| &option.actions) {
-                if let Some((kind, text)) = directive_beat(&action.directive) {
-                    let text_hash = fingerprint(kind, &text);
-                    beats.push(BeatInfo {
-                        kind,
-                        speaker: None,
-                        id: None,
-                        text_hash,
-                        text,
-                        span: *action.span,
-                    });
-                }
+                beats.append(&mut directive_beats(&action.directive, *action.span));
             }
         }
     }
 }
 
-fn directive_beat(directive: &Directive) -> Option<(BeatKind, String)> {
-    if !directive.is_beat() {
-        return None;
-    }
-    Some(match directive {
-        Directive::Call(call) => (BeatKind::Call, call.target.clone()),
-        Directive::Video { key, .. } => (BeatKind::Video, key.clone()),
-        _ => (BeatKind::Wait, String::new()),
-    })
+/// The beats `directive` stands for, without an id.
+fn directive_beats(directive: &Directive, span: Span) -> Vec<BeatInfo> {
+    let beats = directive.parts().iter().filter(|part| part.is_beat());
+    let beats = beats.map(|part| {
+        let (kind, text) = match part {
+            Directive::Call(call) => (BeatKind::Call, call.target.clone()),
+            Directive::Video { key, .. } => (BeatKind::Video, key.clone()),
+            _ => (BeatKind::Wait, String::new()),
+        };
+        BeatInfo {
+            kind,
+            speaker: None,
+            id: None,
+            text_hash: fingerprint(kind, &text),
+            text,
+            span,
+        }
+    });
+    beats.collect()
 }
 
 /// What a player reads, with variables as `{{path}}`.
-fn plain_text(inlines: &[Inline]) -> String {
+pub(crate) fn plain_text(inlines: &[Inline]) -> String {
     let mut text = String::new();
     push_text(inlines, &mut text);
     text
@@ -267,21 +272,15 @@ fn plain_text(inlines: &[Inline]) -> String {
 fn push_text(inlines: &[Inline], out: &mut String) {
     for inline in inlines {
         match &inline.kind {
-            InlineKind::Text(text) | InlineKind::Ruby { base: text, .. } => out.push_str(text),
+            InlineKind::Text(text)
+            | InlineKind::Ruby { base: text, .. }
+            | InlineKind::Term { text, .. } => out.push_str(text),
             InlineKind::Var(path) => {
                 out.push_str("{{");
                 out.push_str(path);
                 out.push_str("}}");
             }
-            InlineKind::Speed(_, children)
-            | InlineKind::Size(_, children)
-            | InlineKind::Color(_, children)
-            | InlineKind::Shake(children)
-            | InlineKind::Wave(children) => push_text(children, out),
-            InlineKind::Pause(_)
-            | InlineKind::NoWait
-            | InlineKind::Do(_)
-            | InlineKind::Comment(_) => {}
+            kind => push_text(kind.children().unwrap_or_default(), out),
         }
     }
 }

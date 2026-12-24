@@ -81,8 +81,11 @@ pub struct Node {
     pub endings: Vec<EndingRef>,
     /// Whether some path leads to it from the entry.
     pub reachable: bool,
-    /// Whether some path through it just stops: no jump, ending or next label.
+    /// Whether some path through it just stops: no jump, ending or next label,
+    /// nor a call to go back to.
     pub dead_end: bool,
+    /// Whether the story can come back from a `@call` of it.
+    pub returns: bool,
     /// What is behind everyone when its first words are there, on the
     /// shortest path from the entry, whatever the conditions on it say. Where
     /// nothing is yet, the first picture it shows.
@@ -100,6 +103,8 @@ pub enum EdgeKind {
     Choice,
     /// The label ends and the next one follows.
     Fallthrough,
+    /// `@call`: the story comes back once the label is over.
+    Call,
 }
 
 /// A connection between labels.
@@ -157,28 +162,49 @@ impl StoryGraph {
         for edge in &mut graph.edges {
             edge.dangling = !known.contains(&edge.to);
         }
-        let mut reached = BTreeSet::new();
-        let mut pending = vec![graph.entry.clone()];
-        let mut targets: BTreeMap<&NodeId, Vec<&NodeId>> = BTreeMap::new();
-        for edge in &graph.edges {
-            targets.entry(&edge.from).or_default().push(&edge.to);
-        }
-        while let Some(id) = pending.pop() {
-            if reached.insert(id.clone()) {
-                pending.extend(
-                    targets
-                        .get(&id)
-                        .into_iter()
-                        .flatten()
-                        .map(|id| (*id).clone()),
-                );
-            }
-        }
-        for node in &mut graph.nodes {
-            node.reachable = reached.contains(&node.id);
-        }
+        graph.follow();
         graph.carry_scenery(shown);
         graph
+    }
+
+    /// Finds out where the story gets to, and from where it comes back.
+    fn follow(&mut self) {
+        let known: BTreeMap<&NodeId, usize> =
+            self.nodes.iter().map(|node| &node.id).zip(0..).collect();
+        let mut ways: Vec<Vec<(usize, bool)>> = vec![Vec::new(); self.nodes.len()];
+        let mut back = ways.clone();
+        for edge in &self.edges {
+            if let Some(&to) = known.get(&edge.to) {
+                let (from, calls) = (known[&edge.from], edge.kind == EdgeKind::Call);
+                ways[from].push((to, calls));
+                back[to].push((from, calls));
+            }
+        }
+        let reach = |starts: Vec<usize>, ways: &[Vec<(usize, bool)>], through_calls: bool| {
+            let mut reached = vec![false; ways.len()];
+            let mut pending = starts;
+            while let Some(node) = pending.pop() {
+                if !std::mem::replace(&mut reached[node], true) {
+                    let next = ways[node].iter();
+                    let next = next.filter(|(_, calls)| through_calls || !calls);
+                    pending.extend(next.map(|(to, _)| *to));
+                }
+            }
+            reached
+        };
+        let entry: Vec<_> = known.get(&self.entry).copied().into_iter().collect();
+        let reachable = reach(entry.clone(), &ways, true);
+        let outside = reach(entry, &ways, false);
+        // A label comes back when the story gets from it to one that does.
+        let returning = self.nodes.iter().zip(0..);
+        let returning = returning.filter(|(node, _)| node.returns || node.dead_end);
+        let returns = reach(returning.map(|(_, at)| at).collect(), &back, false);
+        for (at, node) in self.nodes.iter_mut().enumerate() {
+            node.reachable = reachable[at];
+            node.returns = returns[at];
+            // In a call, the end of the scene is the way back.
+            node.dead_end &= outside[at] || !reachable[at];
+        }
     }
 
     /// Gives every label that starts without a picture the one it is reached
@@ -242,6 +268,7 @@ impl StoryGraph {
                 conditions: Vec::new(),
                 edges: Vec::new(),
                 endings: Vec::new(),
+                returns: false,
                 scenery: None,
                 shown: Shown::default(),
             };
@@ -249,6 +276,7 @@ impl StoryGraph {
             let Flow {
                 mut edges,
                 endings,
+                returns,
                 scenery,
                 shown: own,
                 ..
@@ -277,6 +305,7 @@ impl StoryGraph {
                 endings,
                 reachable: false,
                 dead_end: falls_through && next.is_none(),
+                returns,
                 scenery: None,
                 id,
             });
@@ -302,6 +331,8 @@ struct Flow<'a> {
     conditions: Vec<String>,
     edges: Vec<Edge>,
     endings: Vec<EndingRef>,
+    /// Whether there is a `@return`.
+    returns: bool,
     /// What the label has put behind everyone so far.
     scenery: Option<Scenery>,
     shown: Shown,
@@ -392,16 +423,10 @@ impl Flow<'_> {
         for inline in words {
             match &inline.kind {
                 InlineKind::Do(actions) => {
-                    for action in actions {
-                        self.backdrop(&action.directive);
-                    }
+                    let parts = actions.iter().flat_map(|action| action.directive.parts());
+                    parts.for_each(|part| self.backdrop(part));
                 }
-                InlineKind::Speed(_, children)
-                | InlineKind::Size(_, children)
-                | InlineKind::Color(_, children)
-                | InlineKind::Shake(children)
-                | InlineKind::Wave(children) => self.cues(children),
-                _ => {}
+                kind => self.cues(kind.children().unwrap_or_default()),
             }
         }
     }
@@ -438,24 +463,39 @@ impl Flow<'_> {
     }
 
     fn directive(&mut self, directive: &Directive, at: usize, option: Option<&str>) -> bool {
+        let mut parts = directive.parts().iter();
+        parts.all(|part| self.part(part, at, option))
+    }
+
+    fn lead(&mut self, target: &JumpTarget, kind: EdgeKind, line: u32, option: Option<&str>) {
+        let scene = target.scene.as_ref().unwrap_or(&self.from.scene);
+        self.edges.push(Edge {
+            from: self.from.clone(),
+            to: NodeId::new(scene, &target.label),
+            kind,
+            option: option.map(str::to_owned),
+            conditions: self.conditions.clone(),
+            line,
+            dangling: false,
+            scenery: self.scenery.clone(),
+        });
+    }
+
+    /// Whether the story goes on after a built-in directive.
+    fn part(&mut self, directive: &Directive, at: usize, option: Option<&str>) -> bool {
         let line = self.scene.line_col(at).0;
         match directive {
-            Directive::Jump(JumpTarget { scene, label }) => {
-                self.edges.push(Edge {
-                    from: self.from.clone(),
-                    to: NodeId::new(scene.as_ref().unwrap_or(&self.from.scene), label),
-                    kind: if option.is_some() {
-                        EdgeKind::Choice
-                    } else {
-                        EdgeKind::Jump
-                    },
-                    option: option.map(str::to_owned),
-                    conditions: self.conditions.clone(),
-                    line,
-                    dangling: false,
-                    scenery: self.scenery.clone(),
-                });
+            Directive::Jump(target) => {
+                let kind = match option {
+                    Some(_) => EdgeKind::Choice,
+                    None => EdgeKind::Jump,
+                };
+                self.lead(target, kind, line, option);
                 false
+            }
+            Directive::CallLabel(call) => {
+                self.lead(&call.target, EdgeKind::Call, line, option);
+                true
             }
             Directive::Bg { .. } | Directive::Cg { .. } => {
                 self.backdrop(directive);
@@ -469,7 +509,10 @@ impl Flow<'_> {
                 });
                 false
             }
-            Directive::Return => false,
+            Directive::Return { .. } => {
+                self.returns = true;
+                false
+            }
             _ => true,
         }
     }

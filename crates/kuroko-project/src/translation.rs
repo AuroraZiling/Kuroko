@@ -6,13 +6,15 @@ use indexmap::IndexMap;
 use kuroko_script::{
     Code, Diagnostic, Span,
     ast::{Block, BlockKind, Directive, Inline, InlineKind},
-    format_line, parse_text,
+    format_line, parse_text_with,
 };
 use serde::{Deserialize, Serialize};
 
 use crate::{
     assets::AssetUse,
     data::DataFile,
+    glossary::each,
+    manifest::LOCAL_PREFIX,
     project::{Project, Scene},
 };
 
@@ -38,8 +40,8 @@ pub struct Translation {
     /// The texts of the game.
     #[serde(default)]
     pub names: Words,
-    /// Titles: of the game, its scenes, their labels, the endings, the music
-    /// and the groups of the gallery.
+    /// Titles: of the game, its scenes, their labels, the endings, the music,
+    /// the groups of the gallery and the entries of the glossary.
     #[serde(default)]
     pub titles: Words,
     /// The labels of the HUD.
@@ -51,6 +53,9 @@ pub struct Translation {
     /// The lines and menus, by frozen beat id, in the order of the scripts.
     #[serde(default)]
     pub beats: IndexMap<String, BeatText>,
+    /// What the entries of the glossary say, by key.
+    #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
+    pub glossary: IndexMap<String, EntryText>,
     /// Translations of what the game no longer says. They come back with it.
     #[serde(default, skip_serializing_if = "Unused::is_empty")]
     pub unused: Unused,
@@ -82,13 +87,16 @@ pub struct BeatText {
     pub options: Vec<OptionText>,
 }
 
-/// One option of a menu in another language.
+/// What an entry of the glossary says in another language.
+pub type EntryText = OptionText;
+
+/// One option of a menu in another language, or one entry of the glossary.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct OptionText {
-    /// The option as the script has it.
+    /// It as the script has it.
     pub source: String,
-    /// The option in this language.
+    /// It in this language.
     #[serde(default)]
     pub text: String,
     /// As [`BeatText::was`].
@@ -111,6 +119,8 @@ pub struct Unused {
     pub hints: Words,
     #[serde(skip_serializing_if = "IndexMap::is_empty")]
     pub beats: IndexMap<String, BeatText>,
+    #[serde(skip_serializing_if = "IndexMap::is_empty")]
+    pub glossary: IndexMap<String, EntryText>,
 }
 
 impl Unused {
@@ -122,7 +132,8 @@ impl Unused {
     /// How many texts there are.
     pub fn len(&self) -> usize {
         let words = [&self.names, &self.titles, &self.hud, &self.hints];
-        words.iter().map(|words| words.len()).sum::<usize>() + self.beats.len()
+        let words = words.iter().map(|words| words.len()).sum::<usize>();
+        words + self.beats.len() + self.glossary.len()
     }
 }
 
@@ -168,6 +179,9 @@ impl Translation {
             for option in &beat.options {
                 count(&option.text, option.was.as_ref());
             }
+        }
+        for entry in self.glossary.values() {
+            count(&entry.text, entry.was.as_ref());
         }
         progress
     }
@@ -271,35 +285,45 @@ pub fn language_name(tag: &str) -> String {
 }
 
 /// Everything players read, as the project has it.
-struct Texts<'a> {
+pub(crate) struct Texts<'a> {
     names: BTreeSet<&'a str>,
     titles: BTreeSet<&'a str>,
     hud: BTreeSet<&'a str>,
     hints: BTreeSet<&'a str>,
     /// The beats with text, in the order of the scripts.
-    beats: Vec<Said<'a>>,
+    pub(crate) beats: Vec<Said<'a>>,
+    /// What the glossary says, by key.
+    glossary: Vec<(&'a str, &'a str)>,
 }
 
 /// A beat with text.
-struct Said<'a> {
-    scene: &'a Scene,
-    id: Option<&'a str>,
-    speaker: Option<&'a str>,
+pub(crate) struct Said<'a> {
+    pub(crate) scene: &'a Scene,
+    pub(crate) id: Option<&'a str>,
+    pub(crate) speaker: Option<&'a str>,
     /// One text for a line, one for each option of a menu.
-    texts: Vec<&'a [Inline]>,
-    menu: bool,
-    voiced: bool,
+    pub(crate) texts: Vec<&'a [Inline]>,
+    pub(crate) menu: bool,
+    /// Whether the script gives it a voice.
+    pub(crate) voiced: bool,
 }
 
 impl<'a> Texts<'a> {
-    fn of(project: &'a Project) -> Self {
+    pub(crate) fn of(project: &'a Project) -> Self {
         let mut texts = Self {
             names: project.cast.iter().map(|card| card.name.as_str()).collect(),
             titles: BTreeSet::from([project.manifest.title.as_str()]),
             hud: BTreeSet::new(),
             hints: BTreeSet::new(),
             beats: Vec::new(),
+            glossary: Vec::new(),
         };
+        for entry in &project.glossary {
+            texts.titles.insert(&entry.title);
+            if !entry.text.is_empty() {
+                texts.glossary.push((&entry.key, &entry.text));
+            }
+        }
         let manifest = &project.manifest;
         let groups = manifest.gallery.groups.iter();
         texts
@@ -381,12 +405,14 @@ impl<'a> Texts<'a> {
                     continue;
                 }
                 BlockKind::Directive(directive) => {
-                    match directive {
-                        Directive::Voice { .. } => *voiced = true,
-                        Directive::Ending { title, .. } => {
-                            self.titles.extend(title.as_deref());
+                    for part in directive.parts() {
+                        match part {
+                            Directive::Voice { .. } => *voiced = true,
+                            Directive::Ending { title, .. } => {
+                                self.titles.extend(title.as_deref());
+                            }
+                            _ => {}
                         }
-                        _ => {}
                     }
                     continue;
                 }
@@ -406,12 +432,7 @@ fn written(text: &[Inline]) -> String {
             .filter(|inline| !matches!(inline.kind, InlineKind::Comment(_)));
         kept.map(|inline| {
             let mut inline = inline.clone();
-            if let InlineKind::Speed(_, children)
-            | InlineKind::Size(_, children)
-            | InlineKind::Color(_, children)
-            | InlineKind::Shake(children)
-            | InlineKind::Wave(children) = &mut inline.kind
-            {
+            if let Some(children) = inline.kind.children_mut() {
                 *children = without_notes(children);
             }
             inline
@@ -424,19 +445,11 @@ fn written(text: &[Inline]) -> String {
 /// The variables a text shows.
 fn variables(text: &[Inline]) -> BTreeSet<&str> {
     let mut found = BTreeSet::new();
-    for inline in text {
-        match &inline.kind {
-            InlineKind::Var(path) => {
-                found.insert(path.as_str());
-            }
-            InlineKind::Speed(_, children)
-            | InlineKind::Size(_, children)
-            | InlineKind::Color(_, children)
-            | InlineKind::Shake(children)
-            | InlineKind::Wave(children) => found.extend(variables(children)),
-            _ => {}
+    each(text, &mut |inline| {
+        if let InlineKind::Var(path) = &inline.kind {
+            found.insert(path.as_str());
         }
-    }
+    });
     found
 }
 
@@ -509,6 +522,23 @@ impl Project {
         unused
             .beats
             .extend(old.beats.into_iter().filter(|(_, beat)| beat.is_made()));
+        let mut glossary = IndexMap::new();
+        for (key, source) in &texts.glossary {
+            let had = old.glossary.shift_remove(*key);
+            let had = had.filter(|entry| !entry.text.is_empty());
+            let had = had.or_else(|| unused.glossary.shift_remove(*key));
+            let had = had.unwrap_or_default();
+            let entry = EntryText {
+                was: outdated(&had.text, &had.source, had.was, source),
+                text: had.text,
+                source: (*source).to_owned(),
+            };
+            glossary.insert((*key).to_owned(), entry);
+        }
+        let left = old.glossary.into_iter();
+        unused
+            .glossary
+            .extend(left.filter(|(_, entry)| !entry.text.is_empty()));
         Translation {
             schema_version: TRANSLATION_VERSION,
             language: language.to_owned(),
@@ -518,6 +548,7 @@ impl Project {
             hud: words(texts.hud, old.hud, &mut unused.hud),
             hints: words(texts.hints, old.hints, &mut unused.hints),
             beats,
+            glossary,
             unused,
         }
     }
@@ -730,6 +761,26 @@ impl Checker<'_> {
                 found.push(more.with_help("run `kuroko i18n extract`"));
             }
         }
+        for (key, source) in &texts.glossary {
+            let entry = translation.glossary.get(*key);
+            let made = entry.filter(|entry| !entry.text.is_empty());
+            missing.count(key, made.is_some());
+            let Some(entry) = made else { continue };
+            if entry.was.is_some() || entry.source != *source {
+                let message = format!("the entry `{key}` was translated from other words");
+                let outdated = self.file.at_key(Code::Translation, key, message);
+                found.push(outdated.with_help(
+                    "run `kuroko i18n extract`, translate it again, and take out its `was`",
+                ));
+            }
+            for (code, message, help) in self.project.wrong_in_entry(&entry.text) {
+                let mut wrong = self
+                    .file
+                    .at_key(code, key, format!("in `{key}`: {message}"));
+                wrong.help = help;
+                found.push(wrong);
+            }
+        }
         if let Some(first) = missing.first {
             let message = format!(
                 "{} of {} texts are not translated: players read the script's words there",
@@ -741,7 +792,7 @@ impl Checker<'_> {
 
     /// Checks the tags and variables of one translated text.
     fn text(&self, id: &str, source: &[Inline], made: &str, found: &mut Vec<Diagnostic>) {
-        let made = match parse_text(made) {
+        let made = match parse_text_with(made, &self.project.shorthands) {
             Ok(made) => made,
             Err(problems) => {
                 for problem in problems {
@@ -753,9 +804,20 @@ impl Checker<'_> {
                 return;
             }
         };
+        for (_, message, help) in self.project.unknown_names(&made) {
+            let message = format!("in `{id}`: {message}");
+            let mut wrong = self.file.at_key(Code::UnknownReference, id, message);
+            wrong.help = help;
+            found.push(wrong);
+        }
         let (shown, wanted) = (variables(&made), variables(source));
         for variable in &shown {
-            if self.project.manifest.variable_type(variable).is_none() {
+            // What is local is there where the line has it too.
+            let known = match variable.starts_with(LOCAL_PREFIX) {
+                true => wanted.contains(variable),
+                false => self.project.manifest.variable_type(variable).is_some(),
+            };
+            if !known {
                 let message = format!("in `{id}`: undeclared variable `{variable}`");
                 found.push(self.file.at_key(Code::Variable, id, message));
             }

@@ -29,6 +29,14 @@ interface Place {
 /** The key of a prop, out of what it is called among those on the stage; `null` for somebody. */
 const propOf = (id: string) => (id.startsWith("prop:") ? id.slice("prop:".length) : null);
 
+interface Report {
+  anchor: Anchor | null;
+  /** Whether the story leads there. */
+  exact: boolean;
+  /** Whether a variable was set by hand on the way. */
+  by_hand: boolean;
+}
+
 /** What is said at a beat, with its tags. */
 export interface Words {
   text: string;
@@ -126,8 +134,10 @@ export class Rehearsal {
         this.#revision = revision;
         player.remote({ op: "reload" });
         this.#draft.set(null);
-        // What was played no longer leads here: the stage is as it was before the change.
-        lost = this.#report()?.exact === false;
+        // What was played no longer leads here: the stage is as it was before the change. With values that were set by
+        // hand it is meant to be.
+        const now = this.#report();
+        lost = now?.exact === false && !now.by_hand;
       }
       const caret = this.studio.caret();
       const anchor = caret && (project.beatAt(caret.file, caret.at.line, caret.at.column) as Anchor | null);
@@ -183,9 +193,9 @@ export class Rehearsal {
   }
 
   /** Where the story is, and whether it leads there. */
-  #report(): { anchor: Anchor | null; exact: boolean } | null {
+  #report(): Report | null {
     if (this.#native === null || this.#player()?.screen() !== "story") return null;
-    return this.#native.report() as { anchor: Anchor | null; exact: boolean };
+    return this.#native.report() as unknown as Report;
   }
 
   /** The beat on the stage. */
@@ -348,6 +358,30 @@ export class Rehearsal {
     // They change with the beat.
     this.#player()?.view();
     return (this.#native?.variables() ?? {}) as { [variable: string]: Json };
+  }
+
+  /** Gives a variable another value from the line on the stage on. No file knows of it. */
+  set(variable: string, value: Json): void {
+    this.#stop();
+    this.studio.settle();
+    this.attend();
+    this.#player()?.remote({ op: "set", name: variable, value });
+  }
+
+  /** How the stage came to be as it is, where a player would not see it like that. */
+  oddity(): "by hand" | "forced" | null {
+    // It changes with the beat.
+    this.#player()?.view();
+    const now = this.#report();
+    if (now === null || now.anchor === null) return null;
+    return now.by_hand ? "by hand" : now.exact ? null : "forced";
+  }
+
+  /** Forgets what was set by hand: the stage is as the story leads there. */
+  unset(): void {
+    this.#stop();
+    const anchor = this.#anchor();
+    if (anchor !== null) this.#player()?.remote({ op: "jump", anchor });
   }
 
   /** Writes where a character or a prop stands into the script. */

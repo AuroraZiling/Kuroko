@@ -26,6 +26,7 @@ import { Making } from "./Making";
 import { Pane, Panes } from "./Panes";
 import { PlayBar } from "./PlayBar";
 import { PlayButton } from "./PlayButton";
+import { PlayValues } from "./PlayValues";
 import { Rail, SECTIONS } from "./Rail";
 import { Share } from "./Share";
 import { tongues } from "./tongues";
@@ -189,7 +190,7 @@ export function Shell(props: ShellProps): JSX.Element {
             <Conflicts studio={studio} />
             <Panes axis="vertical" label={t("Resize the problems")}>
               <ResizablePanel minSize={320}>
-                <Kept shown={studio.view() === "write"}>{() => <Write studio={studio} rehearsal={rehearsal} />}</Kept>
+                <Kept shown={studio.view() === "write"}>{() => <Write studio={studio} rehearsal={rehearsal} playtest={playtest} />}</Kept>
                 <Kept shown={studio.view() === "map"}>{() => <Board studio={studio} onPlay={startAt} />}</Kept>
               </ResizablePanel>
               <Pane name="motion" fixed visible={moving()}>
@@ -213,7 +214,11 @@ export function Shell(props: ShellProps): JSX.Element {
       </View>
       <If when={play.player()}>
         {(player) => {
-          const bar = () => <PlayBar title={studio.snapshot().manifest.title} onStop={() => play.stop()} />;
+          const bar = () => (
+            <PlayBar title={studio.snapshot().manifest.title} onStop={() => play.stop()}>
+              <PlayValues studio={studio} play={play} />
+            </PlayBar>
+          );
           return (
             <View class="flex-1">
               {bar()}

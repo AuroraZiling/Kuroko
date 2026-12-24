@@ -11,6 +11,8 @@ export interface ButtonProps {
   size?: "sm" | "md" | "lg";
   icon?: IconName;
   disabled?: boolean;
+  /** What a tooltip says about it. */
+  hint?: string;
   /** Where it stands: `"self-start"`, `"flex-1"`. */
   class?: string;
   onPress: () => void;
@@ -60,6 +62,7 @@ export function Button(props: ButtonProps) {
   return (
     <Base disabled={props.disabled} onPress={props.onPress} class={surface(props)}>
       <Inside {...props} />
+      <If when={props.hint}>{(hint) => <Tooltip label={hint()} placement="top" />}</If>
     </Base>
   );
 }

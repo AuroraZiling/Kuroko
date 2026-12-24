@@ -463,7 +463,7 @@ export interface Anchor {
 }
 
 export type Said =
-  | { event: "beat"; anchor: Anchor | null; exact: boolean }
+  | { event: "beat"; anchor: Anchor | null; exact: boolean; by_hand: boolean }
   | { event: "ended"; ok: boolean; code: number | null; log: string[] };
 
 /** What the exporter and the playtest say is wrong; lines and columns from 1. */

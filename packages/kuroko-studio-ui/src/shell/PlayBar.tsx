@@ -8,6 +8,8 @@ export interface PlayBarProps {
   /** The game's. */
   title: string;
   onStop: () => void;
+  /** What else can be done with it, at the end. */
+  children?: JSX.Element;
 }
 
 /**
@@ -24,7 +26,7 @@ export function PlayBar(props: PlayBarProps): JSX.Element {
         <Text class="text-note text-faint">{keymap.label("shift+f5")}</Text>
       </View>
       <Text class="max-w-120 truncate text-body font-semibold text-popover-foreground">{props.title}</Text>
-      <View class="flex-1" />
+      <View class="flex-1 flex-row items-center justify-end pr-3">{props.children}</View>
     </TitleBar>
   );
 }

@@ -26,6 +26,8 @@ export interface TextInputProps {
   /** Hears the value once it is done: Enter, or the focus goes. */
   onChange?: (value: string) => void;
   onCancel?: () => void;
+  /** Hears Enter. */
+  onEnter?: () => void;
 }
 
 /** A text field that keeps its own draft while it is being typed in. */
@@ -82,7 +84,11 @@ export function TextInput(props: TextInputProps) {
           commit();
           draft.set(props.value);
         }}
-        onSubmit={() => props.rows === undefined && commit()}
+        onSubmit={() => {
+          if (props.rows !== undefined) return;
+          commit();
+          props.onEnter?.();
+        }}
         onKeyPress={({ key }) => {
           if (key !== "Escape") return;
           dropped = true;

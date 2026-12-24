@@ -7,6 +7,7 @@ import { Outline } from "../script/Outline";
 import { Script } from "../script/Script";
 import { settings } from "../settings";
 import { Inspector } from "../stage/Inspector";
+import type { Playtest } from "../stage/playtest";
 import type { Rehearsal } from "../stage/rehearsal";
 import { Stage } from "../stage/Stage";
 import type { Section, Studio } from "../studio";
@@ -19,8 +20,8 @@ import { listed } from "./lists";
 import { Pane, Panes } from "./Panes";
 
 /** Where a game is written: the list of what the rail leads to, its page, and the stage, which stays beside every page. */
-export function Write(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Element {
-  const { studio, rehearsal } = props;
+export function Write(props: { studio: Studio; rehearsal: Rehearsal; playtest: Playtest }): JSX.Element {
+  const { studio, rehearsal, playtest } = props;
   const at = (section: Section) => studio.section() === section;
   return (
     <Panes label={t("Resize the panes")}>
@@ -30,7 +31,7 @@ export function Write(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Elem
         <Kept shown={at("pictures")}>{() => <Pictures studio={studio} />}</Kept>
         <Kept shown={at("sound")}>{() => <Sounds studio={studio} />}</Kept>
         <Kept shown={at("notes")}>{() => <NoteList studio={studio} />}</Kept>
-        <Kept shown={at("variables")}>{() => <VariableList studio={studio} rehearsal={rehearsal} />}</Kept>
+        <Kept shown={at("variables")}>{() => <VariableList studio={studio} rehearsal={rehearsal} playtest={playtest} />}</Kept>
       </Pane>
       <Pane name="page">
         <Kept shown={studio.withScript()}>{() => <Script studio={studio} />}</Kept>

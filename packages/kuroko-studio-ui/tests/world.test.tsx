@@ -142,3 +142,20 @@ test("Escape leaves a field as it was", async () => {
   expect(app.value("label:Name")).toBe(name);
   expect(app.count("label:unsaved changes")).toBe(0);
 });
+
+test("another value of a variable is tried without touching the game", async () => {
+  const { app } = studio;
+  const before = await studio.read("kuroko.json");
+  await app.press("Variables");
+  await app.press("label:affection.rin is 0 at this line");
+  await app.waitFor("Set");
+  await app.clear("label:Value of affection.rin");
+  await app.type("label:Value of affection.rin", "40");
+  await app.press("Set");
+  await app.waitFor("By hand");
+  await app.waitFor("label:affection.rin is 40 at this line");
+  await picture(app, "by-hand");
+  await app.press("By hand");
+  await app.waitFor("label:affection.rin is 0 at this line");
+  expect(await studio.read("kuroko.json")).toBe(before);
+});

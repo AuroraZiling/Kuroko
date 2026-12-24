@@ -1,13 +1,13 @@
 import { type Accessor, Clipboard, lifecycle, signal } from "nsh";
 import type { StudioPlaytest } from "kuroko/studio";
 
-import type { Problem, Range } from "../native/types";
+import type { Json, Problem, Range } from "../native/types";
 import type { Studio } from "../studio";
 import { complain, counted, say } from "../ui";
 import { t, tn } from "../words";
 
 type Said =
-  | { event: "beat"; anchor: unknown; exact: boolean }
+  | { event: "beat"; anchor: unknown; exact: boolean; by_hand: boolean }
   | { event: "ended"; ok: boolean; code: number | null; log: string[] };
 
 /** `preparing`: its program is put together. `leaving`: it was asked to close. */
@@ -105,6 +105,11 @@ export class Playtest {
     } catch {
       // It is no game at the moment: the running one keeps what it has.
     }
+  }
+
+  /** Gives a variable of the running game another value. */
+  set(name: string, value: Json): void {
+    if (this.#state() === "running") this.#running?.send({ op: "set", name, value });
   }
 
   #heard(said: Said): void {

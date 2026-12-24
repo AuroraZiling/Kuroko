@@ -1,4 +1,4 @@
-import { cleanup, effect, type JSX, signal, View } from "nsh";
+import { cleanup, effect, type JSX, signal, Text, View } from "nsh";
 import { type Player, stageRect, StageView, Story } from "kuroko-player-ui";
 
 import { remember, settings } from "../settings";
@@ -47,7 +47,9 @@ export function Stage(props: { rehearsal: Rehearsal }): JSX.Element {
         </View>
       </View>
       <View role="toolbar" accessibilityLabel={t("Rehearsal")} class="h-14 flex-row items-center px-4">
-        <View class="flex-1" />
+        <View class="min-w-0 flex-1 flex-row items-center">
+          <Oddity rehearsal={rehearsal} />
+        </View>
         <View class="flex-row items-center gap-1.5">
           <IconButton icon="restart" label={t("From the beginning")} placement="top" onPress={() => rehearsal.restart()} />
           <IconButton
@@ -87,6 +89,30 @@ export function Stage(props: { rehearsal: Rehearsal }): JSX.Element {
           />
         </View>
       </View>
+    </>
+  );
+}
+
+/** Says that no player sees this line as it is here. */
+function Oddity(props: { rehearsal: Rehearsal }): JSX.Element {
+  const { rehearsal } = props;
+  return (
+    <>
+      <If when={rehearsal.oddity() === "by hand"}>
+        <Button
+          variant="ghost"
+          size="sm"
+          icon="variable"
+          class="-ml-2"
+          hint={t("Values were set by hand. Press to have what the story gives")}
+          onPress={() => rehearsal.unset()}
+        >
+          {t("By hand")}
+        </Button>
+      </If>
+      <If when={rehearsal.oddity() === "forced"}>
+        <Text class="shrink truncate text-note text-faint">{t("No way leads here")}</Text>
+      </If>
     </>
   );
 }

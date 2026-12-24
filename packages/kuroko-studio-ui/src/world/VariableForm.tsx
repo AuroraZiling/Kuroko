@@ -1,10 +1,10 @@
-import { type JSX, Scroll, signal, Text, View } from "nsh";
+import { type JSX, Scroll, signal, Text, untracked, View } from "nsh";
 import { Button as Base } from "nsh/base";
 
 import type { Json, Snapshot, VariableDecl, VariableType } from "../native/types";
 import { usesOf } from "../script/variables";
 import type { Studio } from "../studio";
-import { Dialog, Field, IconButton, RING, Select, Switch, TextInput } from "../ui";
+import { Button, Dialog, Field, IconButton, RING, Select, Switch, TextInput } from "../ui";
 import { t, told, w } from "../words";
 
 export interface Variable {
@@ -52,6 +52,92 @@ export function variablesOf({ manifest, uses }: Snapshot): Variable[] {
       return { path, name, kept, type, value, uses: uses[path]?.length ?? 0 };
     });
   return [...read(manifest.variables, false), ...read(manifest.persistent_variables, true)];
+}
+
+/** What is wrong with a text that is no value of its type. */
+const notOfType = (type: VariableType) =>
+  type === "list" ? t("Not a value of this type: write it as [\"a\", 1].") : t("Not a value of this type.");
+
+export interface ValueInputProps {
+  label: string;
+  type: VariableType;
+  text: string;
+  onInput: (text: string) => void;
+  onEnter?: () => void;
+}
+
+/** A value of a type, as text. */
+export function ValueInput(props: ValueInputProps): JSX.Element {
+  return (
+    <If
+      when={props.type === "bool"}
+      else={
+        <TextInput
+          label={props.label}
+          mono
+          value={props.text}
+          invalid={readValue(props.type, props.text) === undefined}
+          onInput={props.onInput}
+          onEnter={props.onEnter}
+        />
+      }
+    >
+      <Select
+        label={props.label}
+        options={[
+          { value: "false", title: t("No") },
+          { value: "true", title: t("Yes") },
+        ]}
+        value={props.text}
+        onChange={(next) => next !== null && props.onInput(next)}
+      />
+    </If>
+  );
+}
+
+export interface SetValueProps {
+  variable: Variable;
+  /** What it is now. */
+  now: Json;
+  /** Where it can be set, the first with Enter. */
+  places: readonly { label: string; set: (value: Json) => void }[];
+}
+
+/** Gives a variable another value, for trying the story out. */
+export function SetValue(props: SetValueProps): JSX.Element {
+  const type = untracked(() => props.variable.type);
+  const text = signal(untracked(() => show(props.now)));
+  const value = () => readValue(type, text());
+  const set = (place: SetValueProps["places"][number] | undefined) => {
+    const next = value();
+    if (next !== undefined) place?.set(next);
+  };
+  return (
+    <View class="w-64 gap-3">
+      <Field
+        label={t("%{name} from this line on", { name: props.variable.path })}
+        problem={value() === undefined ? notOfType(type) : null}
+        hint={t("Only for trying it out: no file is changed.")}
+      >
+        <ValueInput
+          label={t("Value of %{name}", { name: props.variable.path })}
+          type={type}
+          text={text()}
+          onInput={text.set}
+          onEnter={() => set(props.places[0])}
+        />
+      </Field>
+      <View class="flex-row flex-wrap justify-end gap-2">
+        <Each of={[...props.places]} key={({ label }) => label}>
+          {(place, index) => (
+            <Button size="sm" variant={index() === 0 ? "primary" : "secondary"} disabled={value() === undefined} onPress={() => set(place())}>
+              {place().label}
+            </Button>
+          )}
+        </Each>
+      </View>
+    </View>
+  );
 }
 
 interface FormProps {
@@ -124,21 +210,8 @@ function Fields(props: FormProps & { was: Variable | null }): JSX.Element {
         <Field label={t("Type")}>
           <Select label={t("Type")} options={told(TYPES)} value={type()} onChange={change} />
         </Field>
-        <Field label={t("Starts as")} problem={value() === undefined ? (type() === "list" ? t("Not a value of this type: write it as [\"a\", 1].") : t("Not a value of this type.")) : null}>
-          <If
-            when={type() === "bool"}
-            else={<TextInput label={t("Starts as")} mono value={text()} invalid={value() === undefined} onInput={text.set} />}
-          >
-            <Select
-              label={t("Starts as")}
-              options={[
-                { value: "false", title: t("No") },
-                { value: "true", title: t("Yes") },
-              ]}
-              value={text()}
-              onChange={(next) => next !== null && text.set(next)}
-            />
-          </If>
+        <Field label={t("Starts as")} problem={value() === undefined ? notOfType(type()) : null}>
+          <ValueInput label={t("Starts as")} type={type()} text={text()} onInput={text.set} />
         </Field>
         <Switch
           label={t("Lasts across games")}

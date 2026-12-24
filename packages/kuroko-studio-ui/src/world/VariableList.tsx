@@ -3,15 +3,17 @@ import { Button as Base } from "nsh/base";
 
 import { Lift } from "../library/Lift";
 import { ListHeading } from "../shell/ListHeading";
+import type { Json } from "../native/types";
+import type { Playtest } from "../stage/playtest";
 import type { Rehearsal } from "../stage/rehearsal";
 import type { Studio } from "../studio";
-import { Button, ContextMenu, Empty, IconButton, RING, TextInput, Tooltip } from "../ui";
+import { Button, ContextMenu, Empty, IconButton, Popover, RING, TextInput, Tooltip } from "../ui";
 import { t } from "../words";
-import { show, TYPES, type Variable, VariableForm, variablesOf } from "./VariableForm";
+import { SetValue, type SetValueProps, show, TYPES, type Variable, VariableForm, variablesOf } from "./VariableForm";
 
 /** Every variable the story counts on, with what it is at the line on the stage. */
-export function VariableList(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Element {
-  const { studio, rehearsal } = props;
+export function VariableList(props: { studio: Studio; rehearsal: Rehearsal; playtest: Playtest }): JSX.Element {
+  const { studio, rehearsal, playtest } = props;
   const query = signal("");
   const asked = signal<{ was: Variable | null } | null>(null);
   const all = () => variablesOf(studio.snapshot());
@@ -56,6 +58,12 @@ export function VariableList(props: { studio: Studio; rehearsal: Rehearsal }): J
                         studio={studio}
                         variable={variable()}
                         now={rehearsal.values()[variable().path] ?? variable().value}
+                        places={[
+                          { label: t("Set"), set: (value) => rehearsal.set(variable().path, value) },
+                          ...(playtest.state() === "running"
+                            ? [{ label: t("In the game's window"), set: (value: Json) => playtest.set(variable().path, value) }]
+                            : []),
+                        ]}
                         onOpen={() => asked.set({ was: variable() })}
                       />
                     )}
@@ -75,7 +83,9 @@ interface EntryProps {
   studio: Studio;
   variable: Variable;
   /** What it is at the line on the stage. */
-  now: Variable["value"];
+  now: Json;
+  /** Where another value can be tried. */
+  places: SetValueProps["places"];
   onOpen: () => void;
 }
 
@@ -89,30 +99,45 @@ function Entry(props: EntryProps): JSX.Element {
     return `${t(TYPES.find(({ value }) => value === type)!.title)} · ${used}`;
   };
   const now = () => (typeof props.now === "boolean" ? (props.now ? t("yes") : t("no")) : show(props.now) || t("empty"));
+  const setting = signal(false);
   return (
     <ContextMenu
       commands={[
+        { label: t("Try another value…"), icon: "play", run: () => setting.set(true) },
         { label: t("Change what it is…"), icon: "variable", run: props.onOpen },
         { label: t("Say its value in this line"), icon: "speech", run: () => studio.type(`{{${path()}}}`) },
         { label: t("Change it at this line"), icon: "enter", run: () => hand.put({ kind: "variable", key: path() }) },
       ]}
     >
-      <Lift studio={studio} item={{ kind: "variable", key: path() }}>
-        <Base
-          accessibilityLabel={t("%{path}, %{detail}, now %{now}", { path: path(), detail: detail(), now: now() })}
-          onPress={props.onOpen}
-          class={`flex-row items-center gap-3 rounded-(--radius-card) px-2 py-1.5 transition-colors duration-120 hover:bg-hover active:bg-press ${RING}`}
-        >
-          <View class="min-w-0 flex-1">
+      <View class="flex-row items-center gap-1">
+        <Lift studio={studio} item={{ kind: "variable", key: path() }} class="min-w-0 flex-1">
+          <Base
+            accessibilityLabel={t("%{path}, %{detail}, now %{now}", { path: path(), detail: detail(), now: now() })}
+            onPress={props.onOpen}
+            class={`rounded-(--radius-card) px-2 py-1.5 transition-colors duration-120 hover:bg-hover active:bg-press ${RING}`}
+          >
             <Text class="truncate text-body font-medium text-foreground">{path().replace(/^persistent\./, "")}</Text>
             <Text class="truncate text-note text-faint">{detail()}</Text>
-          </View>
-          <View class="max-w-24 rounded-(--radius-control) bg-muted px-2 py-0.5">
-            <Text class="truncate text-note text-foreground tabular-nums">{now()}</Text>
-          </View>
-          <Tooltip label={t("Its value at the line on the stage")} placement="right" />
-        </Base>
-      </Lift>
+          </Base>
+        </Lift>
+        <Popover
+          label={t("Try another value")}
+          placement="right"
+          open={setting()}
+          onOpenChange={setting.set}
+          trigger={
+            <View
+              accessibilityLabel={t("%{name} is %{value} at this line", { name: path(), value: now() })}
+              class={`mr-1 h-7 max-w-24 justify-center rounded-(--radius-control) bg-muted px-2 transition-colors duration-120 hover:bg-hover active:bg-press ${RING}`}
+            >
+              <Text class="truncate text-note text-foreground tabular-nums">{now()}</Text>
+              <Tooltip label={t("Its value at the line on the stage. Press to try another")} placement="right" />
+            </View>
+          }
+        >
+          <SetValue variable={props.variable} now={props.now} places={props.places} />
+        </Popover>
+      </View>
     </ContextMenu>
   );
 }

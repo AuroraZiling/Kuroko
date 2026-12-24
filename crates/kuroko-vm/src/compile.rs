@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use kuroko_project::{AssetKind, LOCAL_PREFIX, PERSISTENT_PREFIX, Project};
+use kuroko_project::{AssetKind, LOCAL_PREFIX, NodeId, PERSISTENT_PREFIX, Project};
 use kuroko_script::{
     Expr,
     ast::{
@@ -13,7 +13,10 @@ use kuroko_script::{
     name_vars,
 };
 
-use crate::story::{GalleryImage, MusicPiece};
+use crate::{
+    replay::Within,
+    story::{GalleryImage, MusicPiece},
+};
 
 /// The operations of every scene, one after the other.
 #[derive(Debug, Default)]
@@ -24,6 +27,8 @@ pub(crate) struct Program {
     pub(crate) beats: Vec<BeatPlace>,
     /// The first op of each label, by scene and label.
     pub(crate) labels: BTreeMap<(String, String), usize>,
+    /// Whether a label begins at an op.
+    pub(crate) starts: Vec<bool>,
     /// The calls of labels.
     pub(crate) calls: Vec<CallPlace>,
     /// Scene ids, by [`Origin::scene`].
@@ -148,9 +153,12 @@ pub(crate) struct OptionOp {
 const PENDING: usize = usize::MAX;
 
 impl Program {
-    pub(crate) fn new(project: &Project) -> Self {
+    /// Compiles `project`. What is `within` some labels is over where the story
+    /// goes on to others.
+    pub(crate) fn new(project: &Project, within: Option<&Within>) -> Self {
         let mut compiler = Compiler {
             project,
+            within,
             program: Self::default(),
             jumps: Vec::new(),
             shown: BTreeSet::new(),
@@ -162,7 +170,11 @@ impl Program {
         };
         for scene in project.scenes() {
             compiler.program.scenes.push(scene.id.clone());
-            for label in &scene.ast.labels {
+            let labels = &scene.ast.labels;
+            for (label, next) in labels
+                .iter()
+                .zip(labels.iter().skip(1).map(Some).chain([None]))
+            {
                 let start = compiler.program.ops.len();
                 let key = (scene.id.clone(), label.id.clone());
                 // Of two labels with one id, which is an error, the first counts.
@@ -172,6 +184,9 @@ impl Program {
                 compiler.counters = 0;
                 compiler.called = 0;
                 compiler.blocks(&label.body);
+                if next.is_some_and(|next| compiler.ends(&scene.id, &next.id)) {
+                    compiler.push(Op::Return { value: None }, label.span.start);
+                }
             }
             compiler.push(Op::Return { value: None }, scene.source.len());
         }
@@ -225,6 +240,7 @@ impl Program {
 
 struct Compiler<'a> {
     project: &'a Project,
+    within: Option<&'a Within>,
     program: Program,
     /// Jumps by op, resolved once every label is known.
     jumps: Vec<(usize, (String, String))>,
@@ -249,8 +265,16 @@ impl Compiler<'_> {
             };
         }
         let Program {
-            ops, calls, labels, ..
+            ops,
+            calls,
+            labels,
+            starts,
+            ..
         } = &mut self.program;
+        starts.resize(ops.len(), false);
+        for start in labels.values() {
+            starts[*start] = true;
+        }
         for call in calls {
             let Op::Enter { target, .. } = &mut ops[call.op] else {
                 continue;
@@ -271,6 +295,15 @@ impl Compiler<'_> {
         let scene = self.program.scenes.len() - 1;
         self.program.origins.push(Origin { scene, offset });
         self.program.ops.len() - 1
+    }
+
+    /// Whether it is over where the current label goes on to this one.
+    fn ends(&self, scene: &str, label: &str) -> bool {
+        let current = &self.program.scenes[self.program.scenes.len() - 1];
+        self.within.is_some_and(|within| {
+            let from = NodeId::new(current, &self.label);
+            within.ends(&from, &NodeId::new(scene, label))
+        })
     }
 
     fn next(&self) -> usize {
@@ -452,6 +485,10 @@ impl Compiler<'_> {
             }
             Directive::Jump(target) => {
                 let (target, mode) = self.target(target);
+                if self.ends(&target.0, &target.1) {
+                    self.push(Op::Return { value: None }, offset);
+                    return;
+                }
                 if let Some(mode) = mode {
                     let mode = ModeChange::starting(mode);
                     self.push(Op::Stage(Directive::Mode { mode, own: None }), offset);

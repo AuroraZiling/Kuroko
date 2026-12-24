@@ -11,6 +11,7 @@ use crate::{
     error::Location,
     influence::Influence,
     language::Languages,
+    replay::{Unlock, Within},
 };
 
 /// How many results of one `@random` are tried.
@@ -22,11 +23,15 @@ pub(crate) const ROLLS_TRIED: i128 = 100;
 pub struct Story {
     pub(crate) project: Project,
     pub(crate) program: Program,
+    /// How its labels connect.
+    pub(crate) graph: StoryGraph,
     endings: Vec<EndingInfo>,
     /// The labels and expressions of the built-in HUD.
     pub(crate) hud: Vec<(String, Expr)>,
     pub(crate) languages: Languages,
     influence: OnceLock<Influence>,
+    /// When each replay opens.
+    pub(crate) unlocks: OnceLock<Vec<Unlock>>,
 }
 
 /// An ending the story declares.
@@ -66,8 +71,17 @@ impl Story {
     /// Compiles `project`. References that lead nowhere are passed over while
     /// playing; run [`check`](kuroko_project::check()) to find them.
     pub fn new(project: Project) -> Self {
-        let program = Program::new(&project);
-        let endings = StoryGraph::new(&project)
+        Self::compiled(project, None)
+    }
+
+    /// The story, or the part of it that is `within` some labels.
+    pub(crate) fn compiled(project: Project, within: Option<&Within>) -> Self {
+        let program = Program::new(&project, within);
+        let mut graph = StoryGraph::new(&project);
+        if let Some(within) = within {
+            graph.nodes.retain(|node| within.has(&node.id));
+        }
+        let endings = graph
             .endings()
             .into_iter()
             .map(|(id, title)| EndingInfo {
@@ -84,9 +98,11 @@ impl Story {
             languages: Languages::new(&project, &program),
             project,
             program,
+            graph,
             endings,
             hud,
             influence: OnceLock::new(),
+            unlocks: OnceLock::new(),
         }
     }
 

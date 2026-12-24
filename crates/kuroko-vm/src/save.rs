@@ -95,6 +95,9 @@ pub struct SavedBeat {
     /// Where `@random` is.
     #[serde(default)]
     pub dice: Dice,
+    /// Whether it is the first of its label that this visit there shows.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub fresh: bool,
 }
 
 /// A call of a label that is not over, in terms that survive editing the
@@ -115,6 +118,9 @@ pub struct SavedCall {
     /// The mode to go back to.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub mode: Option<DialogueMode>,
+    /// Whether the label the call is in has shown nothing before it.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub fresh: bool,
 }
 
 impl SavedCall {
@@ -129,6 +135,7 @@ impl SavedCall {
             target: format!("{}#{}", place.target.0, place.target.1),
             locals: frame.locals.clone(),
             mode: frame.mode,
+            fresh: frame.fresh,
         }
     }
 
@@ -152,6 +159,7 @@ impl SavedCall {
             call: place.op,
             locals: self.locals.clone(),
             mode: self.mode,
+            fresh: self.fresh,
         })
     }
 }
@@ -178,6 +186,7 @@ impl SavedBeat {
             frames,
             locals,
             dice,
+            fresh,
         } = checkpoint.before.clone();
         let anchor = story.anchor(checkpoint.op);
         Self {
@@ -190,6 +199,7 @@ impl SavedBeat {
             calls: frames.iter().map(|f| SavedCall::new(story, f)).collect(),
             locals,
             dice,
+            fresh,
         }
     }
 
@@ -220,6 +230,7 @@ impl SavedBeat {
             frames,
             locals: self.locals.clone(),
             dice: self.dice,
+            fresh: self.fresh,
         };
         (session, whole)
     }
@@ -229,6 +240,11 @@ impl Vm {
     /// Saves the current beat. During a pause or a video that is the last
     /// beat before it.
     pub fn save(&self, info: SaveInfo) -> Result<SaveSlot, VmError> {
+        self.slot(info, SAVED_HISTORY)
+    }
+
+    /// A save with at most `beats` earlier ones to go back to.
+    pub(crate) fn slot(&self, info: SaveInfo, beats: usize) -> Result<SaveSlot, VmError> {
         let playing = !matches!(self.view.beat, Beat::Ready | Beat::Ended(_));
         let Some(current) = self.history.back().filter(|_| playing) else {
             let state = self.view.beat.state();
@@ -260,7 +276,7 @@ impl Vm {
                 .history
                 .iter()
                 .take(earlier)
-                .skip(earlier.saturating_sub(SAVED_HISTORY))
+                .skip(earlier.saturating_sub(beats))
                 .map(|checkpoint| SavedBeat::new(story, checkpoint))
                 .collect(),
             decisions: self.decisions[..current.decisions].to_vec(),

@@ -68,6 +68,8 @@ pub(crate) struct Session {
     /// The values of the label the story is in, without `local.`.
     pub(crate) locals: BTreeMap<String, Value>,
     pub(crate) dice: Dice,
+    /// The story came into the label it is in, and nothing of that was shown yet.
+    pub(crate) fresh: bool,
 }
 
 /// A call of a label that is not over.
@@ -79,6 +81,8 @@ pub(crate) struct Frame {
     pub(crate) locals: BTreeMap<String, Value>,
     /// The mode to go back to, if the label is of another scene.
     pub(crate) mode: Option<DialogueMode>,
+    /// [`Session::fresh`] where it is.
+    pub(crate) fresh: bool,
 }
 
 /// Where the results of `@random` come from.
@@ -184,6 +188,7 @@ impl<'a> Reducer<'a> {
     pub(crate) fn run(&mut self, mut pc: usize) -> Result<Stop, VmError> {
         let story = self.story;
         for _ in 0..STEP_LIMIT {
+            self.session.fresh |= story.program.starts[pc];
             pc = match &story.program.ops[pc] {
                 Op::Goto(target) => *target,
                 Op::Branch {
@@ -241,6 +246,7 @@ impl<'a> Reducer<'a> {
                     let before = self.session.clone();
                     match self.enter(pc, stop) {
                         Entered::Beat(beat) => {
+                            self.session.fresh &= !beat.is_kept();
                             return Ok(Stop::Beat {
                                 op: pc,
                                 before,
@@ -310,6 +316,7 @@ impl<'a> Reducer<'a> {
             call: pc,
             locals: std::mem::replace(&mut self.session.locals, locals),
             mode: mode.map(|_| before),
+            fresh: std::mem::take(&mut self.session.fresh),
         });
         if let Some(mode) = mode {
             self.switch(*mode);
@@ -323,8 +330,13 @@ impl<'a> Reducer<'a> {
             return None;
         }
         let given = value.and_then(|value| self.evaluate(value, pc));
-        let Frame { call, locals, mode } = self.session.frames.pop()?;
-        self.session.locals = locals;
+        let Frame {
+            call,
+            locals,
+            mode,
+            fresh,
+        } = self.session.frames.pop()?;
+        (self.session.locals, self.session.fresh) = (locals, fresh);
         if let Some(mode) = mode {
             self.switch(mode);
         }

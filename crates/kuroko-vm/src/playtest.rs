@@ -178,16 +178,34 @@ pub struct SweepReport {
     /// How many different menus, and calls and `@random`s with several results,
     /// were met.
     pub states: usize,
+    /// How each scene that the gallery plays again went.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub replays: Vec<ReplayReport>,
     /// Problems in the script that were passed over.
     pub notices: Vec<String>,
     /// `KRK-E005` where the story loops for ever.
     pub diagnostics: Vec<Diagnostic>,
 }
 
+/// What playing a replay of the manifest's gave.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ReplayReport {
+    /// Its title.
+    pub title: String,
+    /// How many beats it can show.
+    pub beats: usize,
+    /// Why it cannot be read to its end.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub problem: Option<String>,
+}
+
 impl SweepReport {
-    /// Whether every ending was reached and nothing loops.
+    /// Whether every ending was reached, nothing loops, and every replay comes
+    /// to its end.
     pub fn passed(&self) -> bool {
-        self.diagnostics.is_empty() && self.endings.iter().all(|ending| ending.reached)
+        self.diagnostics.is_empty()
+            && self.endings.iter().all(|ending| ending.reached)
+            && self.replays.iter().all(|replay| replay.problem.is_none())
     }
 }
 
@@ -422,6 +440,47 @@ impl PlaytestRunner {
         self.report(found, complete)
     }
 
+    /// Plays every scene that the gallery plays again, trying all of its options.
+    pub fn replays(&self) -> Vec<ReplayReport> {
+        let replays = self.story.project.manifest.replays.iter().enumerate();
+        let played = replays.map(|(at, replay)| {
+            let report = |beats, problem| ReplayReport {
+                title: replay.title.clone(),
+                beats,
+                problem,
+            };
+            let Some(story) = self.story.replay(at) else {
+                let (first, last) = (replay.start(), replay.end());
+                let problem = format!("no way leads from `{first}` to `{last}`");
+                return report(0, Some(problem));
+            };
+            let runner = Self::with_limits(Arc::new(story), self.limits);
+            let (story, limit) = (&*runner.story, self.limits.beats);
+            let vm = Vm::new(Arc::clone(&runner.story), PersistentStore::default());
+            let start = match vm.opening(0) {
+                Ok(start) => start,
+                Err(error) => return report(0, Some(error.to_string())),
+            };
+            let profile = vm.persistent().clone();
+            let mut explorer = Explorer::new(story, start, profile, None, Order::Nearest, limit);
+            let (mut over, mut problem) = (false, None);
+            while let Some(trial) = explorer.next() {
+                match trial.leg {
+                    Leg::Ended { .. } => over = true,
+                    Leg::Loop(at) => problem = Some(VmError::InfiniteLoop(at).to_string()),
+                    Leg::TooDeep(at) => problem = Some(VmError::TooDeep(at).to_string()),
+                    _ => {}
+                }
+            }
+            if !over && problem.is_none() {
+                problem = Some("it does not come to its end".to_owned());
+            }
+            let shown = explorer.visited.iter().filter(|shown| **shown);
+            report(shown.count(), problem)
+        });
+        played.collect()
+    }
+
     /// Tries all that `explorer` does, and adds the way to every ending that
     /// `routes` does not have. How many beats it passed, and whether it got to
     /// everything.
@@ -518,6 +577,7 @@ impl PlaytestRunner {
             unreached,
             silent_ends: silent.into_values().collect(),
             states,
+            replays: self.replays(),
             notices: notices.into_iter().collect(),
             diagnostics: loops.into_values().collect(),
         }

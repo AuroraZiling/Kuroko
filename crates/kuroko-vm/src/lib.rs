@@ -32,10 +32,12 @@ mod glossary;
 mod influence;
 mod jump;
 mod language;
+mod map;
 mod persistent;
 mod playtest;
 mod preload;
 mod reduce;
+mod replay;
 mod save;
 mod snapshot;
 mod stage;
@@ -43,6 +45,7 @@ mod story;
 mod text;
 mod vars;
 mod view;
+mod visits;
 mod vm;
 
 pub use crate::{
@@ -52,10 +55,13 @@ pub use crate::{
     glossary::EntryView,
     jump::JumpOutcome,
     language::Origin,
-    persistent::{PersistentStore, Preferences, VoicePreference},
+    map::{MapEnding, MapPart, MapPicture, MapWay, StoryMap},
+    persistent::{PersistentStore, Preferences, SelfVoicing, VoicePreference},
     playtest::{
-        EndingReport, LabelRef, PlaytestLimits, PlaytestRunner, RouteReport, RouteStep, SweepReport,
+        EndingReport, LabelRef, PlaytestLimits, PlaytestRunner, ReplayReport, RouteReport,
+        RouteStep, SweepReport,
     },
+    replay::ReplayView,
     save::{LoadOutcome, SAVE_FORMAT, SaveInfo, SaveSlot, SavedBeat, SavedCall},
     snapshot::{
         Backdrop, CharacterSnapshot, EffectSnapshot, StageCue, StageFrame, StageSnapshot,
@@ -70,5 +76,6 @@ pub use crate::{
         LimitView, LineView, OptionView, PageLine, Speaker, Transition, VideoView, View, VoiceView,
         WaitView,
     },
+    visits::Visits,
     vm::{BACKLOG_LIMIT, Interrupt, Vm},
 };

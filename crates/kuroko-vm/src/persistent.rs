@@ -7,6 +7,8 @@ use kuroko_script::Value;
 use serde::{Deserialize, Serialize};
 use serde_json::Value as Json;
 
+use crate::visits::Visits;
+
 /// The profile of a player: it never rolls back and belongs to no save.
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -25,12 +27,19 @@ pub struct PersistentStore {
     pub chosen: BTreeSet<String>,
     /// Keys of the glossary entries whose words the player has met.
     pub seen_terms: BTreeSet<String>,
+    /// The scenes the gallery can play again, as opaque keys. Those read before
+    /// the game had them are not here.
+    pub replays: BTreeSet<String>,
     /// The player's settings.
     pub preferences: Preferences,
     /// How many passes of each [`Op::Set::once`](crate::compile::Op::Set) count
     /// already in the current playthrough. This does not go back with the player.
     #[serde(skip)]
     pub(crate) counted: BTreeMap<String, u32>,
+    /// What it was like at the last visit to each label, in games with a map.
+    /// It is kept by itself: it is larger than all the rest.
+    #[serde(skip)]
+    pub visits: Visits,
 }
 
 /// The player's settings.
@@ -82,6 +91,33 @@ pub struct Preferences {
     /// The keys the player chose, by action; an empty one is none. Actions that
     /// are not here have the player's own.
     pub keys: BTreeMap<String, String>,
+    /// The buttons of a controller the player chose, by action, as `keys`.
+    pub buttons: BTreeMap<String, String>,
+    /// How the player reads aloud by itself.
+    pub self_voicing: SelfVoicing,
+}
+
+/// How a synthetic voice reads the game to those who do not see it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SelfVoicing {
+    /// Whether it reads.
+    pub on: bool,
+    /// Which of the device's voices, by the device's name for it; the one the
+    /// device takes for the language when absent, or when it is gone.
+    pub voice: Option<String>,
+    /// How fast it speaks, as a multiple of the usual.
+    pub speed: f64,
+}
+
+impl Default for SelfVoicing {
+    fn default() -> Self {
+        Self {
+            on: false,
+            voice: None,
+            speed: 1.0,
+        }
+    }
 }
 
 /// The setting of one character's voice.
@@ -126,6 +162,8 @@ impl Default for Preferences {
             interface_volume: 0.7,
             choice_time: 1.0,
             keys: BTreeMap::new(),
+            buttons: BTreeMap::new(),
+            self_voicing: SelfVoicing::default(),
         }
     }
 }
@@ -171,8 +209,10 @@ impl PersistentStore {
             endings: names("endings"),
             chosen: names("chosen"),
             seen_terms: names("seen_terms"),
+            replays: names("replays"),
             preferences: Preferences::salvaged(&stored["preferences"]),
             counted: BTreeMap::new(),
+            visits: Visits::default(),
         };
         (salvaged, false)
     }

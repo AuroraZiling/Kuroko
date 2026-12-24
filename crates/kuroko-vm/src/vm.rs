@@ -514,7 +514,9 @@ impl Vm {
             Ok(transition) => {
                 if let Some(op) = left {
                     let key = self.story.seen_key(op);
-                    self.persistent.seen_beats.insert(key);
+                    if self.persistent.seen_beats.insert(key) {
+                        self.persistent.open_replays(&self.story, op);
+                    }
                 }
                 Ok(transition)
             }
@@ -585,18 +587,26 @@ impl Vm {
         self.decisions
             .extend(rolls.into_iter().map(Decision::Random));
         self.arrive(stop);
-        self.pending = Pending::default();
-        let frames = vec![self.settled_frame(audio)];
         Ok(Transition {
-            frames,
+            notices,
+            ..self.settled(audio)
+        })
+    }
+
+    /// The current beat, shown at once.
+    pub(crate) fn settled(&mut self, audio: Vec<AudioCommand>) -> Transition {
+        self.pending = Pending::default();
+        Transition {
+            frames: vec![self.settled_frame(audio)],
             view: self.view.clone(),
             instant: true,
-            notices,
-        })
+            notices: Vec::new(),
+        }
     }
 
     /// Makes `stop` the current beat.
     fn arrive(&mut self, stop: Stop) {
+        let mut visited = false;
         let beat = match stop {
             Stop::Ended(view) => {
                 (self.at, self.recorded) = (None, false);
@@ -607,6 +617,7 @@ impl Vm {
                 self.at = Some(op);
                 self.recorded = beat.is_kept();
                 if self.recorded {
+                    visited = before.fresh && self.story.project.manifest.flowchart.is_on();
                     let decisions = self.decisions.len();
                     self.history.push_back(Checkpoint {
                         op,
@@ -625,6 +636,9 @@ impl Vm {
         self.view.rollback = self.history.len() - usize::from(self.recorded);
         self.view.mode = self.session.stage.mode;
         self.retell();
+        if visited {
+            self.mark_visit();
+        }
     }
 
     /// Takes up what the player's profile knows of the current beat.

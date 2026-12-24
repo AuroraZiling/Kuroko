@@ -122,21 +122,22 @@ pub struct Sweep {
 
 impl Playtest {
     /// Plays `game`: by the options of `route`, with calls returning `returns`
-    /// in turn and then their mocks, or every way there is.
-    pub fn run(game: Game, route: Option<Vec<usize>>, returns: &[Value]) -> Self {
+    /// in turn and then their mocks, and `@random` giving `rolls` in turn and
+    /// then the lowest it can; or every way there is.
+    pub fn run(game: Game, route: Option<Vec<usize>>, returns: &[Value], rolls: &[i64]) -> Self {
         if !game.report.is_playable() {
             return Self::Unplayable {
                 ok: false,
                 diagnostics: game.errors(),
             };
         }
-        Self::play(game.loaded.project, route, returns)
+        Self::play(game.loaded.project, route, returns, rolls)
     }
 
-    fn play(project: Project, route: Option<Vec<usize>>, returns: &[Value]) -> Self {
+    fn play(project: Project, route: Option<Vec<usize>>, returns: &[Value], rolls: &[i64]) -> Self {
         let runner = PlaytestRunner::new(Arc::new(Story::new(project)));
         if let Some(route) = route {
-            let report = runner.route(&route, returns);
+            let report = runner.route(&route, returns, rolls);
             return Self::Route(Route {
                 ok: report.finished && report.diagnostics.is_empty(),
                 route,

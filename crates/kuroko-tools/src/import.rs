@@ -1,6 +1,7 @@
 //! Taking pictures and sounds into a game.
 
 use std::{
+    collections::BTreeSet,
     fs,
     path::{Path, PathBuf},
 };
@@ -72,7 +73,8 @@ fn retire(root: &Path, kind: AssetKind, stem: &str) -> anyhow::Result<Option<Pat
 
 /// Makes `from` the asset `key` of `kind` in the game at `root`, and returns
 /// the files of the game that changed. The key of a sprite is
-/// `character/expression`, and the character's card gets the picture too.
+/// `character/expression`, and the character's card gets the picture too; that of
+/// a face is the same, and the card says where it goes.
 pub fn register(
     root: &Path,
     project: &Project,
@@ -80,15 +82,40 @@ pub fn register(
     key: &str,
     from: &Path,
 ) -> anyhow::Result<Vec<String>> {
-    if kind != AssetKind::Sprite || key.starts_with("assets/") {
+    if !matches!(kind, AssetKind::Sprite | AssetKind::Face) || key.starts_with("assets/") {
         return Ok(vec![import(root, kind, key, from)?]);
     }
     let Some((id, expression)) = key.split_once('/') else {
-        bail!("the key of a sprite is `character/expression`, such as `rin/smile`, not `{key}`");
+        bail!(
+            "the key of a {} is `character/expression`, such as `rin/smile`, not `{key}`",
+            kind.as_str()
+        );
     };
     let Some(character) = project.cast.get(id) else {
         bail!("the game has no character `{id}`");
     };
+    if kind == AssetKind::Face {
+        let faces = character.dresses();
+        let faces = faces.filter_map(|dress| project.face(id, expression, dress));
+        let files = faces.filter(|face| face.cut.is_none());
+        let files: BTreeSet<_> = files
+            .flat_map(|face| face.layers.into_iter().chain(face.missing))
+            .collect();
+        let mut files = files.into_iter();
+        return match (files.next(), files.next()) {
+            (Some(file), None) => {
+                import_as(root, &file, from)?;
+                Ok(vec![file])
+            }
+            (Some(file), _) => {
+                bail!("`{key}` has a face for each outfit or pose: name the file, such as `{file}`")
+            }
+            (None, _) => bail!(
+                "`{id}` has no `face` with a picture of its own in their card, such as \
+                 `assets/chars/{id}/face_{{expression}}.png`"
+            ),
+        };
+    }
     let paths = character
         .expressions
         .get(expression)

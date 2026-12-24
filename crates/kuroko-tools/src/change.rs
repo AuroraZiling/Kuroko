@@ -138,6 +138,11 @@ pub fn new_page(title: &str) -> String {
     format!("---\ntags: []\n---\n\n# {title}\n")
 }
 
+/// A new entry of the glossary.
+pub fn new_entry(title: &str) -> String {
+    format!("# {title}\n")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

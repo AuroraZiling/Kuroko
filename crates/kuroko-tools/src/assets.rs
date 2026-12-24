@@ -95,7 +95,7 @@ impl Assets {
                 .iter()
                 .map(|kind| match kind {
                     AssetKind::Bg | AssetKind::Cg => Some(0),
-                    AssetKind::Sprite | AssetKind::Prop => Some(1),
+                    AssetKind::Sprite | AssetKind::Face | AssetKind::Prop => Some(1),
                     AssetKind::Ui => Some(2),
                     _ => None,
                 })

@@ -74,6 +74,15 @@ impl Sound {
         }
     }
 
+    /// How far the mouths of those whose voices play here are open.
+    pub(crate) fn mouths(&mut self) -> std::collections::BTreeMap<String, f64> {
+        match self {
+            Self::Host => Default::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            Self::Native(audio) => audio.mouths().into_iter().collect(),
+        }
+    }
+
     /// Whether a voice line plays here. Music ducks until this has been asked
     /// after its end.
     pub(crate) fn voice_playing(&mut self) -> bool {

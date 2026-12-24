@@ -8,8 +8,8 @@ use std::sync::Arc;
 #[cfg(not(target_arch = "wasm32"))]
 use kuroko_files::{GameFiles, Layer};
 use kuroko_project::{
-    AssetKind, BUNDLE_FORMAT, LoadError, Project, ProjectBundle, ProjectSource, TITLE_KEY,
-    language_name,
+    AssetKind, BUNDLE_FORMAT, LoadError, Particles, Project, ProjectBundle, ProjectSource,
+    TITLE_KEY, language_name,
 };
 use kuroko_vm::{MusicPiece, Story};
 use serde::Serialize;
@@ -125,6 +125,10 @@ pub struct GameInfo {
     pub fonts: Vec<String>,
     /// The programs of the game's own screen effects, by name.
     pub effects: BTreeMap<String, String>,
+    /// The programs of its own transitions, by name.
+    pub transitions: BTreeMap<String, String>,
+    /// What falls and floats over its stage, by name.
+    pub particles: BTreeMap<String, Particles>,
     /// The corner of the built-in HUD.
     pub hud: kuroko_project::HudPosition,
     /// Whether `ui/HudOverlay.tsx` takes the place of the built-in HUD.
@@ -376,6 +380,8 @@ impl Game {
             theme: project.look(),
             fonts: fonts(project),
             effects: project.effect_programs(),
+            transitions: project.transitions().clone(),
+            particles: project.particles(),
             hud: project.theme.hud.position,
             custom_hud: project.has_custom_hud(),
             custom_ui: project.has_custom_ui(),

@@ -187,6 +187,12 @@ impl KurokoSession {
         }
     }
 
+    /// How far the mouths of the characters are open whose voices play on this
+    /// device, from 0 to 1, by their ids.
+    pub fn mouths(&mut self) -> JsonValue {
+        json(&self.player.mouths())
+    }
+
     /// Plays a voice line of the backlog again; what the host has to play.
     pub fn replay_voice(&mut self, voice: JsonValue) -> Result<JsonValue, String> {
         let voice = parse(voice)?;

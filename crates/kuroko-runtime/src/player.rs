@@ -1,13 +1,16 @@
 //! One player at one game: the VM, its sound and its storage format.
 
-use std::{collections::BTreeSet, sync::Arc};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    sync::Arc,
+};
 
 use kuroko_audio::AudioBusConfig;
 use kuroko_project::{AssetKind, MatchLevel, Sounds, TITLE_KEY};
 use kuroko_vm::{
     AudioCommand, BacklogEntry, Beat, Decision, EntryView, Interrupt, MusicPiece, PersistentStore,
-    Preferences, ReplayView, SavedBeat, StageCue, StageFrame, StageSnapshot, StoryMap, Transition,
-    View, Visits, Vm, VmError, VoiceView,
+    Preferences, ReplayView, SavedBeat, StageCue, StageFrame, StageSnapshot, StoryMap, Tone,
+    Transition, View, Visits, Vm, VmError, VoiceView,
 };
 use serde::{Deserialize, Serialize};
 
@@ -569,6 +572,8 @@ impl Player {
                 volume: bgm.volume,
                 loop_start: bgm.loop_start,
                 loop_end: bgm.loop_end,
+                tone: bgm.tone,
+                next: bgm.next,
             };
         }
         match self.title_piece().filter(|_| self.title_music) {
@@ -624,6 +629,12 @@ impl Player {
     /// asking is also what lets the music come back up.
     pub fn voice_playing(&mut self) -> bool {
         self.sound.voice_playing()
+    }
+
+    /// How far the mouths of the characters are open whose voices play on this
+    /// device, from 0 to 1, by their ids.
+    pub fn mouths(&mut self) -> BTreeMap<String, f64> {
+        self.sound.mouths()
     }
 
     /// Plays a voice line of the backlog again.
@@ -965,6 +976,8 @@ fn play(piece: MusicPiece) -> AudioCommand {
         volume: 1.0,
         loop_start: piece.loop_start,
         loop_end: piece.loop_end,
+        tone: Tone::default(),
+        next: None,
     }
 }
 

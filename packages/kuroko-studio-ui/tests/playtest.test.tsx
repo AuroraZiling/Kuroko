@@ -2,7 +2,7 @@
 // takes minutes.
 import { expect, test } from "nsh/test";
 
-import { gameThere, openStudio, ownWindow, picture } from "./game";
+import { openStudio, ownWindow, picture } from "./game";
 
 test("a running game is told of changes, and starts anew for a changed screen", async () => {
   const studio = await openStudio();
@@ -22,9 +22,10 @@ test("a running game is told of changes, and starts anew for a changed screen", 
   const made = () => studio.read(".kuroko/playtest/playtest.txt").catch(() => "");
   const before = await made();
   await app.press("Start it anew");
-  await gameThere(app);
-  for (let tries = 0; tries < 100 && ["", before].includes(await made()); tries++) await app.wait(100);
+  // Only its screens are made anew: that can be done before anybody has read the notice.
+  for (let tries = 0; tries < 600 && ["", before].includes(await made()); tries++) await app.wait(100);
   expect(["", before].includes(await made())).toBe(false);
+  await app.waitUntil(() => !app.shows("Getting the game's own window ready"), { timeout: 60000 });
 
   await studio.write("ui/NameInput.tsx", screen);
   await app.waitFor("Start it anew");

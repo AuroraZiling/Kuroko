@@ -15,6 +15,7 @@ export { Popover, type PopoverProps } from "./Popover";
 export { type Option, Select, type SelectProps, Suggest, type SuggestProps } from "./Select";
 export { FIELD, POPUP, POPUP_ROW, PRESSABLE, RING } from "./surface";
 export { Switch, type SwitchProps } from "./Switch";
+export { Table, type TableProps } from "./Table";
 export { type TabItem, Tabs, type TabsProps } from "./Tabs";
 export { complain, type Notice, say, Toaster } from "./Toaster";
 export { Tooltip, type TooltipProps } from "./Tooltip";

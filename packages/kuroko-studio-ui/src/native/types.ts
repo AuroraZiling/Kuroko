@@ -493,6 +493,114 @@ export interface CompletionItem {
   insertText?: string;
 }
 
+// `table.rs`, `recording.rs` and `stats.rs` of the project crate, `exchange.rs` and `voices.rs` of the tools
+
+/** A language of the game. */
+export interface GameLanguage {
+  tag: string;
+  /** What it calls itself. */
+  name: string;
+  /** The scripts are written in it. */
+  own: boolean;
+  /** Players can choose it. */
+  offered: boolean;
+  /** Its file cannot be read: nothing here has what is in it. */
+  damaged: boolean;
+  progress: { texts: number; missing: number; outdated: number };
+  /** The lines that are to have a voice, and those that have one. */
+  wanted: number;
+  recorded: number;
+}
+
+export type TextState = "missing" | "outdated" | "done";
+
+/** A text of the game with its translation. */
+export interface TextRow {
+  key: string;
+  kind: "line" | "option" | "name" | "title" | "hud" | "hint" | "glossary" | "menu";
+  scene?: string;
+  file?: string;
+  /** From 1. */
+  line?: number;
+  speaker?: string;
+  source: string;
+  text: string;
+  /** What it was made from, where the game says something else now. */
+  was?: string;
+  state: TextState;
+  problems?: string[];
+}
+
+/** What taking translations in did. */
+export interface Taken {
+  ok: boolean;
+  changed: number;
+  confirmed: number;
+  unchanged: number;
+  empty: number;
+  outdated?: string[];
+  unknown?: string[];
+  problems?: { key: string; message: string }[];
+}
+
+/** A line somebody says into a microphone. */
+export interface VoiceLine {
+  id: string | null;
+  scene: string;
+  scene_title: string;
+  file: string;
+  /** From 1. */
+  line: number;
+  speaker: string | null;
+  name: string | null;
+  expression?: string;
+  text: string;
+  before?: string;
+  wanted: boolean;
+  key: string | null;
+  clip?: string;
+}
+
+/** What one character says. */
+export interface VoiceSheet {
+  speaker: string | null;
+  name: string;
+  recorded: number;
+  lines: VoiceLine[];
+}
+
+/** What taking recordings in did. */
+export interface Takes {
+  ok: boolean;
+  taken: { [key: string]: string };
+  earlier?: string[];
+  unknown?: string[];
+  missing: number;
+  turned_on: boolean;
+}
+
+export interface Amount {
+  lines: number;
+  options: number;
+  /** Words or characters. */
+  count: number;
+  minutes: number;
+}
+
+export type CountUnit = "words" | "characters";
+
+export interface Stats extends Amount {
+  language: string;
+  unit: CountUnit;
+  choices: number;
+  endings: number;
+  to_voice: number;
+  voiced: number;
+  scenes: (Amount & { scene: string; title: string; file: string; choices: number })[];
+  speakers: (Amount & { speaker: string | null; name: string | null; voiced: number })[];
+  languages: (Amount & { language: string; unit: CountUnit; voiced: number })[];
+}
+
 // `playtest.rs`
 
 export interface Anchor {

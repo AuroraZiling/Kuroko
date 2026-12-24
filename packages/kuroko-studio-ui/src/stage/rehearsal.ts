@@ -80,6 +80,8 @@ export class Rehearsal {
   #led = false;
   /** The beats the caret was sent to, and when. */
   readonly #sent = new Map<string, number>();
+  /** The language it is told in, where that is not the scripts'. */
+  #told: string | null = null;
   #closed = false;
   /** Whether something else is to be heard now. */
   hushed: () => boolean = () => false;
@@ -188,6 +190,7 @@ export class Rehearsal {
     this.#revision = this.studio.revision();
     player.setAway(true);
     this.#player.set(player);
+    this.tell(this.#told);
     this.listen(settings().sound && !this.hushed());
     return player;
   }
@@ -213,6 +216,13 @@ export class Rehearsal {
     if (place === null) return;
     this.#sent.set(keyOf(anchor), performance.now());
     this.studio.follow(place.file, place.range.start);
+  }
+
+  /** Tells the story in another language of the game's, or as the scripts have it. */
+  tell(tag: string | null): void {
+    this.#told = tag;
+    const player = this.#player();
+    if (player !== null && player.preferences().language !== tag) player.setPreferences({ language: tag });
   }
 
   // Being led on

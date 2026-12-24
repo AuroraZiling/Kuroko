@@ -37,6 +37,7 @@ Everything has one place, and stays there. The window is 1480 × 920 at first an
 | Notes | The pages | One page |
 | Variables | Those of one game, those across games | The script, to put them in |
 | Look | | The theme, the title screen, the arrangement of the screens, the values on screen |
+| Languages | The statistics, the translations, the voices of each language | The numbers, the table of texts, the table of lines to record |
 
 The stage stays beside every page, at the line of the caret. Beside the script it has the details of that line below
 it. The story map has the panel to itself. Problems open as a drawer under either, on what there is to look at: what is
@@ -187,6 +188,18 @@ It has four pages, and each shows what it changes as players see it.
   that is Studio's.
 - **Ctrl+Z works here** and on every other page of forms, a change at a time.
 
+## Languages
+
+- **The numbers** are large where they answer "how much is it", and bars where they are compared: scenes with scenes,
+  speakers with speakers. Below the first is that all routes are counted.
+- **The table** has a text in a line: who says it, the script, the translation, and a sign for what is left to do. The one
+  that is chosen is written in full below, script above translation, and the stage beside it shows where it is said.
+- **From one to the next** without the pointer: Ctrl+Enter keeps the text and goes on, with Shift back.
+- **What a translation lost**, a variable or a tag, is said under it at once, and stops nothing.
+- **Files** go out and come in from the menu of the table. What came back is told in one notice, with what did not fit.
+- **Voices** have the same table. Recordings, or a folder of them, are dropped on it, and each finds its line by its name.
+  The line that is chosen takes one of any name. What is recorded can be heard there.
+
 ## Sharing
 
 Share is a popover, from top to bottom in the order of the questions: what is it (cover, title, version), is it ready, and
@@ -290,8 +303,8 @@ game has: `popover`, `popover-foreground`, `faint`, `accent` and `accent-foregro
 Screens are composed from these only: `Button`, `IconButton`, `ButtonFace`, `TextInput`, `NumberInput`, `Slider`,
 `Switch`, `Select`, `Suggest` (one of a list, or what is typed), `ColorInput` (with the colors the game has), `Choose` and
 `Choice` (cards, one of which is taken by how it looks), `Tabs`, `Menu`, `ContextMenu`, `Popover`, `Dialog`, `Tooltip`,
-`Toaster`, and for panels `Heading`, `Section`, `Sheet`, `Field`, `Row`, `Empty`.
-A command of a menu can have commands of its own, one level deep. Each wraps its counterpart in `nsh/base`.
+`Toaster`, and for panels `Heading`, `Section`, `Sheet`, `Field`, `Row`, `Empty`, and `Table` for what goes on for hundreds of
+lines. A command of a menu can have commands of its own, one level deep. Each wraps its counterpart in `nsh/base`.
 Icons are one family, drawn on 24 points with a stroke of 1.8 and round ends.
 
 A field shows what changes elsewhere at once, also while the caret is in it. Only what was typed there is not overwritten.
@@ -339,6 +352,7 @@ file's last version stays in `.cache/recovered`.
 | A sound is listened to | Its sign and its time change at once | Same |
 | A part of a screen, or a layer, is dragged | It follows the pointer and holds on to edges and middles; the upright window follows | Same |
 | A finished arrangement is chosen | Its edge and its wash, fast; the screens have it at once | Same |
+| A text of the table is chosen | Its row, fast; the text below and the stage are there at once | Same |
 | Studio's language changes | None: everything is written anew at once | |
 | Somebody is dragged on the stage | They follow the pointer, and hold on to the script's named places | Same |
 | The pointer comes to something on the stage | Its edge and its name fade in, fast | Same |
@@ -357,8 +371,8 @@ file's last version stays in `.cache/recovered`.
 
 | Keys | Do |
 |---|---|
-| Ctrl+1 to Ctrl+7 | The parts of the game, as the rail has them |
-| Ctrl+8 | The story map |
+| Ctrl+1 to Ctrl+8 | The parts of the game, as the rail has them |
+| Ctrl+9 | The story map |
 | Ctrl+B | Shows or hides the list |
 | Ctrl+Shift+B | Shows or hides the stage |
 | Ctrl+Shift+M | Problems and missing files |
@@ -392,6 +406,7 @@ file's last version stays in `.cache/recovered`.
 | Arrows, Home, End on the ruler of a movement | Move its line by 50 ms, with Shift by 10. Space plays |
 | Arrows, Delete on a key of a movement | Move it by 50 ms, with Shift by 10; remove it |
 | Shift+F10 on a game of the start screen | Open it, show its folder, take it off the list |
+| Ctrl+Enter, Ctrl+Shift+Enter in the translations | On to the next text, back to the one before |
 | Arrows on a part of a screen, or on a layer | Move it by a point, with Shift by ten |
 | Ctrl+Z, Ctrl+Shift+Z outside of a field | Takes the last change to the script, or on a page of forms the last one there, back, and does it again |
 

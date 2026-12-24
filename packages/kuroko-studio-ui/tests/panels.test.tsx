@@ -152,5 +152,9 @@ test("a problem in a translation says where it is", async () => {
   await app.press("label:1 problem");
   await app.waitFor("text:KRK-E001");
   await app.press("text:KRK-E001");
-  await app.waitFor("Translations are edited outside Studio");
+  // Nothing can be typed there: it would be written over what is in the file.
+  await app.waitFor("locales/ja.json cannot be read");
+  await writeFile(`${folder}/locales/ja.json`, `{ "schema_version": 1, "language": "ja" }`);
+  await app.waitFor("text:/^0 of \\d+$/", { timeout: 15000 });
+  expect(app.texts().includes("locales/ja.json cannot be read")).toBe(false);
 });

@@ -107,7 +107,7 @@ export function Shell(props: ShellProps): JSX.Element {
     "mod+s": () => void studio.save(),
     "mod+k": () => finding.set(true),
     ...Object.fromEntries(SECTIONS.map(({ section }, index) => [`mod+${index + 1}`, () => studio.open(section)])),
-    "mod+8": () => studio.view.set("map"),
+    "mod+9": () => studio.view.set("map"),
     "mod+b": () => toggleList(studio),
     "mod+shift+b": toggleStage,
     "mod+shift+m": () => toggleChecks(studio),

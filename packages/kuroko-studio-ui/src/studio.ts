@@ -17,9 +17,15 @@ import { opened, shows, varies } from "./world/stacking";
 /** The two ways to look at the story: line by line beside the stage, or as a map. */
 export type View = "write" | "map";
 /** What the rail leads to. */
-export type Section = "scenes" | "cast" | "pictures" | "sound" | "notes" | "variables" | "look";
+export type Section = "scenes" | "cast" | "pictures" | "sound" | "notes" | "variables" | "look" | "languages";
 /** The parts of the look. */
 export type LookPart = "theme" | "title" | "screens" | "screen" | "again";
+/** What is open of the languages: how much there is, the texts or the voices of one. */
+export interface Tongue {
+  part: "numbers" | "texts" | "voices";
+  /** The language's tag; for the numbers it does not matter. */
+  tag: string;
+}
 /** What is wrong with the game, and the files it lacks. */
 export type ChecksPart = "problems" | "missing";
 /** What is made in a dialog of its own. */
@@ -103,6 +109,8 @@ export class Studio {
   readonly page: Signal<string | null>;
   /** The part of the look that is open. */
   readonly lookPart = signal<LookPart>("theme");
+  /** The part of the languages that is open. */
+  readonly tongue = signal<Tongue>({ part: "numbers", tag: "" });
   /** The part of the checks that is open. */
   readonly checks = signal<ChecksPart>("problems");
   /** What the writer is asked about, to make one. */
@@ -436,10 +444,31 @@ export class Studio {
     say({ title: t("%{name} was removed", { name }), detail: text === null ? undefined : t("A copy stays in .cache/recovered.") });
   }
 
+  // Languages and voices
+
   /** What `read` of the project says, as the game is now. */
   ask<T>(read: (project: StudioProject) => unknown): T {
     this.#revision();
     return read(this.project) as T;
+  }
+
+  /** Gives a text a translation. */
+  translate(tag: string, key: string, text: string): void {
+    this.#do(t("The translation was not kept"), () => this.project.translate(tag, key, text));
+  }
+
+  /** The translation of a text is right, although the text is another one now. */
+  confirmText(tag: string, key: string): void {
+    this.#do(t("The translation was not kept"), () => this.project.confirmText(tag, key));
+  }
+
+  /** Gives every line an id for translations and voices to hold on to. */
+  nameLines(): void {
+    let files: string[] = [];
+    this.#do(t("The lines got no ids"), () => {
+      files = this.project.nameLines();
+    });
+    this.#reread(files);
   }
 
   /** Changes the game's files as `change` does, and takes that in; what it did, or `null` where it failed. */
@@ -599,9 +628,10 @@ export class Studio {
 
   /** Shows a place, whatever kind of file it is in. */
   go(file: string, at: Position = { line: 0, column: 0 }): void {
-    if (file.startsWith("locales/")) {
-      say({ title: t("This file is edited outside Studio"), detail: t("%{file}, line %{line}", { file, line: at.line + 1 }) });
-      return;
+    const tag = /^locales\/(.+)\.json$/.exec(file)?.[1];
+    if (tag !== undefined) {
+      this.tongue.set({ part: "texts", tag });
+      return this.open("languages");
     }
     if (file === "directives.yaml") {
       say({ title: t("The game's own directives are edited outside Studio"), detail: t("%{file}, line %{line}", { file, line: at.line + 1 }) });

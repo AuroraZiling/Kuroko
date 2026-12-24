@@ -1,5 +1,7 @@
 import { type JSX, signal, View } from "nsh";
 
+import { LanguageList } from "../languages/LanguageList";
+import { Languages } from "../languages/Languages";
 import { Look } from "../look/Look";
 import { Pictures } from "../library/Pictures";
 import { Sounds } from "../library/Sounds";
@@ -32,6 +34,7 @@ export function Write(props: { studio: Studio; rehearsal: Rehearsal; playtest: P
         <Kept shown={at("sound")}>{() => <Sounds studio={studio} />}</Kept>
         <Kept shown={at("notes")}>{() => <NoteList studio={studio} />}</Kept>
         <Kept shown={at("variables")}>{() => <VariableList studio={studio} rehearsal={rehearsal} playtest={playtest} />}</Kept>
+        <Kept shown={at("languages")}>{() => <LanguageList studio={studio} />}</Kept>
       </Pane>
       <Pane name="page">
         <Kept shown={studio.withScript()}>{() => <Script studio={studio} />}</Kept>
@@ -40,6 +43,7 @@ export function Write(props: { studio: Studio; rehearsal: Rehearsal; playtest: P
         </Kept>
         <Kept shown={at("notes")}>{() => <NotesPage studio={studio} />}</Kept>
         <Kept shown={at("look")}>{() => <Look studio={studio} rehearsal={rehearsal} />}</Kept>
+        <Kept shown={at("languages")}>{() => <Languages studio={studio} rehearsal={rehearsal} />}</Kept>
       </Pane>
       <Pane name="stage" visible={settings().stage}>
         <Stage rehearsal={rehearsal} />

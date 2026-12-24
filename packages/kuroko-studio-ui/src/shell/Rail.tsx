@@ -18,6 +18,7 @@ export const SECTIONS: readonly { section: Section; title: string; icon: IconNam
   { section: "notes", title: w("Notes"), icon: "book" },
   { section: "variables", title: w("Variables"), icon: "variable" },
   { section: "look", title: w("Look"), icon: "palette" },
+  { section: "languages", title: w("Languages"), icon: "languages" },
 ];
 
 /** Everything a game is made of, and what is wrong with it. It stays where it is, whatever is open. */

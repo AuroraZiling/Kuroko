@@ -16,7 +16,7 @@ test("the keys lead to every part of the game", async () => {
     // The stage stays beside them.
     await app.waitFor("id:stage");
   }
-  await app.keyboard.press("mod+8");
+  await app.keyboard.press("mod+9");
   await app.waitFor("2 endings");
   await app.keyboard.press("mod+1");
   await app.waitFor("label:Scene");

@@ -5,6 +5,7 @@ import boardIcon from "./icons/board.svg";
 import bookIcon from "./icons/book.svg";
 import branchIcon from "./icons/branch.svg";
 import cameraIcon from "./icons/camera.svg";
+import chartIcon from "./icons/chart.svg";
 import checkIcon from "./icons/check.svg";
 import chevronDownIcon from "./icons/chevron-down.svg";
 import chevronRightIcon from "./icons/chevron-right.svg";
@@ -32,6 +33,7 @@ import layersIcon from "./icons/layers.svg";
 import languagesIcon from "./icons/languages.svg";
 import leaveIcon from "./icons/leave.svg";
 import menuIcon from "./icons/menu.svg";
+import micIcon from "./icons/mic.svg";
 import minusIcon from "./icons/minus.svg";
 import moonIcon from "./icons/moon.svg";
 import moreIcon from "./icons/more.svg";
@@ -66,6 +68,7 @@ const ICONS = {
   book: bookIcon,
   branch: branchIcon,
   camera: cameraIcon,
+  chart: chartIcon,
   check: checkIcon,
   chevronDown: chevronDownIcon,
   chevronRight: chevronRightIcon,
@@ -93,6 +96,7 @@ const ICONS = {
   languages: languagesIcon,
   leave: leaveIcon,
   menu: menuIcon,
+  mic: micIcon,
   minus: minusIcon,
   moon: moonIcon,
   more: moreIcon,

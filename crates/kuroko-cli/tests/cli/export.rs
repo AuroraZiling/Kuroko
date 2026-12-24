@@ -5,7 +5,7 @@ use std::path::Path;
 
 use serde_json::Value;
 
-use crate::{Run, command, run, starter};
+use crate::{Run, command, run, starter, with_nsh};
 
 pub(crate) fn put(path: &Path, content: &str) {
     fs::create_dir_all(path.parent().expect("a folder")).expect("the folder");
@@ -294,8 +294,7 @@ fn a_programs_screens_are_signed_for_the_game() {
     players(&players_folder);
     let mut keys = Vec::new();
     for out in ["first", "second"] {
-        let done = run(command(dir.path())
-            .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+        let done = run(with_nsh(dir.path())
             .env("KUROKO_PLAYERS", &players_folder)
             .args(["export", "game", "--target", "windows", "--out", out]));
         assert_eq!(done.code, 0, "{}{}", done.stdout, done.stderr);
@@ -345,8 +344,7 @@ export default function NameInput() {{
 "#
         );
         put(&ui.join("NameInput.tsx"), &screen);
-        let done = run(command(dir.path())
-            .env("PATH", std::env::var_os("PATH").unwrap_or_default())
+        let done = run(with_nsh(dir.path())
             .env("KUROKO_PLAYERS", &players_folder)
             .args(["export", "game", "--target", "web", "--out", "dist"]));
         assert_eq!(done.code, 0, "{}{}", done.stdout, done.stderr);

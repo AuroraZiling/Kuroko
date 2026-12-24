@@ -64,6 +64,14 @@ semver = { version = "1", features = ["serde"] }
 sha2 = "0.11"
 webp = { version = "0.3", default-features = false }
 
+# Fetching a player that is not beside the program
+ureq = { version = "~3.5.2", features = ["platform-verifier"] }
+
+# Archives, as players download them
+flate2 = "1"
+tar = { version = "0.4", default-features = false }
+zip = { version = "9", default-features = false, features = ["deflate"] }
+
 # Logging
 log = "0.4"
 

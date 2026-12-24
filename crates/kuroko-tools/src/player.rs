@@ -1,21 +1,21 @@
 //! Finding the player that an export is made of.
 //!
 //! A release of Kuroko has one folder per target next to the program, in
-//! `players/`: the player as `nsh package` leaves it. In a checkout of
-//! Kuroko the player is packaged when it is needed, and kept in
+//! `players/`: the player as `nsh package` leaves it. One that is not there
+//! is fetched from where the release is. A program built in a checkout of
+//! Kuroko packages the player when it is needed, and keeps it in
 //! `target/kuroko-players/`.
 
 use std::fs::{File, TryLockError};
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
-use std::process::Command;
 use std::time::SystemTime;
 use std::{env, fs};
 
 use anyhow::Context as _;
 use serde::{Deserialize, Serialize};
 
-use crate::Progress;
+use crate::{Progress, beside, fetch};
 
 /// Names the folder with the players, for those kept elsewhere.
 const PLAYERS_VARIABLE: &str = "KUROKO_PLAYERS";
@@ -30,7 +30,7 @@ const NOT_IN_THE_PLAYER: &[&str] = &[
 ];
 
 /// Where an exported game runs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Target {
     /// A folder for any web server
@@ -79,38 +79,90 @@ impl Deref for Prebuilt {
     }
 }
 
-/// The prebuilt player for `target`.
-pub fn find(progress: Progress<'_>, target: Target) -> anyhow::Result<Prebuilt> {
+/// Where players may be.
+fn places() -> Vec<PathBuf> {
     let mut places = Vec::new();
     if let Some(folder) = env::var_os(PLAYERS_VARIABLE) {
         places.push(PathBuf::from(folder));
     }
-    let program = env::current_exe()?;
-    places.extend(program.parent().map(|folder| folder.join("players")));
-    for place in &places {
-        let folder = place.join(target.name());
-        if folder.is_dir() {
-            return Ok(Prebuilt {
-                folder,
-                _reading: None,
-            });
+    places.extend(beside::places("players"));
+    places
+}
+
+/// The targets there is a player for, or a way to get one: a release brings
+/// or fetches them, and a checkout of Kuroko packages those of this system.
+pub fn offered() -> Vec<Target> {
+    offered_in(&places())
+}
+
+fn offered_in(places: &[PathBuf]) -> Vec<Target> {
+    let mut targets = Target::ALL.to_vec();
+    // With a list that cannot be read, exporting says so.
+    targets.retain(|target| !matches!(way(places, *target), Ok(None)));
+    targets
+}
+
+/// The prebuilt player for `target`.
+pub fn find(progress: Progress<'_>, target: Target) -> anyhow::Result<Prebuilt> {
+    find_in(progress, &places(), fetch::cache(), target)
+}
+
+/// The same in these places, with `cache` for one that is fetched.
+fn find_in(
+    progress: Progress<'_>,
+    places: &[PathBuf],
+    cache: Option<PathBuf>,
+    target: Target,
+) -> anyhow::Result<Prebuilt> {
+    match way(places, target)? {
+        Some(Way::Here(folder)) => Ok(Prebuilt {
+            folder,
+            _reading: None,
+        }),
+        Some(Way::Fetch(source)) => one_at_a_time(
+            progress,
+            &cache.context("this account has no folder to keep the player in")?,
+            target,
+            || true,
+            |player| source.fetch(progress, target, player),
+        ),
+        Some(Way::Build(checkout)) => build(progress, &checkout, target),
+        None => {
+            let looked: Vec<_> = places
+                .iter()
+                .map(|place| place.display().to_string())
+                .collect();
+            anyhow::bail!(
+                "there is no player for {} (looked in {}); set {PLAYERS_VARIABLE} to the folder that has `{}/`",
+                target.name(),
+                looked.join(", "),
+                target.name(),
+            )
         }
     }
-    if let Some(checkout) = checkout()
-        && target.builds_here()
-    {
-        return build(progress, &checkout, target);
+}
+
+/// How to get a player.
+enum Way {
+    /// It is in this folder.
+    Here(PathBuf),
+    /// It is where the release was published.
+    Fetch(fetch::Source),
+    /// This checkout of Kuroko has its source.
+    Build(PathBuf),
+}
+
+fn way(places: &[PathBuf], target: Target) -> anyhow::Result<Option<Way>> {
+    let mut folders = places.iter().map(|place| place.join(target.name()));
+    if let Some(folder) = folders.find(|folder| folder.is_dir()) {
+        return Ok(Some(Way::Here(folder)));
     }
-    let looked: Vec<_> = places
-        .iter()
-        .map(|place| place.display().to_string())
-        .collect();
-    anyhow::bail!(
-        "there is no player for {} (looked in {}); set {PLAYERS_VARIABLE} to the folder that has `{}/`",
-        target.name(),
-        looked.join(", "),
-        target.name(),
-    )
+    // A release comes first: it takes the player it was published with, also
+    // on a computer that has the source.
+    if let Some(source) = fetch::Source::find(places)? {
+        return Ok(Some(Way::Fetch(source)));
+    }
+    Ok(checkout().filter(|_| target.builds_here()).map(Way::Build))
 }
 
 /// The checkout of Kuroko this program was built in, if it is still there.
@@ -170,7 +222,7 @@ fn one_at_a_time(
     match lock.try_lock_shared() {
         Ok(()) => {}
         Err(TryLockError::WouldBlock) => {
-            progress("Waiting for another Kuroko that packages the player");
+            progress("Waiting for another Kuroko that gets the player ready");
             lock.lock_shared()?;
         }
         Err(TryLockError::Error(error)) => return Err(error.into()),
@@ -208,7 +260,7 @@ fn package(
     if folder.is_dir() {
         fs::remove_dir_all(&folder)?;
     }
-    let mut command = Command::new("nsh");
+    let mut command = beside::nsh();
     command
         .args(["package", "--target", target.name(), "-o"])
         .arg(&folder)
@@ -291,6 +343,35 @@ mod tests {
     };
 
     use super::*;
+
+    /// The source these tests are built from is here, and the web's player
+    /// can be packaged everywhere.
+    #[test]
+    fn a_release_fetches_its_player_and_builds_none() {
+        let place = tempfile::tempdir().expect("a folder");
+        let source = r#"{"url": "ftp://example.com/", "public_key": ""}"#;
+        crate::files::write(&place.path().join("players/source.json"), source).expect("written");
+        let (places, cache) = ([place.path().join("players")], place.path().join("cache"));
+        let find = || find_in(&|_| {}, &places, Some(cache.clone()), Target::Web);
+        let error = find().expect_err("no address to fetch from").to_string();
+        assert!(error.contains("ftp://example.com/"), "{error}");
+        fs::create_dir(places[0].join("web")).expect("a folder");
+        let found = find().expect("the player beside the program");
+        assert_eq!(*found, places[0].join("web"));
+    }
+
+    #[test]
+    fn a_release_offers_every_system_and_a_checkout_its_own() {
+        let place = tempfile::tempdir().expect("a folder");
+        let places = [place.path().to_owned()];
+        let own = Target::ALL
+            .into_iter()
+            .filter(|target| target.builds_here());
+        assert_eq!(offered_in(&places), own.collect::<Vec<_>>());
+        let source = r#"{"url": "https://example.com/", "public_key": ""}"#;
+        fs::write(place.path().join("source.json"), source).expect("written");
+        assert_eq!(offered_in(&places), Target::ALL);
+    }
 
     #[test]
     fn a_player_is_packaged_once_for_all_who_ask() {

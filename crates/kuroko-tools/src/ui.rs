@@ -8,7 +8,7 @@
 
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output as Finished};
+use std::process::Output as Finished;
 use std::time::{SystemTime, UNIX_EPOCH};
 use std::{fs, io};
 
@@ -18,9 +18,9 @@ use kuroko_script::Severity;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use crate::files;
 use crate::finding::Finding;
 use crate::game::Game;
+use crate::{beside, files};
 
 /// The folder of generated files in a game.
 pub(crate) const BUILD_FOLDER: &str = ".kuroko";
@@ -272,10 +272,7 @@ impl UiProject {
 }
 
 fn nsh(arguments: &[&str], folder: &Path) -> io::Result<Finished> {
-    Command::new("nsh")
-        .args(arguments)
-        .current_dir(folder)
-        .output()
+    beside::nsh().args(arguments).current_dir(folder).output()
 }
 
 /// The module that registers the game's screens and functions, and which line

@@ -36,7 +36,19 @@ pub(crate) fn command(dir: &Path) -> Command {
     command
         .current_dir(dir)
         .env("PATH", "")
+        .env_remove("KUROKO_NSH")
         .env_remove("KUROKO_PLAYERS");
+    command
+}
+
+/// The same with the `nsh` command that this computer has.
+pub(crate) fn with_nsh(dir: &Path) -> Command {
+    let mut command = command(dir);
+    for name in ["PATH", "KUROKO_NSH"] {
+        if let Some(value) = std::env::var_os(name) {
+            command.env(name, value);
+        }
+    }
     command
 }
 

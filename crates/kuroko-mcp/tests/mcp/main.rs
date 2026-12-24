@@ -32,6 +32,7 @@ impl Client {
         let mut server = Command::new(env!("CARGO_BIN_EXE_kuroko-mcp"))
             .arg(dir)
             .env("PATH", "")
+            .env_remove("KUROKO_NSH")
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .spawn()

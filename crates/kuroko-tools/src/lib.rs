@@ -6,12 +6,15 @@
 //! These use the file system and other programs, unlike the core crates, and
 //! leave it to their caller to show what they return.
 
+pub mod archive;
 pub mod assets;
+mod beside;
 pub mod cache;
 pub mod change;
 mod effects;
 pub mod export;
 pub mod fault;
+pub mod fetch;
 pub mod files;
 mod finding;
 mod game;

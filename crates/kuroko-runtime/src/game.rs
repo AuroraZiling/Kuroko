@@ -137,6 +137,10 @@ pub struct GameInfo {
     pub voiced: bool,
     /// Whether there is anything for the gallery: CGs, endings or music.
     pub gallery: bool,
+    /// Whether there are words to look up.
+    pub glossary: bool,
+    /// Whether a menu gives the player only so much time.
+    pub timed: bool,
     /// The packs beside the game, used or not.
     pub packs: Vec<PackState>,
     /// Whether players can look for newer versions of it.
@@ -365,6 +369,8 @@ impl Game {
             gallery: !self.story.gallery().is_empty()
                 || !self.story.endings().is_empty()
                 || self.music().next().is_some(),
+            glossary: !project.glossary.is_empty(),
+            timed: self.story.timed(),
             packs: self.packs.clone(),
             updates: manifest.updates.has_source(),
         }
@@ -421,6 +427,7 @@ fn fonts(project: &Project) -> Vec<String> {
     let named = [look.font_family, look.title_font_family];
     let mut fonts: Vec<String> = named
         .into_iter()
+        .chain(look.fonts.into_values())
         .chain(look.reader_fonts)
         .filter(|family| project.asset(AssetKind::Font, family).is_some())
         .collect();

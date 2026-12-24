@@ -10,6 +10,7 @@ mod player;
 #[cfg(not(target_arch = "wasm32"))]
 mod releases;
 mod remote;
+mod stories;
 
 use kuroko_project::{MemorySource, ProjectBundle};
 use kuroko_runtime::{Game, Player};

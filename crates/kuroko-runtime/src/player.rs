@@ -5,7 +5,7 @@ use std::{collections::BTreeSet, sync::Arc};
 use kuroko_audio::AudioBusConfig;
 use kuroko_project::{AssetKind, MatchLevel, Sounds, TITLE_KEY};
 use kuroko_vm::{
-    AudioCommand, BacklogEntry, Beat, Decision, Interrupt, MusicPiece, PersistentStore,
+    AudioCommand, BacklogEntry, Beat, Decision, EntryView, Interrupt, MusicPiece, PersistentStore,
     Preferences, SavedBeat, StageCue, StageFrame, StageSnapshot, Transition, View, Vm, VmError,
     VoiceView,
 };
@@ -23,6 +23,8 @@ use crate::{
 const TITLE_FADE_MS: u32 = 800;
 /// The largest and the smallest text, as multiples of the theme's.
 const TEXT_SCALES: (f64, f64) = (0.75, 2.0);
+/// The most time a player can have for a choice, as a multiple of the script's.
+const MOST_TIME: f64 = 10.0;
 
 /// One player at one game.
 ///
@@ -151,6 +153,15 @@ pub enum InterfaceSound {
     Close,
 }
 
+/// What the page of the glossary shows.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct Glossary {
+    /// The entries of the words the player has met, by title.
+    pub entries: Vec<EntryView>,
+    /// How many entries there are, those not met yet included.
+    pub count: usize,
+}
+
 /// A CG of the gallery. One not unlocked yet keeps its secrets.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct GalleryEntry {
@@ -272,9 +283,15 @@ impl Player {
         self.sound.run(commands)
     }
 
-    /// Starts a new game.
+    /// Starts a new game whose `@random` gives the same numbers every time, as
+    /// tests and Studio need it.
     pub fn start(&mut self) -> Result<Step, VmError> {
-        let transition = self.vm.start()?;
+        self.start_with(0)
+    }
+
+    /// Starts a new game with the `@random` numbers that `seed` leads to.
+    pub fn start_with(&mut self, seed: u32) -> Result<Step, VmError> {
+        let transition = self.vm.start_with(seed)?;
         Ok(self.arrive(transition))
     }
 
@@ -601,6 +618,7 @@ impl Player {
         preferences.text_scale = preferences.text_scale.clamp(smallest, largest);
         preferences.text_speed = preferences.text_speed.clamp(0.0, 1000.0);
         preferences.auto_delay_ms = preferences.auto_delay_ms.min(60_000);
+        preferences.choice_time = preferences.choice_time.clamp(0.0, MOST_TIME);
         self.vm.persistent_mut().preferences = preferences;
         self.vm.retell();
         self.dirty = true;
@@ -679,6 +697,14 @@ impl Player {
             endings: endings.collect(),
             music: music.collect(),
             music_count: pieces.len(),
+        }
+    }
+
+    /// The words the player has met that they can look up.
+    pub fn glossary(&self) -> Glossary {
+        Glossary {
+            entries: self.vm.glossary(),
+            count: self.game.story.project().glossary.len(),
         }
     }
 

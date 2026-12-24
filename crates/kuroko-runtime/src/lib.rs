@@ -31,8 +31,8 @@ pub use crate::{
     },
     link::{KurokoLink, STUDIO_VARIABLE},
     player::{
-        Click, EndingEntry, Frame, Gallery, GalleryEntry, GalleryGroup, InterfaceSound, MusicEntry,
-        Player, RemoteError, Step,
+        Click, EndingEntry, Frame, Gallery, GalleryEntry, GalleryGroup, Glossary, InterfaceSound,
+        MusicEntry, Player, RemoteError, Step,
     },
     remote::{COMMAND_EVENT, REPORT_EVENT, RemoteCommand, RemoteEvent},
     save::{Import, Mark, SaveError, SaveInfo, StoredSave},

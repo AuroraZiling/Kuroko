@@ -97,9 +97,10 @@ impl KurokoSession {
         json(&self.player.title())
     }
 
-    /// Starts a new game.
+    /// Starts a new game. Its `@random` gives other numbers than the last.
     pub fn start(&mut self) -> Result<JsonValue, String> {
-        result(self.player.start())
+        // The low bits are those that differ from one game to the next.
+        result(self.player.start_with(unix_ms() as u64 as u32))
     }
 
     /// Goes on from a line, a pause or a video.
@@ -238,6 +239,17 @@ impl KurokoSession {
     /// found.
     pub fn gallery(&self) -> JsonValue {
         json(&self.player.gallery())
+    }
+
+    /// The entries of the glossary that the player has met, and how many there
+    /// are.
+    pub fn glossary(&self) -> JsonValue {
+        json(&self.player.glossary())
+    }
+
+    /// The entry of the glossary that a word in the text leads to.
+    pub fn term(&self, key: String) -> JsonValue {
+        json(&self.player.vm().term(&key))
     }
 
     /// The files the next five beats use, nearest first, for loading them

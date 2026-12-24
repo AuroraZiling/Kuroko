@@ -124,12 +124,28 @@ fn listed_directives_are_read() {
 
 #[test]
 fn the_theme_and_the_effect_are_read() {
-    let [theme] = &blocks("references/look.md", "json")[..] else {
-        panic!("one theme")
+    let [theme, clear, gallery] = &blocks("references/look.md", "json")[..] else {
+        panic!("two themes and a part of the manifest")
     };
-    let found = codes("theme.json", theme);
+    for theme in [theme, clear] {
+        let found = codes("theme.json", theme);
+        assert!(
+            found.iter().all(|found| found.starts_with("KRK-W001")),
+            "{found:#?}"
+        );
+    }
+    let dir = starter();
+    let manifest = fs::read_to_string(dir.path().join("game/kuroko.json")).expect("a manifest");
+    let mut manifest: serde_json::Value = serde_json::from_str(&manifest).expect("JSON");
+    let more: serde_json::Value = serde_json::from_str(gallery).expect("JSON");
+    for (key, value) in more.as_object().expect("an object") {
+        manifest[key] = value.clone();
+    }
+    let found = codes("kuroko.json", &manifest.to_string());
+    // The starter has none of these pictures and pieces.
+    assert_eq!(found.len(), 5, "{found:#?}");
     assert!(
-        found.iter().all(|found| found.starts_with("KRK-W001")),
+        found.iter().all(|found| found.contains("no script")),
         "{found:#?}"
     );
     let [effect] = &blocks("references/look.md", "wgsl")[..] else {

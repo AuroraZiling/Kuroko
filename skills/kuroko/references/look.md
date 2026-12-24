@@ -8,26 +8,45 @@
   "tokens": { "accent": "#9a3412", "dialogue_bg": "rgba(250, 244, 230, 0.95)", "dialogue_text": "#292524",
               "nameplate_bg": "#9a3412", "radius_px": 6, "backdrop_blur_px": 0 },
   "typography": { "font_family": "assets/fonts/Lora.ttf", "title_font_family": "assets/fonts/Playfair.ttf",
-                  "dialogue_font_size": 22, "line_height": 1.6 },
+                  "dialogue_font_size": 22, "line_height": 1.6, "reader_fonts": ["sans", "assets/fonts/Lexend.ttf"] },
   "menu": { "background": "#2b1d14", "card": "#382b22" },
   "dialogue": { "position": "bottom", "width_px": 1160, "lines": 3 },
   "boxes": { "dialogue": { "image": "paper", "slice_px": 48, "edge_px": 24 }, "choice": { "image": "ribbon", "slice_px": 32 } },
-  "hud": { "enabled": true, "position": "top-right", "items": [{ "label": "Rin", "expr": "affection.rin" }] }
+  "hud": { "enabled": true, "position": "top-right", "items": [{ "label": "Rin", "expr": "affection.rin" }] },
+  "sounds": { "press": "ui/press", "open": "ui/page" }
 }
 ```
 
 | Part | Says |
 |---|---|
 | `preset` | What the rest starts from: `glass-light`, `noir-suspense`, `paper-novel`, `cyber-neon` |
-| `tokens` | The accent of buttons, and the dialogue: its box, its text, the nameplate of somebody without a color, corners, the blur behind |
-| `typography` | `sans`, `serif`, `mono`, a family the player's computer has, or a font file. `title_font_family` is for the game's title and headings |
+| `tokens` | The accent of buttons, and the dialogue: its box, its text, the nameplate of somebody without a color, corners, the blur behind. `read_text` is the color of lines the player read before and of options they chose before; without it nothing is marked |
+| `typography` | `sans`, `serif`, `mono`, a family the player's computer has, or a font file. `title_font_family` is for the game's title and headings, `reader_fonts` are others the player may read in instead. `shadow`, `glow` and `outline` are below |
 | `menu` | The pages for saves, settings and gallery: `background`, `foreground`, `card`, `muted`, `muted_foreground`, `border`. What is left out follows from `background` |
 | `dialogue` | `position` is `bottom`, `center` or `top`; `width_px` (240 to 2400) is the most it takes of a window 1280 wide; `lines` (1 to 12) is the room it always has |
 | `boxes` | Pictures in place of the drawn boxes: `dialogue`, `nameplate`, `choice` |
 | `hud` | Values in a corner: `top-left`, `top-right`, `bottom-left`, `bottom-right`. `expr` is an expression like those of `@if` |
+| `sounds` | Sounds of the interface, by the keys of `@se`: `move` (to a control), `press`, `open` and `close` (the menu or a question). Without them it is silent. Take short, soft ones, and leave `move` out if in doubt |
 
 Colors are `#rgb`, `#rrggbb`, `#rrggbbaa`, `rgb()` or `rgba()`. Look at the text on its box, before a bright picture and a
-dark one, whenever you change either.
+dark one, whenever you change either. Players set the text's size, how much the box covers, and the volume of these sounds
+themselves. Where they let the box go, the words get an outline of their own.
+
+## Words without a box
+
+For words right on the picture, make the box clear and give the letters an edge:
+
+```json
+{
+  "tokens": { "dialogue_bg": "rgba(0, 0, 0, 0)", "dialogue_text": "#ffffff", "backdrop_blur_px": 0 },
+  "typography": { "outline": { "color": "#1c1917", "width": 2 }, "shadow": { "color": "rgba(0, 0, 0, 0.6)", "y": 2, "blur": 6 } }
+}
+```
+
+- `outline`: a line around each letter, `width` 0.5 to 6 points; 1.5 without it. The surest on every picture.
+- `shadow`: `x`, `y` and `blur` in points. `glow`: the same all around, `color` and `blur`. Take one of the two.
+- They are for the dialogue. Choices, the HUD and the quick actions get a ground that their words can be read on, and the
+  menus have the colors of `menu`.
 
 ## Fonts
 
@@ -43,6 +62,24 @@ drawn at twice the size stays sharp. Draw the middle plain. The text keeps the c
 dialogue and choices, and on a nameplate the color that can be read on `nameplate_bg`, so set that to the picture's own.
 
 A layout that is different in more than this is a part of the game's own: [custom-ui.md](custom-ui.md).
+
+## The gallery
+
+Every `@cg` and every `@ending` gets into the gallery by itself, and so does all music that was heard. `kuroko.json` can
+say more:
+
+```json
+{
+  "gallery": { "groups": [{ "title": "The harbor", "cgs": ["harbor_1", "harbor_2", "harbor_3"] }] },
+  "music": { "calm_sea": { "title": "Calm sea", "composer": "Ren", "order": 1 }, "sting": { "hidden": true } }
+}
+```
+
+- A group is one place in the gallery, for the variants of a picture. Those that were not seen stay hidden, and are
+  counted: "2 of 3". A picture in no group stands alone. The title is shown once one of its pictures was seen.
+- `music` is by the keys of `@bgm`: a title in place of the key, who made it, its place in the list. `hidden` keeps out
+  what is no piece of music. The music of the title screen is `title`.
+- `kuroko check` reports a key that no script uses. Titles are texts of the game: `i18n extract` finds them.
 
 ## Effects of the game's own
 

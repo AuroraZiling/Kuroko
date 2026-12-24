@@ -10,8 +10,8 @@ player, in Studio and in `kuroko playtest`, and art that does not exist yet show
 first, prove it with the commands, and add pictures and sound at any time.
 
 ```text
-kuroko.json              title, id, entry scene, stage, variables
-theme.json               colors, fonts, menus, the dialogue box, the HUD
+kuroko.json              title, id, entry scene, stage, variables, the gallery's groups and music
+theme.json               colors, fonts, menus, the dialogue box, the HUD, sounds of the interface
 characters/<id>.yaml     a card per character: names, color, expressions, outfits
 scenes/<id>.scene.md     the script
 ui/extensions.json       what `@call` may call; ui/*.tsx are its screens, and the game's own title, menu and so on
@@ -52,7 +52,7 @@ dialogue on it: [agent-tools.md](references/agent-tools.md) has the steps.
 |---|---|
 | Writing or changing a script | [scene-script.md](references/scene-script.md) |
 | Characters and their clothes, props, pictures, sound, camera, placeholders | [staging.md](references/staging.md) |
-| Colors, fonts, the dialogue box, the icon, effects of the game's own | [look.md](references/look.md) |
+| Colors, fonts, the dialogue box, the gallery, the icon, effects of the game's own | [look.md](references/look.md) |
 | Commands, their JSON, diagnostics, exporting | [commands.md](references/commands.md) |
 | A screen or function of the game's own (`@call`), or its own title, dialogue, choices, menu or HUD | [custom-ui.md](references/custom-ui.md) |
 | The MCP tools, and seeing the stage through Studio | [agent-tools.md](references/agent-tools.md) |

@@ -92,8 +92,8 @@ A file with one of these names takes the place of a part. No manifest names it, 
 | File | In place of | Its props |
 |---|---|---|
 | `ui/TitleScreen.tsx` | The first screen | `TitleProps`: `title()`, `version`, `picture`, `actions()` |
-| `ui/DialogueBox.tsx` | The box with name, words and quick actions | `DialogueProps`: `speaker()`, `words(style)`, `text()`, `finished()`, `actions()` |
-| `ui/ChoiceList.tsx` | The options of a menu | `ChoiceProps`: `options`, each with `text`, `words(style)`, `enabled`, `hint`, `choose()` |
+| `ui/DialogueBox.tsx` | The box with name, words and quick actions | `DialogueProps`: `speaker()`, `words(style)`, `text()`, `finished()`, `read()`, `opacity()`, `actions()` |
+| `ui/ChoiceList.tsx` | The options of a menu | `ChoiceProps`: `options`, each with `text`, `words(style)`, `enabled`, `hint`, `chosen`, `choose()` |
 | `ui/GameMenu.tsx` | The menu with saves, settings, backlog and gallery | `MenuProps`: `page()`, `pages()`, `content()`, `close()`, `toTitle()`, and what pages of its own need |
 | `ui/HudOverlay.tsx` | The values in the corner | `HudProps` |
 
@@ -130,8 +130,11 @@ export default function DialogueBox(props: DialogueProps) {
   load and leave by touch. The keys work without them.
 - Put `words()` where the text belongs, once. It is written at the player's speed, with the second language under it.
   `text()` is only for measuring.
+- `words()` have the size and the font the player reads in, up to twice the theme's: let the box grow, or scroll. Give
+  the box the `opacity()` they set.
 - `content()` is the open page as the player draws it: put it in a frame of your own, or build the page from `saves()`,
-  `backlog()`, `gallery()` and `preferences()`.
+  `backlog()`, `gallery()` and `preferences()`. A page of saves shows each one's `note` and whether it is `locked`, and
+  changes them with `mark()`. `playMusic(key)` plays a piece of the gallery, `playMusic(null)` ends it.
 - Stay above the HUD and the dialogue by the `room()` there is, not by fixed numbers.
 - A part that throws gives way to the player's own, so that a mistake never ends a game. Look at the result: play it.
 - Studio's stage shows the player's own parts; the game's are in the window that Play opens.

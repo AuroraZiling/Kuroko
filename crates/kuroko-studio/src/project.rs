@@ -3,17 +3,21 @@
 use std::path::{Path, PathBuf};
 
 use kuroko_project::{
-    AssetKind, BeatAnchor, Dress, Keyframes, Layer, PRESETS, ProjectBundle, Theme,
+    AssetKind, BeatAnchor, Dress, Keyframes, LANGUAGES, Layer, PRESETS, Progress, ProjectBundle,
+    Theme, Translation, VoiceLine, language_name, translation_file,
 };
 use kuroko_runtime::{Game, KurokoSession, Player, RemoteCommand};
 use kuroko_script::Shorthands;
 use kuroko_stage_gpu::StageExtras;
 use kuroko_tools::{
-    cache, change, import,
+    cache, change,
+    exchange::{self, Format},
+    files, import,
     init::{self, Template},
     layers::{self, Look, Naming},
     live::Place,
     player::Target,
+    voices::{self, Wanted},
 };
 use kuroko_vm::StageSnapshot;
 use nsh_core::{JsonValue, prelude::*};
@@ -605,6 +609,158 @@ impl StudioProject {
         json(&complete::complete(project, report, &file, &text, at))
     }
 
+    // Languages and voices
+
+    /// The languages Kuroko knows: `{ tag, name }`, by what each calls itself.
+    pub fn known_languages() -> JsonValue {
+        let known = LANGUAGES.iter();
+        known
+            .map(|(tag, name)| json!({ "tag": tag, "name": name }))
+            .collect()
+    }
+
+    /// The languages of the game, that of the scripts first, and how far each
+    /// is in texts and in voices.
+    pub fn languages(&self) -> JsonValue {
+        let project = self.workspace.project();
+        let locales = &project.manifest.locales;
+        let made = project.translations().map(|made| &made.language);
+        let damaged: Vec<_> = project.damaged_translations().collect();
+        let supported = locales.supported.iter().map(String::as_str);
+        let made = made.map(String::as_str).chain(damaged.iter().copied());
+        let mut tags = vec![locales.default.as_str()];
+        for tag in supported.chain(made) {
+            if !tags.contains(&tag) {
+                tags.push(tag);
+            }
+        }
+        let languages = tags.into_iter().map(|tag| {
+            let own = tag == locales.default;
+            let progress = match own {
+                true => Progress::default(),
+                false => project.extract(tag).progress(),
+            };
+            let lines = project.voice_lines(Some(tag));
+            let count = |which: fn(&&VoiceLine) -> bool| lines.iter().filter(which).count();
+            json!({
+                "tag": tag,
+                "name": language_name(tag),
+                "own": own,
+                "offered": own || locales.supported.iter().any(|offered| offered == tag),
+                "damaged": damaged.contains(&tag),
+                "progress": progress,
+                "wanted": count(|line| line.wanted),
+                "recorded": count(|line| line.wanted && line.clip.is_some()),
+            })
+        });
+        languages.collect()
+    }
+
+    /// How much there is to read: `Stats` of the project crate.
+    pub fn stats(&self) -> JsonValue {
+        json(&self.workspace.project().stats())
+    }
+
+    /// How many texts have no id yet: nothing can hold on to them.
+    pub fn unnamed(&self) -> u32 {
+        let texts = self.workspace.project().unfrozen_texts();
+        texts.values().sum::<usize>() as u32
+    }
+
+    /// Gives every line an id, in every scene. The files that changed.
+    pub fn name_lines(&mut self) -> Result<Vec<String>, String> {
+        let mut files = Vec::new();
+        for (file, frozen) in self.workspace.project().freeze_ids() {
+            self.workspace.put(&file, &frozen.source).map_err(message)?;
+            files.push(file);
+        }
+        self.stale = true;
+        Ok(files)
+    }
+
+    /// Every text with its translation into `language`: `TextRow`s.
+    pub fn texts(&self, language: String) -> JsonValue {
+        json(&self.workspace.project().text_rows(&language))
+    }
+
+    /// Gives the text `key` a translation, or takes it out with an empty one.
+    pub fn translate(&mut self, language: String, key: String, text: String) -> Result<(), String> {
+        self.change_translation(&language, &key, |made| made.take(&key, text.trim()))
+    }
+
+    /// The translation of `key` is right as it is, although the game says
+    /// something else now.
+    pub fn confirm_text(&mut self, language: String, key: String) -> Result<(), String> {
+        self.change_translation(&language, &key, |made| made.confirm(&key))
+    }
+
+    /// Writes the texts and their translation for others, as the name of `to`
+    /// says: a table or a PO file.
+    pub fn export_texts(&self, language: String, to: String) -> Result<(), String> {
+        let to = Path::new(&to);
+        let format = Format::of(to).map_err(chain)?;
+        let text = exchange::write(self.workspace.project(), &language, format).map_err(chain)?;
+        files::write(to, text).map_err(chain)
+    }
+
+    /// Takes in what came back from them; what it did: `Taken`.
+    pub fn import_texts(&mut self, language: String, from: String) -> Result<JsonValue, String> {
+        let taken = exchange::take(self.workspace.project(), &language, Path::new(&from));
+        let (translation, taken) = taken.map_err(chain)?;
+        self.keep_translation(&translation)?;
+        Ok(json(&taken))
+    }
+
+    /// What everybody says in `language`, or in the language of the scripts:
+    /// `Sheet`s of the tools.
+    pub fn voices(&self, language: Option<String>) -> JsonValue {
+        json(&voices::sheets(
+            self.workspace.project(),
+            language.as_deref(),
+        ))
+    }
+
+    /// Writes what voice actors read into `folder`: how many files.
+    pub fn write_voices(
+        &self,
+        language: Option<String>,
+        folder: String,
+        speaker: Option<String>,
+        missing: bool,
+    ) -> Result<u32, String> {
+        let wanted = Wanted {
+            speakers: speaker.into_iter().collect(),
+            missing,
+        };
+        let project = self.workspace.project();
+        let written = voices::write(project, language.as_deref(), &wanted, Path::new(&folder));
+        let written = written.map_err(chain)?;
+        Ok(written
+            .iter()
+            .map(|written| written.files.len())
+            .sum::<usize>() as u32)
+    }
+
+    /// Takes in recordings and folders of them, or with `key` the one of that
+    /// voice; what it did: `Takes`.
+    pub fn import_voices(
+        &mut self,
+        language: Option<String>,
+        from: Vec<String>,
+        key: Option<String>,
+    ) -> Result<JsonValue, String> {
+        let (root, project) = (self.workspace.root(), self.workspace.project());
+        let from: Vec<PathBuf> = from.into_iter().map(PathBuf::from).collect();
+        let language = language.as_deref();
+        let takes = match key.as_ref().zip(from.first()) {
+            Some((key, from)) => voices::take_one(root, project, language, key, from),
+            None => voices::take(root, project, language, &from),
+        };
+        let takes = takes.map_err(chain)?;
+        self.sync()?;
+        Ok(json(&takes))
+    }
+
     // Rehearsing
 
     /// A session that plays the game as it is being edited.
@@ -875,6 +1031,30 @@ impl StudioProject {
         change(&mut values);
         let project = self.workspace.project();
         stage::prop(project, &parse(anchor)?, key, values).map(changed)
+    }
+
+    fn change_translation(
+        &mut self,
+        language: &str,
+        key: &str,
+        change: impl FnOnce(&mut Translation) -> bool,
+    ) -> Result<(), String> {
+        exchange::readable(self.workspace.project(), language).map_err(chain)?;
+        let mut translation = self.workspace.project().extract(language);
+        if !change(&mut translation) {
+            return Err(format!("the game has no text `{key}` anymore"));
+        }
+        self.keep_translation(&translation)
+    }
+
+    fn keep_translation(&mut self, translation: &Translation) -> Result<(), String> {
+        let file = translation_file(&translation.language);
+        let text = exchange::file_of(translation);
+        let kept = match self.workspace.text(&file).is_some() {
+            true => self.workspace.put(&file, &text),
+            false => self.workspace.create(&file, &text),
+        };
+        kept.map_err(message)
     }
 
     fn game(&self) -> Result<Game, String> {

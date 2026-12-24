@@ -1,9 +1,13 @@
-import { cleanup, effect, gpuView, type JSX, platform, reduceMotion, signal, untracked, View } from "nsh";
+import { cleanup, computed, effect, gpuView, type JSX, platform, reduceMotion, signal, untracked, Video, View } from "nsh";
 import { t } from "nsh/i18n";
 
 import { follow } from "../follow";
 import type { Player } from "../player";
-import type { CharacterSnapshot } from "../runtime/protocol";
+import type { CharacterSnapshot, StageCue, StageSnapshot } from "../runtime/protocol";
+import { CameraState } from "./Camera";
+import { filterOf, Strengths } from "./Effects";
+import { Pulse } from "./pulse";
+import type { Speech } from "./Sprite";
 import { StageRenderer, stageRect, type StageState } from "./StageRenderer";
 
 export interface StageViewProps {
@@ -36,7 +40,8 @@ function Views(props: StageViewProps & { over?: boolean }) {
         url={props.player.url}
         width={props.width}
         height={props.height}
-        programs={props.player.game().effects}
+        extras={props.player.game()}
+        speech={props.player.speech()}
         paused={props.paused}
         over={props.over}
       />
@@ -45,31 +50,64 @@ function Views(props: StageViewProps & { over?: boolean }) {
 }
 
 const GpuStage = gpuView<
-  { stage: object; ahead: readonly string[]; paused: boolean; calm: boolean; background: string; effects: object },
+  {
+    stage: object;
+    ahead: readonly string[];
+    paused: boolean;
+    calm: boolean;
+    background: string;
+    effects: object;
+    transitions: object;
+    particles: object;
+    speech: Speech;
+  },
   { drawn: { turn: number }; loaded: { files: readonly string[] } }
->("kuroko.stage", { props: ["stage", "ahead", "paused", "calm", "background", "effects"], events: ["drawn", "loaded"] });
+>("kuroko.stage", {
+  props: ["stage", "ahead", "paused", "calm", "background", "effects", "transitions", "particles", "speech"],
+  events: ["drawn", "loaded"],
+});
 
 /** A stage that is not on the screen after this long is drawn with views. It waits up to 1.5 s for pictures itself. */
 const LATE_MS = 2500;
 
 function Drawn(props: StageViewProps) {
   const { player } = props;
-  /** Views stand in: until the graphics card has shown that it draws, when it falls behind, and for a video. */
+  /** Views stand in: until the graphics card has shown that it draws, and when it falls behind. */
   const standIn = signal(true);
   const stage = signal<{ turn: number; state: StageState | null }>({ turn: 0, state: null });
   let late: number | undefined;
+  /** The video under the stage. It leaves once what comes after it is drawn. */
+  const beneath = signal<string | null>(null);
+  /** It has a picture to show. */
+  const plays = signal(false);
 
-  const show = (state: StageState | null) => {
+  const send = (state: StageState | null) => {
     clearTimeout(late);
-    if (state?.snapshot.video?.path != null) standIn.set(true);
-    else if (!untracked(standIn)) late = setTimeout(() => standIn.set(true), LATE_MS);
+    if (!untracked(standIn)) late = setTimeout(() => standIn.set(true), LATE_MS);
     stage.set({ turn: untracked(stage).turn + 1, state: state && located(state, player.file) });
+  };
+  const show = (state: StageState | null) => {
+    const file = state?.snapshot.video?.path ?? null;
+    if (state === null || file === null) return send(state);
+    if (file !== untracked(beneath)) {
+      plays.set(false);
+      beneath.set(file);
+    }
+    // What was there before covers a video that has no picture yet.
+    send(untracked(plays) ? state : { ...state, snapshot: { ...state.snapshot, video: null } });
+  };
+  const playing = () => {
+    if (plays()) return;
+    plays.set(true);
+    const state = untracked(() => stateOf(props));
+    if (state?.snapshot.video?.path === beneath()) send({ ...state, cues: [] });
   };
   const drawn = ({ turn }: { turn: number }) => {
     const now = untracked(stage);
     if (turn !== now.turn) return;
     clearTimeout(late);
-    if (now.state?.snapshot.video?.path == null) standIn.set(false);
+    standIn.set(false);
+    if ((stateOf(props)?.snapshot.video?.path ?? null) === null) beneath.set(null);
   };
   const first = untracked(() => stateOf(props));
   if (first !== null) show(first);
@@ -80,29 +118,89 @@ function Drawn(props: StageViewProps) {
   effect(() => player.loadWith(standIn() ? null : pictures.load));
   cleanup(() => player.loadWith(null));
 
+  const particles = computed(() => {
+    const kinds = Object.entries(player.game().particles);
+    return Object.fromEntries(kinds.map(([name, kind]) => [name, { ...kind, pictures: kind.pictures.map(player.file) }]));
+  });
   const frame = () => {
     const { width, height, fit_mode } = stage().state?.snapshot ?? player.game().stage;
     if (fit_mode === "cover_safe") return { x: 0, y: 0, width: props.width, height: props.height };
     return stageRect(props.width, props.height, width / height);
   };
+  const place = () => ({ left: frame().x, top: frame().y, width: frame().width, height: frame().height });
   return (
     <View class="pointer-events-none absolute inset-0">
+      <View class="absolute overflow-hidden bg-stage" style={place()}>
+        <Each of={beneath() === null ? [] : [beneath()!]} key={(file) => file}>
+          {(file) => <Beneath {...props} src={player.url(file())} width={frame().width} height={frame().height} onPlaying={playing} />}
+        </Each>
+      </View>
       <GpuStage
-        class="absolute bg-stage"
+        class="absolute"
         accessibilityElementsHidden
-        style={{ left: frame().x, top: frame().y, width: frame().width, height: frame().height }}
+        style={place()}
         stage={stage()}
         ahead={pictures.ahead()}
         paused={props.paused ?? false}
         calm={reduceMotion()}
         background={t("stage.background")}
         effects={player.game().effects}
+        transitions={player.game().transitions}
+        particles={particles()}
+        speech={player.speech()}
         onDrawn={drawn}
         onLoaded={pictures.loaded}
       />
       <If when={standIn()}>
         <Views {...props} over />
       </If>
+    </View>
+  );
+}
+
+/** A video that has no picture after this long is shown as it is. */
+const VIDEO_MS = 1500;
+
+/**
+ * The video of a stage that the graphics card draws: a view under it, moved by the same camera. The card draws nothing
+ * where it is, and everything else above it.
+ */
+function Beneath(props: StageViewProps & { src: string; onPlaying: () => void }) {
+  const camera = new CameraState();
+  const effects = new Strengths();
+  const pulse = new Pulse(untracked(() => props.paused) ?? false);
+  pulse.join((at) => camera.step(at));
+  pulse.join((at) => effects.step(at));
+  const apply = (snapshot: StageSnapshot, cues: readonly StageCue[], instant: boolean) => {
+    const how = instant ? "instant" : reduceMotion() ? "calm" : "moving";
+    camera.apply(snapshot, cues, pulse.moment, how);
+    effects.change(snapshot.effects, cues, undefined, pulse.moment, how);
+    pulse.beat();
+  };
+  const first = untracked(() => stateOf(props));
+  if (first !== null) apply(first.snapshot, [], true);
+  follow(
+    () => stateOf(props),
+    (state) => state !== null && apply(state.snapshot, state.cues, state.instant),
+  );
+  follow(
+    () => props.paused ?? false,
+    (paused) => pulse.pause(paused),
+  );
+  const late = setTimeout(props.onPlaying, VIDEO_MS);
+  cleanup(() => {
+    pulse.stop();
+    clearTimeout(late);
+  });
+  const { width, height } = untracked(() => stateOf(props)?.snapshot ?? props.player.game().stage);
+  const rect = () => stageRect(props.width, props.height, width / height);
+  return (
+    <View
+      class="absolute inset-0"
+      accessibilityElementsHidden
+      style={{ transform: camera.transform(rect().width, rect().height), filter: filterOf(effects.now(), rect().height, false, true) || "none" }}
+    >
+      <Video src={props.src} repeat muted class="absolute inset-0" style={{ objectFit: "cover" }} onLoad={() => props.onPlaying()} />
     </View>
   );
 }
@@ -147,7 +245,16 @@ class Pictures {
 function located({ snapshot, cues, instant }: StageState, address: (path: string) => string): StageState {
   const file = <T extends { path: string | null }>(image: T | null): T | null =>
     image && image.path !== null ? { ...image, path: address(image.path) } : image;
-  const person = (character: CharacterSnapshot) => ({ ...character, layers: character.layers.map(address) });
+  const person = (character: CharacterSnapshot): CharacterSnapshot => {
+    const { layers, frames, mouth, blink } = character;
+    return {
+      ...character,
+      layers: layers.map(address),
+      frames: frames && { ...frames, files: frames.files.map(address) },
+      mouth: mouth?.map(address),
+      blink: blink?.map(address),
+    };
+  };
   return {
     snapshot: {
       ...snapshot,

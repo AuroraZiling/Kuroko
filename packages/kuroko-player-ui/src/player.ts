@@ -31,6 +31,7 @@ import type {
 } from "./runtime/protocol";
 import { spritesOf } from "./runtime/protocol";
 import type { Sound } from "./runtime/sound";
+import { SILENCE, type Speech } from "./stage/Sprite";
 import type { StageState } from "./stage/StageRenderer";
 import { graphemes, plain } from "./text";
 import { motion } from "./theme";
@@ -127,6 +128,8 @@ const READING_SPEED = 25;
 const FLUSH_MS = 2000;
 /** How often the time for a choice is counted. */
 const CLOCK_MS = 100;
+/** How often a mouth follows its voice. */
+const MOUTH_MS = 50;
 /** After another sound of the interface, coming to a control makes none: the focus moves by itself then. */
 const QUIET_MS = 150;
 /** Of what happens at once, the later here is heard. */
@@ -180,6 +183,15 @@ export class Player {
   readonly #replaying = signal(false);
   readonly #music = signal<Piece | null>(null);
   readonly #time = signal<TimeLeft | null>(null);
+  /** How far the mouths of those are open whose voices play. */
+  readonly #mouths = signal<Speech["mouths"]>(SILENCE.mouths);
+  readonly #speech = computed((): Speech => {
+    const mouths = this.#mouths();
+    const beat = this.#view()?.beat;
+    const mute = beat?.type === "line" && (beat.voice?.path ?? null) === null;
+    const talking = mute && this.#line()?.state() === "typing" ? (beat.speaker?.id ?? null) : null;
+    return talking === null && mouths === SILENCE.mouths ? SILENCE : { mouths, talking };
+  });
   readonly #fallback = signal<number | null>(null);
   readonly #reading = computed(() => {
     const beat = this.#view()?.beat.type;
@@ -214,6 +226,7 @@ export class Player {
   #skipTimer: number | undefined;
   #clock: Clock | null = null;
   #clockTimer: number | undefined;
+  #mouthTimer: number | undefined;
   #away = false;
 
   constructor(options: PlayerOptions) {
@@ -249,6 +262,10 @@ export class Player {
 
   get game(): Accessor<GameInfo> {
     return this.#game;
+  }
+  /** Who speaks now, for the mouths on the stage. */
+  get speech(): Accessor<Speech> {
+    return this.#speech;
   }
   get screen(): Accessor<"title" | "story"> {
     return this.#screen;
@@ -394,6 +411,7 @@ export class Player {
   }
 
   dispose(): void {
+    clearInterval(this.#mouthTimer);
     this.#take();
     void this.leave();
     this.#endMusic();
@@ -839,7 +857,7 @@ export class Player {
 
   replayVoice(voice: Voice): void {
     this.#sound.run(this.#session.replayVoice(voice));
-    void this.#sound.voiceEnd();
+    this.#speak();
   }
 
   setPreferences(change: Partial<Preferences>): void {
@@ -1179,8 +1197,7 @@ export class Player {
     this.#line.set(line);
     this.#view.set(view);
     if (beat.type === "line" && line !== null) {
-      // Asking when the voice ends is also what lets the music come back up.
-      if (beat.voice !== null && entrance === "play") void this.#sound.voiceEnd();
+      if (beat.voice !== null && entrance === "play") this.#speak();
       if (entrance === "play") {
         line.start();
       } else {
@@ -1204,6 +1221,26 @@ export class Player {
     if (this.#step?.autosave) void this.autosave();
     this.#preload();
     this.#onBeat();
+  }
+
+  /**
+   * Lets the mouths on the stage follow the voices that play now, until they end. Asking for that end is also what lets
+   * the music come back up.
+   */
+  #speak(): void {
+    const ended = this.#sound.voiceEnd();
+    clearInterval(this.#mouthTimer);
+    if (!this.#stage()?.snapshot.characters.some(({ mouth }) => mouth !== undefined)) return;
+    const timer = setInterval(() => this.#mouths.set(this.#sound.mouths()), MOUTH_MS);
+    this.#mouthTimer = timer;
+    void ended.then(() => {
+      if (this.#mouthTimer === timer) this.#quiet();
+    });
+  }
+
+  #quiet(): void {
+    clearInterval(this.#mouthTimer);
+    this.#mouths.set(SILENCE.mouths);
   }
 
   /** Characters per second. A message on a phone comes whole. */

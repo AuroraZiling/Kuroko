@@ -32,6 +32,10 @@ export interface GameInfo {
   fonts: string[];
   /** The programs of the game's own screen effects (`assets/effects/*.wgsl`), by name. */
   effects: Record<string, string>;
+  /** The programs of its own transitions (`assets/transitions/*.wgsl`), by name. */
+  transitions: Record<string, string>;
+  /** What falls and floats over the stage by name: rain, snow, sakura, dust and the game's own. */
+  particles: Record<string, Particles>;
   /** `bubble`: where a bubble points to on their sprite, from 0 at its left and top to 1. */
   cast: { id: string; name: string; color: string; bubble: [number, number] }[];
   voiced: boolean;
@@ -143,6 +147,8 @@ export interface StageSnapshot {
   /** Drawn as characters are; `z` counts both. Absent when there are none. */
   props?: CharacterSnapshot[];
   camera: { zoom: number; x: number; y: number };
+  /** What repeats on the camera. */
+  camera_animation?: AnimationSnapshot;
   effects: { name: string; intensity: number }[];
 }
 
@@ -184,6 +190,77 @@ export interface CharacterSnapshot {
   /** 1 for full light; less while someone else speaks. */
   brightness: number;
   speaking: boolean;
+  /** How far it is turned about its anchor, in degrees; clockwise is positive. */
+  rotate?: number;
+  /** From 0 to 1; 1 where it says nothing. */
+  opacity?: number;
+  /** The color theirs are multiplied by. */
+  tint?: string;
+  /** How it lies over what is behind it. */
+  blend?: "add" | "multiply" | "screen";
+  /** Lasting effects on it alone. */
+  effects?: { name: string; intensity: number }[];
+  /** What repeats on it. */
+  animation?: AnimationSnapshot;
+  /** The pictures that follow one another, `rate` in a second; `layers` has the first of them. */
+  frames?: { files: string[]; rate: number; /** The last one stays. */ once?: boolean };
+  /** What lies over the layers as they speak: the mouth hardly open first, wide open last. */
+  mouth?: string[];
+  /** What lies over the layers as they blink: the eyes half closed first, closed last. */
+  blink?: string[];
+}
+
+/** A value at a time in milliseconds. */
+export interface Key<T> {
+  at: number;
+  value: T;
+  /** The curve that leads to it from the key before. */
+  ease: string;
+}
+
+/** What is added to where something stands, and what its size, its opacity and its colors are multiplied by, over time. */
+export interface Keyframes {
+  duration_ms: number;
+  loop?: boolean;
+  /** In widths of the stage. */
+  x?: Key<number>[];
+  /** In heights of the stage. */
+  y?: Key<number>[];
+  scale?: Key<number>[];
+  rotate?: Key<number>[];
+  opacity?: Key<number>[];
+  tint?: Key<string>[];
+}
+
+/** An animation that repeats. */
+export interface AnimationSnapshot {
+  name: string;
+  keyframes: Keyframes;
+}
+
+/** What falls and floats over the stage. Lengths are in heights of the stage; pairs are two ends of a range. */
+export interface Particles {
+  /** The pictures the pieces have, in turn; `shape` without any. */
+  pictures: string[];
+  shape: "streak" | "flake" | "petal" | "mote";
+  /** How many there are at full strength. */
+  amount: number;
+  /** How far they go in a second, to the right and down. */
+  drift: [number, number];
+  speed: [number, number];
+  sway: number;
+  sway_ms: number;
+  /** Degrees a second. */
+  spin: number;
+  tumble: boolean;
+  size: [number, number];
+  /** 0 is where the characters stand, 1 is at the reader and -1 as far behind. */
+  depth: [number, number];
+  colors: [string, string];
+  /** Farthest from the characters, and beside them. */
+  opacity: [number, number];
+  glint: number;
+  glow: boolean;
 }
 
 /** How one change of the stage is animated. */
@@ -192,10 +269,12 @@ export type StageCue =
   | { cue: "enter"; character: string; animation: string; duration_ms: number }
   | { cue: "exit"; character: CharacterSnapshot; animation: string; duration_ms: number }
   | { cue: "move"; character: string; duration_ms: number; ease: string }
+  /** An animation that plays once. The snapshot is where it ends: it says how far away from there they are. */
+  | { cue: "animate"; /** A character, a prop or `camera`. */ on: string; keyframes: Keyframes }
   | { cue: "camera"; duration_ms: number }
   | { cue: "shake"; intensity: number; duration_ms: number }
-  | { cue: "effect"; name: string; duration_ms: number }
-  | { cue: "burst"; name: string; intensity: number; duration_ms: number };
+  | { cue: "effect"; name: string; /** The one it is on; none for the stage. */ on?: string; duration_ms: number }
+  | { cue: "burst"; name: string; on?: string; intensity: number; duration_ms: number };
 
 /** One step of staging. */
 export interface Frame {
@@ -531,6 +610,8 @@ export interface Session {
   finishBeat(): void;
   interrupt(): Click;
   voiceEnd(): Promise<void>;
+  /** How far the mouths of the characters whose voices play on this device are open, from 0 to 1, by their ids. */
+  mouths(): Record<string, number>;
   replayVoice(voice: Voice): AudioCommand[];
   /** Plays a piece in the place of the usual music, or gives that back. */
   playMusic(key: string | null): AudioCommand[];

@@ -10,12 +10,14 @@ export interface Sound {
   preload(paths: readonly string[]): void;
   /** Resolves once no voice line plays. */
   voiceEnd(): Promise<void>;
+  /** How far the mouths of the characters whose voices play are open, from 0 to 1, by their ids. */
+  mouths(): Record<string, number>;
   dispose(): void;
 }
 
 /** The runtime plays its sound itself, and reads the next sounds ahead by itself. */
 export function nativeSound(session: Session): Sound {
-  return { run() {}, configure() {}, preload() {}, voiceEnd: () => session.voiceEnd(), dispose() {} };
+  return { run() {}, configure() {}, preload() {}, voiceEnd: () => session.voiceEnd(), mouths: () => session.mouths(), dispose() {} };
 }
 
 /** The browser plays it. */
@@ -40,6 +42,7 @@ export function webSound(session: Session, url: (path: string) => string): Sound
     configure: (config) => audio.configure(config),
     preload: (paths) => audio.preload(paths),
     voiceEnd: () => (audio.voicePlaying ? new Promise((resolve) => waiting.push(resolve)) : Promise.resolve()),
+    mouths: () => audio.mouths(),
     dispose() {
       audio.dispose();
       settle();

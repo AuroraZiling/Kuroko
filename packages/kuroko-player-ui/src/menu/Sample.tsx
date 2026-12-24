@@ -40,7 +40,7 @@ export function Sample(props: { player: Player }) {
                 url={player.url}
                 width={size().width}
                 height={size().height}
-                programs={player.game().effects}
+                extras={player.game()}
                 paused
               />
             )}

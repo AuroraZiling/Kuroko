@@ -114,21 +114,27 @@ while one speaker follows the other, as long as both have a face. A full-screen 
 ### Stage
 
 The graphics card draws the stage (`crates/kuroko-stage-gpu`); on the web, and until it has started, views draw the same
-picture. The two look alike in everything but the two rows that say so.
+picture. The two look alike in everything. A video lies under the card's picture, which is clear where the video shows.
 
 | Change | Motion | Reduced |
 |---|---|---|
-| Background or CG changes | The script's transition; views have a dissolve for a `rule` | Cross-fade |
+| Background or CG changes | The script's transition, or the game's own | Cross-fade |
 | Character enters, leaves | The script's animation: fade, slide 160 points, or pop from 0.92 | Fade |
 | Character moves without a cue (formation) | Glides, 400 ms, ease-in-out | Jumps |
 | Expression, outfit or pose changes | The new picture fades in over the old, 160 ms | Same |
 | Prop comes, moves, leaves | As characters do, by the script's animation; nobody's turn to speak dims it | Fade, jumps |
 | Speaker changes | Others dim, speaker grows by 1.02, 180 ms | Same, no growth |
 | Camera | Zoom and pan together, the script's duration | Jumps |
+| Something is turned, colored, half clear | Glides there with the move it is part of | Jumps; color and opacity still glide |
+| A movement plays once | Its keys, over where they stand; it ends in the stage the script has | At its end at once |
+| A movement repeats | Around and around; stopped, it comes to rest in 400 ms. Still while a menu is open | At rest |
+| Somebody speaks | The mouth follows the voice, twenty times a second, or moves while the line is written | Shut |
+| Somebody blinks | Once in four seconds at no regular time, now and then twice | Eyes open |
+| Pictures with frames | One after the other, at their rate | The first, or the last of `once` |
 | Shake | Decays over its duration | None |
 | Flash | White, falling off | Dimmed to a third |
 | An effect of the game's own | Its strength rises and falls over the script's duration | The same, and its time stands still |
-| Rain, snow, petals, dust, glitch | Continuous while they last, still while a menu is open; from views, weather is flat and simpler | Still |
+| Weather, glitch | Continuous while they last, still while a menu is open | Still |
 
 ### Dialogue
 

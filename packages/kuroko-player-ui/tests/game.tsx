@@ -30,6 +30,7 @@ const {
   updates = false,
   full = false,
   speaks = false,
+  voiced = false,
 } = host.params as {
   scene?: string;
   files?: Record<string, string>;
@@ -49,6 +50,8 @@ const {
   broken?: boolean;
   /** The music and the interface's sounds that are played stand in a text, `id:heard`. */
   listening?: boolean;
+  /** Voices take five seconds, and what the mouths on the stage follow stands in a text, `id:speech`. */
+  voiced?: boolean;
   /** What lies beside the game, as if it were in a folder. */
   packs?: PackState[];
   /** It says where newer versions of it are. */
@@ -117,8 +120,31 @@ if (broken) {
 }
 
 const heard = signal<string[]>([]);
+/** The voice that plays: whose it is, and what to do once it is over. */
+let voice: { of: string; end: () => void } | null = null;
+const hush = () => voice?.end();
+const utter = (of: string) => {
+  hush();
+  const late = setTimeout(() => hush(), 5000);
+  let over!: () => void;
+  const end = new Promise<void>((resolve) => (over = resolve));
+  voice = {
+    of,
+    end: () => {
+      clearTimeout(late);
+      voice = null;
+      over();
+    },
+  };
+  ended = end;
+};
+let ended: Promise<void> = Promise.resolve();
 const silent: Sound = {
   run(commands) {
+    for (const command of commands as { op: string; character?: string }[]) {
+      if (voiced && command.op === "play_voice") utter(command.character!);
+      if (["advance", "stop_voice", "stop_all"].includes(command.op)) hush();
+    }
     for (const command of commands as { op: string; key?: string; path?: string }[]) {
       if (command.op === "play_interface") heard.update((all) => [...all, command.path!.split("/").at(-1)!.replace(/\.\w+$/, "")]);
       if (command.op === "play_bgm") heard.update((all) => [...all, `music ${command.key!}`]);
@@ -127,7 +153,8 @@ const silent: Sound = {
   },
   configure() {},
   preload() {},
-  voiceEnd: () => Promise.resolve(),
+  voiceEnd: () => ended,
+  mouths: () => (voice === null ? {} : { [voice.of]: 0.9 }),
   dispose() {},
 };
 const said = signal<string[]>([]);
@@ -205,6 +232,11 @@ mount(() => (
     <If when={speaks}>
       <Text testID="said" class="pointer-events-none absolute opacity-0">
         {said().join("\n")}
+      </Text>
+    </If>
+    <If when={voiced}>
+      <Text testID="speech" class="pointer-events-none absolute opacity-0">
+        {JSON.stringify(player.speech())}
       </Text>
     </If>
     <If when={listening}>

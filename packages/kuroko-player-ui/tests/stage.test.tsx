@@ -7,7 +7,7 @@
 import { type App, expect, open, test } from "nsh/test";
 import { inflateSync } from "zlib";
 
-import type { CharacterSnapshot, StageSnapshot, StageState } from "../src/index";
+import type { CharacterSnapshot, Particles, StageSnapshot, StageState } from "../src/index";
 
 // On Windows the address comes without its scheme.
 const ROOT = `file:///${new URL("./stage/", import.meta.url).href.replace(/^file:\/+/, "")}`;
@@ -88,15 +88,68 @@ const STAGES: [name: string, state: StageState, mean: number, visible: number][]
     2,
     0.03,
   ],
+  [
+    "looks",
+    stage({
+      characters: [
+        person("rin", { x: 0.25, rotate: 12, tint: "#ffcc88", brightness: 0.8 }),
+        person("haru", { x: 0.55, opacity: 0.5, flip: true, rotate: -8, z: 1 }),
+      ],
+      props: [
+        person("prop:glow", { prop: true, layers: ["face.png"], x: 0.8, y: 0.3, anchor_y: 0.5, scale: 0.5, z: 2, blend: "screen" }),
+        person("prop:shade", { prop: true, layers: ["face.png"], x: 0.8, y: 0.75, anchor_y: 0.5, scale: 0.5, z: 3, blend: "multiply", tint: "#80a0ff" }),
+      ],
+    }),
+    1.5,
+    0.015,
+  ],
+  [
+    "effects-on-one",
+    stage({
+      characters: [
+        person("rin", { x: 0.3, effects: [{ name: "sepia", intensity: 1 }] }),
+        person("haru", { x: 0.7, z: 1, effects: [{ name: "flash", intensity: 0.5 }, { name: "night", intensity: 1 }] }),
+      ],
+    }),
+    1.5,
+    0.015,
+  ],
+  ["weather", stage({ characters: two, effects: [{ name: "petals", intensity: 1 }, { name: "drops", intensity: 0.6 }, { name: "flakes", intensity: 0.8 }] }), 3, 0.05],
   ["cover", stage({ width: 1440, height: 1080, fit_mode: "cover_safe", characters: two }), 1, 0.01],
 ];
 
 const program = (shade: string) => `struct Uniforms { @size(16) amount: f32 } fn shade(uv: vec2f) -> vec4f { ${shade} }`;
 
-/** What a game's own effects are, as the player gets them. */
-const EFFECTS = {
+const FALLS: Particles = {
+  pictures: [],
+  shape: "flake",
+  amount: 100,
+  drift: [0, 0.08],
+  speed: [0.7, 1.3],
+  sway: 0.02,
+  sway_ms: 6000,
+  spin: 0,
+  tumble: false,
+  size: [0.008, 0.016],
+  depth: [-0.9, 0.5],
+  colors: ["#f5faff", "#f5faff"],
+  opacity: [0.6, 1],
+  glint: 0,
+  glow: false,
+};
+
+/** What a game brings to its stage itself, as the player gets it. */
+const EXTRAS = {
+  effects: {
   night: program("let c = sample_content(uv); return vec4f(mix(c.rgb, c.rgb * vec3f(0.3, 0.4, 0.8), uniforms.amount), c.a);"),
   ripple: program("return sample_content(uv + vec2f(sin(uv.y * 40.0), 0.0) * 0.02 * uniforms.amount);"),
+  },
+  transitions: {},
+  particles: {
+    petals: { ...FALLS, shape: "petal", amount: 60, drift: [-0.05, 0.08], spin: 60, tumble: true, size: [0.02, 0.03], colors: ["#f9ccde", "#ffdeeb"] },
+    drops: { ...FALLS, shape: "streak", amount: 300, drift: [-0.1, 1.6], sway: 0, size: [0.06, 0.1], colors: ["#d1e0f5", "#d1e0f5"], opacity: [0.3, 0.5] },
+    flakes: { ...FALLS, amount: 200 },
+  },
 };
 
 /** One call may only take so long: the work on a picture is done some rows at a time. */
@@ -167,7 +220,7 @@ async function show(states: StageState[]): Promise<{ app: App; draws: boolean }>
     platform: "windows",
     width: WIDTH * 2,
     height: HEIGHT + 40,
-    host: { params: { root: ROOT, states, effects: EFFECTS, width: WIDTH, height: HEIGHT } },
+    host: { params: { root: ROOT, states, extras: EXTRAS, width: WIDTH, height: HEIGHT } },
   });
   const draws = await app.screenshot().then(
     () => true,

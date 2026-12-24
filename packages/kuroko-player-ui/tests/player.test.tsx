@@ -331,3 +331,27 @@ test("a narrow window has everything too", async () => {
   await app.press("label:Back to the story");
   await app.waitFor("label:The first line.");
 });
+
+test("a mouth moves with its voice, and closes with it", async () => {
+  const rin = 'id: rin\nname: Rin\nexpressions:\n  normal: "assets/chars/rin.png"\nmouth: ["assets/chars/half.png", "assets/chars/open.png"]\n';
+  const scene = "@show rin/normal\n\n**Rin** (voice=one): One.\n\n**Rin** (voice=two): Two.\n\n**Rin**: Nobody has said this line for her yet.\n\nThe end.";
+  const assets = ["chars/rin.png", "chars/half.png", "chars/open.png", "audio/voice/one.ogg", "audio/voice/two.ogg"].map((file) => `assets/${file}`);
+  const app = await begin(scene, { params: { voiced: true, assets, more: { "characters/rin.yaml": rin } } });
+  const mouths = () => JSON.parse(app.texts().find((text) => text.startsWith('{"mouths"'))!);
+  const SHUT = { mouths: {}, talking: null };
+  await app.waitFor("label:One.");
+  await app.clock!.runFor(200);
+  expect(mouths()).toEqual({ mouths: { rin: 0.9 }, talking: null });
+  await app.clock!.runFor(5000);
+  expect(mouths()).toEqual(SHUT);
+  // The next line, and it is cut off.
+  await click(app);
+  await app.waitFor("label:Two.");
+  await app.clock!.runFor(200);
+  expect(mouths().mouths).toEqual({ rin: 0.9 });
+  await click(app);
+  // Without a voice it moves for as long as the line is written.
+  expect(mouths()).toEqual({ mouths: {}, talking: "rin" });
+  await app.clock!.runFor(3000);
+  expect(mouths()).toEqual(SHUT);
+});

@@ -1,145 +1,189 @@
-import { type AnimatedValue, createAnimatedValue, type JSX, reduceMotion, ShaderEffect, shadersAvailable, signal, untracked, View } from "nsh";
+import { computed, type JSX, platform, reduceMotion, ShaderEffect, shadersAvailable, type Signal, signal, View } from "nsh";
 
-import type { StageCue, StageSnapshot } from "../runtime/protocol";
-import { EFFECTS, type EffectName, LIVE, LIVE_EFFECTS, STILL_EFFECTS } from "./shaders";
+import type { StageCue } from "../runtime/protocol";
+import { css, curve, type Rgb, Tween, WHITE } from "./play";
+import type { Moment } from "./pulse";
+import { EFFECTS, type EffectName, LIVE_EFFECTS, STILL_EFFECTS } from "./shaders";
 
 const isEffect = (name: string): name is EffectName => (EFFECTS as readonly string[]).includes(name);
-const DEFAULT_MS = 400;
+/** How long an effect takes to come where no cue says so, in seconds. */
+const DEFAULT_S = 0.4;
+/** How much of a burst's time it takes to come. */
+const RISE = 0.12;
 
 /** The programs of the game's own effects, by name. */
 export type EffectPrograms = Readonly<Record<string, string>>;
 
-/** The screen effects of one stage: how strong each is, and which are drawn at all. */
-export class EffectsState {
-  readonly amounts: Readonly<Record<EffectName, AnimatedValue>>;
-  /** Those of the game's own effects. */
-  readonly own: Readonly<Record<string, AnimatedValue>>;
-  readonly #targets = signal<Readonly<Record<string, number>>>({});
-  /** The latest change of each, so that an old one's end does not stop a new one. */
-  readonly #turns: Record<string, number> = {};
+/** How a change is shown. `calm`: the player asked for less motion, so things fade and nothing moves. */
+export type How = "moving" | "calm" | "instant";
 
-  constructor(own: readonly string[]) {
-    const still = <Name extends string>(names: readonly Name[]) =>
-      Object.fromEntries(names.map((name) => [name, createAnimatedValue(0)])) as Record<Name, AnimatedValue>;
-    this.amounts = still(EFFECTS);
-    this.own = still(own.filter((name) => !isEffect(name)));
-  }
+interface Strength {
+  lasting: Tween;
+  /** One that comes at once and goes slowly. */
+  burst: { start: number; length: number; peak: number } | null;
+}
 
-  /** The strengths of the effects on screen, those going away included. */
-  get active(): Readonly<Record<string, number>> {
-    return this.#targets();
-  }
+/** How strong the effects on the stage are, or on one that is there, and how they come and go. */
+export class Strengths {
+  readonly #all = new Map<string, Strength>();
+  /** Those that are on now, by name. */
+  readonly now: Signal<Readonly<Record<string, number>>> = signal({});
 
-  apply(snapshot: StageSnapshot, cues: readonly StageCue[], instant: boolean): void {
-    const wanted = new Map(snapshot.effects.map((effect) => [effect.name, effect.intensity]));
-    for (const name of [...EFFECTS, ...Object.keys(this.own)]) {
-      const to = wanted.get(name) ?? 0;
-      const from = untracked(() => this.#targets())[name];
-      if (to === (from ?? 0)) continue;
-      const cue = cues.find((cue) => cue.cue === "effect" && cue.name === name);
-      const duration = instant ? 0 : cue !== undefined && "duration_ms" in cue ? cue.duration_ms : DEFAULT_MS;
-      void this.#change(name, to, duration);
+  /** Goes to `wanted` with the cues that are for `on`; `undefined` is the stage. */
+  change(
+    wanted: readonly { name: string; intensity: number }[],
+    cues: readonly StageCue[],
+    on: string | undefined,
+    { now }: Moment,
+    how: How,
+  ): void {
+    const all = this.#all;
+    const get = (name: string) => {
+      const known = all.get(name) ?? { lasting: new Tween(0), burst: null };
+      all.set(name, known);
+      return known;
+    };
+    if (how === "instant") all.clear();
+    for (const { name } of wanted) get(name);
+    for (const cue of cues) {
+      if (cue.cue !== "burst" || cue.on !== on || how === "instant") continue;
+      const share = how === "moving" ? 1 : cue.name === "flash" ? 1 / 3 : 0;
+      get(cue.name).burst = { start: now, length: Math.max(1, cue.duration_ms) / 1000, peak: cue.intensity * share };
     }
-    for (const cue of cues) if (cue.cue === "burst" && isEffect(cue.name)) void this.#burst(cue.name, cue.intensity, cue.duration_ms);
+    for (const [name, { lasting }] of all) {
+      const to = wanted.find((effect) => effect.name === name)?.intensity ?? 0;
+      if (lasting.to === to) continue;
+      const cue = cues.find((cue) => cue.cue === "effect" && cue.on === on && cue.name === name);
+      const length = cue?.cue === "effect" ? cue.duration_ms / 1000 : DEFAULT_S;
+      lasting.go(to, now, how === "instant" ? 0 : length, curve("ease_in_out"));
+    }
   }
 
-  async #change(name: string, to: number, duration: number): Promise<void> {
-    const amount = isEffect(name) ? this.amounts[name] : this.own[name]!;
-    const turn = this.#turn(name, to);
-    if (duration === 0) amount.set(to);
-    else await amount.timing(to, { duration, easing: "easeInOut" });
-    if (to === 0 && turn === this.#turns[name]) this.#remove(name);
-  }
-
-  /** In fast, out slowly, and over. */
-  async #burst(name: EffectName, intensity: number, duration: number): Promise<void> {
-    if (LIVE.has(name) && reduceMotion()) return;
-    const peak = name === "flash" && reduceMotion() ? intensity / 3 : intensity;
-    const turn = this.#turn(name, peak);
-    await this.amounts[name].keyframes(
-      [
-        { offset: 0, value: 0, easing: "easeOut" },
-        { offset: 0.12, value: peak, easing: "easeOut" },
-        { offset: 1, value: 0 },
-      ],
-      { duration },
-    );
-    if (turn === this.#turns[name]) this.#remove(name);
-  }
-
-  #turn(name: string, to: number): number {
-    this.#targets.update((all) => ({ ...all, [name]: to }));
-    const turn = (this.#turns[name] ?? 0) + 1;
-    this.#turns[name] = turn;
-    return turn;
-  }
-
-  #remove(name: string): void {
-    this.#targets.update(({ [name]: _gone, ...rest }) => rest);
+  step({ now }: Moment): true | null {
+    let moving = false;
+    const on: Record<string, number> = {};
+    for (const [name, { lasting, burst }] of this.#all) {
+      const passed = burst === null ? 1 : (now - burst.start) / burst.length;
+      let strength = lasting.at(now);
+      if (burst !== null && passed < 1) {
+        const share = passed < RISE ? curve("ease_out")(passed / RISE) : 1 - (passed - RISE) / (1 - RISE);
+        strength = Math.max(strength, burst.peak * share);
+      }
+      if (strength > 0) on[name] = strength;
+      const moves = passed < 1 || lasting.moving(now);
+      if (moves) moving = true;
+      else if (lasting.to === 0) this.#all.delete(name);
+    }
+    const before = this.now();
+    const names = Object.keys(on);
+    if (names.length !== Object.keys(before).length || names.some((name) => before[name] !== on[name])) this.now.set(on);
+    return moving ? true : null;
   }
 }
 
+/**
+ * Whether the graphics card colors views here. On the web the picture it gets of them has nothing that is turned or
+ * blended, so what CSS can do is left to CSS there.
+ */
+const shades = () => platform.os !== "web" && shadersAvailable();
+
+/** How far the strongest blur reaches, against the stage's height: a Gaussian as wide as the disc of `shaders.ts`. */
+const BLUR = 0.0102;
+
+/**
+ * What CSS does of the effects that are on, in a stage of this height; `alone` for one character. Where the graphics
+ * card colors views it is nothing, but for a `video`, of which that card has no picture.
+ */
+export function filterOf(now: Readonly<Record<string, number>>, height: number, alone: boolean, video = false): string {
+  if (shades() && !video) return "";
+  const { sepia = 0, blur = 0, flash = 0 } = now;
+  const parts = [];
+  if (blur > 0) parts.push(`blur(${(blur * BLUR * height).toFixed(2)}px)`);
+  if (sepia > 0) parts.push(`sepia(${sepia.toFixed(3)})`);
+  // To white, and only where there is something.
+  if (alone && flash > 0) parts.push(`invert(1) brightness(${(1 - flash).toFixed(3)}) invert(1)`);
+  return parts.join(" ");
+}
+
 export interface EffectsProps {
-  effects: EffectsState;
+  effects: Strengths;
   programs?: EffectPrograms;
   /** The effects that move stand still. */
   paused?: boolean;
+  /** They are on one character, and not on the stage. */
+  alone?: boolean;
+  /** What the colors are multiplied by. */
+  tint?: Rgb;
   children: JSX.Element;
 }
 
 /**
- * Draws the stage through the effects that are on: Kuroko's in one program, and over them each of the game's own, by
+ * Draws something through the effects that are on: Kuroko's in one program, and over them each of the game's own, by
  * name. Without any it is drawn as it is.
  */
 export function Effects(props: EffectsProps) {
-  const active = () => props.effects.active;
-  const source = () => {
-    const names = Object.keys(active()).filter(isEffect);
-    if (names.length === 0 || !shadersAvailable()) return undefined;
-    return names.some((name) => LIVE.has(name)) ? LIVE_EFFECTS : STILL_EFFECTS;
-  };
-  // Without a GPU: what CSS filters can do.
-  const filter = () => {
-    const { sepia, blur } = active();
-    if (shadersAvailable() || (!sepia && !blur)) return "none";
-    return `sepia(${sepia ?? 0}) blur(${(blur ?? 0) * 12}px)`;
-  };
+  const now = props.effects.now;
+  const amount = (name: string) => now()[name] ?? 0;
   const still = () => (props.paused ?? false) || reduceMotion();
-  const through = (stage: JSX.Element, [name, amount]: [string, AnimatedValue]): JSX.Element => {
-    const program = () => (name in active() && shadersAvailable() ? props.programs?.[name] : undefined);
+  const through = (stage: JSX.Element, name: string): JSX.Element => {
+    const program = computed(() => (amount(name) > 0 && shadersAvailable() ? props.programs?.[name] : undefined));
     return (
-      <ShaderEffect class="absolute inset-0" source={program()} uniforms={{ amount }} paused={still()}>
+      <ShaderEffect class="absolute inset-0" source={program()} uniforms={{ amount: amount(name) }} paused={still()}>
         {stage}
       </ShaderEffect>
     );
   };
-  return Object.entries(props.effects.own).reduce(through, <Built {...props} source={source()} filter={filter()} still={still()} />);
+  const own = Object.keys(props.programs ?? {}).filter((name) => !isEffect(name));
+  return own.reduce(through, <Built {...props} still={still()} />);
 }
 
 /** The effects every game has. */
-function Built(props: EffectsProps & { source: string | undefined; filter: string; still: boolean }) {
+function Built(props: EffectsProps & { still: boolean }) {
+  const now = props.effects.now;
+  const amount = (name: EffectName) => (shades() || name === "glitch" ? (now()[name] ?? 0) : 0);
+  // Everywhere: of a copy that only has the color, the picture of an effect around it would have the whole box.
+  const tint = () => props.tint ?? WHITE;
+  const source = computed(() => {
+    const colored = tint().some((part) => part < 1);
+    if (!shadersAvailable() || (!colored && EFFECTS.every((name) => amount(name) === 0))) return undefined;
+    return amount("glitch") > 0 ? LIVE_EFFECTS : STILL_EFFECTS;
+  });
   return (
     <View class="absolute inset-0">
       <ShaderEffect
         class="absolute inset-0"
-        source={props.source}
-        uniforms={{ ...props.effects.amounts }}
+        source={source()}
+        uniforms={{
+          tint: css(tint()),
+          sepia: amount("sepia"),
+          blur: amount("blur"),
+          vignette: amount("vignette"),
+          flash: amount("flash"),
+          glitch: amount("glitch"),
+          alone: props.alone ? 1 : 0,
+        }}
         paused={props.still}
-        style={{ filter: props.filter }}
       >
         {props.children}
       </ShaderEffect>
-      <If when={!shadersAvailable()}>
-        <View class="pointer-events-none absolute inset-0 bg-white" style={{ opacity: props.effects.amounts.flash }} />
-        <View
-          class="absolute inset-0"
-         
-          style={{
-            opacity: props.effects.amounts.vignette,
-            backgroundImage: "radial-gradient(circle at 50% 50%, transparent 45%, rgb(0 0 0 / 0.85) 100%)",
-          }}
-        />
+      <If when={!shades() && !props.alone}>
+        <View class="pointer-events-none absolute inset-0 overflow-hidden" style={{ opacity: now().vignette ?? 0 }}>
+          <View class="absolute" style={VIGNETTE} />
+        </View>
+        <View class="pointer-events-none absolute inset-0 bg-white" style={{ opacity: now().flash ?? 0 }} />
       </If>
     </View>
   );
 }
+
+/** The darkness of `shaders.ts` toward the edges. A gradient here ends at the sides of its view, which is larger. */
+const VIGNETTE = (() => {
+  const [inner, outer, reach] = [0.42, 1.08, 1.42];
+  const stops = [0, 0.2, 0.4, 0.6, 0.8, 1].map((x) => {
+    const at = (inner + (outer - inner) * x) / outer;
+    return `rgb(0 0 0 / ${(0.92 * x * x * (3 - 2 * x)).toFixed(3)}) ${(at * 100).toFixed(1)}%`;
+  });
+  const beyond = (scale: number) => `${Number(((0.5 - outer / reach / scale) * 100).toFixed(1))}%` as const;
+  const [x, y] = [beyond(1.15), beyond(1)];
+  return { left: x, right: x, top: y, bottom: y, backgroundImage: `radial-gradient(closest-side at 50% 50%, ${stops.join(", ")})` };
+})();

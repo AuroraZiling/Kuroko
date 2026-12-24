@@ -26,7 +26,7 @@ export const TRACKS: readonly Track[] = [
   { name: "x", title: w("Sideways"), rest: 0, unit: 0.01, sign: "%", min: -300, max: 300, step: 1, camera: true },
   { name: "y", title: w("Up and down"), rest: 0, unit: 0.01, sign: "%", min: -300, max: 300, step: 1, camera: true },
   { name: "scale", title: w("Size"), rest: 1, unit: 0.01, sign: "%", min: 1, max: 1000, step: 5, camera: true },
-  { name: "rotate", title: w("Turn"), rest: 0, unit: 1, sign: "°", min: -3600, max: 3600, step: 5, camera: false },
+  { name: "rotate", title: w("Turn"), rest: 0, unit: 1, sign: "°", min: -3600, max: 3600, step: 5, camera: true },
   { name: "opacity", title: w("Opacity"), rest: 1, unit: 0.01, sign: "%", min: 0, max: 100, step: 5, camera: false },
   { name: "tint", title: w("Color"), rest: "#ffffff", unit: 1, sign: "", min: 0, max: 0, step: 1, camera: false },
 ];

@@ -61,7 +61,11 @@ pub const DIRECTIVES: &[(&str, &str, &str)] = &[
     ("move", "@move x", "Move a character"),
     ("hide", "@hide x", "Hide a character"),
     ("prop", "@prop x", "Put a thing on stage, or clear it"),
-    ("camera", "@camera reset", "Zoom, pan or shake the view"),
+    (
+        "camera",
+        "@camera reset",
+        "Zoom, pan, lean or shake the view",
+    ),
     ("fx", "@fx glitch", "Add or clear an effect"),
     ("animate", "@animate rin nod", "Play an animation"),
     ("video", "@video x", "Play a video"),

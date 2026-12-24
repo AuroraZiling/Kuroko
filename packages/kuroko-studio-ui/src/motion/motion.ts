@@ -46,9 +46,9 @@ function before(now: CharacterSnapshot, keyframes: Keyframes): CharacterSnapshot
   };
 }
 
-function cameraBefore({ zoom, x, y }: StageSnapshot["camera"], keyframes: Keyframes): StageSnapshot["camera"] {
+function cameraBefore({ zoom, x, y, roll = 0 }: StageSnapshot["camera"], keyframes: Keyframes): StageSnapshot["camera"] {
   const end = poseAt(keyframes, keyframes.duration_ms);
-  return { zoom: zoom / (end.scale || 1), x: x - end.x, y: y - end.y };
+  return { zoom: zoom / (end.scale || 1), x: x - end.x, y: y - end.y, roll: roll - end.rotate };
 }
 
 /** Somebody at the moment `ms`. It is written into how they stand: a stage with less motion rests what repeats. */
@@ -66,9 +66,9 @@ function at(ms: number, base: CharacterSnapshot, keyframes: Keyframes): Characte
   };
 }
 
-function cameraAt(ms: number, { zoom, x, y }: StageSnapshot["camera"], keyframes: Keyframes): StageSnapshot["camera"] {
+function cameraAt(ms: number, { zoom, x, y, roll = 0 }: StageSnapshot["camera"], keyframes: Keyframes): StageSnapshot["camera"] {
   const now = poseAt(keyframes, ms);
-  return { zoom: zoom * now.scale, x: x + now.x, y: y + now.y };
+  return { zoom: zoom * now.scale, x: x + now.x, y: y + now.y, roll: roll + now.rotate };
 }
 
 /** The movement that is open below the stage: what of it is chosen, and the moment the stage shows. */

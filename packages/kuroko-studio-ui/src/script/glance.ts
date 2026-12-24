@@ -78,6 +78,7 @@ function wordsOf(studio: Studio, card: Card): string {
       const parts = [
         value("zoom") && t("zoom %{zoom}", { zoom: value("zoom") }),
         value("pan") && t("pan"),
+        value("roll") && t("lean"),
         value("shake") && t("shake"),
       ].filter(Boolean);
       return parts.join(", ") || t("camera");

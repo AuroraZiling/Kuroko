@@ -1,6 +1,6 @@
 // Places on the stage, as the script writes them, and where they are seen.
 
-import { type StageSnapshot, stageRect } from "kuroko-player-ui";
+import { Lens, type StageSnapshot, stageRect } from "kuroko-player-ui";
 
 import type { Point } from "../library/hand";
 import { w } from "../words";
@@ -34,30 +34,8 @@ export interface Size {
   height: number;
 }
 
-const rectOf = (stage: StageSnapshot, { width, height }: Size) => stageRect(width, height, stage.width / stage.height);
-
-/** Where a place of the stage is seen in a view of `size`, through the camera. */
-export function seen(stage: StageSnapshot, size: Size, { x, y }: Point): Point {
-  const { zoom, x: panX, y: panY } = stage.camera;
-  const rect = rectOf(stage, size);
-  return {
-    x: rect.x + ((x - 0.5 - panX) * zoom + 0.5) * rect.width,
-    y: rect.y + ((y - 0.5 - panY) * zoom + 0.5) * rect.height,
-  };
-}
+/** How the camera shows `stage` in a view of `size`. */
+export const lensOf = (stage: StageSnapshot, size: Size): Lens => new Lens(stage, stageRect(size.width, size.height, stage.width / stage.height), size);
 
 /** The place of the stage that is seen at a point of a view of `size`. */
-export function placeAt(stage: StageSnapshot, size: Size, { x, y }: Point): Point {
-  const { zoom, x: panX, y: panY } = stage.camera;
-  const rect = rectOf(stage, size);
-  return {
-    x: ((x - rect.x) / rect.width - 0.5) / zoom + 0.5 + panX,
-    y: ((y - rect.y) / rect.height - 0.5) / zoom + 0.5 + panY,
-  };
-}
-
-/** How large the stage is through the camera. */
-export function unitOf(stage: StageSnapshot, size: Size): Size {
-  const rect = rectOf(stage, size);
-  return { width: rect.width * stage.camera.zoom, height: rect.height * stage.camera.zoom };
-}
+export const placeAt = (stage: StageSnapshot, size: Size, point: Point): Point => lensOf(stage, size).placeAt(point);

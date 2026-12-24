@@ -1,12 +1,12 @@
 import { computed, type GestureResponderEvent, Image, type JSX, type KeyEvent, resource, signal, untracked, View } from "nsh";
-import { type CharacterSnapshot, spritesOf, type StageSnapshot } from "kuroko-player-ui";
+import { type CharacterSnapshot, type Lens, spritesOf, stageRect, type StageSnapshot } from "kuroko-player-ui";
 
 import { spaced } from "../library/items";
 import { Popover, RING } from "../ui";
 import { t } from "../words";
 import { Person } from "./Person";
 import type { Rehearsal } from "./rehearsal";
-import { HEIGHT, hold, round, seen, SLOTS, unitOf } from "./space";
+import { HEIGHT, hold, lensOf, round, type Size, SLOTS } from "./space";
 import { edge, Tag } from "./Tag";
 import { Thing } from "./Thing";
 
@@ -31,7 +31,9 @@ export interface HandlesProps {
 /** Everyone and everything on the stage, to change how they look and to take by the hand. */
 export function Handles(props: HandlesProps): JSX.Element {
   const { held } = props.rehearsal;
-  const at = (x: number, y: number) => seen(props.snapshot, props, { x, y });
+  const lens = computed(() => lensOf(props.snapshot, props));
+  const stage = () => stageRect(props.width, props.height, props.snapshot.width / props.snapshot.height);
+  const at = (x: number, y: number) => lens().seen({ x, y });
   const carried = () => spritesOf(props.snapshot).find((character) => character.id === held());
   return (
     <View class="absolute inset-0 overflow-hidden" style={{ pointerEvents: "box-none" }}>
@@ -40,8 +42,14 @@ export function Handles(props: HandlesProps): JSX.Element {
           <Each of={SLOTS} key={(slot) => slot}>
             {(slot) => (
               <View
-                class={`pointer-events-none absolute inset-y-0 w-px ${character().x === slot() ? "bg-accent" : "bg-white/25"}`}
-                style={{ left: at(slot(), 0).x }}
+                class={`pointer-events-none absolute w-px ${character().x === slot() ? "bg-accent" : "bg-white/25"}`}
+                // Long enough to cross the stage however far the camera leans.
+                style={{
+                  left: at(slot(), 0.5).x,
+                  top: at(slot(), 0.5).y - 2 * props.height,
+                  height: 4 * props.height,
+                  transform: [{ rotate: lens().turn }],
+                }}
               />
             )}
           </Each>
@@ -53,7 +61,8 @@ export function Handles(props: HandlesProps): JSX.Element {
             rehearsal={props.rehearsal}
             character={character()}
             url={props.url}
-            unit={unitOf(props.snapshot, props)}
+            lens={lens()}
+            stage={stage()}
             foot={at(character().x, character().y)}
             held={held() === character().id}
             onHold={(on) => held.set(on ? character().id : null)}
@@ -68,8 +77,9 @@ interface HandleProps {
   rehearsal: Rehearsal;
   character: CharacterSnapshot;
   url: (path: string) => string;
-  /** The stage's size through the camera. */
-  unit: { width: number; height: number };
+  lens: Lens;
+  /** The stage's size as it is without the camera. */
+  stage: Size;
   foot: { x: number; y: number };
   held: boolean;
   onHold: (on: boolean) => void;
@@ -89,7 +99,7 @@ function Handle(props: HandleProps): JSX.Element {
   });
   const box = () => {
     const { anchor_x, anchor_y, scale } = props.character;
-    const height = props.unit.height * HEIGHT * scale;
+    const height = props.stage.height * props.lens.zoom * HEIGHT * scale;
     const width = height * (aspect() ?? plain);
     return { left: props.foot.x - anchor_x * width, top: props.foot.y - anchor_y * height, width, height };
   };
@@ -108,8 +118,8 @@ function Handle(props: HandleProps): JSX.Element {
     return true;
   };
   const drag = ({ pageX, pageY }: GestureResponderEvent) => {
-    const { width, height } = props.unit;
-    const [x, y] = [from.x + (pageX - from.pageX) / width, from.y + (pageY - from.pageY) / height];
+    const way = props.lens.across({ x: pageX - from.pageX, y: pageY - from.pageY });
+    const [x, y] = [from.x + way.x, from.y + way.y];
     rehearsal.carry(props.character.id, hold(x, SLOTS), hold(y, [from.y, 1]));
   };
   const drop = () => {
@@ -153,7 +163,12 @@ function Handle(props: HandleProps): JSX.Element {
           ? t("Changes the size. Drag it, or press the arrow keys, to move it")
           : t("Changes the expression. Drag it, or press the arrow keys, to move it")}
           class={`group absolute items-start rounded-sm p-1 ${props.held ? "cursor-grabbing" : "cursor-grab"} ${edge(props.held || open())} ${RING}`}
-          style={{ ...box(), zIndex: props.character.z }}
+          style={{
+            ...box(),
+            zIndex: props.character.z,
+            transformOrigin: `${props.character.anchor_x * 100}% ${props.character.anchor_y * 100}%`,
+            transform: [{ rotate: props.lens.turn + (props.character.rotate ?? 0) }],
+          }}
           onMoveShouldSetResponder={moves}
           onResponderTerminationRequest={() => false}
           onResponderGrant={lift}

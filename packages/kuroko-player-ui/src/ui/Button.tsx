@@ -1,9 +1,9 @@
 import { type JSX, Text } from "nsh";
 import { Button as Base } from "nsh/base";
 
+import { useControl } from "./control";
 import { FrameContext } from "./frame";
 import { Icon, type IconName } from "./Icon";
-import { useSounds } from "./sounds";
 
 export interface ButtonProps {
   /** `primary`: the one main action. `secondary`: beside it. `ghost`: quiet. `danger`: takes something away. `stage`: on a picture. */
@@ -13,6 +13,8 @@ export interface ButtonProps {
   align?: "start" | "center";
   icon?: IconName;
   disabled?: boolean;
+  /** A controller comes to it first. */
+  leads?: boolean;
   /** Where it stands: `"self-start"`, `"flex-1"`. */
   class?: string;
   onPress: () => void;
@@ -48,22 +50,23 @@ export const PRESSABLE =
   "transition duration-120 ease-out active:scale-97 motion-reduce:active:scale-100 " +
   "focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:opacity-45";
 
+/** The words in a button, which has nothing else. */
+const wordsOf = (children: JSX.Element): string =>
+  Array.isArray(children) ? children.map(wordsOf).join("") : typeof children === "string" || typeof children === "number" ? String(children) : "";
+
 export function Button(props: ButtonProps) {
   const frame = FrameContext();
   const variant = () => props.variant ?? "secondary";
   const size = () => props.size ?? "md";
-  const { moved, pressed } = useSounds(() => !props.disabled);
+  const { moved, press, ring } = useControl(() => props.onPress(), { label: () => wordsOf(props.children), enabled: () => !props.disabled, leads: props.leads });
   return (
     <Base
       {...moved}
       focusable={!frame().picture}
       disabled={props.disabled}
-      onPress={() => {
-        pressed();
-        props.onPress();
-      }}
+      onPress={press}
       hitSlop={size() === "sm" ? 4 : 0}
-      class={`flex-row items-center whitespace-nowrap ${props.align === "start" ? "justify-start" : "justify-center"} rounded-(--radius) ${PRESSABLE} ${SURFACES[variant()]} ${SIZES[size()]} ${props.class ?? ""}`}
+      class={`flex-row items-center whitespace-nowrap ${props.align === "start" ? "justify-start" : "justify-center"} rounded-(--radius) ${PRESSABLE} ${SURFACES[variant()]} ${SIZES[size()]} ${ring()} ${props.class ?? ""}`}
     >
       <If when={props.icon}>{(icon) => <Icon name={icon()} size={size() === "sm" ? "sm" : "md"} class={TINTS[variant()]} />}</If>
       <Text class={`font-medium ${TEXTS[size()]} ${LABELS[variant()]}`}>{props.children}</Text>
@@ -88,18 +91,15 @@ const ICON_TINTS = { plain: "tint-foreground", danger: "tint-destructive", stage
 /** A button that shows only an icon; `label` is its name. */
 export function IconButton(props: IconButtonProps) {
   const variant = () => props.variant ?? "plain";
-  const { moved, pressed } = useSounds(() => !props.disabled);
+  const { moved, press, ring } = useControl(() => props.onPress(), { label: () => props.label, enabled: () => !props.disabled });
   return (
     <Base
       {...moved}
       accessibilityLabel={props.label}
       accessibilityState={props.on === undefined ? {} : { pressed: props.on }}
       disabled={props.disabled}
-      onPress={() => {
-        pressed();
-        props.onPress();
-      }}
-      class={`size-11 items-center justify-center rounded-(--radius) active:scale-94 ${ICON_SURFACES[variant()]} ${PRESSABLE}`}
+      onPress={press}
+      class={`size-11 items-center justify-center rounded-(--radius) active:scale-94 ${ICON_SURFACES[variant()]} ${PRESSABLE} ${ring()}`}
     >
       <Icon name={props.icon} class={props.on ? "tint-primary" : ICON_TINTS[variant()]} />
     </Base>

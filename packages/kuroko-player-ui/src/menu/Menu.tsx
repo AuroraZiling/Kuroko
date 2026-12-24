@@ -5,18 +5,20 @@ import { t } from "nsh/i18n";
 import { headingFont } from "../fonts";
 import { menuPages, OwnPart, partProps } from "../parts";
 import type { PageName, Player } from "../player";
-import type { GalleryView, GlossaryView, MenuProps as OwnMenuProps, PastLine, SavedGame } from "../runtime/game-ui";
+import type { GalleryView, GlossaryView, MapView, MenuProps as OwnMenuProps, PastLine, SavedGame } from "../runtime/game-ui";
+import type { MapPicture } from "../runtime/protocol";
 import { StageRenderer } from "../stage/StageRenderer";
 import { plain } from "../text";
 import { motion } from "../theme";
-import { Button, FrameContext, IconButton, type IconName, InterfaceFrame, Presence, Settle, Tabs, Toaster, useInsets } from "../ui";
+import { AsideContext, Button, FrameContext, Hints, IconButton, type IconName, InterfaceFrame, Layer, Presence, Settle, Tabs, Toaster, useInsets } from "../ui";
 import { Backlog } from "./Backlog";
 import { Gallery } from "./Gallery";
 import { Glossary } from "./Glossary";
+import { StoryMapPage } from "./Map";
 import { Saves, stageOf } from "./Saves";
 import { Settings } from "./Settings";
 
-const ICONS: Readonly<Record<PageName, IconName>> = { save: "save", load: "load", backlog: "backlog", settings: "settings", gallery: "gallery", glossary: "glossary" };
+const ICONS: Readonly<Record<PageName, IconName>> = { save: "save", load: "load", backlog: "backlog", settings: "settings", gallery: "gallery", map: "map", glossary: "glossary" };
 const nameOf = (page: PageName) => t(`page.${page}`);
 
 export interface MenuProps {
@@ -47,6 +49,8 @@ export function Menu(props: MenuProps) {
         return <Settings player={player} ownWindow={props.ownWindow} />;
       case "gallery":
         return <Gallery player={player} />;
+      case "map":
+        return <StoryMapPage player={player} />;
       case "glossary":
         return <Glossary player={player} />;
     }
@@ -70,6 +74,7 @@ export function Menu(props: MenuProps) {
         <Tabs
           label={t("menu.label")}
           variant={FrameContext()().compact ? "row" : "rail"}
+          short={FrameContext()().compact}
           items={menuPages(player).map(({ id, label }) => ({ value: id, label, icon: ICONS[id] }))}
           value={page()}
           onChange={(value) => player.openPage(value)}
@@ -79,6 +84,10 @@ export function Menu(props: MenuProps) {
       {shown()}
     </MenuLayout>
   );
+  const turn = (by: number) => {
+    const pages = player.pages();
+    player.openPage(pages[(pages.indexOf(page()) + by + pages.length) % pages.length]!);
+  };
   const Own = player.custom.menu;
   return (
     <Dialog
@@ -89,18 +98,20 @@ export function Menu(props: MenuProps) {
       // The bar is above, and comes last: the focus starts in the menu.
       class={`flex-1 flex-col-reverse ${Own === null ? "bg-background" : ""}`}
     >
-      <View class="flex-1">
-        <InterfaceFrame rect={{ x: 0, y: 0, ...props.size }}>
-          {Own === null ? (
-            builtIn()
-          ) : (
-            <OwnPart player={player} part="menu" fallback={() => <View class="flex-1 bg-background">{builtIn()}</View>}>
-              <OwnMenu player={player} page={page} content={shown} />
-            </OwnPart>
-          )}
-          <Toaster message={player.notice()} />
-        </InterfaceFrame>
-      </View>
+      <Layer open={isOpen} close={() => player.closePage()} turn={turn}>
+        <View class="flex-1">
+          <InterfaceFrame rect={{ x: 0, y: 0, ...props.size }}>
+            {Own === null ? (
+              builtIn()
+            ) : (
+              <OwnPart player={player} part="menu" fallback={() => <View class="flex-1 bg-background">{builtIn()}</View>}>
+                <OwnMenu player={player} page={page} content={shown} />
+              </OwnPart>
+            )}
+            <Toaster message={player.notice()} />
+          </InterfaceFrame>
+        </View>
+      </Layer>
       {props.bar?.()}
     </Dialog>
   );
@@ -140,10 +151,25 @@ function OwnMenu(props: { player: Player; page: () => PageName; content: () => J
       back: steps > 0 ? () => player.rollback(steps) : null,
     }));
   };
+  const urlOf = (picture: MapPicture | null) => (picture?.path ? player.url(picture.path) : null);
+  const map = (): MapView | null => {
+    const map = player.storyMap();
+    if (map === null) return null;
+    const [[width, height], [across, down]] = [map.card, map.size];
+    return {
+      parts: map.parts.map((part) => ({ ...part, picture: urlOf(part.picture) })),
+      ways: map.ways.map(({ from, to, call }) => ({ from, to, call })),
+      card: { width, height },
+      size: { width: across, height: down },
+      seen: map.seen,
+      count: map.count,
+    };
+  };
   const gallery = (): GalleryView => {
     player.view();
-    const { images, groups, endings, music, music_count } = player.gallery();
+    const { replays, images, groups, endings, music, music_count } = player.gallery();
     return {
+      replays: replays.map(({ title, picture, open }) => ({ title, picture: urlOf(picture), open })),
       endings,
       music,
       musicCount: music_count,
@@ -168,7 +194,7 @@ function OwnMenu(props: { player: Player; page: () => PageName; content: () => J
       entries: entries.map(({ key, title, paragraphs }) => ({ title, text: paragraphs.map(plain), open: () => player.look(key, keys) })),
     };
   };
-  const actions: Pick<OwnMenuProps, "close" | "toTitle" | "save" | "load" | "remove" | "mark" | "playMusic" | "setPreferences"> = {
+  const actions: Pick<OwnMenuProps, "close" | "toTitle" | "save" | "load" | "remove" | "mark" | "playMusic" | "replay" | "revisit" | "setPreferences"> = {
     close: () => player.closePage(),
     toTitle: () => player.askTitle(),
     save: (slot) => void player.save(slot),
@@ -176,6 +202,11 @@ function OwnMenu(props: { player: Player; page: () => PageName; content: () => J
     remove: (slot) => void player.deleteSave(slot),
     mark: (slot, mark) => void player.markSave(slot, mark),
     playMusic: (key) => player.playMusic(player.gallery().music.find((piece) => piece.key === key) ?? null),
+    replay: (index) => player.replay(index),
+    revisit(id) {
+      const part = player.storyMap()?.parts.find((part) => part.id === id);
+      if (part) player.askRevisit(part);
+    },
     setPreferences: (change) => player.setPreferences(change),
   };
   return (
@@ -189,6 +220,7 @@ function OwnMenu(props: { player: Player; page: () => PageName; content: () => J
       saves={saves}
       backlog={backlog}
       gallery={gallery}
+      map={map}
       glossary={glossary}
       playing={() => player.music()?.key ?? null}
       preferences={() => player.preferences()}
@@ -203,9 +235,18 @@ function MenuLayout(props: { player: Player; title: string; rail: JSX.Element; c
   const inStory = () => player.screen() === "story";
   const leave = () => (
     <If when={inStory()}>
-      <Button variant="ghost" icon="home" class="self-start" onPress={() => player.askTitle()}>
-        {t("menu.title")}
-      </Button>
+      <If
+        when={player.replaying()}
+        else={
+          <Button variant="ghost" icon="home" class="self-start" onPress={() => player.askTitle()}>
+            {t("menu.title")}
+          </Button>
+        }
+      >
+        <Button variant="ghost" icon="end" class="self-start" onPress={() => player.endReplay()}>
+          {t("menu.endReplay")}
+        </Button>
+      </If>
     </If>
   );
   const padding = () => ({
@@ -222,8 +263,10 @@ function MenuLayout(props: { player: Player; title: string; rail: JSX.Element; c
             <Text class="h-11 px-4 text-base font-semibold leading-11 text-muted-foreground" style={{ numberOfLines: 1 }}>
               {player.game().title}
             </Text>
-            <View class="flex-1">{props.rail}</View>
-            {leave()}
+            <AsideContext.Provider value>
+              <View class="flex-1">{props.rail}</View>
+              {leave()}
+            </AsideContext.Provider>
           </View>
         </If>
         <View class="flex-1 gap-4">
@@ -240,6 +283,7 @@ function MenuLayout(props: { player: Player; title: string; rail: JSX.Element; c
             <View>{props.rail}</View>
           </If>
           {props.children}
+          <Hints turn />
         </View>
       </View>
     </Settle>

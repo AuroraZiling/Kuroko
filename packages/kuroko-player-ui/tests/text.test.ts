@@ -2,7 +2,7 @@ import { expect, test } from "nsh/test";
 
 import { contrast, gameTheme, parseColor, surfaceOf, textOn } from "../src/theme";
 import { loadFonts } from "../src/fonts";
-import { timeline, units } from "../src/text";
+import { timeline, units, whole } from "../src/text";
 import type { ThemeInfo } from "../src/runtime/protocol";
 
 const info = {
@@ -18,6 +18,18 @@ test("a line is cut into what a reader sees as characters", () => {
   expect(list.map((unit) => unit.text)).toEqual(["e\u0301", " ", "👩‍👩‍👧", "!", "漢字"]);
   // Marks count Unicode scalar values.
   expect(list.map((unit) => unit.at)).toEqual([0, 2, 3, 8, 9]);
+});
+
+test("letters that hang together are written a word at a time", () => {
+  const cut = (text: string) => whole(units([{ text }]).map((unit, index) => ({ unit, index })));
+  expect(cut("ab 42")).toEqual([..."ab 42"].map((text, index) => ({ text, index })));
+  // The mark over the letter is the letter's, the comma no part of the word.
+  expect(cut("مرحبًا، يا")).toEqual([{ text: "مرحبًا", index: 0 }, { text: "،", index: 5 }, { text: " ", index: 6 }, { text: "يا", index: 7 }]);
+  // The stroke and the non-joiner belong to it.
+  expect(cut("العـــربية").length).toBe(1);
+  expect(cut("می\u200cروم").length).toBe(1);
+  // In Hebrew each letter stands alone.
+  expect(cut("שלום").length).toBe(4);
 });
 
 test("marks stand between the characters around them", () => {

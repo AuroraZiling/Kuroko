@@ -2,14 +2,17 @@
 // `KUROKO_GAME`) elsewhere.
 
 import { platform, registerFont, setTheme } from "nsh";
+import { Application } from "nsh/desktop";
 import { KurokoSession } from "kuroko/runtime";
 
 import { loadFonts } from "./fonts";
-import { DEVICE_LANGUAGES, speak } from "./language";
+import { DEVICE_LANGUAGES, greet, speak } from "./language";
+import { nativePads, webPads } from "./pad/source";
 import { Player } from "./player";
+import { nativeSpeech, webSpeech } from "./voicing/source";
 import { studio } from "./remote";
-import { collector, type CustomUi, type CustomUiApi, NO_CUSTOM_UI } from "./runtime/custom";
 import { nativeAddresses, webAddresses } from "./runtime/addresses";
+import { collector, type CustomUi, type CustomUiApi, NO_CUSTOM_UI } from "./runtime/custom";
 import type { Session } from "./runtime/protocol";
 import { nativeSound, webSound } from "./runtime/sound";
 import { gameTheme } from "./theme";
@@ -24,6 +27,7 @@ type Register = (api: CustomUiApi) => void;
 
 /** Opens the game, its sound and its own UI. */
 export async function openGame(): Promise<Player> {
+  greet();
   const web = platform.os === "web";
   const session = web ? await fetchGame() : ((await KurokoSession.open()) as unknown as Session);
   const { url, file } = web ? webAddresses(session, GAME) : nativeAddresses(session);
@@ -42,6 +46,10 @@ export async function openGame(): Promise<Player> {
     file,
     custom,
     sound: web ? webSound(session, url) : nativeSound(session),
+    pads: web ? webPads() : nativePads(),
+    // Phones have a screen reader of their own.
+    speech: web ? webSpeech() : platform.desktop ? nativeSpeech() : undefined,
+    quit: platform.desktop && !web ? () => Application.quit() : undefined,
     onBeat: remote.report,
     languages: DEVICE_LANGUAGES,
     onLanguage: speak,

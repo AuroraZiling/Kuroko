@@ -21,7 +21,7 @@ export {
 } from "./board/links";
 export { follow } from "./follow";
 export { loadFonts } from "./fonts";
-export { DEVICE_LANGUAGES, speak } from "./language";
+export { DEVICE_LANGUAGES, rightToLeft, speak } from "./language";
 export { TitlePicture, type TitlePictureProps } from "./menu/Title";
 export { Player, type PageName, type PlayerOptions, QUICK_SLOT, type Question } from "./player";
 export { PlayerView, type PlayerViewProps } from "./PlayerView";
@@ -39,6 +39,12 @@ export {
   type GameMenu,
   type GlossaryView,
   type HudOverlay,
+  type SpeechBubble,
+  type ChatScreen,
+  type BubbleProps,
+  type ChatMessage,
+  type ChatProps,
+  type MapView,
   type HudProps,
   type MenuProps,
   NO_CUSTOM_UI,

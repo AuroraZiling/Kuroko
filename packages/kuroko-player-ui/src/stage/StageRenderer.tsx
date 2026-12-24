@@ -13,8 +13,8 @@ import {
 } from "nsh";
 
 import { follow } from "../follow";
-import { motion } from "../theme";
 import { type Backdrop, spritesOf, type StageCue, type StageSnapshot } from "../runtime/protocol";
+import { motion } from "../theme";
 import { type EffectPrograms, Effects, EffectsState } from "./Effects";
 import { BackdropPlaceholder } from "./Placeholder";
 import { TRANSITIONS } from "./shaders";
@@ -57,7 +57,7 @@ export function stageRect(width: number, height: number, aspect: number): Rect {
   return { x: (width - w) / 2, y: (height - h) / 2, width: w, height: h };
 }
 
-const CAMERA_MS = 600;
+export const CAMERA_MS = 600;
 /** How far the strongest shake moves the stage, against its height. */
 const SHAKE = 0.035;
 /** One swing of a shake. */
@@ -170,7 +170,8 @@ export function StageRenderer(props: StageRendererProps) {
       testID="stage-views"
       class={`absolute overflow-hidden ${props.over ? "" : "bg-stage"}`}
       accessibilityElementsHidden
-      style={{ left: frame().x, top: frame().y, width: frame().width, height: frame().height }}
+      // A stage has its left at the left in every language.
+      style={{ direction: "ltr", left: frame().x, top: frame().y, width: frame().width, height: frame().height }}
     >
       <Effects effects={effects} programs={props.programs} paused={props.paused}>
         <View

@@ -61,8 +61,10 @@ middle or at the top of the stage; the HUD and the choices make room for it.
 ## Controls (`src/ui`)
 
 Screens are composed from these only: `Button` (`primary`, `secondary`, `ghost`, `danger`; `sm`, `md`, `lg`),
-`IconButton` (`ghost`, `danger`, `stage` for one over a picture), `Slider`, `Switch`, `Choice` (one of a few, as chips under a label), `Tabs`, `Field` (a line to write in), `KeyField` (a key to press), `Page` (a full-window
-menu), `Confirm` (may ask for a line of text too), `Toaster`, `Icon`. Icons are one family, drawn on 24 points with a stroke of 2 and round ends.
+`IconButton` (`ghost`, `danger`, `stage` for one over a picture), `Slider`, `Switch`, `Choice` (one of a few, as chips under a label), `Tabs`, `Field` (a line to write in), `KeyField` (a key to press), `ButtonField` (the same for a controller), `Page` (a full-window
+menu), `Confirm` (may ask for a line of text too), `Toaster`, `Icon`, `Glyph` (the sign of a controller's button), `Hints`.
+Each control calls `useControl`: that is how it makes its sound, is reached by a controller, and is read aloud. What lies
+over the rest stands in a `Layer`, so that a controller stays in it. Icons are one family, drawn on 24 points with a stroke of 2 and round ends.
 
 Hover washes the surface, pressing scales it (0.97, small controls 0.94), the keyboard's focus shows a ring of 2 points
 in `ring`. Targets are at least 44 points high, the quick actions through their hit area.
@@ -145,6 +147,25 @@ picture. The two look alike in everything but the two rows that say so.
 | Auto and skip | The button fills with the accent, `fast` | Same |
 | Interface hidden | Fades, `slow` | Same |
 
+### Bubbles
+
+| Change | Motion | Reduced |
+|---|---|---|
+| Bubble appears | Grows from its tail, 0.94 to 1, `settle` | Fade |
+| Who speaks changes | The old one is gone, the new one appears at the new speaker | Fade |
+| The speaker walks, the camera moves | The bubble goes with them, in the same time and with the same easing | Jumps |
+| Text | Revealed in place: the bubble has its whole size from the start | Same |
+| Options | As in every menu, at the foot of the stage | Fade together |
+
+### Messages
+
+| Change | Motion | Reduced |
+|---|---|---|
+| The phone appears, disappears | Fades, `base` | Same |
+| A message comes | Whole, never letter by letter: it rises 10 points and fades in, `base` | Fade |
+| Older messages | Move up by the height of the new one, at once: they are not what is read | Same |
+| The last message waits | The mark under it breathes | Still |
+
 ### Choices, calls, HUD
 
 The HUD stands in its corner of the stage; in a bottom corner it stands above the dialogue box, however tall that is.
@@ -175,8 +196,61 @@ The HUD stands in its corner of the stage; in a bottom corner it stands above th
 | Slider dragged | Follows the pointer, no easing | Same |
 | Switch | Thumb slides, `base` | Jumps |
 | Choice | The chip fills with the accent, `fast` | Same |
+| A controller comes to a control | The ring is there at once: it follows a hand | Same |
+| A controller is taken up, put down | Its signs take the place of icons at once; the row at the foot of the menu fades, `base` | Same |
 | Dialog opens, also the card of a glossary's entry | Fades and grows from 0.96, `settle` | Fade |
 | Next, last entry on the card | At once: entries are compared | Same |
+
+### Story map
+
+| Change | Motion | Reduced |
+|---|---|---|
+| Page opens on the map | It stands where the story is, or shows all of it if that can be read | Same |
+| Board dragged, wheel turned, pinched | Follows the pointer; a wheel with steps glides, 120 ms, ease-out | Follows; steps jump |
+| Zoom buttons, whole story | Around the middle, 120 and 180 ms, ease-out | Jumps |
+| Focus moves to a card out of view | The board moves just so far, 180 ms, ease-out | Jumps |
+| Card hovered, focused, pressed | Accent edge, ring, 0.97, `fast`; its ways get the accent at once | Same, no scale |
+| Map and list change places | Cross-fade, `fast` | Same |
+| A part is chosen | The question of a loaded save, then the story is there at once | Same |
+
+### Replays
+
+| Change | Motion | Reduced |
+|---|---|---|
+| Row hovered, focused, pressed | Accent edge, ring, 0.97, `fast` | Same, no scale |
+| Replay starts | The menu goes as for a loaded save; the scene plays from its first staging | Same |
+| Replay ends, by itself or by the player | The story, or the title, is there at once; the gallery opens over it | Same |
+
+## Bubbles and messages
+
+- **A bubble belongs to a mouth.** Its tail points to `bubble_anchor` of the speaker, wherever they walk and wherever the
+  camera looks. It stands at the side with more room, clear of the other faces, and never leaves the window. With no room at
+  either side it goes under the face.
+- **What nobody on the stage says stands at the foot,** in the middle, without a tail: narration, thoughts, a voice from
+  the next room. Somebody with a face keeps it there.
+- **Bubbles are narrow.** 440 points at most, so that a line is two or three rows. The checks say when one is too long.
+- **Bubbles and messages always have a ground.** The player's setting for the box makes it lighter, never lighter than
+  three quarters: words over a picture without one could not be read.
+- **A phone looks like a phone.** Whose phone it is writes at the right, in the accent; everybody else at the left with
+  the first letter of their name; a date or a remark stands in the middle. The options are the answers one could send.
+- **Neither has a bar of its own.** The quick actions stand at the foot of the stage, on their own ground.
+
+## Story map
+
+A game that has one (`flowchart`) shows it as a page of the menu: a card for each part, from the left to the right, and
+the ways between them. A way that comes back, as after a call, is dashed. A part not read yet is an empty card with a
+lock, or is not there at all, as the game wants it; what is told of the rest is only how much of it there is. Beside the
+map there is the same as a list, in the order the story goes, for whoever does not see a picture or has a small screen:
+it is what opens on a phone. The arrow keys go from card to card, and one Tab leaves the board.
+
+Choosing a part goes back to the last visit there, as if a save made then was loaded, and asks as a save does. A part
+read before the game kept the way back says so when it is pressed.
+
+## Replays
+
+A scene the gallery lists opens once it was read to its end. While it is read again the story waits: there is no
+saving, loading or map, the quick actions have an end button in their place, and so has the menu. Nothing in it is kept,
+but the settings are the player's own there too.
 
 ## Glossary
 
@@ -197,8 +271,30 @@ unfinished. Its words are in `locales/`, one file a language, English where ther
 JSX, so that they follow a change; a constant holds a key, never a word. Labels are as short as in English, since a
 German or a Japanese one has to fit the same quick bar.
 
+A game may bring the words for a language that has no file here, or say one of them in its own way: `menu` in its
+`locales/<language>.json`. A word nobody has is English.
+
+A German or a Russian label can be twice as long. The quick bar measures its words and shows icons alone where they do
+not fit; everything else wraps, or has room.
+
+In Arabic, Hebrew, Persian and Urdu the menus are laid out from the right: use `start` and `end`, never `left` and
+`right`, and turn an icon that points along the way of reading. The stage and the story map do not turn: what the writer
+put at the left stays there. In a line each word is ordered by itself, so a number or a foreign name keeps its own
+direction. In a script whose letters join, a line appears a word at a time, and `{shake}` and `{wave}` move whole words.
+
 A game in one language shows no language setting. The second language is never a substitute for the first: it has its own
 accessible text, and a screen reader hears the line before it.
+
+## Reading aloud
+
+For who does not see the screen well and has no screen reader, a voice of the device reads what is there (`src/voicing`).
+It is off until the player turns it on, with V from the first screen on, and says nothing while a screen reader runs:
+that reads the same already. What is new cuts what is being said. The name of who speaks is read when it is somebody
+else than before; a line with a recorded voice is not read. What a player comes to says its name, its value and its hint,
+and its value alone as that changes. D describes the picture with the words the scripts have for it. In auto mode the
+story waits for the voice, and so does the clock on a choice.
+
+A control's `label`, `state` and `hint` are what is read. What is only drawn has to be said another way.
 
 ## Sound
 
@@ -220,7 +316,8 @@ solid color under it: while a screen effect is on, the web draws the stage witho
 
 `src/keys.ts` is the table of what the keys do: Space advances, Page Up goes back a line, Shift with Page Up and Page
 Down goes to the last and the next choice, F skips, A toggles auto, H hides the interface, S and L save and load, F5 and
-F9 do so quickly, B opens the backlog, C the settings. In a game with a glossary, G explains the words of the line: on
+F9 do so quickly, B opens the backlog, C the settings. V reads aloud or stops doing so, everywhere, and D describes the
+picture. In a game with a glossary, G explains the words of the line: on
 Windows, Linux and macOS a word inside a text is no stop of Tab, so the key and the quick action are the way there. The player can change each of these in the settings; only what
 they changed is kept. Two actions on one key are pointed out, and the one they changed runs.
 
@@ -228,6 +325,22 @@ What always works cannot be changed, so that nobody locks themselves out: Enter 
 closes what is on top, 1 to 9 and the arrows choose, Ctrl held skips, the wheel goes back, a right-click hides the
 interface. Every control is also a stop of Tab. The story's keys are bound only while the story has the window; during a
 custom screen only Escape and the quick keys stay, as the letters may be typed into it.
+
+## Controller
+
+`src/pad/buttons.ts` is the table of the buttons. The directions, or the left stick, go to the nearest control that way;
+left and right change a slider. One button chooses and reads on, the one beside it goes back: out of a page, away from a
+control, back a line. The menu button opens and closes the menu, and the shoulders turn its pages. These stay as they
+are; the other buttons do what the keys do, and the settings change them once a controller was used. On a controller of
+Nintendo's, A at the right chooses, as its players expect.
+
+The keyboard's ring shows only for the keyboard, so a control a controller is at has the same ring from `useControl`.
+While a controller is used, the quick actions show the signs of its buttons and the menu has a row of them at its foot,
+with the letters or the shapes that are on it. A key, or the mouse moving, ends that at once.
+
+What a game shows of its own is within reach only if it says so (`reach`).
+
+## On the web and by touch
 
 On the web the browser has the full-screen switch and the size of the window, so the settings show neither.
 

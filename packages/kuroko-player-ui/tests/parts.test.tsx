@@ -97,7 +97,7 @@ test("a menu of the game's own has the player's pages, and the means for its own
   await app.press("label:own backlog");
   await app.waitFor("own menu: backlog, story");
   await app.waitFor("Rin: The first line, with red in it.");
-  await app.waitFor("2 endings");
+  await app.waitFor("2 endings, 0 scenes");
   await app.press("label:own save into 1");
   await app.waitFor("slot 1: Which one?");
   await app.press("label:own mark on 1");

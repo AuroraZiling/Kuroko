@@ -1,7 +1,8 @@
 import { Text, View } from "nsh";
 import { ShortcutInput } from "nsh/base";
 
-import { useSounds } from "./sounds";
+import { keyName } from "../keys";
+import { useControl } from "./control";
 
 export interface KeyFieldProps {
   /** What the key does. */
@@ -17,7 +18,11 @@ export interface KeyFieldProps {
 
 /** A labeled key: with the keyboard's focus it takes the next one that is pressed. */
 export function KeyField(props: KeyFieldProps) {
-  const { moved } = useSounds();
+  const { moved, ring } = useControl(() => {}, {
+    silent: true,
+    label: () => props.label,
+    state: () => (props.value === "" ? props.placeholder : keyName(props.value)),
+  });
   return (
     <View class="min-h-11 flex-row items-center justify-between gap-4 py-1">
       <View class="flex-1">
@@ -37,7 +42,7 @@ export function KeyField(props: KeyFieldProps) {
         accessibilityLabel={props.label}
         accessibilityDescription={props.warning}
         onChange={({ value }) => props.onChange(value)}
-        class="h-9 min-w-36 items-center justify-center whitespace-nowrap rounded-(--radius) border border-border bg-background px-3 text-sm text-foreground transition-colors duration-120 hover:border-primary focus:border-primary focus:outline-2 focus:outline-ring data-empty:text-muted-foreground"
+        class={`h-9 min-w-36 items-center justify-center whitespace-nowrap rounded-(--radius) border border-border bg-background px-3 text-sm text-foreground transition-colors duration-120 hover:border-primary focus:border-primary focus:outline-2 focus:outline-ring data-empty:text-muted-foreground ${ring()}`}
       />
     </View>
   );

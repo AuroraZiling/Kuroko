@@ -1,7 +1,8 @@
 import { Text, View } from "nsh";
 import { Switch as Base } from "nsh/base";
+import { t } from "nsh/i18n";
 
-import { useSounds } from "./sounds";
+import { useControl } from "./control";
 
 export interface SwitchProps {
   label: string;
@@ -13,18 +14,19 @@ export interface SwitchProps {
 
 /** A labeled switch: the whole row turns it. */
 export function Switch(props: SwitchProps) {
-  const { moved, pressed } = useSounds();
+  const { moved, press, ring } = useControl(() => props.onChange(!props.checked), {
+    label: () => props.label,
+    state: () => t(props.checked ? "voicing.checked" : "voicing.unchecked"),
+    hint: () => props.hint,
+  });
   return (
     <Base
       {...moved}
       accessibilityLabel={props.label}
       accessibilityDescription={props.hint}
       checked={props.checked}
-      onChange={({ checked }) => {
-        pressed();
-        props.onChange(checked);
-      }}
-      class="min-h-11 flex-row-reverse items-center justify-between gap-4 rounded-(--radius) focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring"
+      onChange={press}
+      class={`min-h-11 flex-row-reverse items-center justify-between gap-4 rounded-(--radius) focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-ring ${ring()}`}
       trackClass="h-7 w-12 justify-center rounded-full bg-muted px-1 transition-colors duration-200 checked:bg-primary"
       thumbClass="size-5 rounded-full bg-card shadow-sm transition-transform duration-200 ease-out motion-reduce:duration-0 checked:translate-x-5"
     >

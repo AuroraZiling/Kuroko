@@ -7,6 +7,9 @@ import { Application, Window } from "nsh/desktop";
 import { KurokoSession } from "kuroko/runtime";
 
 import { ownParts } from "./parts";
+import type { PadEvent } from "../src/pad/buttons";
+import type { CallProps } from "../src/runtime/game-ui";
+import type { SpeechSource } from "../src/voicing/source";
 import type { PackState } from "../src/runtime/protocol";
 import { collector, DEVICE_LANGUAGES, gameTheme, Player, PlayerView, type Session, type Sound, speak, STAND_INS } from "../src/index";
 
@@ -26,6 +29,7 @@ const {
   packs = [],
   updates = false,
   full = false,
+  speaks = false,
 } = host.params as {
   scene?: string;
   files?: Record<string, string>;
@@ -51,6 +55,8 @@ const {
   updates?: boolean;
   /** Whether there is no room for anything. */
   full?: boolean;
+  /** The device can read aloud: what it said stands in a text, `id:said`, with `…` where it was cut. */
+  speaks?: boolean;
 };
 
 const files = whole ?? {
@@ -77,6 +83,16 @@ const files = whole ?? {
   ...Object.fromEntries(Object.entries(locales).map(([language, made]) => [`locales/${language}.json`, JSON.stringify(made)])),
 };
 
+/** A button of the game's own that a controller can go to. */
+function Reachable(props: CallProps) {
+  const { props: reached, press, marked } = props.reach(() => props.complete("Pad"), { label: () => "Sign with the controller" });
+  return (
+    <Button {...reached} accessibilityLabel="Sign with the controller" onPress={press}>
+      <Text>{marked() ? "[Pad]" : "Pad"}</Text>
+    </Button>
+  );
+}
+
 const { api, ui } = collector();
 api.screen("ui:Sign", (props) => (
   <View class="gap-2 bg-card p-4">
@@ -84,6 +100,7 @@ api.screen("ui:Sign", (props) => (
     <Button accessibilityLabel="Sign as Mio" onPress={() => props.complete("Mio")}>
       <Text>Mio</Text>
     </Button>
+    <Reachable {...props} />
     <Button accessibilityLabel="Sign with a number" onPress={() => props.complete(7)}>
       <Text>7</Text>
     </Button>
@@ -96,7 +113,7 @@ if (broken) {
   const fails = () => {
     throw new Error("out of order");
   };
-  for (const part of ["hud", "title", "dialogue", "choices", "menu"] as const) api[part](fails);
+  for (const part of ["hud", "title", "dialogue", "bubble", "chat", "choices", "menu"] as const) api[part](fails);
 }
 
 const heard = signal<string[]>([]);
@@ -113,6 +130,37 @@ const silent: Sound = {
   voiceEnd: () => Promise.resolve(),
   dispose() {},
 };
+const said = signal<string[]>([]);
+/** Takes 10 ms for each letter. */
+const speech: SpeechSource = (() => {
+  let cut = () => {};
+  return {
+    open: () =>
+      Promise.resolve([
+        { id: "ann", name: "Ann", language: "en-US" },
+        { id: "ben", name: "Ben", language: "en-GB" },
+        { id: "rei", name: "Rei", language: "ja-JP" },
+      ]),
+    say(text, { language, voice, speed }) {
+      cut();
+      const manner = `${language}${voice === null ? "" : ` ${voice}`}${speed === 1 ? "" : ` ${speed}`}`;
+      said.update((all) => [...all, `${manner}| ${text}`]);
+      return new Promise((over) => {
+        const end = setTimeout(() => {
+          cut = () => {};
+          over();
+        }, text.length * 10);
+        cut = () => {
+          cut = () => {};
+          clearTimeout(end);
+          said.update((all) => [...all.slice(0, -1), `${all.at(-1)}…`]);
+          over();
+        };
+      });
+    },
+    stop: () => cut(),
+  };
+})();
 const alone = new KurokoSession(JSON.stringify({ format: 1, files, assets })) as unknown as Session;
 const session = new Proxy(alone, {
   get(session, key: keyof Session) {
@@ -130,6 +178,9 @@ const player = new Player({
   custom: hosted ? STAND_INS : ui,
   languages: DEVICE_LANGUAGES,
   onLanguage: speak,
+  pads: { listen: (hear) => host.on("pad", (event) => hear(event as PadEvent)) },
+  speech: speaks ? speech : undefined,
+  quit: () => heard.update((all) => [...all, "quit"]),
   // The pictures of a small game do not exist.
   ...(root === undefined ? { loadImage: () => Promise.resolve() } : {}),
 });
@@ -150,6 +201,11 @@ mount(() => (
     <If when={hosted} else={<PlayerView player={player} ownWindow />}>
       {bar()}
       <PlayerView player={player} bar={bar} />
+    </If>
+    <If when={speaks}>
+      <Text testID="said" class="pointer-events-none absolute opacity-0">
+        {said().join("\n")}
+      </Text>
     </If>
     <If when={listening}>
       <Text testID="heard" class="pointer-events-none absolute opacity-0">

@@ -45,7 +45,7 @@ function Nameplate(props: { player: Player; speaker: Speaker }) {
 }
 
 /** The line waits for the player: at its end, or at a pause in it. */
-const ends = (player: Player) => player.finished() || player.line()?.state() === "waiting";
+export const ends = (player: Player) => player.finished() || player.line()?.state() === "waiting";
 
 /** The sign that a press goes on. */
 function Mark(props: { player: Player }) {
@@ -62,14 +62,14 @@ function Mark(props: { player: Player }) {
 /** Says that the line is over. It keeps its place while hidden, so the text never moves for it. */
 function EndMark(props: { player: Player }) {
   return (
-    <View class="pl-1.5" style={{ visibility: ends(props.player) ? "visible" : "hidden" }} accessibilityElementsHidden>
+    <View class="ps-1.5" style={{ visibility: ends(props.player) ? "visible" : "hidden" }} accessibilityElementsHidden>
       <Mark player={props.player} />
     </View>
   );
 }
 
 /** Says that a line goes on below, at the foot of the words. */
-function MoreMark(props: { player: Player; more: boolean; below: number }) {
+export function MoreMark(props: { player: Player; more: boolean; below: number }) {
   return (
     <If when={props.more && ends(props.player)}>
       <View class="pointer-events-none absolute inset-x-0 items-center" style={{ bottom: props.below }} accessibilityElementsHidden>
@@ -79,7 +79,7 @@ function MoreMark(props: { player: Player; more: boolean; below: number }) {
   );
 }
 
-interface LineProps {
+export interface LineProps {
   player: Player;
   /** A line that is shown whole, such as the one a menu answers. */
   settled?: PageLine;
@@ -92,7 +92,7 @@ interface LineProps {
   style?: WordsStyle;
 }
 
-function Line(props: LineProps) {
+export function Line(props: LineProps) {
   const { player } = props;
   const theme = () => player.game().theme;
   const runs = () => props.settled?.runs ?? props.typewriter?.runs ?? [];
@@ -142,10 +142,10 @@ export interface Retouch {
   draft: () => string | null;
 }
 
-const draftOf = (retouch: Retouch | undefined) => retouch?.draft() ?? null;
+export const draftOf = (retouch: Retouch | undefined) => retouch?.draft() ?? null;
 
 /** The room that words take which are typed over it: whoever types them sees them, and their box grows with them. */
-function Room(props: { player: Player; draft: string; below?: number }) {
+export function Room(props: { player: Player; draft: string; below?: number }) {
   const theme = () => props.player.game().theme;
   const size = () => theme().dialogue_font_size * props.player.textScale;
   return (
@@ -159,7 +159,7 @@ function Room(props: { player: Player; draft: string; below?: number }) {
   );
 }
 
-interface Shown {
+export interface Shown {
   key: unknown;
   speaker: Speaker | null;
   face: FaceView | null;
@@ -211,7 +211,7 @@ const [ASIDE, FOOT] = [20, 6];
 const FACE_MOST = 0.24;
 
 /** The words take presses only for those that lead to the glossary, and never in a picture of the interface. */
-const wordPresses = (player: Player, drawn: boolean | undefined) => (player.game().glossary && !drawn ? "box-none" : "none");
+export const wordPresses = (player: Player, drawn: boolean | undefined) => (player.game().glossary && !drawn ? "box-none" : "none");
 
 /** Where the box stands. In an upright window that is always the foot; one in the middle makes way for a menu. */
 export function placeOf(player: Player, compact: boolean): "bottom" | "center" | "top" {
@@ -220,7 +220,7 @@ export function placeOf(player: Player, compact: boolean): "bottom" | "center" |
   return place === "center" && player.view()?.beat.type === "choice" ? "top" : place;
 }
 
-const wordsHeight = (player: Player, lines: number, scale = player.textScale) => {
+export const wordsHeight = (player: Player, lines: number, scale = player.textScale) => {
   const { dialogue_font_size, line_height } = player.game().theme;
   return dialogue_font_size * scale * line_height * lines;
 };
@@ -231,7 +231,7 @@ const AROUND = NAMEPLATE + BORDER + ACTIONS + APART;
 const [ALONE, BESIDE] = [0.94, 0.45];
 
 /** As much of `room` as whole rows fill, so that none is cut through. */
-function wholeRows(player: Player, room: number): number {
+export function wholeRows(player: Player, room: number): number {
   const row = wordsHeight(player, 1);
   return Math.max(1, Math.floor(room / row + 0.01)) * row;
 }
@@ -254,7 +254,7 @@ export function boxHeight(player: Player, height: number): number {
 }
 
 /** What is said now, or was last: the words stay while their box goes away. */
-function useShown(player: Player): Accessor<Shown | null> {
+export function useShown(player: Player): Accessor<Shown | null> {
   let last: Shown | null = null;
   return computed(() => (last = current(player) ?? last));
 }
@@ -326,7 +326,7 @@ function Box(props: DialogueBoxProps) {
       style={{ pointerEvents: "box-none", paddingHorizontal: frame().compact ? 12 : 60, paddingBottom: apart() }}
     >
       <View class="w-full" style={{ pointerEvents: "box-none", maxWidth: theme().dialogue_width_px }}>
-        <View class="pointer-events-none z-1 justify-end px-6" style={{ height: NAMEPLATE, marginLeft: aside("left") }}>
+        <View class="pointer-events-none z-1 justify-end px-6" style={{ height: NAMEPLATE, marginLeft: aside("left"), marginRight: aside("right") }}>
           <Each of={shown()?.speaker ? [shown()!.speaker!] : []} key={(speaker) => speaker.name}>
             {(speaker) => (
               <View class="translate-y-3.5">

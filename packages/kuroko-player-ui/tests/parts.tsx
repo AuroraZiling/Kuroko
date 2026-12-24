@@ -5,6 +5,8 @@ import { Button } from "nsh/base";
 
 import type {
   Action,
+  BubbleProps,
+  ChatProps,
   ChoiceProps,
   CustomUiApi,
   DialogueProps,
@@ -54,6 +56,32 @@ function DialogueBox(props: DialogueProps) {
           {(action) => <Does action={action()} />}
         </Each>
       </View>
+    </View>
+  );
+}
+
+function SpeechBubble(props: BubbleProps) {
+  const tail = () => (props.tail() ? `tail ${props.tail()!.side}` : "no tail");
+  return (
+    <View class="bg-card p-4">
+      <Text class="text-card-foreground">{`own bubble of ${props.speaker()?.name ?? "nobody"}, ${tail()}`}</Text>
+      {props.words({ color: "text-card-foreground" })}
+    </View>
+  );
+}
+
+function ChatScreen(props: ChatProps) {
+  return (
+    <View class="absolute inset-10 gap-2 bg-card p-4">
+      <Text class="text-card-foreground">{`own phone with ${props.others().map(({ name }) => name).join(" and ")}`}</Text>
+      <Each of={props.messages()} key={(message) => message.text}>
+        {(message) => (
+          <View>
+            <Text class="text-card-foreground">{`${message().own ? "mine" : "theirs"}: ${message().text}`}</Text>
+            {message().words()}
+          </View>
+        )}
+      </Each>
     </View>
   );
 }
@@ -115,7 +143,8 @@ function GameMenu(props: MenuProps) {
             </Button>
           )}
         </Each>
-        <Text class="text-foreground">{`${props.gallery().endings.length} endings`}</Text>
+        <Text class="text-foreground">{`${props.gallery().endings.length} endings, ${props.gallery().replays.length} scenes`}</Text>
+        <Text class="text-foreground">{`${props.map()?.parts.length ?? 0} places`}</Text>
         <Text class="text-foreground">{`${props.glossary().entries.length} of ${props.glossary().count} words`}</Text>
         <Each of={props.glossary().entries} key={(entry) => entry.title}>
           {(entry) => (
@@ -136,6 +165,8 @@ function HudOverlay(props: HudProps) {
 export function ownParts(api: CustomUiApi): void {
   api.title(TitleScreen);
   api.dialogue(DialogueBox);
+  api.bubble(SpeechBubble);
+  api.chat(ChatScreen);
   api.choices(ChoiceList);
   api.menu(GameMenu);
   api.hud(HudOverlay);

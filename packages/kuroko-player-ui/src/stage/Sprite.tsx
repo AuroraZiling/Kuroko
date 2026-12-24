@@ -6,11 +6,12 @@ import { FIGURE_ASPECT, lookOf, SpritePlaceholder, THING_ASPECT } from "./Placeh
 import { EASINGS, glide } from "./tween";
 
 /** How tall a sprite of scale 1 is, against the stage. */
-const HEIGHT = 0.9;
+export const SPRITE_HEIGHT = 0.9;
 /** How far a sliding entrance comes from, against the stage's height. */
 const SLIDE = 160 / 1080;
-const GLIDE_MS = 400;
-const FOCUS_MS = 180;
+/** A step to the side without a cue, and becoming who speaks. */
+export const GLIDE_MS = 400;
+export const FOCUS_MS = 180;
 const FACE_MS = 160;
 
 export type Move = StageCue & { cue: "move" };
@@ -143,7 +144,7 @@ export function Sprite(props: SpriteProps) {
     });
   });
 
-  const boxHeight = () => props.height * HEIGHT;
+  const boxHeight = () => props.height * SPRITE_HEIGHT;
   const boxWidth = () => boxHeight() * aspect();
   return (
     <View

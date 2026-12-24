@@ -1,13 +1,28 @@
 // A game's own TSX: the screens and functions of `ui/extensions.json`, and
 // the files of `ui/` that take the place of a part of the player.
 
-import type { CallFunction, CallScreen, ChoiceList, CustomUiApi, DialogueBox, GameMenu, HudOverlay, TitleScreen } from "./game-ui";
+import type {
+  CallFunction,
+  CallScreen,
+  ChatScreen,
+  ChoiceList,
+  CustomUiApi,
+  DialogueBox,
+  GameMenu,
+  HudOverlay,
+  SpeechBubble,
+  TitleScreen,
+} from "./game-ui";
 
 export type {
   Action,
+  BubbleProps,
   CallFunction,
   CallProps,
   CallScreen,
+  ChatMessage,
+  ChatProps,
+  ChatScreen,
   ChoiceList,
   ChoiceOption,
   ChoiceProps,
@@ -19,10 +34,14 @@ export type {
   GlossaryView,
   HudOverlay,
   HudProps,
+  MapView,
   MenuProps,
   PartProps,
   PastLine,
+  Reach,
+  Reached,
   SavedGame,
+  SpeechBubble,
   TimeLeft,
   TitleProps,
   TitleScreen,
@@ -37,6 +56,10 @@ export interface Parts {
   title: TitleScreen | null;
   /** `ui/DialogueBox.tsx` */
   dialogue: DialogueBox | null;
+  /** `ui/SpeechBubble.tsx` */
+  bubble: SpeechBubble | null;
+  /** `ui/ChatScreen.tsx` */
+  chat: ChatScreen | null;
   /** `ui/ChoiceList.tsx` */
   choices: ChoiceList | null;
   /** `ui/GameMenu.tsx` */
@@ -51,7 +74,7 @@ export interface CustomUi extends Parts {
   elsewhere?: boolean;
 }
 
-const NO_PARTS: Parts = { hud: null, title: null, dialogue: null, choices: null, menu: null };
+const NO_PARTS: Parts = { hud: null, title: null, dialogue: null, bubble: null, chat: null, choices: null, menu: null };
 
 export const NO_CUSTOM_UI: CustomUi = { screens: new Map(), functions: new Map(), ...NO_PARTS };
 
@@ -74,6 +97,8 @@ export function collector(): { api: CustomUiApi; ui: CustomUi } {
     hud: part("hud"),
     title: part("title"),
     dialogue: part("dialogue"),
+    bubble: part("bubble"),
+    chat: part("chat"),
     choices: part("choices"),
     menu: part("menu"),
   };

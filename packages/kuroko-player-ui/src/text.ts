@@ -35,6 +35,29 @@ export function units(runs: readonly TextRun[]): Unit[] {
   return result;
 }
 
+/** Letters that hang together: one of them alone looks like another letter. */
+const JOINED = /[\p{Script=Arabic}\p{Script=Syriac}\p{Script=Nko}\p{Script=Mongolian}\p{Script=Devanagari}\p{Script=Bengali}\p{Script=Gurmukhi}]/u;
+/** The stroke, the joiner and the non-joiner, which stand between such letters and belong to no script. */
+const BETWEEN = /[\u0640\u200c\u200d]/;
+
+/** Whether `text` has letters that hang together. */
+export const joined = (text: string): boolean => JOINED.test(text);
+
+/**
+ * What is drawn as one of `parts`: a character each, or a word of letters that hang together, with the place of its
+ * first. The web draws every piece of a text alone, and such letters would come apart there.
+ */
+export function whole(parts: readonly { unit: Unit; index: number }[]): { text: string; index: number }[] {
+  const result: { text: string; index: number; hangs: boolean }[] = [];
+  for (const { unit, index } of parts) {
+    const hangs = joined(unit.text) || BETWEEN.test(unit.text);
+    const last = result.at(-1);
+    if (hangs && last?.hangs) last.text += unit.text;
+    else result.push({ text: unit.text, index, hangs });
+  }
+  return result.map(({ text, index }) => ({ text, index }));
+}
+
 /** The text without its styles, as screen readers and tests read it. */
 export function plain(runs: readonly TextRun[]): string {
   return runs.map((run) => run.text).join("");

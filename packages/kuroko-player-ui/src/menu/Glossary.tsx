@@ -5,18 +5,18 @@ import { t } from "nsh/i18n";
 import type { Player } from "../player";
 import type { GlossaryEntry } from "../runtime/protocol";
 import { plain } from "../text";
-import { FrameContext, Icon, PRESSABLE, useSounds } from "../ui";
+import { FrameContext, Icon, PRESSABLE, useControl } from "../ui";
 
 function Row(props: { player: Player; entry: GlossaryEntry; onOpen: () => void }) {
-  const { moved } = useSounds();
+  const { moved, press, ring } = useControl(() => props.onOpen(), { silent: true, label: () => props.entry.title, language: () => props.player.game().language });
   const start = () => plain(props.entry.paragraphs[0] ?? []);
   return (
     <Button
       {...moved}
       accessibilityLabel={props.entry.title}
       accessibilityDescription={start()}
-      onPress={props.onOpen}
-      class={`flex-1 gap-1 rounded-(--radius) border border-border bg-card px-5 py-3.5 hover:border-primary ${PRESSABLE}`}
+      onPress={press}
+      class={`flex-1 gap-1 rounded-(--radius) border border-border bg-card px-5 py-3.5 hover:border-primary ${PRESSABLE} ${ring()}`}
     >
       <Text class="text-base font-semibold text-card-foreground" style={{ numberOfLines: 1 }}>
         {props.entry.title}

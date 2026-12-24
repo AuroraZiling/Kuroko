@@ -28,7 +28,7 @@ export function Ending(props: { player: Player }) {
           </View>
         )}
       </Each>
-      <Button variant="stage" size="lg" onPress={() => player.toTitle()}>
+      <Button variant="stage" size="lg" leads onPress={() => player.toTitle()}>
         {t("menu.title")}
       </Button>
     </Presence>

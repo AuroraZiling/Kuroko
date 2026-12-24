@@ -1,6 +1,8 @@
 import { Text, View } from "nsh";
 import { Input } from "nsh/base";
 
+import { VoicingContext } from "../voicing/voicing";
+
 export interface FieldProps {
   label: string;
   value: string;
@@ -15,6 +17,7 @@ export interface FieldProps {
 
 /** A line to write in, under its label. */
 export function Field(props: FieldProps) {
+  const voicing = VoicingContext();
   return (
     <View class="gap-1.5">
       <Text class="text-sm text-muted-foreground">{props.label}</Text>
@@ -27,6 +30,7 @@ export function Field(props: FieldProps) {
         returnKeyType="done"
         onChange={({ value }) => props.onChange(value)}
         onSubmit={() => props.onSubmit?.()}
+        onFocusIn={() => voicing?.at([props.label, props.value].filter(Boolean).join(". "))}
         class="h-11 rounded-(--radius) border border-border bg-background px-3 text-base text-foreground focus:outline-2 focus:outline-ring"
       />
     </View>

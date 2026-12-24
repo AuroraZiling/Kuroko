@@ -7,7 +7,7 @@ import { AUTO_SLOTS, PAGE_SLOTS, PAGES, type Player, QUICK_SLOT } from "../playe
 import type { SaveInfo, StageSnapshot } from "../runtime/protocol";
 import { StageRenderer } from "../stage/StageRenderer";
 import { motion } from "../theme";
-import { Button as TextButton, FrameContext, Icon, IconButton, type IconName, Presence, PRESSABLE, Tabs, useSounds } from "../ui";
+import { Button as TextButton, FrameContext, Icon, IconButton, type IconName, Presence, PRESSABLE, Tabs, useControl } from "../ui";
 
 /** The page of what the game saved by itself. */
 const AUTO = "auto";
@@ -39,14 +39,12 @@ const about = ({ note, summary }: SaveInfo) => note || summary;
 
 function Slot(props: SlotProps) {
   const { player } = props;
-  const { moved, pressed } = useSounds();
   const save = () => player.saves().get(props.slot);
   const locked = () => save()?.locked ?? false;
   const height = () => (props.width * 9) / 16;
   const spoken = ({ scene_title, timestamp_ms, note }: SaveInfo) =>
     [`${props.name}: ${scene_title}`, note, when(timestamp_ms), locked() ? t("saves.locked") : ""].filter(Boolean).join(", ");
-  const press = () => {
-    pressed();
+  const chosen = () => {
     if (props.mode === "load") player.askLoad(props.slot);
     else if (save() === undefined || locked()) void player.save(props.slot);
     else {
@@ -58,15 +56,18 @@ function Slot(props: SlotProps) {
       });
     }
   };
+  const label = () => (save() ? spoken(save()!) : t("saves.none", { slot: props.name }));
+  const empty = () => props.mode === "load" && save() === undefined;
+  const { moved, press, ring } = useControl(chosen, { label, enabled: () => !empty() });
   return (
     <View style={{ width: props.width }}>
       <Button
         {...moved}
-        disabled={props.mode === "load" && save() === undefined}
-        accessibilityLabel={save() ? spoken(save()!) : t("saves.none", { slot: props.name })}
+        disabled={empty()}
+        accessibilityLabel={label()}
         onPress={press}
         testID={`slot-${props.slot}`}
-        class={`overflow-hidden rounded-(--radius) border border-border bg-card hover:border-primary ${PRESSABLE}`}
+        class={`overflow-hidden rounded-(--radius) border border-border bg-card hover:border-primary ${PRESSABLE} ${ring()}`}
       >
         <View class="overflow-hidden bg-muted" style={{ height: height() }}>
           <If
@@ -113,7 +114,7 @@ function Slot(props: SlotProps) {
         </View>
       </Button>
       <If when={save()}>
-        <View class="absolute right-1 top-1 flex-row rounded-(--radius) bg-card/85">
+        <View class="absolute end-1 top-1 flex-row rounded-(--radius) bg-card/85">
           <If when={props.own}>
             <IconButton icon="note" label={t("saves.noteLabel", { slot: props.name })} onPress={() => player.askNote(props.slot, props.name)} />
             <IconButton

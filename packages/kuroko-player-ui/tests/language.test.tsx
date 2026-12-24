@@ -169,3 +169,58 @@ test("the choice and the saves are kept, and read in the language of the day", a
   await later.press("つづきから");
   await later.waitFor(KONBANWA);
 }, SLOW_MS);
+
+test("the menus speak the device's language where they can, in any of its countries", async () => {
+  for (const [locale, start] of [["pt-PT", "Novo jogo"], ["zh-HK", "開始遊戲"], ["zh-SG", "开始游戏"], ["ko-KR", "새 게임"], ["it-IT", "New game"]] as const) {
+    const manifest = { locales: { default: locale, supported: [locale] } };
+    const app = await open("./game.tsx", { clock: {}, locale, localeSettings: { languages: [locale] }, width: 1280, height: 720, host: { params: { scene: SCENE, manifest } } });
+    await app.waitFor(start);
+  }
+});
+
+const HEBREW = {
+  schema_version: 1,
+  language: "he",
+  menu: {
+    "title.start": { source: "New game", text: "משחק חדש" },
+    "page.settings": { source: "Settings", text: "הגדרות" },
+    "quick.settings": "הגדרות",
+    "menu.back": { source: "Back to the story", text: "" },
+  },
+  beats: {
+    a: { source: "Good evening, {{name}}. The lamps are lit, and the last train has not left yet.", text: "ערב טוב, {{name}}. {wave}המנורות{/wave} דולקות, והרכבת האחרונה טרם יצאה." },
+  },
+};
+
+test("a game has words of its own for the menus, which turn around with their language", async () => {
+  const manifest = { locales: { default: "en", supported: ["en", "he"] } };
+  const app = await open("./game.tsx", {
+    clock: {},
+    platform: "windows",
+    locale: "he",
+    localeSettings: { languages: ["he"] },
+    width: 1280,
+    height: 720,
+    host: { params: { scene: SCENE, manifest, locales: { he: HEBREW }, parts: false } },
+  });
+  await app.waitFor("משחק חדש");
+  // What it leaves out is in English.
+  await app.waitFor("Load");
+  await app.press("משחק חדש");
+  await app.waitFor("Rin");
+  await app.clock!.runFor(3000);
+  // The name is at the right, over the start of the line.
+  expect(app.layout("Rin")!.x > 640).toBe(true);
+  // The picture is no text: its left stays at the left.
+  expect(app.layout("id:stage-views")!.x).toBe(0);
+  await app.press("הגדרות");
+  await app.waitFor("label:Back to the story");
+  await choose(app, "English", "None");
+  await app.waitFor("Reading");
+  await app.press("label:Back to the story");
+  await app.waitFor(EVENING);
+  await app.clock!.runFor(3000);
+  expect(app.layout("Rin")!.x < 640).toBe(true);
+  // The words of the other language are gone with it.
+  await app.waitFor("Config");
+});

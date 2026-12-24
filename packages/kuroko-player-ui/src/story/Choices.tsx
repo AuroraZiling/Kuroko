@@ -8,7 +8,7 @@ import type { ChoiceOption, WordsStyle } from "../runtime/game-ui";
 import type { ChoiceBeat, OptionView } from "../runtime/protocol";
 import { plain } from "../text";
 import { motion } from "../theme";
-import { FrameContext, Icon, useSounds } from "../ui";
+import { FrameContext, Icon, useControl } from "../ui";
 import { BoxPicture, edgeOf } from "./BoxPicture";
 import { Countdown } from "./Countdown";
 import { blur, boxHeight, placeOf } from "./Dialogue";
@@ -53,7 +53,15 @@ function Option(props: OptionProps) {
     picture()
       ? "hover:scale-102 motion-reduce:hover:scale-100"
       : "rounded-(--radius) border border-dialogue-border bg-dialogue-ground shadow-md hover:border-primary focus-visible:border-primary";
-  const { moved } = useSounds(() => option.enabled);
+  const label = option.hint ? `${plain(option.runs)}. ${option.hint}` : plain(option.runs);
+  const { moved, press, ring } = useControl(() => props.onChoose(), {
+    silent: true,
+    leads: true,
+    label: () => label,
+    language: () => player.game().language,
+    enabled: () => option.enabled && !props.passed,
+    ref: props.onReady,
+  });
   /** What the color of a theme says without words. */
   const chosen = () => option.chosen && player.game().theme.read_text !== null;
   const moves = createMotion({
@@ -65,12 +73,11 @@ function Option(props: OptionProps) {
     <View style={{ opacity: moves.opacity as AnimatedNode, transform: moves.transform }}>
       <Button
         {...moved}
-        ref={props.onReady}
-        accessibilityLabel={option.hint ? `${plain(option.runs)}. ${option.hint}` : plain(option.runs)}
+        accessibilityLabel={label}
         accessibilityDescription={chosen() ? t("story.chosen") : undefined}
         disabled={!option.enabled}
-        onPress={props.onChoose}
-        class={`group min-h-14 flex-row items-center gap-4 py-3 transition duration-200 active:scale-98 focus-visible:outline-2 focus-visible:outline-ring motion-reduce:active:scale-100 ${look()} ${props.passed ? "opacity-0" : ""}`}
+        onPress={press}
+        class={`group min-h-14 flex-row items-center gap-4 py-3 transition duration-200 active:scale-98 focus-visible:outline-2 focus-visible:outline-ring motion-reduce:active:scale-100 ${look()} ${ring()} ${props.passed ? "opacity-0" : ""}`}
         style={{ backdropFilter: picture() ? "none" : blur(player), paddingHorizontal: Math.max(20, edgeOf(picture()) + 8) }}
       >
         <If when={picture()}>{(box) => <BoxPicture player={player} box={box()} />}</If>
@@ -97,9 +104,12 @@ export interface ChoicesProps {
   inline?: boolean;
   /** The window's keys are not the game's: the options are reached with Tab. */
   rehearsal?: boolean;
-  /** How much of the stage the dialogue box takes, as it was measured. */
+  /** How much of the stage the dialogue box takes, or what is told between bubbles, as it was measured. */
   taken?: number;
 }
+
+/** What the quick actions take at the foot of the stage where there is no box. */
+const LOW = 72;
 
 /** The menu the story waits at. */
 const menuOf = (player: Player) => {
@@ -157,8 +167,17 @@ function Options(props: ChoicesProps) {
   const { player } = props;
   const frame = FrameContext();
   const beat = () => menuOf(player);
+  /** No box is under them: they stand at the foot of the stage, away from the faces. */
+  const low = () => {
+    const mode = player.view()?.mode;
+    return mode === "bubble" || mode === "chat";
+  };
   // The room of what the menu answers stays free.
   const room = () => {
+    if (low()) {
+      const told = beat()?.prompt && player.view()?.mode === "bubble" ? (props.taken ?? 0) : 0;
+      return { top: 0, bottom: LOW + (told > 0 ? told + 4 : 0) };
+    }
     const taken = beat()?.prompt ? Math.max(boxHeight(player, frame().height), props.taken ?? 0) : 0;
     return placeOf(player, frame().compact) === "bottom" ? { top: 0, bottom: taken } : { top: taken, bottom: 0 };
   };
@@ -230,7 +249,7 @@ function Options(props: ChoicesProps) {
       style={{ pointerEvents: over() ? "auto" : "box-none", ...room() }}
       scrollable={over()}
       bounces={false}
-      contentClass="grow justify-center px-6"
+      contentClass={`grow px-6 ${low() ? "justify-end" : "justify-center"}`}
       contentStyle={{ pointerEvents: "box-none" }}
       onLayout={({ bounds }) => height.set(bounds.size.height)}
     >

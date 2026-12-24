@@ -1,6 +1,7 @@
 import { type AnimatedNode, createMotion, Image, type JSX, reduceMotion, type Size, Text, View } from "nsh";
 
 import { headingFont } from "../fonts";
+import { rightToLeft } from "../language";
 import { OwnPart, partProps, titleActions } from "../parts";
 import type { Player } from "../player";
 import { motion } from "../theme";
@@ -35,7 +36,7 @@ export function TitleBackdrop(props: { player: Player }) {
       >
         {(image) => <Image src={player.url(image())} class="absolute inset-0 object-cover" />}
       </If>
-      <View class="absolute inset-0 bg-linear-to-r from-stage/85 via-stage/35 to-transparent" />
+      <View class={`absolute inset-0 ${rightToLeft() ? "bg-linear-to-l" : "bg-linear-to-r"} from-stage/85 via-stage/35 to-transparent`} />
     </View>
   );
 }
@@ -102,12 +103,13 @@ export function Title(props: { player: Player }) {
   const { player } = props;
   const frame = FrameContext();
   const insets = useInsets();
+  const aside = () => (frame().compact ? 28 : 72);
   return (
     <View
       class="flex-1 justify-between"
       style={{
-        paddingLeft: Math.max(frame().compact ? 28 : 72, insets().left + 28),
-        paddingRight: 28,
+        paddingLeft: rightToLeft() ? 28 : Math.max(aside(), insets().left + 28),
+        paddingRight: rightToLeft() ? Math.max(aside(), insets().right + 28) : 28,
         paddingTop: Math.max(72, insets().top + 28),
         paddingBottom: Math.max(56, insets().bottom + 28),
       }}

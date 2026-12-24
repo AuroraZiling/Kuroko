@@ -3,12 +3,15 @@ import { currentWindow } from "nsh/desktop";
 import { t } from "nsh/i18n";
 
 import { familyOf, fontName } from "../fonts";
-import { isFree, type KeyEntry, keyName, keyOf, keysOf, shares, withKey } from "../keys";
+import { isFree, type KeyAction, type KeyEntry, keyName, keyOf, shares, withKey } from "../keys";
+import { buttonOf, isFixed, PAD_ACTIONS, type PadButton, signOf, withButton } from "../pad/buttons";
+import { PadContext } from "../pad/pad";
 import type { Player } from "../player";
 import type { Preferences } from "../runtime/protocol";
 import { HAS_WINDOWS } from "../system";
+import { Button, ButtonField, Choice, FrameContext, KeyField, Slider, Switch } from "../ui";
 import { canUpdate, checkForUpdates } from "../updates";
-import { Button, Choice, FrameContext, KeyField, Slider, Switch } from "../ui";
+import { sameLanguage } from "../voicing/source";
 import { Sample } from "./Sample";
 
 /** The right end of the text speed: everything at once. */
@@ -82,7 +85,7 @@ function Display(props: { player: Player }) {
 function Keys(props: { player: Player }) {
   const { player } = props;
   const preferences = () => player.preferences();
-  const entries = keysOf(player.game());
+  const entries = player.keys();
   /** The key that was not taken, and by what. */
   const refused = signal<{ entry: KeyEntry; key: string } | null>(null);
   const change = (entry: KeyEntry, key: string) => {
@@ -123,6 +126,91 @@ function Keys(props: { player: Player }) {
         }}
       >
         {t("settings.keysReset")}
+      </Button>
+    </Section>
+  );
+}
+
+/** Whether a voice reads aloud, whose it is, and how fast. */
+function ReadAloud(props: { player: Player }) {
+  const { player } = props;
+  const { voicing } = player;
+  const preferences = () => player.preferences().self_voicing;
+  const change = (more: Partial<Preferences["self_voicing"]>) => player.setPreferences({ self_voicing: { ...preferences(), ...more } });
+  const voices = () => (voicing.voices() ?? []).filter(({ language }) => sameLanguage(language, player.game().language));
+  return (
+    <>
+      <Switch
+        label={t("settings.voicing")}
+        hint={voicing.voices() === null ? t("settings.voicingNone") : t("settings.voicingHint")}
+        checked={preferences().on}
+        onChange={() => void player.toggleVoicing()}
+      />
+      <If when={preferences().on}>
+        <If when={voices().length > 1}>
+          <Choice
+            label={t("settings.voicingVoice")}
+            options={[{ value: NONE, title: t("settings.voicingOwn") }, ...voices().map(({ id, name }) => ({ value: id, title: name }))]}
+            value={voices().find(({ id }) => id === preferences().voice)?.id ?? NONE}
+            onChange={(voice) => change({ voice: voice === NONE ? null : voice })}
+          />
+        </If>
+        <Slider
+          label={t("settings.voicingSpeed")}
+          value={Math.round(preferences().speed * 100)}
+          min={50}
+          max={300}
+          step={10}
+          format={percent}
+          onChange={(value) => change({ speed: value / 100 })}
+        />
+      </If>
+    </>
+  );
+}
+
+/** What each button of the controller does, and which. */
+function Buttons(props: { player: Player }) {
+  const { player } = props;
+  const pad = PadContext();
+  const preferences = () => player.preferences();
+  const used = player.keys().map(({ action }) => action);
+  const actions = PAD_ACTIONS.filter((action) => used.includes(action));
+  /** The button that was not taken. */
+  const refused = signal<{ action: KeyAction; button: PadButton } | null>(null);
+  const change = (action: KeyAction, button: PadButton) => {
+    refused.set(isFixed(button) ? { action, button } : null);
+    if (!isFixed(button)) player.setPreferences({ buttons: withButton(preferences(), action, button) });
+  };
+  const warning = (action: KeyAction) => {
+    const not = refused();
+    const sign = not?.action === action ? signOf(pad?.family() ?? "xbox", not.button) : null;
+    return sign === null ? undefined : t("settings.keyKept", { key: sign.words });
+  };
+  return (
+    <Section title={t("settings.buttons")}>
+      <Text class="py-1 text-sm text-muted-foreground">{t("settings.buttonsHint")}</Text>
+      {actions.map((action) => (
+        <ButtonField
+          label={t(`keys.${action}`)}
+          value={buttonOf(preferences(), action)}
+          placeholder={t("settings.noButton")}
+          warning={warning(action)}
+          onChange={(button) => change(action, button)}
+        />
+      ))}
+      <Button
+        variant="secondary"
+        size="sm"
+        icon="rewind"
+        class="my-2 self-start"
+        disabled={Object.keys(preferences().buttons).length === 0}
+        onPress={() => {
+          refused.set(null);
+          player.setPreferences({ buttons: {} });
+        }}
+      >
+        {t("settings.buttonsReset")}
       </Button>
     </Section>
   );
@@ -231,6 +319,7 @@ export function Settings(props: { player: Player; ownWindow: boolean }) {
           onChange={(time) => change({ choice_time: Number(time) })}
         />
       )}
+      {player.voicing.there && <ReadAloud player={player} />}
     </Section>
   );
 
@@ -310,6 +399,9 @@ export function Settings(props: { player: Player; ownWindow: boolean }) {
         <View class={frame().compact ? "gap-6" : "flex-1 gap-6"}>
           {sound}
           {voices}
+          <If when={player.controller()}>
+            <Buttons player={player} />
+          </If>
           {platform.desktop && <Keys player={player} />}
         </View>
       </View>

@@ -20,7 +20,10 @@ export type KeyAction =
   | "quickLoad"
   | "backlog"
   | "glossary"
-  | "settings";
+  | "map"
+  | "settings"
+  | "voicing"
+  | "describe";
 
 export interface KeyEntry {
   action: KeyAction;
@@ -30,6 +33,8 @@ export interface KeyEntry {
   repeat?: true;
   /** It works on a screen of the game's own too, where letters may be typed. */
   anywhere?: true;
+  /** It works on the title screen and in the menu as well. */
+  always?: true;
 }
 
 /** In the order the settings show them. */
@@ -47,12 +52,17 @@ export const KEYS: readonly KeyEntry[] = [
   { action: "quickLoad", key: "f9", anywhere: true },
   { action: "backlog", key: "b" },
   { action: "glossary", key: "g" },
+  { action: "map", key: "m" },
   { action: "settings", key: "c" },
+  { action: "voicing", key: "v", always: true },
+  { action: "describe", key: "d" },
 ];
 
-/** The keys a game has a use for. */
-export const keysOf = (game: { glossary: boolean }): readonly KeyEntry[] =>
-  KEYS.filter(({ action }) => action !== "glossary" || game.glossary);
+/** The keys a game has a use for. `speaks` is whether the device can read aloud. */
+export const keysOf = ({ glossary, flowchart }: { glossary: boolean; flowchart: boolean }, speaks: boolean): readonly KeyEntry[] => {
+  const has: Partial<Record<KeyAction, boolean>> = { glossary, map: flowchart, voicing: speaks, describe: speaks };
+  return KEYS.filter(({ action }) => has[action] ?? true);
+};
 
 /** What always does the same, so that nobody can lock themselves out: reading on, the menu, choosing, moving about. */
 const FIXED = ["enter", "escape", "tab", "shift+tab", "up", "down", "left", "right", ..."123456789"];

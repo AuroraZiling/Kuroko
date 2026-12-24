@@ -190,6 +190,15 @@ export function surfaceOf(theme: ThemeInfo, opacity: number) {
   };
 }
 
+/** What a bubble and the messages of a phone keep of their ground, however clear the player wants the box. */
+const LEAST_GROUND = 0.75;
+
+/** What lies under words that are nothing without it: a bubble, or a phone. */
+export function groundOf(theme: ThemeInfo, opacity: number): { backgroundColor: string; borderColor: string; backdropFilter: string } {
+  if (!unboxed(theme)) return surfaceOf(theme, Math.max(LEAST_GROUND, opacity)).style;
+  return { backgroundColor: fade(textOn(theme.dialogue_text), GROUND), borderColor: fade(theme.dialogue_text, BORDER), backdropFilter: "none" };
+}
+
 /** The app theme of a game. It follows the game's fonts as they are read. */
 export function gameTheme(theme: ThemeInfo): Theme {
   const palette = paletteOf(theme);

@@ -1,8 +1,9 @@
 import { Text } from "nsh";
 import { Tab, Tabs as Base } from "nsh/base";
+import { t } from "nsh/i18n";
 
+import { useControl } from "./control";
 import { Icon, type IconName } from "./Icon";
-import { useSounds } from "./sounds";
 
 export interface TabItem<T extends string> {
   value: T;
@@ -16,6 +17,8 @@ export interface TabsProps<T extends string> {
   value: T;
   /** `rail`: a column beside the content. `row`: over it. */
   variant?: "rail" | "row";
+  /** Only the one that is chosen has its words beside the icon: there is no room for all of them. */
+  short?: boolean;
   onChange: (value: T) => void;
 }
 
@@ -23,23 +26,26 @@ export interface TabsProps<T extends string> {
 export function Tabs<T extends string>(props: TabsProps<T>) {
   const rail = props.variant === "rail";
   const tab = (item: () => TabItem<T>) => {
-    const { moved, pressed } = useSounds();
+    const { moved, press, ring } = useControl(() => props.onChange(item().value), {
+      label: () => item().label,
+      state: () => (props.value === item().value ? t("voicing.selected") : ""),
+    });
     return (
       <Tab
         {...moved}
+        accessibilityLabel={item().label}
         selected={props.value === item().value}
-        onPress={() => {
-          if (props.value !== item().value) pressed();
-          props.onChange(item().value);
-        }}
-        class={`group flex-row items-center gap-3 rounded-(--radius) focus-visible:outline-2 focus-visible:outline-ring ${rail ? "h-11 px-4" : "h-9 min-w-9 justify-center px-3"}`}
+        onPress={() => props.value !== item().value && press()}
+        class={`group flex-row items-center gap-3 rounded-(--radius) focus-visible:outline-2 focus-visible:outline-ring ${ring()} ${rail ? "h-11 px-4" : `min-w-11 justify-center px-3 ${props.short ? "h-11" : "h-9"}`}`}
       >
         <If when={item().icon}>
           {(icon) => <Icon name={icon()} class="tint-muted-foreground group-selected:tint-primary" />}
         </If>
-        <Text class="text-base text-muted-foreground transition-colors duration-120 group-hover:text-foreground group-selected:font-medium group-selected:text-foreground">
-          {item().label}
-        </Text>
+        <If when={!props.short || props.value === item().value}>
+          <Text class="text-base text-muted-foreground transition-colors duration-120 group-hover:text-foreground group-selected:font-medium group-selected:text-foreground">
+            {item().label}
+          </Text>
+        </If>
       </Tab>
     );
   };

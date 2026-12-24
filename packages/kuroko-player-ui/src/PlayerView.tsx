@@ -1,14 +1,18 @@
-import { cleanup, computed, effect, type JSX, keymap, lifecycle, platform, signal, untracked, View, type ViewRef, type WheelEvent } from "nsh";
+import { cleanup, computed, effect, inputModality, type JSX, keymap, lifecycle, platform, type Point, signal, untracked, View, type ViewRef, type WheelEvent } from "nsh";
 
+import { DOES } from "./actions";
 import { follow } from "./follow";
-import { type KeyAction, type KeyEntry, keyOf, keysOf } from "./keys";
+import { type KeyEntry, keyOf } from "./keys";
 import { Menu } from "./menu/Menu";
 import { TitleScreen } from "./menu/Title";
-import { type Player, type Question as Asked, QUICK_SLOT } from "./player";
+import { Pad, PadContext } from "./pad/pad";
+import type { Player, Question as Asked } from "./player";
 import { StageView } from "./stage/StageView";
 import { EntryCard } from "./story/EntryCard";
 import { Story } from "./story/Story";
-import { Confirm, InterfaceFrame, SoundContext, Toaster } from "./ui";
+import { Confirm, InterfaceFrame, ReachContext, SoundContext, Toaster } from "./ui";
+import { narrate } from "./voicing/narrate";
+import { VoicingContext } from "./voicing/voicing";
 
 export interface PlayerViewProps {
   player: Player;
@@ -22,6 +26,8 @@ export interface PlayerViewProps {
 const NOTCH = { lines: 1, points: 60 } as const;
 /** A pause after which the wheel starts anew. */
 const WHEEL_REST_MS = 250;
+/** How far the mouse is moved when it is not only the table. */
+const NUDGE = 3;
 /** How far a finger swipes. */
 const SWIPE = 48;
 
@@ -35,6 +41,21 @@ export function PlayerView(props: PlayerViewProps) {
   const beat = () => player.view()?.beat;
 
   bindKeys(player);
+  narrate(player);
+  const pad = new Pad(player);
+  // Another window's controller is none of the story's.
+  const heard = player.pads?.listen((event) => (event.type === "lost" || lifecycle() === "active") && pad.hear(event));
+  if (heard) cleanup(heard);
+  let pointer: Point | null = null;
+  const pointed = (to: Point) => {
+    // A mouse that lies still hears of what moves under it, too.
+    pointer ??= to;
+    if (Math.hypot(to.x - pointer.x, to.y - pointer.y) <= NUDGE) return;
+    pointer = to;
+    pad.reach.use(false);
+  };
+  // Who takes the mouse or the keyboard sees their focus again, and not the controller's.
+  follow(inputModality, () => pad.reach.use(false));
 
   // A control that leaves takes the keyboard's focus with it: the story takes it back.
   let had: unknown;
@@ -69,47 +90,57 @@ export function PlayerView(props: PlayerViewProps) {
 
   const silent = Object.keys(player.game().theme.sounds).length === 0;
   return (
-    <SoundContext.Provider value={silent ? null : (of) => player.sound(of)}>
-      <View
-        ref={root}
-        testID="player"
-        class="flex-1 overflow-hidden bg-stage outline-none"
-        focusable
-        role="group"
-        accessibilityLabel={player.game().title}
-        onLayout={({ bounds }) => size.set({ width: bounds.size.width, height: bounds.size.height })}
-        onPress={() => player.press()}
-        onLongPress={() => !platform.desktop && player.toggleHidden()}
-        onContextMenu={() => platform.desktop && player.toggleHidden()}
-        onWheel={wheel}
-        onKeyDown={({ key, repeat }) => key === "Control" && !repeat && !covered() && player.startSkip(true)}
-        onKeyUp={({ key }) => key === "Control" && player.releaseSkip()}
-        panActivation={{ activeOffsetX: 24, activeOffsetY: -24 }}
-        onPanEnd={({ translation: { x, y }, cancelled }) => {
-          if (cancelled || covered() || !inStory() || platform.desktop) return;
-          if (x > SWIPE && x > Math.abs(y)) player.rollback(1);
-          else if (-y > SWIPE && -y > Math.abs(x)) player.openPage("backlog");
-        }}
-      >
-        <If when={size().width > 0}>
-          <StageView player={player} width={size().width} height={size().height} paused={covered()} />
-          <If
-            when={inStory()}
-            else={<TitleScreen player={player} size={size()} />}
-          >
-            <Story player={player} width={size().width} height={size().height} />
-          </If>
-          <InterfaceFrame open rect={{ x: 0, y: 0, ...size() }}>
-            <If when={player.page() === null}>
-              <Toaster message={player.notice()} />
-            </If>
-            <Menu player={player} size={size()} ownWindow={props.ownWindow ?? false} bar={props.bar} />
-            <EntryCard player={player} />
-            <Question player={player} />
-          </InterfaceFrame>
-        </If>
-      </View>
-    </SoundContext.Provider>
+    <VoicingContext.Provider value={player.voicing}>
+      <PadContext.Provider value={pad}>
+        <ReachContext.Provider value={pad.reach}>
+          <SoundContext.Provider value={silent ? null : (of) => player.sound(of)}>
+            <View
+              ref={root}
+              testID="player"
+              class="flex-1 overflow-hidden bg-stage outline-none"
+              focusable
+              role="group"
+              accessibilityLabel={player.game().title}
+              onLayout={({ bounds }) => size.set({ width: bounds.size.width, height: bounds.size.height })}
+              onPress={() => player.press()}
+              onLongPress={() => !platform.desktop && player.toggleHidden()}
+              onContextMenu={() => platform.desktop && player.toggleHidden()}
+              onWheel={wheel}
+              onMouseMove={({ pagePosition }) => pointed(pagePosition)}
+              onKeyDown={({ key, repeat }) => {
+                pad.reach.use(false);
+                if (key === "Control" && !repeat && !covered()) player.startSkip(true);
+              }}
+              onKeyUp={({ key }) => key === "Control" && player.releaseSkip()}
+              panActivation={{ activeOffsetX: 24, activeOffsetY: -24 }}
+              onPanEnd={({ translation: { x, y }, cancelled }) => {
+                if (cancelled || covered() || !inStory() || platform.desktop) return;
+                if (x > SWIPE && x > Math.abs(y)) player.rollback(1);
+                else if (-y > SWIPE && -y > Math.abs(x)) player.openPage("backlog");
+              }}
+            >
+              <If when={size().width > 0}>
+                <StageView player={player} width={size().width} height={size().height} paused={covered()} />
+                <If
+                  when={inStory()}
+                  else={<TitleScreen player={player} size={size()} />}
+                >
+                  <Story player={player} width={size().width} height={size().height} />
+                </If>
+                <InterfaceFrame open rect={{ x: 0, y: 0, ...size() }}>
+                  <If when={player.page() === null}>
+                    <Toaster message={player.notice()} />
+                  </If>
+                  <Menu player={player} size={size()} ownWindow={props.ownWindow ?? false} bar={props.bar} />
+                  <EntryCard player={player} />
+                  <Question player={player} />
+                </InterfaceFrame>
+              </If>
+            </View>
+          </SoundContext.Provider>
+        </ReachContext.Provider>
+      </PadContext.Provider>
+    </VoicingContext.Provider>
   );
 }
 
@@ -131,26 +162,6 @@ function Question(props: { player: Player }) {
     />
   );
 }
-
-/** What each key does. */
-const DOES: Readonly<Record<KeyAction, (player: Player) => void>> = {
-  advance: (player) => player.press(),
-  back: (player) => player.rollback(1),
-  previousChoice: (player) => void player.previousChoice(),
-  nextChoice: (player) => player.nextChoice(),
-  skip: (player) => player.toggleSkip(),
-  auto: (player) => player.toggleAuto(),
-  hide: (player) => player.toggleHidden(),
-  save: (player) => player.openPage("save"),
-  load: (player) => player.openPage("load"),
-  quickSave: (player) => void player.save(QUICK_SLOT),
-  quickLoad: (player) => {
-    if (player.saves().has(QUICK_SLOT)) player.askLoad(QUICK_SLOT);
-  },
-  backlog: (player) => player.openPage("backlog"),
-  glossary: (player) => player.openGlossary(),
-  settings: (player) => player.openPage("settings"),
-};
 
 /**
  * The story's keys: Enter and Escape, which nobody can change, and the ones of `KEYS` where the player has them. They
@@ -175,19 +186,20 @@ function bindKeys(player: Player): void {
     }
   };
   // Of two actions with one key the newest binding runs: the player's own choice comes after what they did not touch.
-  const entries = (anywhere: boolean) => {
+  const entries = (where: "story" | "anywhere" | "always") => {
     const { keys } = player.preferences();
-    const wanted = keysOf(player.game()).filter((entry) => (entry.anywhere ?? false) === anywhere);
+    const wanted = player.keys().filter((entry) => (entry.always ? "always" : entry.anywhere ? "anywhere" : "story") === where);
     return [...wanted.filter(({ action }) => !(action in keys)), ...wanted.filter(({ action }) => action in keys)];
   };
   effect(() => {
     if (!reads()) return;
-    entries(false).forEach(bind);
+    entries("story").forEach(bind);
   });
+  effect(() => entries("always").forEach(bind));
   effect(() => {
     if (!inStory()) return;
-    entries(true).forEach(bind);
-    cleanup(keymap.bind("escape", () => (player.hidden() ? player.toggleHidden() : player.openPage("save")), options));
+    entries("anywhere").forEach(bind);
+    cleanup(keymap.bind("escape", () => (player.hidden() ? player.toggleHidden() : player.openMenu()), options));
   });
   effect(() => {
     if (reads()) cleanup(keymap.bind("enter", () => player.press(), { ...options, overFocused: "pointer" }));

@@ -1,9 +1,10 @@
 import { ErrorBoundary, type JSX, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 
+import { access } from "../parts";
 import type { Player } from "../player";
 import type { CallBeat, Json } from "../runtime/protocol";
-import { Button, Presence } from "../ui";
+import { Button, Layer, Presence } from "../ui";
 
 /** Shows the screen of an `@call ui:Name`, and takes what it returns back to the story. */
 export function CallHost(props: { player: Player }) {
@@ -21,7 +22,13 @@ export function CallHost(props: { player: Player }) {
     };
     return (
       <ErrorBoundary fallback={(error) => <Missing player={player} call={beat} error={error} />}>
-        <Screen args={beat.args} variables={player.variables()} language={player.game().language} complete={complete} />
+        <Screen
+          args={beat.args}
+          variables={player.variables()}
+          language={player.game().language}
+          complete={complete}
+          {...access(player)}
+        />
       </ErrorBoundary>
     );
   };
@@ -30,7 +37,9 @@ export function CallHost(props: { player: Player }) {
       <Each of={call() ? [call()!] : []} key={(beat) => beat}>
         {(beat) => (
           <View class="flex-1 items-center justify-center p-6">
-            <Presence when motion="rise">{screen(beat())}</Presence>
+            <Layer open={() => call() === beat()}>
+              <Presence when motion="rise">{screen(beat())}</Presence>
+            </Layer>
           </View>
         )}
       </Each>

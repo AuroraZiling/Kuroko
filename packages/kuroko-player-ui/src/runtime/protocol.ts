@@ -32,9 +32,14 @@ export interface GameInfo {
   fonts: string[];
   /** The programs of the game's own screen effects (`assets/effects/*.wgsl`), by name. */
   effects: Record<string, string>;
-  cast: { id: string; name: string; color: string }[];
+  /** `bubble`: where a bubble points to on their sprite, from 0 at its left and top to 1. */
+  cast: { id: string; name: string; color: string; bubble: [number, number] }[];
   voiced: boolean;
   gallery: boolean;
+  /** There is a map of the story. */
+  flowchart: boolean;
+  /** The words the game has for the menus in its language, by key. */
+  menu: Record<string, string>;
   /** There are words to look up. */
   glossary: boolean;
   /** A menu gives the player only so much time. */
@@ -328,7 +333,9 @@ export interface HudValue {
 /** What the player sees besides the stage. */
 export interface View {
   beat: Beat;
-  mode: "adv" | "nvl";
+  mode: "adv" | "nvl" | "bubble" | "chat";
+  /** Whose phone the messages of a `chat` are on: a character's id, or the name of somebody without a card. */
+  own?: string;
   /** The full-screen page in `nvl` mode, the current line included. */
   page: PageLine[];
   hud: HudValue[] | null;
@@ -363,7 +370,62 @@ export interface BacklogEntry extends Said {
   voice: Voice | null;
 }
 
+/** The map of the story, as far as the player may see it. */
+export interface StoryMap {
+  /** From the start of the story on. */
+  parts: MapPart[];
+  ways: MapWay[];
+  /** How large a card is, in points. */
+  card: [number, number];
+  /** How much room all of it takes. */
+  size: [number, number];
+  /** How many parts the player has read, and how many there are. */
+  seen: number;
+  count: number;
+  endings_seen: number;
+  endings: number;
+}
+
+/** A part of the story. Of one not read yet nothing is told but where it is. */
+export interface MapPart {
+  /** For `revisit`; `null` for one not read yet. */
+  id: string | null;
+  title: string | null;
+  /** The title of its scene, where it has one of its own. */
+  scene: string | null;
+  /** What it began with at the last visit. */
+  said: string | null;
+  picture: MapPicture | null;
+  /** One not reached yet has no title. */
+  endings: { title: string | null; reached: boolean }[];
+  /** How many ways lead from here to parts not read yet. */
+  open: number;
+  /** The way back to the last visit is known. */
+  revisit: boolean;
+  /** The story is here now. */
+  here: boolean;
+  x: number;
+  y: number;
+}
+
+/** What is behind everyone in a part of the story. */
+export interface MapPicture {
+  path: string | null;
+  description: string | null;
+}
+
+/** A way from one part to another, by their places in `parts`. */
+export interface MapWay {
+  from: number;
+  to: number;
+  /** The story comes back from there. */
+  call: boolean;
+  over: [number, number][];
+}
+
 export interface Gallery {
+  /** The scenes that can be read again; one not open yet tells nothing of itself. */
+  replays: { title: string | null; picture: MapPicture | null; open: boolean }[];
   images: { key: string; description: string | null; path: string | null; unlocked: boolean }[];
   /** How the pictures are laid out; `images` are places in the list. Every picture is in one group, many alone. */
   groups: { title: string | null; images: number[] }[];
@@ -477,7 +539,17 @@ export interface Session {
   preferences(): Preferences;
   setPreferences(preferences: Preferences): void;
   backlog(): BacklogEntry[];
+  /** `null` in a game without one. */
+  storyMap(): StoryMap | null;
+  /** Goes back to the last visit to a part of the map, by its `id`, as if a save made there was loaded. */
+  revisit(part: string): Step;
   gallery(): Gallery;
+  /** Reads a scene of the gallery again, by its place there. The story waits, and nothing of it is kept. */
+  replay(replay: number): Step;
+  /** Goes back to where the story waits; `null` when that is the title screen: then call `title`. */
+  endReplay(): Step | null;
+  /** A scene is being read again. */
+  readonly replaying: boolean;
   glossary(): Glossary;
   term(key: string): GlossaryEntry;
   upcoming(): string[];

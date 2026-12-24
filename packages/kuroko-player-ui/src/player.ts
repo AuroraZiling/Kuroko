@@ -2,7 +2,9 @@ import { type Accessor, batch, computed, Image, type Signal, signal } from "nsh"
 import { t } from "nsh/i18n";
 
 import { openFile, saveFile } from "./files";
+import { type KeyEntry, keysOf } from "./keys";
 import { showPiece } from "./media";
+import type { PadSource } from "./pad/source";
 import { type CustomUi, NO_CUSTOM_UI, type Parts } from "./runtime/custom";
 import type { PageName, TimeLeft } from "./runtime/game-ui";
 import type {
@@ -16,12 +18,14 @@ import type {
   Import,
   InterfaceSound,
   Json,
+  MapPart,
   Piece,
   Preferences,
   SaveInfo,
   Session,
   StageSnapshot,
   Step,
+  StoryMap,
   View,
   Voice,
 } from "./runtime/protocol";
@@ -31,8 +35,14 @@ import type { StageState } from "./stage/StageRenderer";
 import { graphemes, plain } from "./text";
 import { motion } from "./theme";
 import { Typewriter } from "./typewriter";
+import { describe } from "./voicing/narrate";
+import type { SpeechSource } from "./voicing/source";
+import { Voicing } from "./voicing/voicing";
 
 export type { PageName };
+
+/** How long a line is there until its reading has begun. */
+const VOICE_BEGINS_MS = 50;
 
 /** How a beat starts: played, cut short by a click, or shown again as after a rollback. */
 type Entrance = "play" | "click" | "restore";
@@ -81,10 +91,16 @@ export interface PlayerOptions {
   loadImage?: (url: string) => Promise<void>;
   /** Hears after each beat, as Studio does. */
   onBeat?: () => void;
+  /** The controllers of the device. */
+  pads?: PadSource;
+  /** What can read aloud on the device. */
+  speech?: SpeechSource;
+  /** Ends the app, where an app ends itself. */
+  quit?: () => void;
   /** The device's languages, best first: the story starts in the first the game has. */
   languages?: readonly string[];
-  /** Hears which language the story is told in, once it is open and after each change. */
-  onLanguage?: (language: string) => void;
+  /** Hears which language the story is told in, with the game's words for the menus, once it is open and after each change. */
+  onLanguage?: (language: string, menu: GameInfo["menu"]) => void;
 }
 
 export const QUICK_SLOT = "quick";
@@ -128,6 +144,11 @@ export class Player {
   readonly url: (path: string) => string;
   readonly file: (path: string) => string;
   readonly custom: CustomUi;
+  readonly pads: PadSource | null;
+  /** Reads aloud to who wants it. */
+  readonly voicing: Voicing;
+  /** Ends the app: offered to who has a controller in their hands, and no window to close. */
+  readonly quit: (() => void) | null;
   readonly #session: Session;
   readonly #sound: Sound;
   /** Loads a picture for the stage on the graphics card, while that draws. */
@@ -137,12 +158,13 @@ export class Player {
   #endedAt = 0;
   readonly #onBeat: () => void;
   readonly #languages: readonly string[];
-  readonly #onLanguage: (language: string) => void;
+  readonly #onLanguage: (language: string, menu: GameInfo["menu"]) => void;
 
   readonly #game: Signal<GameInfo>;
   readonly #preferences: Signal<Preferences>;
   readonly #screen = signal<"title" | "story">("title");
   readonly #page = signal<PageName | null>(null);
+  readonly #controller = signal(false);
   readonly #stage = signal<StageState | null>(null);
   readonly #view = signal<View | null>(null);
   readonly #line = signal<Typewriter | null>(null);
@@ -155,6 +177,7 @@ export class Player {
   readonly #notice = signal<{ id: number; text: string } | null>(null);
   readonly #question = signal<Question | null>(null);
   readonly #lookup = signal<Lookup | null>(null);
+  readonly #replaying = signal(false);
   readonly #music = signal<Piece | null>(null);
   readonly #time = signal<TimeLeft | null>(null);
   readonly #fallback = signal<number | null>(null);
@@ -162,6 +185,9 @@ export class Player {
     const beat = this.#view()?.beat.type;
     return beat === "line" || beat === "wait" || beat === "video";
   });
+  readonly #pages: Accessor<PageName[]>;
+  /** The tab that a page of the menu was left at. */
+  readonly tabs = new Map<PageName, string>();
 
   #turn = 0;
   /** The step being played; `view` follows once its staging is over. */
@@ -194,6 +220,8 @@ export class Player {
     this.url = options.url;
     this.file = options.file ?? options.url;
     this.custom = options.custom ?? NO_CUSTOM_UI;
+    this.pads = options.pads ?? null;
+    this.quit = options.quit ?? null;
     this.#session = options.session;
     this.#sound = options.sound;
     this.#prefetch = options.loadImage ?? ((url) => Image.prefetch(url));
@@ -202,6 +230,19 @@ export class Player {
     this.#onLanguage = options.onLanguage ?? (() => {});
     this.#game = signal(options.session.game);
     this.#preferences = signal(options.session.preferences());
+    this.voicing = new Voicing(options.speech ?? null, this.#preferences);
+    this.#pages = computed((): PageName[] => {
+      const { gallery, flowchart, glossary } = this.#game();
+      const known = glossary ? (["glossary"] as const) : [];
+      if (this.#replaying()) return ["backlog", "settings", ...known];
+      return [
+        ...(this.#screen() === "story" ? (["save", "load", "backlog"] as const) : (["load"] as const)),
+        "settings",
+        ...(gallery ? (["gallery"] as const) : []),
+        ...(flowchart ? (["map"] as const) : []),
+        ...known,
+      ];
+    });
   }
 
   // What the screens show
@@ -211,6 +252,10 @@ export class Player {
   }
   get screen(): Accessor<"title" | "story"> {
     return this.#screen;
+  }
+  /** Whether a controller was used since the player opened. */
+  get controller(): Accessor<boolean> {
+    return this.#controller;
   }
   /** The menu page over the screen. */
   get page(): Accessor<PageName | null> {
@@ -284,6 +329,14 @@ export class Player {
   covered(): boolean {
     return this.#page() !== null || this.#question() !== null || this.#lookup() !== null;
   }
+  /** The pages the menu has now. */
+  get pages(): Accessor<PageName[]> {
+    return this.#pages;
+  }
+  /** A scene of the gallery is being read again: the story waits, and nothing is saved. */
+  get replaying(): Accessor<boolean> {
+    return this.#replaying;
+  }
   /** What the music room plays. */
   get music(): Accessor<Piece | null> {
     return this.#music;
@@ -331,7 +384,7 @@ export class Player {
     this.#session.greet([...this.#languages]);
     this.#preferences.set(this.#session.preferences());
     this.#game.set(this.#session.game);
-    this.#onLanguage(this.#game().language);
+    this.#onLanguage(this.#game().language, this.#game().menu);
     this.#sound.configure(this.#session.audioConfig());
     await this.#loadSaves();
     if (this.#step === null) this.toTitle();
@@ -358,6 +411,7 @@ export class Player {
     this.#take();
     this.#endMusic();
     batch(() => {
+      this.#replaying.set(false);
       this.#screen.set("title");
       this.#page.set(null);
       this.#lookup.set(null);
@@ -539,6 +593,7 @@ export class Player {
   remote(command: unknown): void {
     try {
       const step = this.#session.remote(command);
+      this.#replaying.set(this.#session.replaying);
       this.#know();
       if (step !== null) this.#play(step);
     } catch (error) {
@@ -548,7 +603,16 @@ export class Player {
 
   // Pages
 
+  /** The menu, at the page a reader mostly wants. */
+  openMenu(): void {
+    this.openPage(this.#replaying() ? "settings" : "save");
+  }
+
   openPage(page: PageName): void {
+    if (!this.#pages().includes(page)) {
+      if (this.#replaying()) this.#say(t("notice.replay"));
+      return;
+    }
     this.stopSkip();
     this.#hidden.set(false);
     if (this.#page() === null) this.sound("open");
@@ -599,6 +663,40 @@ export class Player {
     const here = this.termsHere();
     if (here.length > 0) this.look(here[0]!, here);
     else this.openPage("glossary");
+  }
+
+  /** Has the player read aloud, or no longer. */
+  async toggleVoicing(): Promise<void> {
+    const { voicing } = this;
+    const { self_voicing } = this.#preferences();
+    const on = !self_voicing.on;
+    if (on) await voicing.open();
+    if (on && voicing.voices() === null) return this.#say(t("settings.voicingNone"));
+    this.setPreferences({ self_voicing: { ...self_voicing, on } });
+    // Once it is on it says so itself.
+    if (!on) voicing.last(t("voicing.off"));
+  }
+
+  /** Says what is on the stage. Without a voice of the player's own it is written, where a screen reader finds it. */
+  describe(): void {
+    if (this.voicing.on()) this.voicing.tell([describe(this)], this.#game().language);
+    else this.#say(describe(this));
+  }
+
+  /** What a key or a button can do in this game. */
+  keys(): readonly KeyEntry[] {
+    return keysOf(this.#game(), this.voicing.there);
+  }
+
+  controllerFound(): void {
+    if (!this.#controller()) this.#controller.set(true);
+  }
+
+  /** The controller is gone, or its battery is empty: nothing goes on by itself. */
+  controllerLost(): void {
+    this.stopSkip();
+    if (this.#auto()) this.toggleAuto();
+    this.#say(t("notice.controllerLost"));
   }
 
   /** Whether the player is somewhere else, as in another window. The time for a choice waits for them. */
@@ -670,6 +768,61 @@ export class Player {
     return this.#session.gallery();
   }
 
+  /** The map of the story, in its language; `null` in a game without one. */
+  storyMap(): StoryMap | null {
+    this.#game();
+    this.#view();
+    return this.#session.storyMap();
+  }
+
+  /** Goes back to a part of the map, and asks first where that would lose the way the player came. */
+  askRevisit({ id, title, revisit }: Pick<MapPart, "id" | "title" | "revisit">): void {
+    if (id === null) return;
+    if (!revisit) {
+      this.sound("press");
+      this.#say(t("map.unkept"));
+      return;
+    }
+    const run = () => {
+      this.stopSkip();
+      this.#auto.set(false);
+      this.#command(() => this.#session.revisit(id));
+      if (this.#step?.level === "label_start") this.#say(t("notice.changed"));
+    };
+    if (this.#screen() === "title") {
+      run();
+      return;
+    }
+    this.ask({ title: t("ask.mapTitle", { title: title ?? "" }), message: t("ask.mapMessage"), action: t("ask.goBack"), run });
+  }
+
+  /** Reads a scene of the gallery again. The story, or the title screen, waits until it is over. */
+  replay(index: number): void {
+    let step: Step;
+    try {
+      step = this.#session.replay(index);
+    } catch (error) {
+      this.#say(message(error));
+      return;
+    }
+    this.stopSkip();
+    this.#auto.set(false);
+    this.#replaying.set(true);
+    this.#play(step);
+  }
+
+  /** Goes back to where the story waits, and to the gallery the replay was started from. */
+  endReplay(): void {
+    if (!this.#replaying()) return;
+    this.stopSkip();
+    this.#auto.set(false);
+    const step = this.#session.endReplay();
+    this.#replaying.set(false);
+    if (step === null) this.toTitle();
+    else this.#play(step);
+    this.openPage("gallery");
+  }
+
   glossary(): Glossary {
     return this.#session.glossary();
   }
@@ -704,9 +857,9 @@ export class Player {
   #know(): void {
     const told = this.#game().language;
     this.#game.set(this.#session.game);
-    const { language } = this.#game();
+    const { language, menu } = this.#game();
     if (language === told) return;
-    this.#onLanguage(language);
+    this.#onLanguage(language, menu);
     void this.#loadSaves();
   }
 
@@ -741,6 +894,10 @@ export class Player {
   // Saves
 
   async save(slot: string): Promise<void> {
+    if (this.#replaying()) {
+      this.#say(t("notice.replay"));
+      return;
+    }
     if (this.#saves().get(slot)?.locked) {
       this.#say(t("notice.locked"));
       return;
@@ -761,6 +918,10 @@ export class Player {
 
   /** Loads a save, and asks first where that would lose the way the player came. */
   askLoad(slot: string): void {
+    if (this.#replaying()) {
+      this.#say(t("notice.replay"));
+      return;
+    }
     if (this.#screen() === "title") {
       void this.load(slot);
       return;
@@ -1003,11 +1164,16 @@ export class Player {
 
   #enter(view: View, entrance: Entrance, turn: number): void {
     const { beat, page } = view;
+    if (beat.type === "ended" && this.#replaying()) {
+      // Not while the last step is still being shown.
+      queueMicrotask(() => turn === this.#turn && this.endReplay());
+      return;
+    }
     this.#entered = true;
     // What is gone back to was read, and so was what a save was made at.
     this.#readLast = beat.type === "line" ? view.seen : entrance === "restore" || this.#readLast;
     this.#readOnPage.length = Math.min(this.#readOnPage.length, page.length);
-    if (beat.type === "line" && view.mode === "nvl") this.#readOnPage[page.length - 1] = view.seen;
+    if (beat.type === "line" && (view.mode === "nvl" || view.mode === "chat")) this.#readOnPage[page.length - 1] = view.seen;
     const line = beat.type === "line" ? this.#typewriter(beat, entrance, turn) : null;
     this.#staging.set(false);
     this.#line.set(line);
@@ -1040,9 +1206,14 @@ export class Player {
     this.#onBeat();
   }
 
+  /** Characters per second. A message on a phone comes whole. */
+  #speed(): number {
+    return this.#step?.view.mode === "chat" ? 0 : this.#preferences().text_speed;
+  }
+
   #typewriter(beat: Beat & { type: "line" }, entrance: Entrance, turn: number): Typewriter {
     return new Typewriter(beat.runs, beat.marks, {
-      speed: () => this.#preferences().text_speed,
+      speed: () => this.#speed(),
       onCue: () => {
         const frame = this.#session.nextCue();
         if (frame === null) return 0;
@@ -1058,11 +1229,19 @@ export class Player {
     if (beat.type !== "line") return;
     if (beat.auto_advance && entrance !== "restore") {
       // After the text has been shown, not with its last character.
-      void this.#pause(0, false, turn);
+      void this.#readAloud().then(() => this.#pause(0, false, turn));
       return;
     }
     this.#finished.set(true);
     void this.#advanceByItself(turn);
+  }
+
+  /** Waits until the player's own voice has read the line. */
+  async #readAloud(): Promise<void> {
+    if (!this.voicing.on()) return;
+    // It begins once the line is there.
+    await sleep(VOICE_BEGINS_MS);
+    await this.voicing.done();
   }
 
   /** Goes on after `ms`, or at once. */
@@ -1078,9 +1257,9 @@ export class Player {
   async #advanceByItself(turn: number): Promise<void> {
     const beat = this.#step?.view.beat;
     if (!this.#auto() || beat?.type !== "line") return;
-    const { auto_delay_ms, text_speed } = this.#preferences();
-    const reading = text_speed === 0 ? (graphemes(plain(beat.runs)).length / READING_SPEED) * 1000 : 0;
-    await Promise.all([this.#sound.voiceEnd(), sleep(reading)]);
+    const { auto_delay_ms } = this.#preferences();
+    const reading = this.#speed() === 0 && !this.voicing.on() ? (graphemes(plain(beat.runs)).length / READING_SPEED) * 1000 : 0;
+    await Promise.all([this.#sound.voiceEnd(), sleep(reading), this.#readAloud()]);
     do {
       await sleep(auto_delay_ms);
       await this.#pagesClosed();
@@ -1124,7 +1303,8 @@ export class Player {
   /** Counts what passed. It stands still while the player does not see the menu. */
   #tick(clock: Clock): void {
     const now = performance.now();
-    if (!this.covered() && !this.#hidden() && !this.#away) clock.left = Math.max(0, clock.left - (now - clock.at));
+    // Who has the options read to them has heard them all before it runs.
+    if (!this.covered() && !this.#hidden() && !this.#away && !this.voicing.speaking()) clock.left = Math.max(0, clock.left - (now - clock.at));
     clock.at = now;
     const [seconds, part] = [Math.ceil(clock.left / 1000), clock.left / clock.total];
     if (part !== this.#time()?.part) this.#time.set({ seconds, part });

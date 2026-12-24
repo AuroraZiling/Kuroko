@@ -1,7 +1,7 @@
 // What a game's own TSX works with: the module `kuroko/ui`. The kuroko
 // command gives games these declarations, so this file imports only `nsh`.
 
-import type { JSX } from "nsh";
+import type { JSX, ViewRef } from "nsh";
 
 /** A value of a script variable, or what crosses `@call`. */
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
@@ -18,10 +18,40 @@ export interface CallProps {
   language: string;
   /** Ends the call with a JSON value. The story goes on when it fits `returns_schema`. */
   complete: (value?: Json) => void;
+  /** Puts a control within reach of a game controller, which can go to nothing else on the screen. */
+  reach: Reach;
+  /** Reads something aloud, for a player who has the game do that: what the screen is about, and what changes on it. */
+  say: (text: string) => void;
 }
 
 // Parts of the player that a file in `ui/` takes the place of. Each is the
 // default export of its file. Where one fails, the player shows its own.
+
+/** What a controller can go to. */
+export interface Reached {
+  /** Spread it on the control, beside its own `onPress`. */
+  props: { ref?: (view: ViewRef) => void; onFocusIn?: () => void; onFocusOut?: () => void };
+  press: () => void;
+  /** Whether a controller is at it: it needs a ring then, as `focus-visible:` gives it one for the keyboard. */
+  marked: () => boolean;
+}
+
+/**
+ * Puts a control within reach of a game controller: the directions go to it, and the button that chooses calls `run`.
+ * `slide` takes the directions left and right, for a control with a value: 1 is a step to the right. Call it once for
+ * each control, in the body of the component.
+ */
+export type Reach = (
+  run: () => void,
+  options?: {
+    enabled?: () => boolean;
+    slide?: (by: 1 | -1) => void;
+    /** What it is, for a player who has the game read aloud. */
+    label?: () => string;
+    /** Its value: read after the label, and again as it changes. */
+    state?: () => string;
+  },
+) => Reached;
 
 /** What every part of the player gets. What is a function follows the story and the player: call it in the JSX. */
 export interface PartProps {
@@ -29,6 +59,10 @@ export interface PartProps {
   variables: () => { [name: string]: Json };
   /** The language the story is told in, such as `ja`; follows the player's choice. */
   language: () => string;
+  /** Puts a control within reach of a game controller. */
+  reach: Reach;
+  /** Reads something aloud, for a player who has the game do that. The story is read without it. */
+  say: (text: string) => void;
   /** The room there is, in the interface's own points. `compact`: too narrow for two columns, as on an upright phone. */
   room: () => { width: number; height: number; compact: boolean };
 }
@@ -68,7 +102,7 @@ export interface TitleProps extends PartProps {
   picture: string | null;
   /**
    * What can be done, in the order of the player's own menu: `continue` where there is a save, `start`, `load`,
-   * `settings`, and `gallery` where the game has one.
+   * `settings`, `gallery` and `map` where the game has them, and `quit` once a controller is used on a desktop.
    */
   actions: () => Action[];
 }
@@ -111,6 +145,57 @@ export interface DialogueProps extends PartProps {
   actions: () => Action[];
 }
 
+/**
+ * What `ui/SpeechBubble.tsx` gets: what is said in `@mode bubble`. It is as large as its words, and the player puts it
+ * beside who speaks; what nobody on the stage says stands at its foot. The quick actions stand by themselves.
+ */
+export interface BubbleProps extends PartProps {
+  /** Who speaks; `null` while the story is told. */
+  speaker: () => Speaker | null;
+  /** The words, as in the dialogue box. */
+  words: (style?: WordsStyle) => JSX.Element;
+  /** The whole line without its styles. */
+  text: () => string;
+  /** The line is written and waits for the player. */
+  finished: () => boolean;
+  /** The player has read this line before. */
+  read: () => boolean;
+  /** How solid the player wants what lies under the words, from 0 to 1. */
+  opacity: () => number;
+  /**
+   * Which side of it the speaker is at, and where along that side they are, in interface points from its left or its
+   * top; `null` for what nobody on the stage says. Its tail goes there, up to 12 points out of it.
+   */
+  tail: () => { side: "left" | "right" | "top"; at: number } | null;
+}
+
+/** A message of a conversation. */
+export interface ChatMessage {
+  /** Who wrote it; `null` for what the story tells. */
+  speaker: Speaker | null;
+  /** It is from whoever's phone it is: `as=` of `@mode chat`. */
+  own: boolean;
+  /** What it says without its styles. */
+  text: string;
+  /** What it says as the script styles it, with the second language under it. */
+  words: (style?: WordsStyle) => JSX.Element;
+}
+
+/**
+ * What `ui/ChatScreen.tsx` gets: the conversation of `@mode chat`, over the stage. The quick actions stand at the foot
+ * of the stage by themselves, and a menu over it.
+ */
+export interface ChatProps extends PartProps {
+  /** The latest messages, the newest last. */
+  messages: () => ChatMessage[];
+  /** Everybody who wrote, but whose phone it is. */
+  others: () => Speaker[];
+  /** The newest message waits for the player. */
+  finished: () => boolean;
+  /** How solid the player wants what lies under the words, from 0 to 1. */
+  opacity: () => number;
+}
+
 /** One option of `@choice`. */
 export interface ChoiceOption {
   /** Its words without their styles. */
@@ -148,7 +233,7 @@ export interface ChoiceProps extends PartProps {
 }
 
 /** A page of the menu. */
-export type PageName = "save" | "load" | "backlog" | "settings" | "gallery" | "glossary";
+export type PageName = "save" | "load" | "backlog" | "settings" | "gallery" | "map" | "glossary";
 
 /** A save, as a slot shows it. */
 export interface SavedGame {
@@ -180,6 +265,8 @@ export interface PastLine {
 
 /** What the player has seen and reached. */
 export interface GalleryView {
+  /** The scenes that can be read again, for `replay`. One not open yet has neither title nor picture. */
+  replays: { title: string | null; picture: string | null; open: boolean }[];
   /** A picture not seen yet has no `picture`. */
   images: { picture: string | null; description: string | null; unlocked: boolean }[];
   /**
@@ -240,10 +327,45 @@ export interface Preferences {
   box_opacity: number;
   /** The time for a choice, as a multiple of the script's, up to 10; 0 for no limit. */
   choice_time: number;
+  /** A voice of the device reads aloud what is on the screen: which one, `null` for the usual, and how fast from 0.5 to 3. */
+  self_voicing: { on: boolean; voice: string | null; speed: number };
   /** Volume of the interface's sounds. */
   interface_volume: number;
   /** The keys the player chose, by action, as `nsh/keymap` writes them; an empty one is none. */
   keys: { [action: string]: string };
+  /** The buttons of a controller the player chose, by action, such as `right_shoulder`; an empty one is none. */
+  buttons: { [action: string]: string };
+}
+
+/** The map of the story, with a place for each part as the player's own map has it. */
+export interface MapView {
+  parts: {
+    /** `null` for a part not read yet, of which nothing is told. */
+    id: string | null;
+    title: string | null;
+    /** The title of its scene, where it has one of its own. */
+    scene: string | null;
+    /** What it began with at the last visit. */
+    said: string | null;
+    picture: string | null;
+    endings: { title: string | null; reached: boolean }[];
+    /** How many ways lead from here to parts not read yet. */
+    open: number;
+    /** The player can go back there. */
+    revisit: boolean;
+    /** The story is here now. */
+    here: boolean;
+    x: number;
+    y: number;
+  }[];
+  /** By their places in `parts`. The story comes back from a `call`. */
+  ways: { from: number; to: number; call: boolean }[];
+  /** How large a part's place is, and how large they are together. */
+  card: { width: number; height: number };
+  size: { width: number; height: number };
+  /** How many parts the player has read, and how many there are. */
+  seen: number;
+  count: number;
 }
 
 /** What `ui/GameMenu.tsx` gets: the menu over the story or the title, and all its pages. Escape closes it. */
@@ -252,7 +374,7 @@ export interface MenuProps extends PartProps {
   page: () => PageName;
   /** The pages there are now. The open one is `on`. */
   pages: () => Action[];
-  /** The player's own content of the open page: slots, settings, the backlog, the gallery or the glossary. */
+  /** The player's own content of the open page: slots, settings, the backlog, the gallery, the map or the glossary. */
   content: () => JSX.Element;
   /** The menu lies over the story, not over the title screen. */
   inStory: () => boolean;
@@ -275,6 +397,12 @@ export interface MenuProps extends PartProps {
   /** What was said, newest last. */
   backlog: () => PastLine[];
   gallery: () => GalleryView;
+  /** Reads a scene of the gallery again, by its place in `replays`. The menu closes, and is back at its end. */
+  replay: (index: number) => void;
+  /** The map of the story as far as the player may see it; `null` in a game without one. */
+  map: () => MapView | null;
+  /** Goes back to a part of the map, by its `id`, and asks first where that would lose something. */
+  revisit: (id: string) => void;
   glossary: () => GlossaryView;
   /** The key of the piece the player listens to; `null` while the usual music plays. */
   playing: () => string | null;
@@ -295,6 +423,10 @@ export type HudOverlay = (props: HudProps) => JSX.Element;
 export type TitleScreen = (props: TitleProps) => JSX.Element;
 /** The default export of `ui/DialogueBox.tsx`. */
 export type DialogueBox = (props: DialogueProps) => JSX.Element;
+/** The default export of `ui/SpeechBubble.tsx`. */
+export type SpeechBubble = (props: BubbleProps) => JSX.Element;
+/** The default export of `ui/ChatScreen.tsx`. */
+export type ChatScreen = (props: ChatProps) => JSX.Element;
 /** The default export of `ui/ChoiceList.tsx`. */
 export type ChoiceList = (props: ChoiceProps) => JSX.Element;
 /** The default export of `ui/GameMenu.tsx`. */
@@ -307,6 +439,8 @@ export interface CustomUiApi {
   hud(component: HudOverlay): void;
   title(component: TitleScreen): void;
   dialogue(component: DialogueBox): void;
+  bubble(component: SpeechBubble): void;
+  chat(component: ChatScreen): void;
   choices(component: ChoiceList): void;
   menu(component: GameMenu): void;
 }

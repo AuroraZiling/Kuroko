@@ -6,8 +6,21 @@ import { t } from "nsh/i18n";
 
 import { type Player, type PageName, QUICK_SLOT } from "./player";
 import type { Parts } from "./runtime/custom";
-import type { Action, PartProps } from "./runtime/game-ui";
-import type { Frame } from "./ui";
+import type { Action, PartProps, Reach } from "./runtime/game-ui";
+import { type Frame, useControl } from "./ui";
+
+/** What a part or a screen of the game's own is reached and read aloud with. Its words are in the story's language. */
+export function access(player: Player): { reach: Reach; say: (text: string) => void } {
+  const language = () => player.game().language;
+  return {
+    reach(run, options = {}) {
+      const { moved, press, ring } = useControl(run, { ...options, language, label: options.label ?? (() => ""), silent: true });
+      const { ref, onFocusIn, onFocusOut } = moved;
+      return { props: { ref, onFocusIn, onFocusOut }, press, marked: () => ring() !== "" };
+    },
+    say: (text) => player.voicing.tell([text], language()),
+  };
+}
 
 /** What every part gets. `frame` is the one around it, read from `FrameContext` while it renders. */
 export function partProps(player: Player, frame: () => Frame): PartProps {
@@ -19,6 +32,7 @@ export function partProps(player: Player, frame: () => Frame): PartProps {
       return player.variables();
     },
     language: () => player.game().language,
+    ...access(player),
     room() {
       const { width, height, compact } = frame();
       return { width, height, compact };
@@ -63,16 +77,20 @@ const open = (player: Player, page: PageName, label = t(`page.${page}`)) =>
 /** What the title screen offers. */
 export function titleActions(player: Player): Action[] {
   const newest = player.newestSave;
+  const has = (page: PageName) => player.pages().includes(page);
   return [
     ...(newest === null ? [] : [action(player, "continue", t("title.continue"), () => void player.load(newest.slot))]),
     action(player, "start", t("title.start"), () => player.start()),
     open(player, "load"),
     open(player, "settings"),
-    ...(player.game().gallery ? [open(player, "gallery")] : []),
+    ...(has("gallery") ? [open(player, "gallery")] : []),
+    ...(has("map") ? [open(player, "map")] : []),
+    ...(player.controller() && player.quit !== null ? [action(player, "quit", t("title.quit"), player.quit)] : []),
   ];
 }
 
 export type QuickName =
+  | "endReplay"
   | "save"
   | "load"
   | "quickSave"
@@ -88,11 +106,14 @@ export type QuickName =
 
 /** What a reader wants without leaving the page. */
 export function quickActions(player: Player): (Action & { id: QuickName })[] {
-  const list = [
+  const saves = () => [
     open(player, "save"),
     open(player, "load"),
     action(player, "quickSave", t("quick.save"), () => void player.save(QUICK_SLOT)),
     action(player, "quickLoad", t("quick.load"), () => player.askLoad(QUICK_SLOT), { enabled: player.saves().has(QUICK_SLOT) }),
+  ];
+  const list = [
+    ...(player.replaying() ? [action(player, "endReplay", t("quick.endReplay"), () => player.endReplay())] : saves()),
     action(player, "previousChoice", t("quick.previousChoice"), () => void player.previousChoice()),
     action(player, "nextChoice", t("quick.nextChoice"), () => player.nextChoice(), { enabled: player.reading() }),
     action(player, "auto", t("quick.auto"), () => player.toggleAuto(), { on: player.auto() }),
@@ -107,8 +128,5 @@ export function quickActions(player: Player): (Action & { id: QuickName })[] {
 
 /** The pages of the menu, where it is open now. */
 export function menuPages(player: Player): (Action & { id: PageName })[] {
-  const story: PageName[] = player.screen() === "story" ? ["save", "load", "backlog", "settings"] : ["load", "settings"];
-  const { gallery, glossary } = player.game();
-  const pages: PageName[] = [...story, ...(gallery ? (["gallery"] as const) : []), ...(glossary ? (["glossary"] as const) : [])];
-  return pages.map((page) => open(player, page)) as (Action & { id: PageName })[];
+  return player.pages().map((page) => open(player, page)) as (Action & { id: PageName })[];
 }

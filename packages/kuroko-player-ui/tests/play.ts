@@ -9,13 +9,15 @@ export interface PlayOptions {
   params?: object;
   width?: number;
   height?: number;
+  /** What begins a new game, for a title screen of the game's own. */
+  start?: string;
   /** What stands in for exports of NSH, as `open` takes it. */
   modules?: Record<string, Record<string, (...args: any[]) => unknown>>;
 }
 
 /** Opens the player at `scene`, on the title screen. */
 export async function play(scene: string, more: PlayOptions = {}): Promise<App> {
-  const { params, ...options } = more;
+  const { params, start = "New game", ...options } = more;
   const app = await open("./game.tsx", {
     clock: {},
     platform: "windows",
@@ -24,14 +26,14 @@ export async function play(scene: string, more: PlayOptions = {}): Promise<App> 
     ...options,
     host: { params: { scene, ...params } },
   });
-  await app.waitFor("New game");
+  await app.waitFor(start);
   return app;
 }
 
 /** Starts a new game and reads up to its first beat. */
 export async function begin(scene: string, more: PlayOptions = {}): Promise<App> {
   const app = await play(scene, more);
-  await app.press("New game");
+  await app.press(more.start ?? "New game");
   return app;
 }
 

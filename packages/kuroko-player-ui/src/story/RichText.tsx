@@ -13,7 +13,7 @@ import {
 
 import { familyOf } from "../fonts";
 import type { TextRun } from "../runtime/protocol";
-import { type Unit, units } from "../text";
+import { joined, type Unit, units, whole } from "../text";
 import type { Typewriter } from "../typewriter";
 import { FrameContext } from "../ui/frame";
 
@@ -59,6 +59,9 @@ interface Piece {
   kind: "plain" | "word" | "space" | "ruby";
   units: { unit: Unit; index: number }[];
 }
+
+/** Letters that are written from the right. */
+const FROM_RIGHT = /[\p{Script=Arabic}\p{Script=Hebrew}\p{Script=Syriac}\p{Script=Thaana}\p{Script=Nko}]/u;
 
 /** Cuts a line where its drawing changes. A word of moving letters is one box, so that it never breaks across lines. */
 function pieces(list: readonly Unit[]): Piece[] {
@@ -233,9 +236,16 @@ function Words(props: WordsProps) {
     });
     if (kind === "word") {
       const name = parts.map(({ unit }) => unit.text).join("");
+      // Letters that hang together move as one.
+      const boxes = joined(name) ? [{ unit: { ...parts[0]!.unit, text: name }, index: parts[0]!.index }] : parts;
       return (
-        <View {...leads(run, parts[0]!.index)} accessibilityLabel={isTerm(run) ? name : undefined} class="flex-row">
-          {parts.map(letter)}
+        <View
+          {...leads(run, parts[0]!.index)}
+          accessibilityLabel={isTerm(run) ? name : undefined}
+          class="flex-row"
+          style={{ direction: FROM_RIGHT.test(name) ? "rtl" : "ltr" }}
+        >
+          {boxes.map(letter)}
         </View>
       );
     }
@@ -284,10 +294,8 @@ function Words(props: WordsProps) {
     }
     return (
       <Text {...leads(run, parts[0]!.index)} class={term} style={style()}>
-        {parts.map(({ unit, index }) => (
-          <Text style={{ visibility: visible(index) ? "visible" : "hidden", textDecorationThickness: 1 + (index % 2) / 100 }}>
-            {unit.text}
-          </Text>
+        {whole(parts).map(({ text, index }, at) => (
+          <Text style={{ visibility: visible(index) ? "visible" : "hidden", textDecorationThickness: 1 + (at % 2) / 100 }}>{text}</Text>
         ))}
       </Text>
     );

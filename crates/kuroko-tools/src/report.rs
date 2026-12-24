@@ -109,7 +109,8 @@ pub struct Route {
 /// Every way through a game.
 #[derive(Debug, Clone, Serialize)]
 pub struct Sweep {
-    /// Whether every ending is reached and every beat shown.
+    /// Whether every ending is reached, every replay comes to its end and
+    /// nothing goes wrong.
     pub ok: bool,
     /// How many endings some way leads to.
     pub endings_reached: usize,

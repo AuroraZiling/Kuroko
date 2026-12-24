@@ -112,6 +112,13 @@ fn describe_sweep(sweep: &Sweep) -> String {
     for end in &report.silent_ends {
         text.push_str(&format!("{end}: the story stops without an ending\n"));
     }
+    for replay in &report.replays {
+        let how = match &replay.problem {
+            Some(problem) => problem.clone(),
+            None => format!("{} beats, up to its end", replay.beats),
+        };
+        text.push_str(&format!("replay \"{}\": {how}\n", replay.title));
+    }
     problems(&mut text, &report.notices, &report.diagnostics);
     if !report.complete {
         text.push_str(

@@ -41,6 +41,24 @@ pub(crate) struct Marker {
     pub(crate) ui: Option<String>,
 }
 
+impl Marker {
+    /// Reads that of the export in `folder`.
+    pub(crate) fn read(folder: &Path) -> anyhow::Result<Self> {
+        let text = fs::read_to_string(folder.join(MARKER))
+            .with_context(|| format!("`{}` is no export of a game", folder.display()))?;
+        serde_json::from_str(&text).with_context(|| {
+            let folder = folder.display();
+            format!("`{folder}` is an export of another version of Kuroko")
+        })
+    }
+
+    /// The folder of the game's data in the export in `folder`.
+    pub(crate) fn data(&self, folder: &Path) -> anyhow::Result<PathBuf> {
+        files::inside(folder, &self.data)
+            .with_context(|| format!("`{}` has no game", folder.display()))
+    }
+}
+
 /// What an export made.
 #[derive(Debug, Clone, Serialize)]
 pub struct Report {

@@ -25,7 +25,9 @@ serde_json.workspace = true
 
 [dev-dependencies]
 kuroko-runtime.workspace = true
+nsh-updater.workspace = true
 tempfile.workspace = true
+zip.workspace = true
 
 [lints]
 workspace = true

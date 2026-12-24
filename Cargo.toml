@@ -24,6 +24,7 @@ kuroko-vm = { path = "crates/kuroko-vm" }
 nsh-base = "0.11.0"
 nsh-core = "0.11.0"
 nsh-gpu = "0.11.0"
+nsh-updater = "0.11.0"
 
 # Studio: watching, searching and playing a game
 notify = "9.0.1"

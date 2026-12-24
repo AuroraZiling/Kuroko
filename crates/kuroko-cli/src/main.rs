@@ -13,12 +13,14 @@ mod i18n;
 mod init;
 mod output;
 mod playtest;
+mod release;
 mod render;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
+use kuroko_tools::patch;
 
 use crate::output::{Outcome, Output};
 
@@ -26,7 +28,7 @@ use crate::output::{Outcome, Output};
 #[command(
     name = "kuroko",
     version,
-    about = "Makes visual novels: check, graph, playtest, render, export"
+    about = "Makes visual novels: check, graph, playtest, render, export, release"
 )]
 struct Cli {
     /// Print one JSON document on stdout
@@ -115,17 +117,69 @@ enum Command {
         #[command(subcommand)]
         command: I18n,
     },
-    /// Make a folder that players can open
+    /// Make a folder that players can open, or a pack for those who have an
+    /// earlier one
     Export {
         /// The game's folder
         #[arg(default_value = ".")]
         dir: PathBuf,
         /// Where the game will run
-        #[arg(long, value_enum)]
-        target: export::Target,
+        #[arg(
+            long,
+            value_enum,
+            required_unless_present = "patch_from",
+            conflicts_with = "patch_from"
+        )]
+        target: Option<export::Target>,
         /// The folder to write
         #[arg(long)]
         out: PathBuf,
+        /// Make a pack with what changed since the export in this folder
+        #[arg(long, value_name = "EXPORT", requires = "key")]
+        patch_from: Option<PathBuf>,
+        /// The secret key that signs the pack; see `kuroko keys`
+        #[arg(long, value_name = "FILE", requires = "patch_from")]
+        key: Option<PathBuf>,
+        /// Make it extra content with this id, which leaves the game's version
+        /// as it is, instead of a patch
+        #[arg(long, value_name = "ID", requires = "patch_from")]
+        extra: Option<String>,
+        /// What the player calls the pack
+        #[arg(long, requires = "patch_from")]
+        title: Option<String>,
+        /// The versions of the game it can lie over, such as `>=1.2.0, <2`
+        /// (default: that of the export, for extra content `^1.2.0`)
+        #[arg(long, value_name = "VERSIONS", requires = "patch_from")]
+        fits: Option<String>,
+    },
+    /// Make the pair of keys that signs updates and packs
+    Keys {
+        /// The new files, without `.secret` and `.pub`; not in a game's folder
+        path: PathBuf,
+    },
+    /// Make the archives of a version to upload, and what tells players of it
+    Release {
+        /// The game's folder
+        #[arg(default_value = ".")]
+        dir: PathBuf,
+        /// The systems, such as `windows,linux,web`; archives of this version
+        /// that are in the folder already count as well
+        #[arg(long, value_enum, value_delimiter = ',')]
+        target: Vec<export::Target>,
+        /// The folder with the archives of every version; players of the last
+        /// three there then fetch only what changed
+        #[arg(long)]
+        out: PathBuf,
+        /// The secret key, for a game with `updates`
+        #[arg(long, value_name = "FILE")]
+        key: Option<PathBuf>,
+        /// A text file that says what is new
+        #[arg(long, value_name = "FILE")]
+        notes: Option<PathBuf>,
+        /// Where the files are uploaded to (default: the release `v<version>`
+        /// on GitHub, or beside `latest.json`)
+        #[arg(long, value_name = "URL")]
+        base_url: Option<String>,
     },
 }
 
@@ -173,7 +227,40 @@ fn main() -> ExitCode {
         Command::I18n {
             command: I18n::Extract { dir, lang },
         } => i18n::extract(&output, &dir, &lang),
-        Command::Export { dir, target, out } => export::run(&output, &dir, target, &out),
+        Command::Export {
+            dir,
+            target: Some(target),
+            out,
+            ..
+        } => export::run(&output, &dir, target, &out),
+        Command::Export {
+            dir,
+            target: None,
+            out,
+            patch_from,
+            key,
+            extra,
+            title,
+            fits,
+        } => {
+            let options = patch::Options {
+                from: patch_from.unwrap_or_default(),
+                key: key.unwrap_or_default(),
+                extra,
+                title,
+                fits,
+            };
+            release::patch(&output, &dir, &options, &out)
+        }
+        Command::Keys { path } => release::keys(&output, &path),
+        Command::Release {
+            dir,
+            target,
+            out,
+            key,
+            notes,
+            base_url,
+        } => release::release(&output, &dir, target, key, notes, base_url, &out),
     };
     match outcome {
         Ok(Outcome::Clean) => ExitCode::SUCCESS,

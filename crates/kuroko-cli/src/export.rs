@@ -55,6 +55,12 @@ fn describe(report: &Report) -> String {
         player::Target::Web => {
             "Upload the folder to any web host. A page opened from disk cannot load it.".to_owned()
         }
+        player::Target::Macos => format!(
+            "Sign {out}/{entry} on a Mac before it is given away: macOS opens no app that was changed after it was signed."
+        ),
+        player::Target::Linux if cfg!(windows) => format!(
+            "Give away the archive that `kuroko release` makes: a zip made on Windows does not say that `{entry}` is a program."
+        ),
         _ => format!("Open {out}/{entry} to play."),
     };
     let size = megabytes(report.bytes);

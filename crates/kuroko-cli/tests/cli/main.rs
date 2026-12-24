@@ -2,6 +2,7 @@
 
 mod export;
 mod i18n;
+mod release;
 mod render;
 mod skill;
 

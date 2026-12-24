@@ -151,6 +151,11 @@ impl Assets {
         Ok(assets)
     }
 
+    /// Their paths in the project.
+    pub(crate) fn paths(&self) -> impl Iterator<Item = &String> {
+        self.files.keys()
+    }
+
     /// What they weigh, kind by kind.
     pub(crate) fn sizes(&self) -> Vec<KindSize> {
         let mut sizes: BTreeMap<_, KindSize> = BTreeMap::new();
@@ -168,6 +173,26 @@ impl Assets {
             size.before += asset.before;
         }
         sizes.into_values().collect()
+    }
+
+    /// Leaves out those that `wanted` says no to; it hears the path of each in
+    /// the project, and where its content is.
+    pub(crate) fn keep(
+        &mut self,
+        wanted: impl Fn(&str, &Path) -> std::io::Result<bool>,
+    ) -> anyhow::Result<()> {
+        let mut unwanted = Vec::new();
+        for (file, asset) in &self.files {
+            let wanted = wanted(file, &asset.source);
+            if !wanted.with_context(|| format!("cannot read `{file}`"))? {
+                unwanted.push(file.clone());
+            }
+        }
+        for file in unwanted {
+            self.files.remove(&file);
+            self.stored.remove(&file);
+        }
+        Ok(())
     }
 
     /// Where the content of each file that goes along is, by its name there.

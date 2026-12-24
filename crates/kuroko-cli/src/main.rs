@@ -206,6 +206,10 @@ enum I18n {
         /// `locales.supported`)
         #[arg(long, value_delimiter = ',')]
         lang: Vec<String>,
+        /// Write the words of the player's menus too: to translate them into a
+        /// language they do not speak, or to have others
+        #[arg(long)]
+        menu: bool,
     },
 }
 
@@ -237,8 +241,8 @@ fn main() -> ExitCode {
         } => render::run(&output, &dir, scene, beat, &out, width),
         Command::FreezeIds { dir } => freeze::run(&output, &dir),
         Command::I18n {
-            command: I18n::Extract { dir, lang },
-        } => i18n::extract(&output, &dir, &lang),
+            command: I18n::Extract { dir, lang, menu },
+        } => i18n::extract(&output, &dir, &lang, menu),
         Command::Export {
             dir,
             target: Some(target),

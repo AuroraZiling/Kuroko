@@ -48,6 +48,7 @@ pub(crate) fn extract(
     output: &Output,
     dir: &Path,
     languages: &[String],
+    menu: bool,
 ) -> anyhow::Result<Outcome> {
     let game = Game::open(dir)?;
     let project = game.project();
@@ -58,6 +59,8 @@ pub(crate) fn extract(
         .filter(|language| **language != locales.default)
         .collect();
     let languages: BTreeSet<&String> = match languages {
+        // The words of the menus are the scripts' language's too.
+        [] if menu && offered.is_empty() => BTreeSet::from([&locales.default]),
         [] => offered.clone(),
         languages => languages.iter().collect(),
     };
@@ -70,8 +73,10 @@ pub(crate) fn extract(
         if !is_language(language) {
             bail!("`{language}` is not a language's tag like `ja` or `zh-CN`");
         }
-        if **language == locales.default {
-            bail!("`{language}` is the language of the scripts");
+        if **language == locales.default && !menu {
+            bail!(
+                "`{language}` is the language of the scripts: there is nothing to translate but the menus, with `--menu`"
+            );
         }
     }
     // A file that cannot be read would lose texts here, or its translations.
@@ -87,17 +92,27 @@ pub(crate) fn extract(
         diagnostics: broken.collect(),
         ..Report::default()
     };
-    let unfrozen = project.unfrozen_texts().into_iter();
+    let mut unfrozen = project.unfrozen_texts();
+    if languages
+        .iter()
+        .all(|language| **language == locales.default)
+    {
+        // The menus need no ids.
+        unfrozen.clear();
+    }
     report
         .unfrozen
-        .extend(unfrozen.map(|(file, texts)| Unfrozen {
+        .extend(unfrozen.into_iter().map(|(file, texts)| Unfrozen {
             file: file.to_owned(),
             texts,
         }));
     report.ok = report.diagnostics.is_empty() && report.unfrozen.is_empty();
     if report.ok {
         for language in languages {
-            let translation = project.extract(language);
+            let mut translation = project.extract(language);
+            if menu {
+                translation.add_menu();
+            }
             let file = translation_file(language);
             let path = dir.join(&file);
             let text = serde_json::to_string_pretty(&translation)? + "\n";
@@ -112,7 +127,7 @@ pub(crate) fn extract(
                 language: language.clone(),
                 file,
                 changed,
-                offered: offered.contains(language),
+                offered: offered.contains(language) || *language == locales.default,
                 texts: progress.texts,
                 translated: progress.texts - progress.missing,
                 missing: progress.missing,

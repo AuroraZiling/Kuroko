@@ -66,6 +66,29 @@ fn a_game_is_translated_step_by_step() {
 }
 
 #[test]
+fn the_words_of_the_menus_are_extracted_when_asked_for() {
+    let dir = starter();
+    // In the language of the scripts there is nothing else, and nothing needs an id.
+    let own = ["i18n", "extract", "game", "--menu", "--json"];
+    let own = kuroko(dir.path(), &own);
+    assert_eq!(own.code, 0, "{}", own.stdout);
+    assert_eq!(own.json()["files"][0]["file"], "locales/en.json");
+    assert_eq!(own.json()["files"][0]["missing"], 0);
+    let check = kuroko(dir.path(), &["check", "game", "--json"]).stdout;
+    assert!(!check.contains("KRK-W005"), "{check}");
+
+    kuroko(dir.path(), &["freeze-ids", "game"]);
+    let he = [
+        "i18n", "extract", "game", "--lang", "he", "--menu", "--json",
+    ];
+    assert_eq!(kuroko(dir.path(), &he).code, 0);
+    let text = fs::read_to_string(dir.path().join("game/locales/he.json")).expect("the file");
+    let made: Value = serde_json::from_str(&text).expect("it is JSON");
+    assert_eq!(made["menu"]["page.save"]["source"], "Save");
+    assert_eq!(made["language"], "he");
+}
+
+#[test]
 fn a_damaged_translation_is_not_written_over() {
     let dir = starter();
     kuroko(dir.path(), &["freeze-ids", "game"]);

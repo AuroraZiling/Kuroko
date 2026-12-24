@@ -1,6 +1,24 @@
 // The Kuroko player as a library: Studio and other hosts mount `PlayerView`
 // over a `Player`, or its `StageView` and `Story` with controls of their own.
 
+export { Camera } from "./board/camera";
+export {
+  ARROWS,
+  boundsOf,
+  type Box,
+  type Drawing,
+  type Drawn,
+  head,
+  type Line,
+  lineOf,
+  type Link,
+  linksOf,
+  nearest,
+  type Point,
+  type Shift,
+  trace,
+  wordsAt,
+} from "./board/links";
 export { follow } from "./follow";
 export { loadFonts } from "./fonts";
 export { DEVICE_LANGUAGES, speak } from "./language";

@@ -1,20 +1,41 @@
-// How the ways between the parts of the story map are drawn.
+// How the ways between the parts of a story are drawn, on the player's map and
+// on Studio's.
 
 import type { CanvasNumber, Path2D } from "nsh";
-
-import type { Flow, Part, Way } from "../native/types";
 
 export interface Point {
   x: number;
   y: number;
 }
 
+export interface Box extends Point {
+  width: number;
+  height: number;
+}
+
+/** A way as it is drawn: from one part to another, by their places in the list of all, or to nowhere. */
+export interface Drawn {
+  from: number;
+  to: number | null;
+  /** Where it passes the columns between the two. */
+  over: [number, number][];
+}
+
+/** The parts of a story, each with a card at its place, and the ways between them. */
+export interface Drawing<P extends Point = Point, W extends Drawn = Drawn> {
+  parts: P[];
+  ways: W[];
+  /** How large a card is. */
+  card: [number, number];
+}
+
 /** Every way from one part to another: they share a line. */
-export interface Link {
+export interface Link<P extends Point = Point, W extends Drawn = Drawn> {
+  /** The names of the two parts. */
   key: string;
-  from: Part;
-  to: Part;
-  ways: Way[];
+  from: P;
+  to: P;
+  ways: W[];
   /** How far below the middle of the first card it leaves, and of the second it arrives. */
   leaves: number;
   arrives: number;
@@ -26,16 +47,16 @@ const TIP = 7;
 const SPREAD = 18;
 
 /** Whether a line goes from the right side of a card to the left one of the other. */
-const leadsOn = (from: Part, to: Part, width: number) => to.x >= from.x + width + 24;
+const leadsOn = (from: Point, to: Point, width: number) => to.x >= from.x + width + 24;
 
-/** The ways of `flow`, those between the same two parts as one. */
-export function linksOf(flow: Flow): Link[] {
+/** The ways of `flow`, those between the same two parts as one. `name` is what a part keeps when the story changes. */
+export function linksOf<P extends Point, W extends Drawn>(flow: Drawing<P, W>, name = (_: P, at: number) => String(at)): Link<P, W>[] {
   const [width, height] = flow.card;
-  const links = new Map<string, Link>();
+  const links = new Map<string, Link<P, W>>();
   for (const way of flow.ways) {
     if (way.to === null) continue;
     const [from, to] = [flow.parts[way.from]!, flow.parts[way.to]!];
-    const key = `${from.id} ${to.id}`;
+    const key = `${name(from, way.from)} ${name(to, way.to)}`;
     const link = links.get(key) ?? { key, from, to, ways: [], leaves: 0, arrives: 0 };
     link.ways.push(way);
     links.set(key, link);
@@ -46,7 +67,7 @@ export function linksOf(flow: Flow): Link[] {
   const spread = (side: "from" | "to", other: "from" | "to", place: "leaves" | "arrives") => {
     for (const part of flow.parts) {
       const lines = on.filter((link) => link[side] === part);
-      const toward = (link: Link) => {
+      const toward = (link: Link<P, W>) => {
         const over = side === "from" ? link.ways[0]!.over[0] : link.ways[0]!.over.at(-1);
         return over?.[1] ?? link[other].y;
       };
@@ -70,7 +91,7 @@ export interface Line {
   tip: "right" | "left" | "up";
 }
 
-export function lineOf(link: Link, [width, height]: Flow["card"]): Line {
+export function lineOf(link: Link, [width, height]: Drawing["card"]): Line {
   const { from, to } = link;
   if (leadsOn(from, to, width)) {
     const start = { x: from.x + width, y: from.y + height / 2 + link.leaves };
@@ -101,6 +122,34 @@ export function lineOf(link: Link, [width, height]: Flow["card"]): Line {
   const end = { x: to.x + width / 2, y: to.y + height + TIP };
   const depth = Math.max(start.y, end.y) + 56 + Math.min(200, Math.abs(end.x - start.x) * 0.12);
   return { start, bends: [[start.x, depth, end.x, depth, end.x, end.y]], tip: "up" };
+}
+
+/** The nearest part in a direction, for the arrow keys. */
+export function nearest<P extends Point>(parts: readonly P[], from: P, dx: number, dy: number): P | undefined {
+  const far = (part: P) => {
+    const [x, y] = [part.x - from.x, part.y - from.y];
+    const along = x * dx + y * dy;
+    const aside = Math.abs(x * dy) + Math.abs(y * dx);
+    return along > 0 ? along + aside * 2 : Infinity;
+  };
+  const [first] = parts.filter((part) => far(part) < Infinity).sort((a, b) => far(a) - far(b));
+  return first;
+}
+
+/** The way an arrow key goes. */
+export const ARROWS: { readonly [key: string]: readonly [number, number] } = {
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+  ArrowUp: [0, -1],
+  ArrowDown: [0, 1],
+};
+
+/** The room that cards take. */
+export function boundsOf({ parts, card }: Drawing): Box {
+  const [left, top] = [Math.min(...parts.map((part) => part.x)), Math.min(...parts.map((part) => part.y))];
+  const right = Math.max(...parts.map((part) => part.x)) + card[0];
+  const bottom = Math.max(...parts.map((part) => part.y)) + card[1];
+  return { x: left, y: top, width: right - left, height: bottom - top };
 }
 
 /** Where the words of a line stand: in the middle of its first bend. */

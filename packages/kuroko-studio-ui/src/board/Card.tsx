@@ -1,9 +1,9 @@
 import { type AnimatedNode, type AnimatedValue, Image, type JSX, type KeyEvent, Text, View, type ViewRef } from "nsh";
+import type { Point, Shift } from "kuroko-player-ui";
 
 import type { Flow, Opening, Part, Picture } from "../native/types";
 import type { Studio } from "../studio";
 import { type Commands, ContextMenu, counted, Icon, type IconName, RING, Tooltip } from "../ui";
-import type { Point, Shift } from "./links";
 
 /** What is wrong with a part, or how the story ends there. */
 export function partMark(part: Part, missing: readonly string[]): { words: string; tone: "bad" | "odd" | "end" } | null {

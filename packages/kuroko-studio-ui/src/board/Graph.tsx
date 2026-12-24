@@ -17,17 +17,31 @@ import {
   View,
   type ViewRef,
 } from "nsh";
-import { follow } from "kuroko-player-ui";
+import {
+  ARROWS,
+  boundsOf,
+  type Box,
+  Camera,
+  follow,
+  head,
+  type Line,
+  lineOf,
+  type Link as Joined,
+  linksOf,
+  nearest,
+  type Point,
+  type Shift,
+  trace,
+  wordsAt,
+} from "kuroko-player-ui";
 
 import type { Flow, Part, Way } from "../native/types";
 import type { Caret, Studio } from "../studio";
 import { Icon, RING, Tooltip } from "../ui";
-import { type Box, Camera } from "./camera";
 import { Card, missingFrom } from "./Card";
-import { head, lineOf, type Line, type Link, linksOf, type Point, type Shift, trace, wordsAt } from "./links";
 
-/** A wheel's line, in points. */
-const WHEEL_LINE = 32;
+type Link = Joined<Part, Way>;
+
 /** How far the dots of the ground are apart. */
 const DOTS = 24;
 /** How near to a line the pointer has to be. */
@@ -76,7 +90,7 @@ export function Graph(props: GraphProps): JSX.Element {
   const { studio } = props;
   const camera = new Camera();
   const far = computed(() => camera.level() < FAR);
-  const links = computed(() => linksOf(props.flow));
+  const links = computed(() => linksOf(props.flow, (part) => part.id));
   const lines = computed(() => new Map(links().map((link) => [link.key, lineOf(link, props.flow.card)])));
   const paths = computed(
     () =>
@@ -135,13 +149,7 @@ export function Graph(props: GraphProps): JSX.Element {
 
   // The room it takes
 
-  const bounds = computed((): Box => {
-    const { parts, card } = props.flow;
-    const [left, top] = [Math.min(...parts.map((part) => part.x)), Math.min(...parts.map((part) => part.y))];
-    const right = Math.max(...parts.map((part) => part.x)) + card[0];
-    const bottom = Math.max(...parts.map((part) => part.y)) + card[1];
-    return { x: left, y: top, width: right - left, height: bottom - top };
-  });
+  const bounds = computed((): Box => boundsOf(props.flow));
   const boxOf = (part: Part): Box => ({ x: part.x, y: part.y, width: props.flow.card[0], height: props.flow.card[1] });
   /** Where the caret is in the script. */
   const here = (): Part | undefined => {
@@ -181,35 +189,18 @@ export function Graph(props: GraphProps): JSX.Element {
 
   const cards = new Map<string, ViewRef>();
   const open = (file: string, line: number) => studio.go(file, { line, column: 0 });
-  /** The nearest part in a direction. */
-  const beside = (from: Part, dx: number, dy: number): Part | undefined => {
-    const far = (part: Part) => {
-      const [x, y] = [part.x - from.x, part.y - from.y];
-      const along = x * dx + y * dy;
-      const aside = Math.abs(x * dy) + Math.abs(y * dx);
-      return along > 0 ? along + aside * 2 : Infinity;
-    };
-    const nearest = props.flow.parts.filter((part) => far(part) < Infinity).sort((a, b) => far(a) - far(b));
-    return nearest[0];
-  };
   const place = (part: Part, x: number, y: number) => {
     put = part.id;
     studio.arrange({ ...props.flow.moved, [part.id]: [Math.round(x), Math.round(y)] });
   };
   const keys = (part: Part, event: KeyEvent) => {
-    const ways: { [key: string]: [number, number] } = {
-      ArrowLeft: [-1, 0],
-      ArrowRight: [1, 0],
-      ArrowUp: [0, -1],
-      ArrowDown: [0, 1],
-    };
-    const way = ways[event.key];
+    const way = ARROWS[event.key];
     if (way === undefined) return;
     if (event.modifiers.alt) {
       place(part, part.x + way[0] * NUDGE, part.y + way[1] * NUDGE);
       return;
     }
-    const next = beside(part, ...way);
+    const next = nearest(props.flow.parts, part, ...way);
     if (next) cards.get(next.id)?.focus();
   };
 
@@ -278,13 +269,7 @@ export function Graph(props: GraphProps): JSX.Element {
         camera.view = { width: bounds.size.width, height: bounds.size.height };
         if (!looked) look();
       }}
-      onWheel={({ delta, deltaMode, modifiers, position }) => {
-        const steps = deltaMode === "lines";
-        const [dx, dy] = steps ? [delta.x * WHEEL_LINE, delta.y * WHEEL_LINE] : [delta.x, delta.y];
-        if (modifiers.control || modifiers.platform) camera.zoomBy(Math.exp(-dy / (steps ? 480 : 120)), position, steps);
-        else if (modifiers.shift && dx === 0) camera.scroll(dy, 0, steps);
-        else camera.scroll(dx, dy, steps);
-      }}
+      onWheel={(event) => camera.wheel(event)}
       onPinch={({ delta, position }) => camera.zoomBy(1 + delta, position, false)}
     >
       <Canvas

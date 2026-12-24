@@ -41,7 +41,7 @@ pub struct Translation {
     #[serde(default)]
     pub names: Words,
     /// Titles: of the game, its scenes, their labels, the endings, the music,
-    /// the groups of the gallery and the entries of the glossary.
+    /// the groups of the gallery, its replays and the entries of the glossary.
     #[serde(default)]
     pub titles: Words,
     /// The labels of the HUD.
@@ -329,6 +329,10 @@ impl<'a> Texts<'a> {
         texts
             .titles
             .extend(groups.filter_map(|group| group.title.as_deref()));
+        let replays = manifest.replays.iter();
+        texts
+            .titles
+            .extend(replays.map(|replay| replay.title.as_str()));
         let music = manifest.music.values();
         texts
             .titles

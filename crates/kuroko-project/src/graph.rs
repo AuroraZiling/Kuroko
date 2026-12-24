@@ -248,6 +248,39 @@ impl StoryGraph {
         self.nodes.iter().find(|node| node.id == *id)
     }
 
+    /// The labels on every way from `first` to `last`, those two included, as
+    /// long as the story does not go past `last`. The labels they call are not
+    /// among them. Nothing when no way leads there.
+    pub fn between(&self, first: &NodeId, last: &NodeId) -> BTreeSet<NodeId> {
+        let follow = |start: &NodeId, stop: Option<&NodeId>, back: bool| {
+            let mut reached = BTreeSet::new();
+            let mut pending = vec![start.clone()];
+            while let Some(node) = pending.pop() {
+                let ends = Some(&node) == stop;
+                if !reached.insert(node.clone()) || ends {
+                    continue;
+                }
+                let edges = self.edges.iter();
+                let edges = edges.filter(|edge| edge.kind != EdgeKind::Call && !edge.dangling);
+                let next = edges.filter_map(|edge| {
+                    let (from, to) = match back {
+                        true => (&edge.to, &edge.from),
+                        false => (&edge.from, &edge.to),
+                    };
+                    (*from == node).then(|| to.clone())
+                });
+                pending.extend(next);
+            }
+            reached
+        };
+        let there = follow(first, Some(last), false);
+        if !there.contains(last) {
+            return BTreeSet::new();
+        }
+        let back = follow(last, Some(first), true);
+        there.intersection(&back).cloned().collect()
+    }
+
     /// Every ending id with its first title, by id.
     pub fn endings(&self) -> BTreeMap<&str, Option<&str>> {
         let mut endings = BTreeMap::new();

@@ -455,6 +455,56 @@ fn the_gallery_and_the_music_room_speak_of_what_there_is() {
 }
 
 #[test]
+fn the_map_and_the_replays_speak_of_labels_there_are() {
+    let game = |extra: &str| {
+        let manifest = crate::MANIFEST.replace(
+            "\"persistent_variables\"",
+            &format!("{extra},\n  \"persistent_variables\""),
+        );
+        let body = "## start\nOne.\n@call #aside\n\n## kiss\nTwo.\n\n## after\nThree.\n@ending done\n\n\
+                    ## aside\nFour.\n@return\n";
+        source(body).with("kuroko.json", manifest)
+    };
+    let whole = r#""flowchart": { "show": "full", "hidden": ["main#aside"] },
+  "replays": [{ "title": "A kiss", "scene": "main", "first": "kiss" },
+    { "title": "All", "scene": "main", "first": "start", "last": "after", "variables": { "mood": 2 } }]"#;
+    assert_eq!(findings(&game(whole)), [""; 0]);
+    let replay = |rest: &str| {
+        format!(r#""replays": [{{ "title": "A kiss", "scene": "main", "first": "kiss"{rest} }}]"#)
+    };
+    for (extra, expected) in [
+        (
+            r#""flowchart": { "show": "full", "hidden": ["main#asid"] }"#.to_owned(),
+            "there is no label `main#asid` to leave out of the map",
+        ),
+        (
+            replay(r#", "last": "kis""#),
+            "the replay `A kiss` needs a label `main#kis`",
+        ),
+        (
+            replay(r#", "last": "start""#),
+            "no way leads from `main#kiss` to `main#start`",
+        ),
+        // One comes back from there, and the story does not go on.
+        (
+            replay(r#", "last": "aside""#),
+            "no way leads from `main#kiss` to `main#aside`",
+        ),
+        (
+            replay(r#", "variables": { "moody": 1 }"#),
+            "the story has no variable `moody`",
+        ),
+        (
+            replay(r#", "variables": { "mood": "bad" }"#),
+            "`mood` is declared float, but this is string",
+        ),
+    ] {
+        let found = findings(&game(&extra));
+        assert!(found.len() == 1 && found[0].contains(expected), "{found:?}");
+    }
+}
+
+#[test]
 fn a_report_has_the_files_a_game_uses() {
     let manifest = crate::MANIFEST.replace(
         "\"persistent_variables\"",

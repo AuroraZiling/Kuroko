@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     assets::AssetKind,
     data::DataFile,
+    revisit::{Flowchart, Replay},
     shipping::{ExportSettings, UpdateSettings},
 };
 
@@ -65,6 +66,12 @@ pub struct Manifest {
     /// What the music room says about the music, by the keys scripts use.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub music: BTreeMap<String, MusicInfo>,
+    /// The map of the story in the menu.
+    #[serde(default, skip_serializing_if = "Flowchart::is_default")]
+    pub flowchart: Flowchart,
+    /// The scenes the gallery plays again.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub replays: Vec<Replay>,
     /// What an export makes of the game's files.
     #[serde(default, skip_serializing_if = "ExportSettings::is_empty")]
     pub export: ExportSettings,
@@ -303,6 +310,24 @@ impl Manifest {
                 if !grouped.insert(key) {
                     let message = format!("the picture `{key}` is in the gallery twice");
                     report(Code::Syntax, key, message);
+                }
+            }
+        }
+        for replay in &mut self.replays {
+            for (name, value) in &mut replay.variables {
+                let Some(declared) = self.variables.get(name) else {
+                    let message = format!("the story has no variable `{name}`");
+                    report(Code::Variable, name, message);
+                    continue;
+                };
+                let (declared, found) = (declared.value_type, value.value_type());
+                match value.clone().coerce(declared) {
+                    Some(fitting) => *value = fitting,
+                    None => {
+                        let message =
+                            format!("`{name}` is declared {declared}, but this is {found}");
+                        report(Code::Variable, name, message);
+                    }
                 }
             }
         }

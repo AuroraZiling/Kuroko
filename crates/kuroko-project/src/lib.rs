@@ -28,6 +28,7 @@ mod locals;
 mod lore;
 mod manifest;
 mod project;
+mod revisit;
 mod shipping;
 mod source;
 mod theme;
@@ -53,6 +54,7 @@ pub use crate::{
     project::{
         EFFECT_UNIFORMS, LoadError, LoadedProject, MANIFEST_FILE, Project, Scene, THEME_FILE,
     },
+    revisit::{Flowchart, FlowchartView, Replay},
     shipping::{ExportSettings, UpdateSettings},
     source::{MemorySource, ProjectSource, SourceError},
     theme::{

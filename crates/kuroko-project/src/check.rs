@@ -70,6 +70,7 @@ pub fn check(loaded: &LoadedProject) -> CheckReport {
         files: BTreeMap::new(),
     };
     checker.entry(&graph);
+    checker.revisits(&graph);
     checker.hud();
     checker.look();
     checker.cards();
@@ -216,6 +217,50 @@ impl Checker<'_> {
             Some(_) => return,
         };
         self.diagnostics.push(diagnostic);
+    }
+
+    /// What `kuroko.json` says of the map and the replays, against the labels
+    /// there are.
+    fn revisits(&mut self, graph: &StoryGraph) {
+        let file = &self.project.data.manifest;
+        let manifest = &self.project.manifest;
+        let mut report = |code, key: &str, message, help: Option<String>| {
+            let mut found = file.at_key(code, key, message);
+            found.help = help;
+            self.diagnostics.push(found);
+        };
+        let all: Vec<String> = graph.nodes.iter().map(|node| node.id.to_string()).collect();
+        for hidden in &manifest.flowchart.hidden {
+            if !all.contains(hidden) {
+                let meant = did_you_mean(hidden, all.iter().map(String::as_str));
+                let message = format!("there is no label `{hidden}` to leave out of the map");
+                let help = meant.map(|known| format!("did you mean `{known}`?"));
+                report(Code::JumpTarget, hidden, message, help);
+            }
+        }
+        for replay in &manifest.replays {
+            let (first, last) = (replay.start(), replay.end());
+            let mut labels = [&first, &last].into_iter();
+            let missing = labels.find(|label| graph.node(label).is_none());
+            if let Some(missing) = missing {
+                let labels = all.iter().map(String::as_str);
+                let meant = did_you_mean(&missing.to_string(), labels);
+                let title = &replay.title;
+                let message = format!("the replay `{title}` needs a label `{missing}`");
+                let help = meant.map(|known| format!("did you mean `{known}`?"));
+                report(Code::JumpTarget, title, message, help);
+                continue;
+            }
+            let message = if graph.between(&first, &last).is_empty() {
+                format!("no way leads from `{first}` to `{last}`")
+            } else if graph.node(&last).is_some_and(|node| node.beats == 0) {
+                format!("there is nothing to read in `{last}`, where it would open")
+            } else {
+                continue;
+            };
+            let message = format!("the replay `{}` does not work: {message}", replay.title);
+            report(Code::JumpTarget, &replay.title, message, None);
+        }
     }
 
     fn hud(&mut self) {

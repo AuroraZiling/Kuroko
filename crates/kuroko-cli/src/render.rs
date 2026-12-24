@@ -5,7 +5,7 @@ use std::{fs, path::Path, sync::Arc};
 use anyhow::{Context as _, anyhow};
 use image::ImageFormat;
 use kuroko_project::Project;
-use kuroko_stage_gpu::Offscreen;
+use kuroko_stage_gpu::{Offscreen, StageExtras};
 use kuroko_tools::{Game, live::Place};
 use kuroko_vm::{PersistentStore, Story, Vm};
 use serde::Serialize;
@@ -60,7 +60,8 @@ pub(crate) fn run(
     vm.finish_beat();
     let snapshot = vm.snapshot();
     let width = width.unwrap_or(snapshot.width);
-    let picture = Offscreen::open()?.still(snapshot, dir, project.effect_programs(), width)?;
+    let extras = StageExtras::of(project);
+    let picture = Offscreen::open()?.still(snapshot, dir, extras, width)?;
     if let Some(folder) = out.parent() {
         fs::create_dir_all(folder)
             .with_context(|| format!("cannot make the folder `{}`", folder.display()))?;

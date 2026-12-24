@@ -7,7 +7,7 @@ use std::{
 };
 
 use anyhow::{Context as _, anyhow, bail};
-use kuroko_project::{AssetKind, Dress, Project};
+use kuroko_project::{AssetKind, Dress, ExpressionSource, Project};
 use serde_json::Value;
 
 use crate::{cache, change, files};
@@ -116,15 +116,17 @@ pub fn register(
             ),
         };
     }
-    let paths = character
-        .expressions
-        .get(expression)
-        .map(|known| known.paths());
-    if paths
-        .unwrap_or_default()
-        .iter()
-        .any(|path| path.contains('{'))
-    {
+    let known = character.expressions.get(expression);
+    if let Some(ExpressionSource::Card | ExpressionSource::Layers { .. }) = known {
+        let layers = character.stack(expression, Dress::default());
+        let layers: Vec<_> = layers.iter().map(|(file, _)| file.as_str()).collect();
+        bail!(
+            "`{key}` has several layers: name the file, one of {}",
+            layers.join(", ")
+        );
+    }
+    let paths = known.map(ExpressionSource::paths).unwrap_or_default();
+    if paths.iter().any(|path| path.contains('{')) {
         let dresses = character.dresses();
         let sprites: Vec<_> = dresses
             .filter_map(|dress| project.sprite(id, expression, dress))
@@ -171,7 +173,7 @@ pub fn expression(
     let known = character.expressions.get(expression);
     // Layers are replaced by the one picture.
     let known = known.map(|known| known.paths()).unwrap_or_default();
-    let known = (known.len() == 1).then(|| known[0].as_str());
+    let known = (known.len() == 1).then(|| known[0]);
 
     let (first, dress) = (
         character.dressed(Dress::default()),

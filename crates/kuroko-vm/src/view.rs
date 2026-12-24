@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use kuroko_project::{CallKind, FaceCut};
+use kuroko_project::{CallKind, FaceCut, Offset};
 use kuroko_script::{Value, ast::DialogueMode};
 use serde::{Deserialize, Serialize};
 
@@ -136,6 +136,10 @@ pub struct FaceView {
     pub expression: String,
     /// The images, from bottom to top; none means a placeholder.
     pub layers: Vec<String>,
+    /// Where the left and the top of each are on the lowest one, in pixels of
+    /// that; `None` for one that lies over the whole. Empty when all do.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub offsets: Vec<Offset>,
     /// The part of them that is the face; all of it without one.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cut: Option<FaceCut>,

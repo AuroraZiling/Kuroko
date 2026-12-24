@@ -4,7 +4,7 @@ use kuroko_script::{Code, Diagnostic, name_fits};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    character::{Dress, ExpressionSource, FaceCut, FaceSource, RATE},
+    character::{Dress, ExpressionSource, FaceCut, FaceSource, Offset, RATE},
     data::DataFile,
     project::Project,
 };
@@ -150,6 +150,9 @@ pub struct Sprite {
     /// The images that exist, from bottom to top. Empty means the sprite is
     /// drawn as a placeholder.
     pub layers: Vec<String>,
+    /// Where each layer lies on the lowest one; nothing where all of them lie
+    /// over the whole of it.
+    pub offsets: Vec<Offset>,
     /// The declared images that do not exist.
     pub missing: Vec<String>,
     /// What the placeholder should show.
@@ -234,6 +237,9 @@ pub(crate) const RATE_IS: &str = "`rate` is between 0.1 and 60 frames a second";
 pub struct Face {
     /// The images that exist, from bottom to top. Empty means a placeholder.
     pub layers: Vec<String>,
+    /// Where each layer lies on the lowest one; nothing where all of them lie
+    /// over the whole of it.
+    pub offsets: Vec<Offset>,
     /// The part of them that is shown; all of it without one.
     pub cut: Option<FaceCut>,
     /// The declared images that do not exist.
@@ -366,15 +372,17 @@ impl Project {
             let paths = paths.map(|path| card.expression_picture(path, expression, dress));
             paths.filter(|path| self.files.contains(path)).collect()
         };
-        let declared = source.paths().iter().map(|path| card.picture(path, dress));
-        let declared: Vec<_> = declared.collect();
-        let (mut layers, missing): (Vec<_>, Vec<_>) = declared
-            .iter()
-            .cloned()
-            .partition(|path| self.files.contains(path));
+        let mut declared = card.stack(expression, dress);
+        let base = declared.first().map(|(path, _)| path.clone());
+        let missing = declared.extract_if(.., |(path, _)| !self.files.contains(path));
+        let missing: Vec<_> = missing.map(|(path, _)| path).collect();
         // Without its base, a stack is a floating face: the placeholder reads better.
-        if declared.first().is_some_and(|base| missing.contains(base)) {
-            layers.clear();
+        if base.is_some_and(|base| missing.contains(&base)) {
+            declared.clear();
+        }
+        let (layers, mut offsets): (Vec<_>, Vec<_>) = declared.into_iter().unzip();
+        if offsets.iter().all(Option::is_none) {
+            offsets.clear();
         }
         let (mouth, blink) = match layers.is_empty() {
             true => (Vec::new(), Vec::new()),
@@ -382,6 +390,7 @@ impl Project {
         };
         Some(Sprite {
             layers,
+            offsets,
             missing,
             mouth,
             blink,
@@ -398,6 +407,7 @@ impl Project {
                 let sprite = self.sprite(id, expression, dress).unwrap_or_default();
                 Face {
                     layers: sprite.layers,
+                    offsets: sprite.offsets,
                     cut: Some(*cut),
                     missing: Vec::new(),
                 }
@@ -411,6 +421,7 @@ impl Project {
                 };
                 Face {
                     layers,
+                    offsets: Vec::new(),
                     cut: None,
                     missing,
                 }

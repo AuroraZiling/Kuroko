@@ -705,6 +705,7 @@ impl<'a> Reducer<'a> {
             character: id.to_owned(),
             expression: expression.into_owned(),
             layers: face.layers,
+            offsets: face.offsets,
             cut: face.cut,
         })
     }

@@ -63,6 +63,13 @@ pub struct Character {
     /// picture has `{pose}`, the name stands there.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub poses: Vec<String>,
+    /// The pictures that lie over each other where an expression has none of its
+    /// own, from the bottom up.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub layers: Vec<Layer>,
+    /// The PSD file the layers came from, for it to be read again.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub psd: Option<PsdSource>,
     /// The expressions, by key.
     #[serde(default)]
     pub expressions: BTreeMap<String, ExpressionSource>,
@@ -124,16 +131,157 @@ fn bottom_center() -> (f64, f64) {
     (0.5, 1.0)
 }
 
+/// Where a character's pictures were drawn.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PsdSource {
+    /// The file, from the project's folder.
+    pub file: String,
+    /// What layers of the file are called in the game, where that is not their
+    /// name there.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub names: BTreeMap<String, String>,
+}
+
+/// One of the pictures that lie over each other.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(from = "LayerCard", into = "LayerCard")]
+pub struct Layer {
+    /// Its project-relative path. `{expression}`, `{outfit}` and `{pose}` stand
+    /// for those where it has a picture for each.
+    pub image: String,
+    /// Where its left and its top are on the lowest one, in pixels of that.
+    /// Without it, it lies over all of it.
+    pub offset: Offset,
+    /// When it is there.
+    pub when: When,
+}
+
+/// How far from the left and the top of the lowest layer another one is.
+pub type Offset = Option<(i32, i32)>;
+
+/// A layer as people write it: a path alone where that is all.
+#[derive(Clone, Serialize, Deserialize)]
+#[serde(untagged, deny_unknown_fields)]
+enum LayerCard {
+    Image(String),
+    Placed {
+        image: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        offset: Offset,
+        #[serde(default, skip_serializing_if = "When::is_always")]
+        when: When,
+    },
+}
+
+impl From<LayerCard> for Layer {
+    fn from(card: LayerCard) -> Self {
+        match card {
+            LayerCard::Image(image) => Self {
+                image,
+                ..Self::default()
+            },
+            LayerCard::Placed {
+                image,
+                offset,
+                when,
+            } => Self {
+                image,
+                offset,
+                when,
+            },
+        }
+    }
+}
+
+impl From<Layer> for LayerCard {
+    fn from(layer: Layer) -> Self {
+        let Layer {
+            image,
+            offset,
+            when,
+        } = layer;
+        match offset.is_none() && when.is_always() {
+            true => Self::Image(image),
+            false => Self::Placed {
+                image,
+                offset,
+                when,
+            },
+        }
+    }
+}
+
+/// How a character has to look for a layer to be there: one of the names in
+/// each list that has any.
+#[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct When {
+    /// The expressions with it.
+    #[serde(with = "names", skip_serializing_if = "Vec::is_empty")]
+    pub expression: Vec<String>,
+    /// The outfits with it.
+    #[serde(with = "names", skip_serializing_if = "Vec::is_empty")]
+    pub outfit: Vec<String>,
+    /// The poses with it.
+    #[serde(with = "names", skip_serializing_if = "Vec::is_empty")]
+    pub pose: Vec<String>,
+}
+
+impl When {
+    /// Whether it does not depend on anything.
+    pub fn is_always(&self) -> bool {
+        self.expression.is_empty() && self.outfit.is_empty() && self.pose.is_empty()
+    }
+
+    fn fits(&self, expression: &str, dress: Dress<'_>) -> bool {
+        let one_of = |names: &[String], name: Option<&str>| {
+            names.is_empty() || name.is_some_and(|name| names.iter().any(|known| known == name))
+        };
+        one_of(&self.expression, Some(expression))
+            && one_of(&self.outfit, dress.outfit)
+            && one_of(&self.pose, dress.pose)
+    }
+}
+
+/// One name, or a list of them.
+mod names {
+    use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+    #[derive(Deserialize)]
+    #[serde(untagged)]
+    enum Names {
+        One(String),
+        Many(Vec<String>),
+    }
+
+    pub(super) fn serialize<S: Serializer>(names: &[String], to: S) -> Result<S::Ok, S::Error> {
+        match names {
+            [one] => one.serialize(to),
+            names => names.serialize(to),
+        }
+    }
+
+    pub(super) fn deserialize<'a, D: Deserializer<'a>>(from: D) -> Result<Vec<String>, D::Error> {
+        Ok(match Names::deserialize(from)? {
+            Names::One(name) => vec![name],
+            Names::Many(names) => names,
+        })
+    }
+}
+
 /// What an expression is drawn with.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged, deny_unknown_fields)]
 pub enum ExpressionSource {
+    /// Nothing of its own: the `layers` of the card.
+    Card,
     /// One image.
     Image(String),
     /// Images stacked from bottom to top.
     Layers {
-        /// Project-relative paths.
-        layers: Vec<String>,
+        /// The images.
+        layers: Vec<Layer>,
     },
     /// Images that follow one another.
     Frames {
@@ -156,12 +304,14 @@ pub enum ExpressionSource {
 impl ExpressionSource {
     /// The paths as the card has them: from bottom to top, or one after the
     /// other.
-    pub fn paths(&self) -> &[String] {
+    pub fn paths(&self) -> Vec<&str> {
         match self {
-            ExpressionSource::Image(path) => std::slice::from_ref(path),
-            ExpressionSource::Layers { layers } => layers,
-            ExpressionSource::Frames { frames, .. } => frames,
-            ExpressionSource::Placeholder { .. } => &[],
+            ExpressionSource::Image(path) => vec![path],
+            ExpressionSource::Layers { layers } => {
+                layers.iter().map(|layer| layer.image.as_str()).collect()
+            }
+            ExpressionSource::Frames { frames, .. } => frames.iter().map(String::as_str).collect(),
+            ExpressionSource::Placeholder { .. } | ExpressionSource::Card => Vec::new(),
         }
     }
 }
@@ -219,6 +369,29 @@ impl Character {
         dress: Dress<'_>,
     ) -> String {
         self.picture(path, dress).replace(EXPRESSION, expression)
+    }
+
+    /// The files `expression` is stacked from in this dress, from the bottom up,
+    /// and where each lies. Nothing for one that is no stack.
+    pub fn stack(&self, expression: &str, dress: Dress<'_>) -> Vec<(String, Offset)> {
+        let layers = match self.expressions.get(expression) {
+            Some(ExpressionSource::Image(image)) => {
+                return vec![(self.expression_picture(image, expression, dress), None)];
+            }
+            Some(ExpressionSource::Layers { layers }) => layers,
+            Some(ExpressionSource::Card) => &self.layers,
+            _ => return Vec::new(),
+        };
+        let dress = self.dressed(dress);
+        let there = layers
+            .iter()
+            .filter(|layer| layer.when.fits(expression, dress));
+        there
+            .map(|layer| {
+                let file = self.expression_picture(&layer.image, expression, dress);
+                (file, layer.offset)
+            })
+            .collect()
     }
 
     /// Where a bubble with what they say points to on their sprite.
@@ -324,14 +497,27 @@ impl Character {
             if !is_id(key) {
                 report(key, format!("`{key}` is not a valid expression key"));
             }
-            for path in expression.paths() {
-                if let Some(problem) = self.wrong_path(path) {
-                    report(path, problem.to_owned());
+            match expression {
+                ExpressionSource::Layers { layers } => {
+                    for (at, problem) in self.wrong_layers(layers) {
+                        report(at, problem);
+                    }
+                }
+                _ => {
+                    for path in expression.paths() {
+                        if let Some(problem) = self.wrong_path(path) {
+                            report(path, problem.to_owned());
+                        }
+                    }
                 }
             }
             match expression {
                 ExpressionSource::Layers { layers } if layers.is_empty() => {
                     report(key, format!("`{key}` has no layers"));
+                }
+                ExpressionSource::Card if self.layers.is_empty() => {
+                    let message = format!("`{key}` has no picture, and the card no `layers`");
+                    report(key, message);
                 }
                 ExpressionSource::Frames { frames, .. } if frames.is_empty() => {
                     report(key, format!("`{key}` has no frames"));
@@ -341,6 +527,9 @@ impl Character {
                 }
                 _ => {}
             }
+        }
+        for (at, problem) in self.wrong_layers(&self.layers) {
+            report(at, problem);
         }
         for (what, paths) in [("mouth", &self.mouth), ("blink", &self.blink)] {
             if paths.len() > STEPS {
@@ -383,6 +572,41 @@ impl Character {
             }
         }
         steps
+    }
+
+    /// What is wrong with `layers`, each with what to look for in the card.
+    fn wrong_layers<'a>(&self, layers: &'a [Layer]) -> Vec<(&'a str, String)> {
+        let mut wrong = Vec::new();
+        for (i, layer) in layers.iter().enumerate() {
+            let at = layer.image.as_str();
+            if let Some(problem) = self.wrong_path(&at.replace(EXPRESSION, "")) {
+                wrong.push((at, problem.replace("`{pose}`", "`{pose}`, `{expression}`")));
+            }
+            if i == 0 && layer.offset.is_some() {
+                let problem = "the others lie on the lowest layer: it has no `offset` itself";
+                wrong.push((at, problem.to_owned()));
+            }
+            let When {
+                expression,
+                outfit,
+                pose,
+            } = &layer.when;
+            let known = |name: &String| self.expressions.contains_key(name);
+            let unknown = expression.iter().filter(|name| !known(name));
+            let unknown = unknown.map(|name| ("expression", name));
+            let outfits = outfit.iter().filter(|name| !self.outfits.contains(name));
+            let poses = pose.iter().filter(|name| !self.poses.contains(name));
+            let unknown = unknown
+                .chain(outfits.map(|name| ("outfit", name)))
+                .chain(poses.map(|name| ("pose", name)));
+            wrong.extend(unknown.map(|(what, name)| {
+                (
+                    at,
+                    format!("the card has no {what} `{name}` for this layer"),
+                )
+            }));
+        }
+        wrong
     }
 
     /// What is wrong with what stands for something else in the path of a

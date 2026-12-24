@@ -314,7 +314,8 @@ fn outline(scene: &Scene) -> Value {
 fn drawn(source: &ExpressionSource) -> Value {
     match source {
         ExpressionSource::Image(file) => json!({ "files": [file] }),
-        ExpressionSource::Layers { layers } => json!({ "files": layers }),
+        ExpressionSource::Layers { layers } => json!({ "layers": layers }),
+        ExpressionSource::Card => json!({ "layers": "those of the card" }),
         ExpressionSource::Frames { frames, rate, once } => {
             json!({ "frames": frames, "rate": rate, "once": once })
         }

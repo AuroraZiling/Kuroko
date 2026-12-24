@@ -102,6 +102,59 @@ fn sprites_resolve_to_what_can_be_drawn() {
 }
 
 #[test]
+fn a_look_is_stacked_from_the_layers_of_the_card() {
+    let card = "id: rin\nname: Rin\noutfits: [casual, uniform]\nlayers:\n  \
+                - assets/chars/body.png\n  \
+                - image: assets/chars/{outfit}.png\n    offset: [12, 40]\n  \
+                - image: assets/chars/face/{expression}.png\n    offset: [30, 8]\n  \
+                - image: assets/chars/tie.png\n    when:\n      outfit: uniform\n      \
+                expression: [smile, sad]\n\
+                expressions:\n  normal:\n  smile:\n";
+    let mut source = source(SCENE).with("characters/rin.yaml", card);
+    for file in [
+        "body",
+        "casual",
+        "uniform",
+        "face/normal",
+        "face/smile",
+        "tie",
+    ] {
+        source = source.with_asset(format!("assets/chars/{file}.png"));
+    }
+    let project = load(&source).project;
+    let look = |expression, outfit| {
+        let dress = Dress {
+            outfit: Some(outfit),
+            pose: None,
+        };
+        let sprite = project.sprite("rin", expression, dress).unwrap();
+        assert_eq!(sprite.missing, Vec::<String>::new());
+        let named = |file: &String| {
+            let name = file.trim_start_matches("assets/chars/");
+            name.trim_end_matches(".png").to_owned()
+        };
+        let layers = sprite.layers.iter().map(named).collect::<Vec<_>>();
+        (layers.join(" "), sprite.offsets)
+    };
+    let (body, clothes, face) = (None, Some((12, 40)), Some((30, 8)));
+    assert_eq!(
+        look("normal", "casual"),
+        (
+            "body casual face/normal".to_owned(),
+            vec![body, clothes, face]
+        )
+    );
+    assert_eq!(
+        look("smile", "uniform"),
+        (
+            "body uniform face/smile tie".to_owned(),
+            vec![body, clothes, face, None]
+        )
+    );
+    assert_eq!(look("smile", "casual").0, "body casual face/smile");
+}
+
+#[test]
 fn frames_a_mouth_and_a_blink_are_pictures_too() {
     let card = format!(
         "{RIN}  wave:\n    frames: [\"assets/chars/wave_1.png\", \"assets/chars/wave_2.png\"]\n    \

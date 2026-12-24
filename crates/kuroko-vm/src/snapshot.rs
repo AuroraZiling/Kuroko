@@ -1,7 +1,7 @@
 //! The stage as a renderer sees it.
 
 use kuroko_project::{
-    AssetKind, Character, Dress, Facing, FitMode, Frames, Keyframes, Project, Tint,
+    AssetKind, Character, Dress, Facing, FitMode, Frames, Keyframes, Offset, Project, Tint,
 };
 use kuroko_script::ast::{Placement, Slot};
 use serde::{Deserialize, Serialize};
@@ -120,6 +120,10 @@ pub struct CharacterSnapshot {
     pub pose: Option<String>,
     /// The images, from bottom to top; none means a placeholder.
     pub layers: Vec<String>,
+    /// Where the left and the top of each are on the lowest one, in pixels of
+    /// that; `None` for one that lies over the whole. Empty when all do.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub offsets: Vec<Offset>,
     /// What the placeholder should show.
     pub placeholder: Option<String>,
     /// Which way the sprite looks as drawn.
@@ -376,6 +380,7 @@ fn sprites(
             outfit: told(dress.outfit, |card| &card.outfits),
             pose: told(dress.pose, |card| &card.poses),
             layers: sprite.layers,
+            offsets: sprite.offsets,
             placeholder: sprite.description,
             facing: card.map(|card| card.facing).unwrap_or_default(),
             x,
@@ -427,6 +432,7 @@ fn thing(project: &Project, prop: &PropState, z: usize) -> CharacterSnapshot {
         outfit: None,
         pose: None,
         layers: path.map(str::to_owned).into_iter().collect(),
+        offsets: Vec::new(),
         placeholder: prop.description.clone(),
         facing: Facing::default(),
         x,

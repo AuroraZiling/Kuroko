@@ -41,7 +41,10 @@ pub use crate::{
     assets::{AssetKind, AssetUse, Face, Frames, Sprite, UnresolvedAsset},
     beats::{AnchorMatch, BeatAnchor, BeatInfo, BeatKind, LabelBeats, MatchLevel},
     bundle::{BUNDLE_FORMAT, ProjectBundle},
-    character::{Cast, Character, Dress, ExpressionSource, FaceCut, FaceSource, Facing},
+    character::{
+        Cast, Character, Dress, ExpressionSource, FaceCut, FaceSource, Facing, Layer, Offset,
+        PsdSource, When,
+    },
     check::{CheckReport, check},
     directives::DIRECTIVES_FILE,
     extensions::{ArgSpec, CallKind, CallSpec, Extensions, ReturnSpec, UI_PARTS, UiPart},

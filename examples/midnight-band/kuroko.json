@@ -1,0 +1,42 @@
+{
+  "schema_version": 1,
+  "id": "app.kuroko.midnight-band",
+  "title": "The Midnight Band",
+  "version": "1.0.0",
+  "icon": "assets/ui/icon.png",
+  "entry_scene": "night1",
+  "variables": {
+    "trust.sena": { "type": "int", "default": 0 },
+    "trust.iwao": { "type": "int", "default": 0 },
+    "trust.vesper": { "type": "int", "default": 0 },
+    "pages": { "type": "int", "default": 0 },
+    "heard": { "type": "string", "default": "" },
+    "style": { "type": "string", "default": "plain" },
+    "route": { "type": "string", "default": "" },
+    "talk": { "type": "string", "default": "" },
+    "saw_letter": { "type": "bool", "default": false },
+    "knows_why": { "type": "bool", "default": false },
+    "suspects": { "type": "bool", "default": false },
+    "told_sena": { "type": "bool", "default": false }
+  },
+  "persistent_variables": {
+    "broadcasts": { "type": "int", "default": 0 },
+    "knows_halcyon": { "type": "bool", "default": false }
+  },
+  "locales": { "default": "en", "supported": ["en", "zh-CN"] },
+  "gallery": {
+    "groups": [
+      { "title": "In the fog", "cgs": ["fog", "fog_light"] },
+      { "title": "The evening star", "cgs": ["vesper", "vesper_smile"] }
+    ]
+  },
+  "music": {
+    "title": { "title": "The Midnight Band", "order": 1 },
+    "night": { "title": "Four Nights Left", "order": 2 },
+    "radio": { "title": "An Orchestra Far Away", "order": 3 },
+    "numbers": { "title": "Past the End of the Dial", "order": 4 },
+    "storm": { "title": "The North Stay", "order": 5 },
+    "morning": { "title": "Eleven Harbors", "order": 6 }
+  },
+  "export": { "webp": true }
+}

@@ -1,0 +1,1720 @@
+{
+  "schema_version": 1,
+  "language": "zh-CN",
+  "names": {
+    "A voice": "一个声音",
+    "Iwao": "岩雄",
+    "Sena": "濑名",
+    "Vesper": "晚星"
+  },
+  "titles": {
+    "A Hundred and Four Bars": "一百零四级",
+    "A Small Station": "小小的电台",
+    "After Two": "两点以后",
+    "All the Numbers": "所有的数字",
+    "An Envelope": "一个信封",
+    "An Orchestra Far Away": "远方的乐队",
+    "Dead Air": "无声",
+    "Eleven Harbors": "十一个港口",
+    "Four Miles, Maybe Five": "四海里，也许五海里",
+    "Four Nights Left": "还剩四夜",
+    "Good Night": "晚安",
+    "Harbor Lights": "港口的灯",
+    "How It Is Done": "三条规矩",
+    "In the fog": "雾中",
+    "Louder, Quieter": "变响，变轻",
+    "More Than Weather": "不只是天气",
+    "On the Air": "开播",
+    "On the Mast": "塔上",
+    "One Night Left": "还剩一夜",
+    "One Still Out": "还有一条在外面",
+    "Past the End of the Dial": "越过刻度的尽头",
+    "Rain": "雨",
+    "The Archive": "档案室",
+    "The Evening Star": "晚星",
+    "The First Night": "第一夜",
+    "The First Set": "第一台机器",
+    "The Halcyon": "翠鸟号",
+    "The Last Night": "最后一夜",
+    "The Loose Cable": "松了的缆绳",
+    "The Midnight Band": "午夜波段",
+    "The Ninth of November": "十一月九日",
+    "The North Stay": "北边的拉索",
+    "The Same Hand": "同一种笔迹",
+    "The Second Night": "第二夜",
+    "The Third Night": "第三夜",
+    "The Thirty-First": "第三十一条",
+    "The Train Inland": "开往内陆的列车",
+    "The evening star": "晚星",
+    "Why He Calls": "他为什么呼叫"
+  },
+  "hud": {},
+  "hints": {
+    "She has not asked you to come up": "她还没有邀你上去",
+    "There is nothing past the end of the dial, as far as you know": "据你所知，刻度的尽头什么也没有"
+  },
+  "beats": {
+    "iwao_001": {
+      "source": "On the last night the wind comes at ten, two hours before anybody said it would.",
+      "text": "最后一夜，风在十点就到了，比谁说的都早两个小时。"
+    },
+    "iwao_002": {
+      "speaker": "Sena",
+      "source": "They're all in but one.",
+      "text": "都进港了，只差一条。",
+      "voice": ""
+    },
+    "iwao_003": {
+      "source": "You do not have to ask which. {w=0.3}You pull the bad chair up to the green receiver, and it leans toward it.",
+      "text": "你不用问是哪一条。{w=0.3}你把那把烂椅子拉到绿色接收机跟前，它便朝它歪了过去。"
+    },
+    "iwao_004": {
+      "source": "\"This is Cape Merrow. Wind south, eight, nine in the gusts. Visibility none, in fog. {w=0.4}Halcyon, if you hear this, call us.\"",
+      "text": "“这里是梅罗角。南风八级，阵风九级。有雾，能见度为零。{w=0.4}翠鸟号，如果听到，请呼叫我们。”"
+    },
+    "iwao_005": {
+      "source": "Midnight. Ten past. A quarter past. {w=0.5}There has never been a quarter past, not in thirty-one years of green books.",
+      "text": "零点。零点十分。零点一刻。{w=0.5}在三十一年的绿色日志里，从来没有过零点一刻。"
+    },
+    "iwao_006": {
+      "speaker": "Iwao",
+      "source": "Merrow... {w=0.5}Merrow, this is...",
+      "text": "梅罗……{w=0.5}梅罗，这里是……",
+      "voice": ""
+    },
+    "iwao_007": {
+      "speaker": "Iwao",
+      "source": "It's more than weather, child.",
+      "text": "孩子，这回不只是天气了。",
+      "voice": ""
+    },
+    "iwao_008": {
+      "options": [
+        {
+          "source": "\"I'm here. Tell me what you see.\"",
+          "text": "“我在。告诉我您看见什么。”"
+        },
+        {
+          "source": "\"What is your position, Halcyon?\"",
+          "text": "“翠鸟号，请报告位置。”"
+        }
+      ]
+    },
+    "iwao_009": {
+      "speaker": "Iwao",
+      "source": "My own hands. {w=0.4}The cat. {w=0.4}That's the whole list.",
+      "text": "我自己的手。{w=0.4}猫。{w=0.4}全部就这些了。",
+      "voice": ""
+    },
+    "iwao_010": {
+      "speaker": "Iwao",
+      "source": "If I knew that I'd be having my tea. {w=0.4}The compass went over the side with the mast. Four miles, maybe five. Off something.",
+      "text": "我要是知道，早就在喝茶了。{w=0.4}罗盘跟桅杆一起掉进海里了。四海里，也许五海里。离着什么东西。",
+      "voice": ""
+    },
+    "iwao_011": {
+      "speaker": "Sena",
+      "source": "He's got the hand set. It's got a loop on it. {w=0.3}If he turns it, we get louder and quieter. He can find us with it, if we keep talking.",
+      "text": "他用的是手持机，上面有环形天线。{w=0.3}他转动它，我们的声音就会变大变小。只要我们一直说话，他就能靠这个找到我们。",
+      "voice": ""
+    },
+    "iwao_012": {
+      "speaker": "Sena",
+      "source": "If we keep talking. {w=0.4}You can't stop. Not to drink, not to think. If you stop, he's turning it at nothing.",
+      "text": "前提是，一直说话。{w=0.4}你不能停。不能停下来喝水，也不能停下来想。你一停，他转来转去，对着的就是空无。",
+      "voice": ""
+    },
+    "iwao_013": {
+      "source": "You press the button. {w=0.5}You find that you have nothing to tell him at all.",
+      "text": "你按下按钮。{w=0.5}你发现自己根本没有什么可以告诉他。"
+    },
+    "iwao_014": {
+      "options": [
+        {
+          "source": "Read him the tide, every number, slowly",
+          "text": "给他念潮位，一个数一个数，慢慢地念"
+        },
+        {
+          "source": "Tell him about the first night, and the bus",
+          "text": "跟他讲第一夜，讲那班末班车"
+        },
+        {
+          "source": "Ask Sena to play something, and leave the button down",
+          "text": "让濑名放点什么，然后一直按着按钮"
+        }
+      ]
+    },
+    "iwao_015": {
+      "source": "\"At the bar, four point two. {w=0.4}Four point two. {w=0.4}Four point three.\" You read it off the gauge, and when there is nothing new on the gauge, you read it again.",
+      "text": "“沙洲水位，四点二。{w=0.4}四点二。{w=0.4}四点三。”你照着水位计念，水位计上没有新的数字，你就再念一遍。"
+    },
+    "iwao_016": {
+      "source": "On the other side there is a very long silence. {w=0.6}It is not the kind that means nobody is there.",
+      "text": "那一头沉默了很久。{w=0.6}不是没人在的那种沉默。"
+    },
+    "iwao_017": {
+      "speaker": "Iwao",
+      "source": "...I've heard this before.",
+      "text": "……这个，我以前听过。",
+      "voice": ""
+    },
+    "iwao_018": {
+      "source": "You know. {w=0.4}You read on, and you read it as clearly as you can. A school hand, not one line that slopes.",
+      "text": "你知道。{w=0.4}你继续念，尽你所能地念清楚。像学生的字，没有一行是歪的。"
+    },
+    "iwao_019": {
+      "source": "You tell him about the bus, and how it took its lights with it. You tell him about the bad chair and which way it leans. {w=0.3}You tell him what the paper said, all four lines.",
+      "text": "你跟他讲那班车，讲它怎么把灯光一起带走。你跟他讲那把烂椅子往哪边歪。{w=0.3}你跟他讲报纸上写了什么，整整四行。"
+    },
+    "iwao_020": {
+      "speaker": "Iwao",
+      "source": "Four nights? {w=0.3}They took you on for four nights?",
+      "text": "四夜？{w=0.3}他们就雇你四夜？",
+      "voice": ""
+    },
+    "iwao_021": {
+      "source": "\"I thought it was a mistake,\" you say, and do not let go of the button.",
+      "text": "“我还以为印错了。”你说，没有松开按钮。"
+    },
+    "iwao_022": {
+      "source": "Sena looks at the shelf for one second. Then she takes a record from the very back, one that has never been played. {w=0.4}It is a clarinet.",
+      "text": "濑名朝架子上看了一秒钟。然后从最里面抽出一张从来没放过的唱片。{w=0.4}是单簧管。"
+    },
+    "iwao_023": {
+      "source": "It goes out over the whole black sea. {w=0.3}In the harbor a light goes on, above the bakery.",
+      "text": "它传遍了整片黑色的海。{w=0.3}港口里亮起了一盏灯，在面包房楼上。"
+    },
+    "iwao_024": {
+      "speaker": "Iwao",
+      "source": "What in God's name is that?",
+      "text": "老天爷，这是什么玩意儿？",
+      "voice": ""
+    },
+    "iwao_025": {
+      "source": "\"Can you hear it?\"",
+      "text": "“听得见吗？”"
+    },
+    "iwao_026": {
+      "speaker": "Iwao",
+      "source": "I should think they can hear it on the moon!",
+      "text": "我看连月亮上都听得见！",
+      "voice": ""
+    },
+    "iwao_027": {
+      "speaker": "Iwao",
+      "source": "You're louder. {w=0.4}Now quieter. Now... wait. {w=0.5}There. There you are.",
+      "text": "你变响了。{w=0.4}又轻了。现在……等等。{w=0.5}在那儿。你在那儿。",
+      "voice": ""
+    },
+    "iwao_028": {
+      "source": "You shut your eyes, and then you see it better. A small boat with no mast, and an old man in it who holds a box over his head like an offering.",
+      "text": "你闭上眼睛，反而看得更清楚了。一条没有桅杆的小船，船上一个老人，把一只匣子举过头顶，像在献上什么。"
+    },
+    "iwao_029": {
+      "source": "An hour. {w=0.4}Your voice goes first at the edges, and then in the middle.",
+      "text": "一个小时。{w=0.4}你的嗓子先是边上哑了，然后中间也哑了。"
+    },
+    "iwao_030": {
+      "speaker": "Sena",
+      "source": "Two miles. He's strong now. {w=0.3}Give me that, I'll do ten minutes. Drink something.",
+      "text": "两海里。信号很强了。{w=0.3}给我，我来十分钟。喝口水。",
+      "voice": ""
+    },
+    "iwao_031": {
+      "source": "And Sena, who hates to talk, tells the whole coast how to clean a valve.",
+      "text": "于是最讨厌说话的濑名，向整条海岸讲解了怎么清洗电子管。"
+    },
+    "iwao_032": {
+      "source": "Then the light in the room goes. All of it at once, and with it the hum. {w=0.8}You have never heard this room without it.",
+      "text": "就在这时，屋里的灯灭了。一下子全灭了，嗡鸣也没了。{w=0.8}你从来没听过没有嗡鸣的这间屋子。"
+    },
+    "iwao_033": {
+      "speaker": "Sena",
+      "source": "The line's down. There's the battery, but it's for the set or for the lamp on the mast. {w=0.4}Not both. Ten minutes. {w=0.3}Quick.",
+      "text": "线路断了。还有蓄电池，但只够带电台，或者带塔上那盏灯。{w=0.4}不能都要。十分钟。{w=0.3}快决定。",
+      "voice": ""
+    },
+    "iwao_034": {
+      "options": [
+        {
+          "source": "The set. He is steering by your voice",
+          "text": "电台。他是跟着你的声音走的"
+        },
+        {
+          "source": "The lamp. He is close enough to see it",
+          "text": "灯。他已经近得能看见了"
+        }
+      ]
+    },
+    "iwao_035": {
+      "source": "\"Halcyon, this is Merrow. {w=0.3}We've lost the lamp. You'll have to come to me.\"",
+      "text": "“翠鸟号，这里是梅罗。{w=0.3}灯灭了。您得朝着我来。”"
+    },
+    "iwao_036": {
+      "speaker": "Iwao",
+      "source": "I've been coming to you for forty years. {w=0.5}Go on. Say something.",
+      "text": "我都朝着你们来了四十年了。{w=0.5}接着说。说点什么。",
+      "voice": ""
+    },
+    "iwao_037": {
+      "source": "You say all of it. The names of the harbors, and the boats, and the thirty, and the days of the week. {w=0.5}At nine minutes you are saying only: here. Here. Here.",
+      "text": "你把什么都说了。港口的名字，船的名字，那三十条船，一个星期的每一天。{w=0.5}到第九分钟，你只剩下一句：这里。这里。这里。"
+    },
+    "iwao_038": {
+      "source": "\"Halcyon, this is Merrow. {w=0.3}I'm going quiet now. Look up.\"",
+      "text": "“翠鸟号，这里是梅罗。{w=0.3}我要安静下来了。您抬头看。”"
+    },
+    "iwao_039": {
+      "source": "It is the hardest thing you have done in four nights, letting go of a button.",
+      "text": "松开一个按钮，是你这四夜里做过的最难的事。"
+    },
+    "iwao_040": {
+      "source": "On, off. On, off. {w=0.6}You stand at the window, the two of you, and breathe along.",
+      "text": "亮，灭。亮，灭。{w=0.6}你们两个站在窗前，跟着它一起呼吸。"
+    },
+    "iwao_041": {
+      "source": "A little before four the fog turns from black to grey, and a piece of the grey comes round the pier.",
+      "text": "快到四点，雾从黑色变成灰色，其中一块灰，绕过了防波堤。"
+    },
+    "iwao_042": {
+      "source": "He is smaller than his voice. He has a cat inside his coat, and it looks at you as if you had been late.",
+      "text": "他比他的声音要矮小。大衣里揣着一只猫，猫看着你，像在怪你来晚了。"
+    },
+    "iwao_043": {
+      "speaker": "Iwao",
+      "source": "Which of you is Merrow?",
+      "text": "你们哪一个是梅罗？",
+      "voice": ""
+    },
+    "iwao_044": {
+      "source": "Sena points at you. You point at Sena.",
+      "text": "濑名指着你。你指着濑名。"
+    },
+    "iwao_045": {
+      "speaker": "Iwao",
+      "source": "Ha! {w=0.4}Well. {w=0.3}Good evening, Merrow.",
+      "text": "哈！{w=0.4}好吧。{w=0.3}晚上好，梅罗。",
+      "voice": ""
+    },
+    "iwao_046": {
+      "source": "He looks up at the mast for some time.",
+      "text": "他抬头望了那座铁塔很久。"
+    },
+    "iwao_047": {
+      "speaker": "Iwao",
+      "source": "She'd have been sixty-three this year. {w=0.6}I'd have liked to say it to her. Only once. In person.",
+      "text": "她要是还在，今年该六十三了。{w=0.6}我真想对她说一次。就一次。当面说。",
+      "voice": ""
+    },
+    "iwao_048": {
+      "source": "\"Say what?\"",
+      "text": "“说什么？”"
+    },
+    "iwao_049": {
+      "speaker": "Iwao",
+      "source": "That she read it well.",
+      "text": "说她念得真好。",
+      "voice": ""
+    },
+    "iwao_050": {
+      "speaker": "Iwao",
+      "source": "That I was home. All well.",
+      "text": "说我到家了。一切平安。",
+      "voice": ""
+    },
+    "iwao_051": {
+      "source": "At four o'clock Sena goes up and pulls the lever. But she does it from outside, with the lamp on its own wire, and the lamp is not on any list.",
+      "text": "四点钟，濑名上山拉下了拉杆。不过她事先从外面给那盏灯单独接了一根线。那盏灯，不在任何清单上。"
+    },
+    "iwao_052": {
+      "source": "It is on now. {w=0.4}On, off. On, off. {w=0.4}You can see it from fourteen miles.",
+      "text": "它现在还亮着。{w=0.4}亮，灭。亮，灭。{w=0.4}十四海里外都看得见。"
+    },
+    "night1_001": {
+      "source": "You know this road. You know how many steps there are, and which one is loose. You climb them anyway, as if for the first time.",
+      "text": "这条路你认得。你知道一共有多少级台阶，也知道哪一级是松的。可你还是像第一次来一样，一级一级往上走。"
+    },
+    "night1_002": {
+      "source": "The last bus leaves you at the harbor and takes its lights with it.",
+      "text": "末班车把你放在港口，连同灯光一起开走了。"
+    },
+    "night1_003": {
+      "source": "Above the roofs there is a hill, on the hill there is a mast, and on the mast there is one red lamp, going on and off as if it were breathing.",
+      "text": "屋顶上方是山，山上是铁塔，塔上有一盏红灯，一明一灭，像在呼吸。"
+    },
+    "night1_004": {
+      "source": "The job was in the paper, four lines long. {w=0.3}\"Night operator. Cape Merrow Radio. Midnight to four. Four nights.\"",
+      "text": "招工启事登在报上，一共四行。{w=0.3}“夜班值机员。梅罗角电台。零点到四点。共四夜。”"
+    },
+    "night1_005": {
+      "source": "You had to read it twice to see that the last line was not a mistake.",
+      "text": "你读了两遍，才确定最后一行没有印错。"
+    },
+    "night1_006": {
+      "source": "The room at the top is warm and smells of dust and solder. Everything in it hums, each thing on its own note.",
+      "text": "山顶的屋子很暖，有灰尘和焊锡的气味。里面每样东西都在嗡嗡响，各响各的音。"
+    },
+    "night1_007": {
+      "speaker": "Sena",
+      "source": "You're early. {w=0.3}Nobody's ever early for this.",
+      "text": "你来早了。{w=0.3}这份工还从来没人早到过。",
+      "voice": ""
+    },
+    "night1_008": {
+      "speaker": "Sena",
+      "source": "Sena. I keep the transmitter alive. You keep the people awake. That's the whole company.",
+      "text": "我叫濑名。我负责让发射机活着，你负责让人醒着。全公司就这么多人。",
+      "voice": ""
+    },
+    "night1_009": {
+      "options": [
+        {
+          "source": "\"What happened to the last operator?\"",
+          "text": "“上一个值机员怎么了？”"
+        },
+        {
+          "source": "\"Why only four nights?\"",
+          "text": "“为什么只有四夜？”"
+        }
+      ]
+    },
+    "night1_010": {
+      "speaker": "Sena",
+      "source": "Retired. Thirty-one years, and he took the good chair with him.",
+      "text": "退休了。干了三十一年，走的时候把那把好椅子也带走了。",
+      "voice": ""
+    },
+    "night1_011": {
+      "speaker": "Sena",
+      "source": "So now there are four nights left, and a bad chair.",
+      "text": "所以现在剩下四个夜晚，和一把烂椅子。",
+      "voice": ""
+    },
+    "night1_012": {
+      "source": "You sit down in it. It leans to the left, like somebody listening.",
+      "text": "你坐了上去。它往左歪，像一个侧耳倾听的人。"
+    },
+    "night1_013": {
+      "speaker": "Sena",
+      "source": "Because on Sunday at four in the morning they switch us off. The boats have satellites now.",
+      "text": "因为星期天凌晨四点，他们就要关掉我们了。现在船上都有卫星。",
+      "voice": ""
+    },
+    "night1_014": {
+      "speaker": "Sena",
+      "source": "I told them a satellite never wished anybody good night. They wrote that down. {w=0.4}I don't think they wrote it down for me.",
+      "text": "我跟他们说，卫星从来不会跟人道晚安。他们把这句话记下来了。{w=0.4}我看不是为我记的。",
+      "voice": ""
+    },
+    "night1_015": {
+      "source": "She says it to the transmitter and not to you.",
+      "text": "她这话是对着发射机说的，不是对着你。"
+    },
+    "night1_016": {
+      "speaker": "Sena",
+      "source": "All right. Three rules.",
+      "text": "好。三条规矩。",
+      "voice": ""
+    },
+    "night1_017": {
+      "speaker": "Sena",
+      "source": "One. On the hour, the weather. Read it slowly. Somebody is writing it down with cold hands.",
+      "text": "第一，整点报天气。念慢一点。有人正用冻僵的手把它抄下来。",
+      "voice": ""
+    },
+    "night1_018": {
+      "speaker": "Sena",
+      "source": "Two. Between the hours, music. Nothing with a clarinet, or the baker telephones.",
+      "text": "第二，其余时间放音乐。别放有单簧管的，不然面包师会打电话来。",
+      "voice": ""
+    },
+    "night1_019": {
+      "speaker": "Sena",
+      "source": "Three. If a boat calls, you answer. Whatever you are doing. {w=0.4}Even if you have nothing to tell them.",
+      "text": "第三，有船呼叫，你就应答。不管你手上在做什么。{w=0.4}哪怕你没什么可告诉他们的。",
+      "voice": ""
+    },
+    "night1_020": {
+      "options": [
+        {
+          "source": "\"What if I say the wrong thing?\"",
+          "text": "“要是我说错话了呢？”"
+        },
+        {
+          "source": "\"I can do that.\"",
+          "text": "“这我做得到。”"
+        }
+      ]
+    },
+    "night1_021": {
+      "speaker": "Sena",
+      "source": "Then you say it, and after that you say the right thing. It's radio. It's gone before anybody can be sure.",
+      "text": "那就说错，然后再说对。这是广播，没等谁听真切，它就已经过去了。",
+      "voice": ""
+    },
+    "night1_022": {
+      "source": "It is one minute to midnight. She puts a sheet of paper in front of you, and her finger on a switch.",
+      "text": "差一分零点。她把一张纸放到你面前，手指搭在一个开关上。"
+    },
+    "night1_023": {
+      "speaker": "Sena",
+      "source": "When the lamp goes on, the sea can hear you.",
+      "text": "灯一亮，整片海就都能听见你。",
+      "voice": ""
+    },
+    "night1_024": {
+      "options": [
+        {
+          "source": "Read it as it is written",
+          "text": "照着稿子念"
+        },
+        {
+          "source": "Say good evening first",
+          "text": "先道一声晚上好"
+        }
+      ]
+    },
+    "night1_025": {
+      "source": "\"This is Cape Merrow Radio, on thirteen-ten. The weather at midnight. Wind south, light. Sea calm. Visibility good.\"",
+      "text": "“这里是梅罗角电台，频率一三一〇。零点天气。南风，微弱。海面平静。能见度良好。”"
+    },
+    "night1_026": {
+      "source": "Your voice goes out through the wall, up the mast, and does not come back.",
+      "text": "你的声音穿过墙壁，爬上铁塔，再也没有回来。"
+    },
+    "night1_027": {
+      "source": "\"Good evening. {w=0.3}Wherever you are, somebody is awake here as well.\"",
+      "text": "“晚上好。{w=0.3}不管你在哪里，这边也有个人醒着。”"
+    },
+    "night1_028": {
+      "source": "You can feel Sena look at you. Then you read the weather: wind south, sea calm, visibility good.",
+      "text": "你感觉到濑名在看你。接着你念了天气：南风，海面平静，能见度良好。"
+    },
+    "night1_029": {
+      "source": "Your voice goes out through the wall, up the mast, and does not come back. But it left, you think, with its coat buttoned.",
+      "text": "你的声音穿过墙壁，爬上铁塔，再也没有回来。不过你想，它出门时，扣子是扣好了的。"
+    },
+    "night1_030": {
+      "speaker": "Sena",
+      "source": "Not bad. You left a gap after \"calm\". People like a gap.",
+      "text": "不赖。你在“平静”后面停了一下。大家喜欢这样的停顿。",
+      "voice": ""
+    },
+    "night1_031": {
+      "source": "A lamp jumps on the second receiver, the green one. Out of the noise comes a man, very far away, as if he were talking in a tin.",
+      "text": "第二台接收机，绿色的那台，灯猛地一跳。噪声里浮出一个男人的声音，远极了，像是从铁罐里说话。"
+    },
+    "night1_032": {
+      "speaker": "Iwao",
+      "source": "Merrow, Merrow, this is Halcyon.",
+      "text": "梅罗，梅罗，这里是翠鸟号。",
+      "voice": ""
+    },
+    "night1_033": {
+      "source": "Sena does not move. She only lifts three fingers. {w=0.4}Rule three.",
+      "text": "濑名没动，只竖起三根手指。{w=0.4}第三条。"
+    },
+    "night1_034": {
+      "options": [
+        {
+          "source": "\"Halcyon, this is Merrow. Go ahead.\"",
+          "text": "“翠鸟号，这里是梅罗。请讲。”"
+        },
+        {
+          "source": "Look at Sena until she tells you what to say",
+          "text": "看着濑名，等她告诉你该说什么"
+        }
+      ]
+    },
+    "night1_035": {
+      "speaker": "Sena",
+      "source": "You say his name, then ours, then you let go of the button. {w=0.3}The letting go is what people forget.",
+      "text": "先说他的名字，再说我们的，然后松开按钮。{w=0.3}大家总忘的就是松开。",
+      "voice": ""
+    },
+    "night1_036": {
+      "source": "You say his name, then yours, and let go.",
+      "text": "你说了他的名字，说了你们的，然后松开。"
+    },
+    "night1_037": {
+      "speaker": "Iwao",
+      "source": "A new voice! {w=0.3}Good. The old one had started to sound like me.",
+      "text": "换新人了！{w=0.3}好啊。老的那位，声音都快跟我一样了。",
+      "voice": ""
+    },
+    "night1_038": {
+      "speaker": "Iwao",
+      "source": "Halcyon, nine miles out, two on board, one of them a cat. All well. {w=0.4}That's all. I only call to say that.",
+      "text": "翠鸟号，离岸九海里，船上两口，其中一口是猫。一切平安。{w=0.4}就这些。我每晚呼叫就为了说这一句。",
+      "voice": ""
+    },
+    "night1_039": {
+      "source": "You write it into the log, because there is a column for it. {w=0.3}\"00:14. Halcyon. All well.\"",
+      "text": "你把它写进日志，因为本子上专门有一栏。{w=0.3}“00:14。翠鸟号。一切平安。”"
+    },
+    "night1_040": {
+      "source": "You turn back a page, then ten. It is there every night, in another hand: \"Halcyon. All well. Halcyon. All well.\"",
+      "text": "你往前翻一页，又翻十页。每一夜都有，是另一个人的笔迹：“翠鸟号。一切平安。翠鸟号。一切平安。”"
+    },
+    "night1_041": {
+      "speaker": "Sena",
+      "source": "Captain Iwao. He's been calling since before I was born. I think he'd have to swim home if we didn't answer.",
+      "text": "岩雄船长。我还没出生他就开始呼叫了。我们要是不应，他大概得游回来问个究竟。",
+      "voice": ""
+    },
+    "night1_042": {
+      "source": "By two o'clock Sena is asleep on a coil of cable. You are alone with the green receiver and its big brown dial.",
+      "text": "两点钟，濑名枕着一卷电缆睡着了。剩下你，和绿色接收机上那个棕色的大旋钮。"
+    },
+    "night1_043": {
+      "source": "She told you to leave it on the ship channel. {w=0.4}She also told you that after midnight the air gets longer, and the dial finds things from very far away.",
+      "text": "她叫你别动它，就留在船舶频道上。{w=0.4}她也跟你说过，过了零点，空气会变长，转一转，就能找到很远很远的东西。"
+    },
+    "night1_044": {
+      "source": "You put your hand on the dial.",
+      "text": "你把手放到旋钮上。"
+    },
+    "night1_046": {
+      "source": "A dance orchestra, from a country where it is already morning. It fades and comes back, like something carried across a field.",
+      "text": "是一支舞曲乐队，来自某个已经天亮的国家。它淡下去又回来，像有人抱着它穿过田野。"
+    },
+    "night1_047": {
+      "speaker": "Sena",
+      "source": "Mm. {w=0.4}Leave that.",
+      "text": "嗯。{w=0.4}就听这个。",
+      "voice": ""
+    },
+    "night1_048": {
+      "source": "She does not open her eyes. One of her feet is keeping time.",
+      "text": "她没睁眼。一只脚在打拍子。"
+    },
+    "night1_049": {
+      "source": "You leave it where it was. A little after three there is a click, and a man clears his throat nine miles away.",
+      "text": "你让它留在原处。三点刚过，咔哒一声，九海里外有个男人清了清嗓子。"
+    },
+    "night1_050": {
+      "speaker": "Iwao",
+      "source": "Not calling. {w=0.3}Just looking whether the light's on.",
+      "text": "不是呼叫。{w=0.3}就看看灯还亮不亮。",
+      "voice": ""
+    },
+    "night1_051": {
+      "source": "\"It's on,\" you say.",
+      "text": "“亮着。”你说。"
+    },
+    "night1_052": {
+      "speaker": "Iwao",
+      "source": "Then I'll have my tea.",
+      "text": "那我就喝茶去了。",
+      "voice": ""
+    },
+    "night1_053": {
+      "source": "At the very end of the scale, past the last printed number, there is a place where the noise gets thin. {w=0.4}Behind it, somebody is reading.",
+      "text": "刻度的尽头，过了最后一个印着的数字，有个地方噪声变薄了。{w=0.4}那后面，有人在念着什么。"
+    },
+    "night1_054": {
+      "speaker": "Vesper",
+      "source": "...four point two. {w=0.5}Four point four. {w=0.5}Four point seven. {w=0.7}Is anybody there?",
+      "text": "……四点二。{w=0.5}四点四。{w=0.5}四点七。{w=0.7}有人在吗？",
+      "voice": ""
+    },
+    "night1_055": {
+      "source": "It is a girl's voice, young, and careful, and so tired that it has gone past tired and out the other side.",
+      "text": "是个女孩的声音，年轻，仔细，累得已经越过了累，到了另一头。"
+    },
+    "night1_056": {
+      "source": "You reach for the button. The noise closes over her like water.",
+      "text": "你伸手去按按钮。噪声像水一样在她头上合拢了。"
+    },
+    "night1_057": {
+      "source": "You write down the three numbers. {w=0.3}There is no column for that.",
+      "text": "你记下了那三个数字。{w=0.3}日志上没有这一栏。"
+    },
+    "night1_058": {
+      "source": "Noise. {w=0.3}You turn the dial from one end to the other and back, and it is noise, all of it, as wide as the sea.",
+      "text": "全是噪声。{w=0.3}你把旋钮从这头转到那头，再转回来，全是噪声，和海一样宽。"
+    },
+    "night1_059": {
+      "source": "But it is not the same everywhere. You had not known that.",
+      "text": "但它并不是处处一样的。这一点，你以前不知道。"
+    },
+    "night1_060": {
+      "source": "At four you read the last weather. Sena pulls down a lever, and the whole house stops humming, one note after the other.",
+      "text": "四点，你念了最后一次天气。濑名拉下一根拉杆，整座房子停止了嗡鸣，一个音接着一个音。"
+    },
+    "night1_061": {
+      "speaker": "Sena",
+      "source": "One down. {w=0.3}See you tonight, early bird.",
+      "text": "过了一夜。{w=0.3}今晚见，早到的鸟儿。",
+      "voice": ""
+    },
+    "night2_001": {
+      "source": "On the second night it rains. The mast sings in it, one long low note, and the dials have small halos.",
+      "text": "第二夜下雨。铁塔在雨里唱着一个又长又低的音，每个表盘都带着小小的光晕。"
+    },
+    "night2_002": {
+      "speaker": "Sena",
+      "source": "Do you hear that?",
+      "text": "你听见了吗？",
+      "voice": ""
+    },
+    "night2_003": {
+      "options": [
+        {
+          "source": "\"The rain?\"",
+          "text": "“雨声？”"
+        },
+        {
+          "source": "\"The mast.\"",
+          "text": "“是铁塔。”"
+        }
+      ]
+    },
+    "night2_004": {
+      "speaker": "Sena",
+      "source": "You've got ears. {w=0.3}It took the last one a year.",
+      "text": "你耳朵不错。{w=0.3}上一位花了一年才听出来。",
+      "voice": ""
+    },
+    "night2_005": {
+      "speaker": "Sena",
+      "source": "The mast. When it sings flat, a cable's loose. When it sings sharp, a cable's {shake}very{/shake} loose.",
+      "text": "是铁塔。唱低了，就是有根缆绳松了。唱高了，就是有根缆绳{shake}非常{/shake}松。",
+      "voice": ""
+    },
+    "night2_006": {
+      "source": "She puts a mug down beside you. Under the mug there is an envelope, already opened, with a ring of tea on it.",
+      "text": "她在你旁边放下一个杯子。杯子底下压着一个信封，已经拆开了，上面印着一圈茶渍。"
+    },
+    "night2_007": {
+      "source": "It has the name of a big company in the capital on it. {w=0.3}It is not your envelope.",
+      "text": "信封上印着首都一家大公司的名字。{w=0.3}这不是你的信。"
+    },
+    "night2_008": {
+      "options": [
+        {
+          "source": "\"You left this here.\"",
+          "text": "“你的信落在这儿了。”"
+        },
+        {
+          "source": "Say nothing, and move the mug back onto it",
+          "text": "什么也不说，把杯子挪回原处"
+        }
+      ]
+    },
+    "night2_009": {
+      "speaker": "Sena",
+      "source": "I didn't leave it. I put it there so I'd have to look at it.",
+      "text": "不是落下的。我把它放在那儿，好逼自己看着它。",
+      "voice": ""
+    },
+    "night2_010": {
+      "speaker": "Sena",
+      "source": "They want me on Monday. Forty floors, all glass. They have a transmitter the size of a refrigerator, and nobody has ever hit it with a spanner.",
+      "text": "他们要我星期一就去。四十层楼，全是玻璃。他们的发射机有冰箱那么大，从来没人拿扳手敲过它。",
+      "voice": ""
+    },
+    "night2_011": {
+      "source": "\"That sounds good,\" you say.",
+      "text": "“听起来不错。”你说。"
+    },
+    "night2_012": {
+      "speaker": "Sena",
+      "source": "Doesn't it.",
+      "text": "是啊，可不是嘛。",
+      "voice": ""
+    },
+    "night2_013": {
+      "source": "You put the mug back, exactly on the ring. {w=0.4}When you look up, she has seen it. Neither of you says so.",
+      "text": "你把杯子放回去，正好压在那圈茶渍上。{w=0.4}你抬起头，她已经看见了。你们谁也没有点破。"
+    },
+    "night2_014": {
+      "source": "\"Good evening. It is raining here, and I expect it is raining on you. {w=0.3}Wind southwest, five. Sea rising. Visibility moderate.\"",
+      "text": "“晚上好。这里在下雨，我猜你那边也在下。{w=0.3}西南风，五级。海浪渐高。能见度中等。”"
+    },
+    "night2_015": {
+      "source": "\"This is Cape Merrow Radio, on thirteen-ten. The weather at midnight. Wind southwest, five. Sea rising. Visibility moderate.\"",
+      "text": "“这里是梅罗角电台，频率一三一〇。零点天气。西南风，五级。海浪渐高。能见度中等。”"
+    },
+    "night2_016": {
+      "speaker": "Iwao",
+      "source": "Merrow, this is Halcyon. Eleven miles, two on board, both of us wet. All well.",
+      "text": "梅罗，这里是翠鸟号。离岸十一海里，船上两口，都淋湿了。一切平安。",
+      "voice": ""
+    },
+    "night2_017": {
+      "options": [
+        {
+          "source": "\"You should come in, Captain.\"",
+          "text": "“船长，您该回港了。”"
+        },
+        {
+          "source": "\"All well, Halcyon. Good night.\"",
+          "text": "“一切平安，翠鸟号。晚安。”"
+        },
+        {
+          "source": "\"Why do you call every night?\"",
+          "text": "“您为什么每晚都呼叫？”"
+        }
+      ]
+    },
+    "night2_018": {
+      "speaker": "Iwao",
+      "source": "In this? {w=0.3}Child, this is only weather. When it's more than weather, I'll tell you.",
+      "text": "就这？{w=0.3}孩子，这不过是天气。等它不只是天气的时候，我会告诉你的。",
+      "voice": ""
+    },
+    "night2_019": {
+      "source": "For a while there is only rain, on his side and on yours.",
+      "text": "有一会儿只听得见雨声，他那边的，和你这边的。"
+    },
+    "night2_020": {
+      "speaker": "Iwao",
+      "source": "When I was seventeen there was a night with no weather in it at all, only wind. We had thirty-one boats out. {w=0.5}There was an operator up there then. A girl, not much older than I was.",
+      "text": "我十七岁那年，有一个夜晚，天气都不剩了，只剩下风。我们有三十一条船在外头。{w=0.5}那时候你那儿也有个值机员。一个女孩，没比我大多少。",
+      "voice": ""
+    },
+    "night2_021": {
+      "speaker": "Iwao",
+      "source": "She read us the tide, all night. Every five minutes, how high it stood at the bar. That's how we knew when to cross. She brought in thirty.",
+      "text": "她给我们念潮位，念了一整夜。每五分钟报一次沙洲上的水有多深。我们就靠这个知道什么时候能过。她领回了三十条船。",
+      "voice": ""
+    },
+    "night2_022": {
+      "speaker": "Iwao",
+      "source": "And we came in last. Our set was broken. We could hear her, but she couldn't hear us. {w=0.6}She kept asking. \"Halcyon, Halcyon, is anybody there?\"",
+      "text": "我们是最后一条。我们的机器坏了，听得见她，她却听不见我们。{w=0.6}她一直在问：“翠鸟号，翠鸟号，有人在吗？”",
+      "voice": ""
+    },
+    "night2_023": {
+      "source": "\"And then?\"",
+      "text": "“后来呢？”"
+    },
+    "night2_024": {
+      "speaker": "Iwao",
+      "source": "Then the sea took the wall below the station, and she stopped. {w=0.8}So I call. Every night. All well. In case it gets through.",
+      "text": "后来海浪冲垮了电台下面的石墙，她就停了。{w=0.8}所以我每晚都呼叫。一切平安。万一能传到呢。",
+      "voice": ""
+    },
+    "night2_025": {
+      "source": "You do not say anything. Then you remember to let go of the button.",
+      "text": "你什么也没说。然后才想起来，要松开按钮。"
+    },
+    "night2_026": {
+      "source": "The lights go down and come up again. Outside, the long note jumps, and is suddenly much too high.",
+      "text": "灯光暗下去，又亮起来。外面那个长音猛地一跳，一下子高得离谱。"
+    },
+    "night2_027": {
+      "speaker": "Sena",
+      "source": "That's the north stay. {w=0.3}I have to go up.",
+      "text": "是北边那根拉索。{w=0.3}我得上去。",
+      "voice": ""
+    },
+    "night2_028": {
+      "options": [
+        {
+          "source": "\"I'll hold the lamp.\"",
+          "text": "“我来给你打灯。”"
+        },
+        {
+          "source": "\"I'll stay with the boats.\"",
+          "text": "“我留下来守着船。”"
+        }
+      ]
+    },
+    "night2_029": {
+      "source": "The hill is all water and wind. You stand at the foot of the mast with the big torch in both hands, and she goes up into the light as if it were a stairwell.",
+      "text": "山上全是水和风。你站在塔脚下，双手举着大手电，她顺着光往上爬，像在爬楼梯。"
+    },
+    "night2_030": {
+      "speaker": "Sena",
+      "source": "Higher! {w=0.3}No, not at me! At where I'm going!",
+      "text": "再高点！{w=0.3}别照我！照我要去的地方！",
+      "voice": ""
+    },
+    "night2_031": {
+      "source": "You learn something about light then. {w=0.4}You hold it above her, one bar, always one bar above her hands.",
+      "text": "那一刻，你学会了一点关于光的事。{w=0.4}你把光举在她上方，总比她的手高出一格。"
+    },
+    "night2_032": {
+      "source": "Up beside the red lamp she is very small. She leans out over nothing, puts her whole back into it, and the note comes down, and down, until it is right.",
+      "text": "在那盏红灯旁边，她小极了。她探身悬在半空，整个后背都使上了劲，那个音往下降，往下降，直到恰好。"
+    },
+    "night2_033": {
+      "source": "She does not come down at once. She stays up there and looks at something you cannot see.",
+      "text": "她没有马上下来。她停在上面，望着什么，你看不见的什么。"
+    },
+    "night2_034": {
+      "speaker": "Sena",
+      "source": "You can see eleven harbors from there. I counted. I always count.",
+      "text": "从那儿能看见十一个港口。我数过。我每次都数。",
+      "voice": ""
+    },
+    "night2_035": {
+      "speaker": "Sena",
+      "source": "Forty floors, and I bet you can't see one.",
+      "text": "四十层楼，我敢打赌，一个也看不见。",
+      "voice": ""
+    },
+    "night2_036": {
+      "source": "You sit with the receiver and call the boats, one after the other. Marigold. Second Chance. Halcyon. They all answer. {w=0.3}Each of them sounds surprised to be asked.",
+      "text": "你守着接收机，把船一条一条叫过来。金盏花号。再来一次号。翠鸟号。都有回音。{w=0.3}每一个听上去都很意外，居然有人问。"
+    },
+    "night2_037": {
+      "speaker": "Iwao",
+      "source": "You're doing the round. {w=0.3}Nobody's done the round since... Well. Good.",
+      "text": "你在点名啊。{w=0.3}好久没人点名了，自从……算了。挺好。",
+      "voice": ""
+    },
+    "night2_038": {
+      "source": "The note on the mast comes down, slowly, and is right again. When Sena comes in she is all water, and she does not say how it was.",
+      "text": "铁塔上的音慢慢降下来，又准了。濑名进来的时候浑身是水，没说上面是什么样子。"
+    },
+    "night2_039": {
+      "speaker": "Sena",
+      "source": "Wake me at four. Or if it sings.",
+      "text": "四点叫醒我。要是它又唱起来，也叫醒我。",
+      "voice": ""
+    },
+    "night2_040": {
+      "source": "You have been waiting for this. {w=0.3}The dial is under your hand before she is asleep.",
+      "text": "你一直等的就是这个。{w=0.3}她还没睡着，旋钮已经在你手底下了。"
+    },
+    "night2_041": {
+      "source": "The rain has washed the air. The dial turns more easily tonight.",
+      "text": "雨把空气洗过了。今晚旋钮转起来更轻。"
+    },
+    "night2_043": {
+      "speaker": "Vesper",
+      "source": "Four point nine. {w=0.5}Five point one, and still rising. {w=0.5}Don't cross yet. Please don't cross yet.",
+      "text": "四点九。{w=0.5}五点一，还在涨。{w=0.5}先别过来。求你们先别过来。",
+      "voice": ""
+    },
+    "night2_044": {
+      "source": "This time you do not reach for the button. You only listen, as carefully as she reads.",
+      "text": "这一次你没有伸手去按按钮。你只是听，听得和她念得一样仔细。"
+    },
+    "night2_045": {
+      "source": "They are the same kind of numbers as last night. {w=0.3}You lay the two pages side by side. They go up.",
+      "text": "和昨晚是同一种数字。{w=0.3}你把两页纸并排放好。数字在往上走。"
+    },
+    "night2_046": {
+      "speaker": "Vesper",
+      "source": "If somebody is there, you needn't say anything. {w=0.5}I'll know. The line gets warmer.",
+      "text": "要是有人在，不用说话也行。{w=0.5}我会知道的。线路会变暖。",
+      "voice": ""
+    },
+    "night2_047": {
+      "options": [
+        {
+          "source": "Say nothing, and stay",
+          "text": "什么也不说，留下来"
+        },
+        {
+          "source": "\"I'm here.\"",
+          "text": "“我在。”"
+        }
+      ]
+    },
+    "night2_048": {
+      "source": "You stay until the window turns grey. She never says it, but after a while she reads more slowly, like somebody who has sat down.",
+      "text": "你一直待到窗户发白。她始终没说破，可过了一阵，她念得慢下来了，像一个终于坐下的人。"
+    },
+    "night2_049": {
+      "source": "You say it before you have pressed the button. You press it, and say it again.",
+      "text": "你还没按下按钮就说出了口。你按下去，又说了一遍。"
+    },
+    "night2_050": {
+      "source": "There is a breath. Then only rain.",
+      "text": "传来一声呼吸。然后就只剩下雨。"
+    },
+    "night2_051": {
+      "source": "The orchestra again, or its cousin. You turn it low and put the headphones on the desk, beside where she sleeps, so that it is a very small orchestra, in a very small hall.",
+      "text": "又是那支乐队，或者是它的表亲。你把音量调低，把耳机放在桌上她睡着的那一侧，于是那成了一支很小很小的乐队，在一间很小很小的音乐厅里。"
+    },
+    "night2_052": {
+      "speaker": "Iwao",
+      "source": "Still up?",
+      "text": "还没睡？",
+      "voice": ""
+    },
+    "night2_053": {
+      "source": "\"Still up.\"",
+      "text": "“没睡。”"
+    },
+    "night2_054": {
+      "speaker": "Iwao",
+      "source": "The cat says it'll clear by Sunday. {w=0.3}The cat is usually wrong.",
+      "text": "猫说星期天会放晴。{w=0.3}这猫一般都说不准。",
+      "voice": ""
+    },
+    "night2_055": {
+      "source": "Tonight even the noise is wet. {w=0.3}You listen to it anyway, and at some point you notice that you have been listening for something.",
+      "text": "今晚连噪声都是湿的。{w=0.3}你还是听着它，听到某个时候，你发觉自己一直在等着什么。"
+    },
+    "night2_056": {
+      "speaker": "Sena",
+      "source": "Four o'clock. {w=0.3}Did anything happen?",
+      "text": "四点了。{w=0.3}出什么事了吗？",
+      "voice": ""
+    },
+    "night2_057": {
+      "source": "\"Thirteen-ten isn't the end of the dial,\" you say. {w=0.3}She looks at you a moment too long. \"No,\" she says. \"It isn't.\"",
+      "text": "“一三一〇不是刻度的尽头。”你说。{w=0.3}她看你的那一眼，长了一点点。“对。”她说，“不是。”"
+    },
+    "night2_058": {
+      "source": "\"Weather,\" you say.",
+      "text": "“天气。”你说。"
+    },
+    "night3_001": {
+      "source": "On the third night Sena opens a door you had taken for a cupboard.",
+      "text": "第三夜，濑名打开了一扇你一直以为是柜子的门。"
+    },
+    "night3_002": {
+      "speaker": "Sena",
+      "source": "They want everything in boxes by Sunday. Forty-four years of paper. I thought we'd see what it is before it's a box.",
+      "text": "他们要求星期天之前全部装箱。四十四年的纸。我想，在它们变成箱子以前，咱们先看看都是些什么。",
+      "voice": ""
+    },
+    "night3_003": {
+      "source": "The logbooks stand by year. All of them are green but one. {w=0.4}That one has been wet, and has dried again, a long time ago.",
+      "text": "日志按年份排着。除了一本，全是绿色的。{w=0.4}那一本曾经湿透过，又在很久以前干了。"
+    },
+    "night3_004": {
+      "source": "\"November the ninth.\" The handwriting is round and upright, a school hand. \"Wind south, nine. Thirty-one boats out.\"",
+      "text": "“十一月九日。”字迹圆圆的，端端正正，像学生的字。“南风，九级。三十一条船在外。”"
+    },
+    "night3_005": {
+      "source": "\"22:05, at the bar, four point two. 22:10, four point four. 22:15, four point seven.\" {w=0.4}It goes on like that down the page, every five minutes, and there is not one line that slopes.",
+      "text": "“22:05，沙洲水位，四点二。22:10，四点四。22:15，四点七。”{w=0.4}就这样一直写到页底，每五分钟一行，没有一行是歪的。"
+    },
+    "night3_006": {
+      "source": "\"Marigold in. Second Chance in. Aurora in.\" {w=0.4}Thirty names, and a small neat tick beside each.",
+      "text": "“金盏花号，进港。再来一次号，进港。极光号，进港。”{w=0.4}三十个名字，每个旁边都有一个小小的、整齐的勾。"
+    },
+    "night3_007": {
+      "source": "The last line says: \"Halcyon?\" {w=0.6}There is no tick.",
+      "text": "最后一行写着：“翠鸟号？”{w=0.6}旁边没有勾。"
+    },
+    "night3_008": {
+      "source": "Four point two. Four point four. Four point seven. {w=0.4}You have a page like that in your coat. {speed=0.5}You wrote it two nights ago.{/speed}",
+      "text": "四点二。四点四。四点七。{w=0.4}你的大衣口袋里就有这样一页纸。{speed=0.5}是你前天夜里写下的。{/speed}"
+    },
+    "night3_009": {
+      "options": [
+        {
+          "source": "\"Who wrote this?\"",
+          "text": "“这是谁写的？”"
+        },
+        {
+          "source": "\"What happened to the thirty-first?\"",
+          "text": "“第三十一条船后来怎么样了？”"
+        },
+        {
+          "source": "Show her the page from your coat",
+          "text": "把口袋里那张纸给她看"
+        }
+      ]
+    },
+    "night3_010": {
+      "speaker": "Sena",
+      "source": "The first operator. She was nineteen. My grandmother went to school with her. {w=0.3}She said she was the only girl who ever got told off for whispering, and it was because she did it so clearly.",
+      "text": "第一任值机员。那年十九岁。我外婆跟她是同学。{w=0.3}她说，那是唯一一个因为讲悄悄话挨骂的女孩，就因为她悄悄话也讲得太清楚。",
+      "voice": ""
+    },
+    "night3_011": {
+      "speaker": "Sena",
+      "source": "They never found her. The wall went, and half of this room. {w=0.4}They built it again a yard further back, and nobody wrote down why.",
+      "text": "他们一直没找到她。墙塌了，这间屋子也塌了一半。{w=0.4}后来往后退了一步重建，没有人写下原因。",
+      "voice": ""
+    },
+    "night3_012": {
+      "speaker": "Sena",
+      "source": "It came in at noon the next day, with no mast and no radio and a boy of seventeen at the wheel. {w=0.4}You've spoken to him. He's got a cat now.",
+      "text": "第二天中午才回来，桅杆没了，电台没了，掌舵的是个十七岁的小伙子。{w=0.4}你跟他说过话的。他现在养了只猫。",
+      "voice": ""
+    },
+    "night3_013": {
+      "source": "You look at the question mark. {w=0.4}It is the only thing on the page that was written fast.",
+      "text": "你看着那个问号。{w=0.4}整页纸上，只有它是匆忙写下的。"
+    },
+    "night3_014": {
+      "source": "She puts your page beside the wet one. She does it twice, once with the one on the left, once with the other.",
+      "text": "她把你那张纸放到那本湿过的日志旁边。放了两次，一次放左边，一次放右边。"
+    },
+    "night3_015": {
+      "speaker": "Sena",
+      "source": "Where did you hear this?",
+      "text": "这是在哪儿听到的？",
+      "voice": ""
+    },
+    "night3_016": {
+      "source": "\"Past the end of the dial.\"",
+      "text": "“过了刻度的尽头。”"
+    },
+    "night3_017": {
+      "speaker": "Sena",
+      "source": "There's nothing past the end of the dial. {w=0.5}I've been here six years. I've looked.",
+      "text": "刻度的尽头什么也没有。{w=0.5}我在这儿六年了。我找过。",
+      "voice": ""
+    },
+    "night3_018": {
+      "speaker": "Sena",
+      "source": "I've looked quite often.",
+      "text": "我找过好多次。",
+      "voice": ""
+    },
+    "night3_019": {
+      "source": "You carry the years out to the corridor, one arm at a time. She does not put the wet one in a box. {w=0.3}She puts it on the desk, beside the green receiver, and neither of you remarks on it.",
+      "text": "你们把那些年份一抱一抱搬到走廊上。那本湿过的，她没有放进箱子。{w=0.3}她把它放在桌上，绿色接收机的旁边。你们谁也没提这件事。"
+    },
+    "night3_020": {
+      "source": "\"The weather at midnight. Wind south, backing. Glass falling. {w=0.4}Small craft are advised to come in by tomorrow evening.\"",
+      "text": "“零点天气。南风，正在转向。气压下降。{w=0.4}建议小型船只在明晚之前回港。”"
+    },
+    "night3_021": {
+      "speaker": "Iwao",
+      "source": "Halcyon. Fourteen miles, two on board. I heard you, Merrow. {w=0.4}I'll haul tomorrow and come in on the tide.",
+      "text": "翠鸟号。离岸十四海里，船上两口。我听见了，梅罗。{w=0.4}明天收了网，趁潮回来。",
+      "voice": ""
+    },
+    "night3_022": {
+      "speaker": "Iwao",
+      "source": "All well.",
+      "text": "一切平安。",
+      "voice": ""
+    },
+    "night3_023": {
+      "source": "At two she goes to sleep, or lies down and shuts her eyes, which is what you do when somebody is packing up your life.",
+      "text": "两点钟，她去睡了，或者说躺下来闭上眼。当有人在打包你的人生时，人就会这样。"
+    },
+    "night3_025": {
+      "speaker": "Vesper",
+      "source": "Six point one at the bar. {w=0.5}Thirty in. {w=0.7}Halcyon, Halcyon, is anybody there?",
+      "text": "沙洲水位，六点一。{w=0.5}进港三十条。{w=0.7}翠鸟号，翠鸟号，有人在吗？",
+      "voice": ""
+    },
+    "night3_026": {
+      "source": "You look at the logbook. You look at the clock. {w=0.4}It is five past two, and in the noise it is still the ninth of November.",
+      "text": "你看看日志，又看看钟。{w=0.4}现在是两点零五分，而在那片噪声里，还是十一月九日。"
+    },
+    "night3_027": {
+      "source": "The orchestra plays the same dance as on the first night. From behind the boxes comes a voice that ought to be asleep, and it hums along, a little flat.",
+      "text": "乐队演奏的还是第一夜那支舞曲。箱子后面传来一个本该睡着的声音，跟着哼，有一点走调。"
+    },
+    "night3_028": {
+      "speaker": "Iwao",
+      "source": "Tell me something, Merrow. When they switch you off, will you leave the lamp on? The red one?",
+      "text": "跟我说句实话，梅罗。他们把你们关掉以后，那盏灯还会亮着吗？红的那盏？",
+      "voice": ""
+    },
+    "night3_029": {
+      "source": "You say that you will ask. {w=0.3}You do not know whom.",
+      "text": "你说你会去问。{w=0.3}至于该问谁，你不知道。"
+    },
+    "night3_030": {
+      "source": "Noise, from one end to the other. You do not mind it so much any more.",
+      "text": "从这头到那头，全是噪声。你已经不怎么介意它了。"
+    },
+    "night3_031": {
+      "speaker": "Sena",
+      "source": "Tomorrow's the last one. {w=0.3}At four I pull the lever, and that's that.",
+      "text": "明天是最后一夜。{w=0.3}四点我拉下拉杆，就这样了。",
+      "voice": ""
+    },
+    "night3_032": {
+      "speaker": "Sena",
+      "source": "There's not much to do, on a last night. {w=0.4}So you'd better know what you want to have done.",
+      "text": "最后一夜，没有多少事可做。{w=0.4}所以你最好想清楚，你希望自己做过什么。",
+      "voice": ""
+    },
+    "night3_033": {
+      "options": [
+        {
+          "source": "Climb the mast with Sena, and see the eleven harbors",
+          "text": "和濑名一起爬上铁塔，看看那十一个港口"
+        },
+        {
+          "source": "Keep the ship channel open until the last boat is in",
+          "text": "守着船舶频道，直到最后一条船进港"
+        },
+        {
+          "source": "Go past the end of the dial, and stay there",
+          "text": "越过刻度的尽头，留在那里"
+        },
+        {
+          "source": "Go home early. It is over anyway",
+          "text": "早点回家。反正都结束了"
+        }
+      ]
+    },
+    "night3_034": {
+      "source": "On the last night you read the weather at midnight, and it is bad weather. At one you say that you have a bus to catch.",
+      "text": "最后一夜，零点，你念了天气，是坏天气。一点钟，你说你要赶一班车。"
+    },
+    "night3_035": {
+      "source": "There is no bus at one. {w=0.4}Sena does not say so. She gives you your hat.",
+      "text": "一点钟没有车。{w=0.4}濑名没有说破。她把帽子递给你。"
+    },
+    "night3_036": {
+      "source": "From the harbor you see the red lamp, on and off. You are at the third street when the wind turns.",
+      "text": "从港口望去，那盏红灯一明一灭。你走到第三条街的时候，风向变了。"
+    },
+    "night3_037": {
+      "source": "Nine miles out, eleven, fourteen, a man presses a button and says a name. {w=0.6}He lets go. He waits as long as is polite. {w=0.6}He says it again.",
+      "text": "九海里外，十一海里，十四海里，一个男人按下按钮，叫了一个名字。{w=0.6}他松开，等了一段合乎礼数的时间。{w=0.6}又叫了一遍。"
+    },
+    "night3_038": {
+      "source": "You read it in the paper a week later, four lines long. {w=0.3}\"Halcyon put in forty miles north, one day late, mast lost. Skipper and cat unhurt. The skipper has sold the boat.\"",
+      "text": "一周后，你在报上读到了，一共四行。{w=0.3}“翠鸟号迟到一日，停靠于北方四十海里处，桅杆折断。船长与猫均无恙。船长已将船卖出。”"
+    },
+    "night3_039": {
+      "source": "You have to read it twice to see that the last line is not a mistake.",
+      "text": "你读了两遍，才确定最后一行没有印错。"
+    },
+    "sena_001": {
+      "source": "On the last night there is a cake on the desk. It has the shape of a transmitter, or it was dropped.",
+      "text": "最后一夜，桌上有个蛋糕。它要么做成了发射机的样子，要么就是摔过。"
+    },
+    "sena_002": {
+      "speaker": "Sena",
+      "source": "The baker. {w=0.3}Thirty-one years without a clarinet, he says, and he wanted to say thank you.",
+      "text": "面包师送的。{w=0.3}他说，三十一年没听见过单簧管，想道声谢。",
+      "voice": ""
+    },
+    "sena_003": {
+      "source": "You read the weather. There is wind in it, for the morning. You ask the small boats to be in by two, and they say, one after the other, that they are.",
+      "text": "你念了天气。清晨会起风。你请小船都在两点前进港，它们一条接一条地回答，已经到了。"
+    },
+    "sena_004": {
+      "speaker": "Iwao",
+      "source": "Halcyon, alongside, two on board. {w=0.4}The cat has gone to complain to somebody. All well, Merrow. All well.",
+      "text": "翠鸟号，已经靠岸，船上两口。{w=0.4}猫找人告状去了。一切平安，梅罗。一切平安。",
+      "voice": ""
+    },
+    "sena_005": {
+      "source": "Sena takes two harnesses from a hook and holds one out to you.",
+      "text": "濑名从钩子上取下两副安全带，把其中一副递给你。"
+    },
+    "sena_006": {
+      "speaker": "Sena",
+      "source": "You asked. {w=0.3}And anyway, somebody has to change the bulb. It's in the handover list. \"One lamp, red, working.\"",
+      "text": "是你说要去的。{w=0.3}再说，总得有人换灯泡。交接清单上写着呢：“灯一盏，红色，完好。”",
+      "voice": ""
+    },
+    "sena_007": {
+      "source": "A hundred and four bars. She counts them for you, quietly, over her shoulder, so that you have something to do besides look down.",
+      "text": "一百零四级。她替你数着，轻轻地，隔着肩膀，好让你除了往下看，还有点别的事可做。"
+    },
+    "sena_008": {
+      "speaker": "Sena",
+      "source": "Fifty. This is where I turned round, the first time.",
+      "text": "五十。第一次爬的时候，我就是在这儿掉头的。",
+      "voice": ""
+    },
+    "sena_009": {
+      "speaker": "Sena",
+      "source": "Sixty. This is where I turned round, the second time.",
+      "text": "六十。第二次，我是在这儿掉头的。",
+      "voice": ""
+    },
+    "sena_010": {
+      "options": [
+        {
+          "source": "\"What made you go on, the third time?\"",
+          "text": "“第三次是什么让你继续往上的？”"
+        },
+        {
+          "source": "\"Don't make me laugh. I'm holding on.\"",
+          "text": "“别逗我笑，我正抓着呢。”"
+        }
+      ]
+    },
+    "sena_011": {
+      "speaker": "Sena",
+      "source": "The lamp was out. {w=0.4}You can't turn round when the lamp's out. That's all it ever was, I think. I'm not brave. There's just always a lamp.",
+      "text": "灯灭了。{w=0.4}灯灭了，就不能掉头。我想，一直以来就是这么回事。我不是勇敢，只是每次总有一盏灯。",
+      "voice": ""
+    },
+    "sena_012": {
+      "speaker": "Sena",
+      "source": "Laugh on the bars, then. In between, hold on. It works for most things.",
+      "text": "那就抓牢了再笑，换手的时候别笑。大多数事情都能这么办。",
+      "voice": ""
+    },
+    "sena_013": {
+      "source": "And then there are no more bars, and there is the whole coast.",
+      "text": "然后，再没有下一级了，眼前是整条海岸。"
+    },
+    "sena_014": {
+      "speaker": "Sena",
+      "source": "There. Merrow, Little Merrow, Sandgate. That one's Orrin, they have a dog on the pier. {w=0.3}Eight. Nine. {w=0.3}Ten's behind the point, you have to wait for it.",
+      "text": "看。梅罗，小梅罗，沙门镇。那个是奥林，他们码头上有条狗。{w=0.3}八。九。{w=0.3}第十个在岬角后面，得等一等。",
+      "voice": ""
+    },
+    "sena_015": {
+      "source": "You wait for it. A small light comes out from behind the dark, as if it had been called.",
+      "text": "你等着。一点小小的灯光从黑暗后面出来，像是听见有人叫它。"
+    },
+    "sena_016": {
+      "speaker": "Sena",
+      "source": "Eleven's too far. But it's there. I know, because once a year a man from there sends me a card. He listens to the weather. He's a dentist. {w=0.4}He's never been on a boat in his life.",
+      "text": "第十一个太远了。但它在那儿。我知道，因为每年都有个人从那儿给我寄张卡片。他在听天气。他是个牙医。{w=0.4}一辈子没坐过船。",
+      "voice": ""
+    },
+    "sena_017": {
+      "source": "She unscrews the lamp. For as long as it takes there is no light on the hill at all. {w=0.6}You can hear eleven harbors not saying anything.",
+      "text": "她旋下灯泡。这段时间里，山上一点光也没有。{w=0.6}你能听见十一个港口都不出声。"
+    },
+    "sena_018": {
+      "source": "Then it is red again, and it is on her face and on your hands.",
+      "text": "然后又红了，红光照在她脸上，照在你手上。"
+    },
+    "sena_019": {
+      "speaker": "Sena",
+      "source": "Monday I'd be up on the fortieth floor. {w=0.4}I'd be good at it. That's the awful thing. I'd be really good at it.",
+      "text": "星期一，我就该在四十楼了。{w=0.4}我会干得很好。糟就糟在这里。我真的会干得很好。",
+      "voice": ""
+    },
+    "sena_020": {
+      "speaker": "Sena",
+      "source": "You saw the letter, and you never told me what to do. Everybody else told me what to do.",
+      "text": "你看见了那封信，却从来没告诉我该怎么做。别人全都告诉我了。",
+      "voice": ""
+    },
+    "sena_021": {
+      "speaker": "Sena",
+      "source": "So now I'm asking. {w=0.5}What would you do?",
+      "text": "所以现在我来问你。{w=0.5}换作是你，会怎么做？",
+      "voice": ""
+    },
+    "sena_022": {
+      "options": [
+        {
+          "source": "\"Go. The lamp will still be a lamp.\"",
+          "text": "“去吧。灯还会是那盏灯。”"
+        },
+        {
+          "source": "\"How big does a transmitter have to be?\"",
+          "text": "“一台发射机，得有多大才行？”"
+        }
+      ]
+    },
+    "sena_023": {
+      "source": "She does not answer for so long that the lamp goes on and off nine times.",
+      "text": "她很久没有回答，灯明灭了九次。"
+    },
+    "sena_024": {
+      "speaker": "Sena",
+      "source": "You know, I think I only wanted to hear it from somebody who'd come up here first.",
+      "text": "你知道吗，我想我只是希望，对我说这话的人，是先爬上来过的人。",
+      "voice": ""
+    },
+    "sena_025": {
+      "source": "At four she does not pull the lever. She takes your hand and puts it there, and puts hers on top.",
+      "text": "四点钟，她没有自己去拉拉杆。她拉过你的手放上去，再把她的手叠在上面。"
+    },
+    "sena_026": {
+      "speaker": "Sena",
+      "source": "One. {w=0.4}Two.",
+      "text": "一。{w=0.4}二。",
+      "voice": ""
+    },
+    "sena_027": {
+      "source": "The house stops humming, one note after the other. {w=0.6}The last one is the bad chair.",
+      "text": "房子停止了嗡鸣，一个音接着一个音。{w=0.6}最后停下的，是那把烂椅子。"
+    },
+    "sena_028": {
+      "source": "In spring there is a card. It shows forty floors, all glass. On the back it says: \"You can't see one. {w=0.4}But I telephoned the dentist, and he says they still can.\"",
+      "text": "春天来了一张卡片。正面是四十层楼，全是玻璃。背面写着：“一个也看不见。{w=0.4}不过我给牙医打了电话，他说他们那边还看得见。”"
+    },
+    "sena_029": {
+      "source": "You are the one who has the key now. It is on no list. {w=0.4}\"One lamp, red, working.\"",
+      "text": "如今，钥匙在你手里。哪张清单上都没有写。{w=0.4}“灯一盏，红色，完好。”"
+    },
+    "sena_030": {
+      "speaker": "Sena",
+      "source": "What?",
+      "text": "什么？",
+      "voice": ""
+    },
+    "sena_031": {
+      "source": "\"To reach eleven harbors. Just that. {w=0.3}How big?\"",
+      "text": "“只要够得着十一个港口。就这么多。{w=0.3}得多大？”"
+    },
+    "sena_032": {
+      "source": "She opens her mouth. She shuts it. You can see her begin to count, and it is not harbors.",
+      "text": "她张开嘴，又闭上了。你看得出她开始数数，数的不是港口。"
+    },
+    "sena_033": {
+      "speaker": "Sena",
+      "source": "...About as big as that cake.",
+      "text": "……大概，就跟那个蛋糕差不多大。",
+      "voice": ""
+    },
+    "sena_034": {
+      "source": "At four she pulls the lever, because it is their lever. {w=0.4}Then she takes a pencil and turns over the handover list, and draws on the back of it until it is light.",
+      "text": "四点，她拉下了拉杆，因为那是他们的拉杆。{w=0.4}然后她拿起铅笔，把交接清单翻过来，在背面一直画到天亮。"
+    },
+    "sena_035": {
+      "speaker": "Sena",
+      "source": "I'll need a crystal, four valves, and somebody who can say \"calm\" with a gap after it.",
+      "text": "我需要一块晶体，四个电子管，还有一个能在“平静”后面停一下的人。",
+      "voice": ""
+    },
+    "sena_036": {
+      "source": "They took away eleven crates. Nobody missed the green receiver. {w=0.4}Nobody missed the bad chair, either; you made sure they were asked.",
+      "text": "他们搬走了十一个箱子。谁也没发现少了那台绿色接收机。{w=0.4}也没人惦记那把烂椅子；这一点你特意问过。"
+    },
+    "sena_037": {
+      "source": "It is on every night, from the room above the bakery, from midnight until somebody falls asleep. The range is about eleven harbors.",
+      "text": "如今它每晚都响，在面包房楼上的房间里，从零点开始，直到有人睡着为止。信号大约能传十一个港口那么远。"
+    },
+    "sena_038": {
+      "source": "\"Good evening. {w=0.4}This is a small station.\"",
+      "text": "“晚上好。{w=0.4}这里是一家小小的电台。”"
+    },
+    "vesper_001": {
+      "source": "On the last night all boats are in by eleven. There is nobody out there to read the weather to. {w=0.4}You read it anyway.",
+      "text": "最后一夜，十一点所有的船都进了港。海上已经没有人可以听你念天气了。{w=0.4}你还是念了。"
+    },
+    "vesper_002": {
+      "speaker": "Sena",
+      "source": "You've got that look. {w=0.3}Like a cable that sings sharp.",
+      "text": "你脸上有那种表情。{w=0.3}像一根唱高了的缆绳。",
+      "voice": ""
+    },
+    "vesper_003": {
+      "speaker": "Sena",
+      "source": "You're going to go past the end of the dial.",
+      "text": "你打算越过刻度的尽头。",
+      "voice": ""
+    },
+    "vesper_004": {
+      "source": "You show her the pages then. {w=0.3}She reads them standing up, and after that she sits down.",
+      "text": "这时你才把那几页纸给她看。{w=0.3}她站着读完，然后坐了下来。"
+    },
+    "vesper_005": {
+      "speaker": "Sena",
+      "source": "The old set, the first one, is still in the wall behind the archive. They built around it. {w=0.4}It has the valves from back then. If anything can talk to her, that can.",
+      "text": "最早的那台老机器，还在档案室后面的墙里。他们是绕着它盖的房子。{w=0.4}里面还是当年的电子管。要是有什么东西能跟她说上话，就是它了。",
+      "voice": ""
+    },
+    "vesper_006": {
+      "speaker": "Sena",
+      "source": "I never dared switch it on. {w=0.5}I was afraid it would work.",
+      "text": "我从来不敢打开它。{w=0.5}我怕它真能用。",
+      "voice": ""
+    },
+    "vesper_007": {
+      "source": "Behind the last shelf the boards come away with one hand. {w=0.4}There is a small desk, and a microphone like a flower, and a chair.",
+      "text": "最后一排架子后面，木板单手就能卸下来。{w=0.4}里面有一张小桌子，一支像花一样的话筒，和一把椅子。"
+    },
+    "vesper_008": {
+      "source": "It is the good chair. {w=0.3}Or it is the first good chair, and there has always been one.",
+      "text": "就是那把好椅子。{w=0.3}或者说，是第一把好椅子，而好椅子一直都有。"
+    },
+    "vesper_009": {
+      "source": "The valves take a whole minute. First they are nothing, then brown, then the color of tea with a lamp behind it.",
+      "text": "电子管足足热了一分钟。起先什么也没有，接着是褐色，接着是隔着灯光看茶水的颜色。"
+    },
+    "vesper_010": {
+      "speaker": "Sena",
+      "source": "I'll be next door. {w=0.4}I'll be right next door.",
+      "text": "我就在隔壁。{w=0.4}就在隔壁。",
+      "voice": ""
+    },
+    "vesper_011": {
+      "source": "You turn the dial to its end, and then you go on turning.",
+      "text": "你把旋钮转到尽头，然后继续转下去。"
+    },
+    "vesper_012": {
+      "speaker": "Vesper",
+      "source": "Six point one. {w=0.5}Six point one. {w=0.6}...Oh. {w=0.6}The line's got warm.",
+      "text": "六点一。{w=0.5}六点一。{w=0.6}……啊。{w=0.6}线路变暖了。",
+      "voice": ""
+    },
+    "vesper_013": {
+      "options": [
+        {
+          "source": "\"Good evening.\"",
+          "text": "“晚上好。”"
+        },
+        {
+          "source": "\"Can you hear me?\"",
+          "text": "“你听得见我吗？”"
+        }
+      ]
+    },
+    "vesper_014": {
+      "speaker": "Vesper",
+      "source": "Good evening! {w=0.5}Nobody's said that all night. They all just say how far out they are.",
+      "text": "晚上好！{w=0.5}一整夜都没人跟我说这句。他们全都只报离岸多远。",
+      "voice": ""
+    },
+    "vesper_015": {
+      "speaker": "Vesper",
+      "source": "A little. You sound as if you were in the next room. {w=0.5}The next room's the sea, though.",
+      "text": "听得见一点点。你听上去就像在隔壁房间。{w=0.5}可隔壁是海呀。",
+      "voice": ""
+    },
+    "vesper_016": {
+      "source": "\"What's your name?\"",
+      "text": "“你叫什么名字？”"
+    },
+    "vesper_017": {
+      "speaker": "Vesper",
+      "source": "We're not supposed to say. {w=0.4}You can call me what you like, as long as you're quick, I've got to read again at five past.",
+      "text": "按规定不能说。{w=0.4}你爱叫什么就叫什么吧，不过得快点，五分的时候我又该念了。",
+      "voice": ""
+    },
+    "vesper_018": {
+      "source": "There is one star in the window that is not yours. It is very low, and very steady.",
+      "text": "窗子里有一颗星，不属于你的那片天空。它很低，很稳。"
+    },
+    "vesper_019": {
+      "source": "\"Vesper,\" you say.",
+      "text": "“晚星。”你说。"
+    },
+    "vesper_020": {
+      "speaker": "Vesper",
+      "source": "That's pretty. {w=0.4}That's the one you see first.",
+      "text": "真好听。{w=0.4}那是人们最先看见的一颗。",
+      "voice": ""
+    },
+    "vesper_021": {
+      "speaker": "Vesper",
+      "source": "Vesper, at the bar: six point one. {w=0.6}It hasn't changed for a long time now. I keep thinking it ought to change.",
+      "text": "晚星，沙洲水位：六点一。{w=0.6}已经很久没变过了。我总觉得它该变一变。",
+      "voice": ""
+    },
+    "vesper_022": {
+      "options": [
+        {
+          "source": "\"How long have you been reading?\"",
+          "text": "“你念了多久了？”"
+        },
+        {
+          "source": "\"You can stop now. The storm is over.\"",
+          "text": "“你可以停下了。风暴已经过去了。”"
+        }
+      ]
+    },
+    "vesper_023": {
+      "speaker": "Vesper",
+      "source": "Since ten. {w=0.6}It must be nearly four. {w=0.6}It's been nearly four for ever so long.",
+      "text": "从十点开始。{w=0.6}现在该快四点了吧。{w=0.6}快四点，已经快了好久好久了。",
+      "voice": ""
+    },
+    "vesper_024": {
+      "speaker": "Vesper",
+      "source": "Oh no. {w=0.4}No, I can't. There's one still out.",
+      "text": "哎呀，不行。{w=0.4}我不能停。还有一条在外面呢。",
+      "voice": ""
+    },
+    "vesper_025": {
+      "speaker": "Vesper",
+      "source": "I've got thirty ticks. I like doing the ticks. {w=0.5}There's one without. They don't answer. I think their set's broken, or I think... {w=0.7}No. I think their set's broken.",
+      "text": "我打了三十个勾。我喜欢打勾。{w=0.5}还有一个没打。他们不应答。我想是他们的机器坏了，或者……{w=0.7}不。我想就是他们的机器坏了。",
+      "voice": ""
+    },
+    "vesper_026": {
+      "speaker": "Vesper",
+      "source": "So somebody has to go on reading, you see. In case they can hear. {w=0.5}It'd be a dreadful thing, wouldn't it, if they could hear, and I'd stopped.",
+      "text": "所以总得有人接着念，对吧。万一他们听得见呢。{w=0.5}要是他们听得见，我却停了，那多可怕呀。",
+      "voice": ""
+    },
+    "vesper_027": {
+      "source": "You know this story. {w=0.4}You have heard it from the other end.",
+      "text": "这个故事你知道。{w=0.4}你从另一头听过。"
+    },
+    "vesper_028": {
+      "options": [
+        {
+          "source": "\"The Halcyon came home.\"",
+          "text": "“翠鸟号回家了。”"
+        },
+        {
+          "source": "Read the numbers with her, until morning",
+          "text": "陪她一起念那些数字，念到天亮"
+        },
+        {
+          "source": "Shout for Sena: wake the captain, patch his set through!",
+          "text": "大声叫濑名：去叫醒船长，把他的机器接过来！"
+        }
+      ]
+    },
+    "vesper_029": {
+      "speaker": "Vesper",
+      "source": "That's kind of you. {w=0.6}But you'd say that, wouldn't you? I'd say it too, to somebody who was tired.",
+      "text": "你心肠真好。{w=0.6}可你当然会这么说，对吧？换作我，对一个累坏了的人，我也会这么说的。",
+      "voice": ""
+    },
+    "vesper_030": {
+      "speaker": "Vesper",
+      "source": "I'd need to hear it from them.",
+      "text": "得他们亲口告诉我才行。",
+      "voice": ""
+    },
+    "vesper_031": {
+      "source": "She reads, and you read after her. {w=0.4}Six point one. {w=0.3}Six point one. {w=0.4}After a while you no longer know which of you goes first.",
+      "text": "她念一遍，你跟着念一遍。{w=0.4}六点一。{w=0.3}六点一。{w=0.4}过了一阵，已经分不清是谁先谁后。"
+    },
+    "vesper_032": {
+      "speaker": "Vesper",
+      "source": "You read well. {w=0.5}You leave a gap.",
+      "text": "你念得真好。{w=0.5}你会停一下。",
+      "voice": ""
+    },
+    "vesper_033": {
+      "speaker": "Vesper",
+      "source": "You're the one who says good evening. {w=0.5}I heard that. On the first night. I thought: oh, somebody's come.",
+      "text": "你就是说“晚上好”的那个人。{w=0.5}我听见了。第一夜的时候。我就想：啊，有人来了。",
+      "voice": ""
+    },
+    "vesper_034": {
+      "source": "The window goes grey. The star in it does not.",
+      "text": "窗子渐渐发白。窗里那颗星却没有淡去。"
+    },
+    "vesper_035": {
+      "speaker": "Vesper",
+      "source": "They'll switch you off soon. {w=0.5}I can hear it in the line. Don't mind about me. I've got the numbers.",
+      "text": "他们快要把你们关掉了吧。{w=0.5}我从线路里听得出来。别惦记我。我有这些数字呢。",
+      "voice": ""
+    },
+    "vesper_036": {
+      "source": "At four Sena pulls the lever, and there is no voice any more, only the valves, that go from tea to brown to nothing.",
+      "text": "四点，濑名拉下拉杆，声音就没有了，只剩下电子管，从茶色变成褐色，再变成什么也没有。"
+    },
+    "vesper_037": {
+      "source": "You buy a radio with your pay, a small one. You sleep by day now. {w=0.4}Past the end of the dial it is always ten to four, and there is always one still out.",
+      "text": "你用工钱买了一台收音机，小小的。如今你白天睡觉。{w=0.4}越过刻度的尽头，永远是三点五十分，永远还有一条船在外面。"
+    },
+    "vesper_038": {
+      "source": "You are quite sure that you have forgotten something. {w=0.6}Something an old man said, or would have said, if you had asked him.",
+      "text": "你很确定，自己漏掉了什么。{w=0.6}某个老人说过的话，或者，要是你问过他，他就会说的话。"
+    },
+    "vesper_039": {
+      "speaker": "Sena",
+      "source": "The captain? It's half past three! {w=0.5}...Why am I arguing. Hold the line. Hold it, whatever you do!",
+      "text": "船长？现在三点半！{w=0.5}……我还跟你争什么。守住线路。不管怎样都要守住！",
+      "voice": ""
+    },
+    "vesper_040": {
+      "source": "You hold it. You read with her, six point one, six point one, and between the numbers you listen for a bicycle going down a hill.",
+      "text": "你守住了。你陪她念，六点一，六点一，在数字的间隙里，你听着一辆自行车冲下山坡的声音。"
+    },
+    "vesper_041": {
+      "source": "Three forty. {w=0.5}Three fifty. {w=0.7}\"It has been nearly four for ever so long.\"",
+      "text": "三点四十。{w=0.5}三点五十。{w=0.7}快四点，已经快了好久好久了。"
+    },
+    "vesper_042": {
+      "source": "A lamp jumps on the green receiver in the next room. Sena has put the two sets face to face, like people who ought to have been introduced long ago.",
+      "text": "隔壁那台绿色接收机的灯猛地一跳。濑名把两台机器面对面放着，像两个早就该互相认识的人。"
+    },
+    "vesper_043": {
+      "speaker": "Iwao",
+      "source": "Merrow? {w=0.5}The girl says I'm to say it. She says I'm to say it now. What's the matter up there?",
+      "text": "梅罗？{w=0.5}这丫头叫我说那句话。她说现在就得说。上面出什么事了？",
+      "voice": ""
+    },
+    "vesper_044": {
+      "speaker": "Vesper",
+      "source": "...six point one. {w=0.4}Who's that? Who's that on the line?",
+      "text": "……六点一。{w=0.4}那是谁？线上的是谁？",
+      "voice": ""
+    },
+    "vesper_045": {
+      "source": "And on the other side, nobody says anything. {w=0.8}You have heard a great deal of silence in four nights. You have never heard one like this.",
+      "text": "而另一头，没有人说话。{w=0.8}这四夜里你听过许许多多的寂静，却从没听过这样的。"
+    },
+    "vesper_046": {
+      "speaker": "Iwao",
+      "source": "{speed=0.5}Merrow, Merrow.{/speed} {w=0.6}{speed=0.5}This is Halcyon.{/speed}",
+      "text": "{speed=0.5}梅罗，梅罗。{/speed}{w=0.6}{speed=0.5}这里是翠鸟号。{/speed}",
+      "voice": ""
+    },
+    "vesper_047": {
+      "speaker": "Vesper",
+      "source": "Oh...",
+      "text": "啊……",
+      "voice": ""
+    },
+    "vesper_048": {
+      "speaker": "Iwao",
+      "source": "We heard you. {w=0.5}Every five minutes. We heard you the whole night. We couldn't answer. We came over the bar on six point one.",
+      "text": "我们听见了。{w=0.5}每五分钟一次。整整一夜都听见了。我们没法应答。我们就是在六点一的时候过的沙洲。",
+      "voice": ""
+    },
+    "vesper_049": {
+      "speaker": "Iwao",
+      "source": "I'm home. {w=0.7}I've been home for forty-four years, because you didn't stop. {w=0.7}Halcyon, alongside, all well.",
+      "text": "我到家了。{w=0.7}我已经到家四十四年了，因为你没有停。{w=0.7}翠鸟号，已经靠岸，一切平安。",
+      "voice": ""
+    },
+    "vesper_050": {
+      "source": "You hear a pencil. {w=0.6}It is a very small sound, a tick.",
+      "text": "你听见铅笔的声音。{w=0.6}很轻很轻，打了一个勾。"
+    },
+    "vesper_051": {
+      "speaker": "Vesper",
+      "source": "Thirty-one. {w=0.8}Thirty-one in.",
+      "text": "三十一。{w=0.8}三十一条，全部进港。",
+      "voice": ""
+    },
+    "vesper_052": {
+      "speaker": "Vesper",
+      "source": "What time is it, please?",
+      "text": "请问，现在几点了？",
+      "voice": ""
+    },
+    "vesper_053": {
+      "source": "You look at the clock, and it moves.",
+      "text": "你看向时钟，指针动了。"
+    },
+    "vesper_054": {
+      "source": "\"Four o'clock,\" you say.",
+      "text": "“四点整。”你说。"
+    },
+    "vesper_055": {
+      "speaker": "Vesper",
+      "source": "Then I'm off. {w=0.6}Would you do the closing? I've never been any good at the closing.",
+      "text": "那我下班了。{w=0.6}收播词你来念，好吗？我从来都念不好收播词。",
+      "voice": ""
+    },
+    "vesper_056": {
+      "source": "You put her page and yours together, and there is only one of them. {w=0.4}You press the button.",
+      "text": "你把她那页纸和你那页叠在一起，它们成了同一页。{w=0.4}你按下按钮。"
+    },
+    "vesper_057": {
+      "source": "\"This is Cape Merrow Radio, on thirteen-ten, and a little past it.\"",
+      "text": "“这里是梅罗角电台，频率一三一〇，以及比它再远一点的地方。”"
+    },
+    "vesper_058": {
+      "source": "\"The weather at four. Wind south, light. {w=0.4}Sea calm. {w=0.8}Visibility good.\"",
+      "text": "“四点天气。南风，微弱。{w=0.4}海面平静。{w=0.8}能见度良好。”"
+    },
+    "vesper_059": {
+      "source": "\"All boats are in.\"",
+      "text": "“所有船只均已进港。”"
+    },
+    "vesper_060": {
+      "source": "\"Wherever you are: {w=0.4}somebody was awake here as well. {w=0.5}Good night.\"",
+      "text": "“不管你在哪里：{w=0.4}这边也有个人，醒着陪过你。{w=0.5}晚安。”"
+    },
+    "vesper_061": {
+      "source": "You look at the sheet of paper. It ends there. {w=0.6}You go on. \"Good night,\" you say. \"Good night, good night.\"",
+      "text": "你看着那张纸，上面就写到这里。{w=0.6}你接着念了下去。“晚安。”你说，“晚安，晚安。”"
+    },
+    "vesper_062": {
+      "source": "Sena has her hand on the lever, and the other over her eyes. {w=0.5}From the harbor comes a bicycle bell, and an old man who sings, and he is much too sharp.",
+      "text": "濑名一只手放在拉杆上，另一只手捂着眼睛。{w=0.5}港口那边传来自行车铃声，还有一个老人在唱歌，调子高得离谱。"
+    },
+    "vesper_063": {
+      "speaker": "Sena",
+      "source": "Leave it. {w=0.4}Let it hum till somebody comes.",
+      "text": "别拉了。{w=0.4}让它响着，等人来再说。",
+      "voice": ""
+    }
+  }
+}

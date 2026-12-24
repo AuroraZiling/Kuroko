@@ -1,0 +1,12 @@
+{
+  "calls": {
+    "ui:Tuner": {
+      "kind": "ui",
+      "module": "./Tuner.tsx",
+      "args_schema": { "night": { "type": "int" } },
+      "returns_schema": { "type": "string" },
+      "mock_return": "numbers",
+      "other_mock_returns": ["ship", "music", "static"]
+    }
+  }
+}

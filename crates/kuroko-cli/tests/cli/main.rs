@@ -4,6 +4,7 @@ mod export;
 mod i18n;
 mod release;
 mod render;
+mod sample;
 mod skill;
 
 use std::fs;

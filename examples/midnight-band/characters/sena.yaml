@@ -1,0 +1,12 @@
+id: sena
+name: Sena
+theme_color: "#f0a03c"
+facing: left
+profile: |
+  Keeps the transmitter of Cape Merrow alive, and has for six years. Says things as if they were measurements. When she
+  is moved, she counts.
+expressions:
+  normal: "assets/chars/sena_normal.png"
+  smile: "assets/chars/sena_smile.png"
+  worried: "assets/chars/sena_worried.png"
+  tired: "assets/chars/sena_tired.png"

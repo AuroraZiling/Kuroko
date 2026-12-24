@@ -1,0 +1,21 @@
+{
+  "preset": "noir-suspense",
+  "tokens": {
+    "accent": "#e2603f",
+    "dialogue_bg": "rgba(11, 18, 32, 0.9)",
+    "dialogue_text": "#f3ead8",
+    "nameplate_bg": "#e2603f",
+    "read_text": "#c9bfa9",
+    "radius_px": 4
+  },
+  "typography": {
+    "font_family": "serif",
+    "title_font_family": "serif",
+    "dialogue_font_size": 23,
+    "line_height": 1.6,
+    "reader_fonts": ["sans"]
+  },
+  "menu": { "background": "#0e1626", "card": "#17223a", "foreground": "#f3ead8" },
+  "dialogue": { "width_px": 1080, "lines": 3 },
+  "sounds": { "press": "switch" }
+}

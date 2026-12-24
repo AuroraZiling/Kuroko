@@ -1,0 +1,12 @@
+id: iwao
+name: Iwao
+aliases: ["Captain Iwao"]
+theme_color: "#6fb1c9"
+facing: right
+default_scale: 0.94
+profile: |
+  Skipper of the Halcyon, sixty-one, with a cat. Heard over the radio until the end. Calls every night to say that all is
+  well, because once he could not.
+expressions:
+  grave: "assets/chars/iwao_grave.png"
+  laugh: "assets/chars/iwao_laugh.png"

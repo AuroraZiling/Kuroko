@@ -1,0 +1,8 @@
+id: vesper
+name: Vesper
+theme_color: "#b9a7f0"
+profile: |
+  The first night operator of Cape Merrow, nineteen, on the ninth of November forty-four years ago. Is only ever heard.
+  Cheerful, exact, very tired.
+expressions:
+  normal: "assets/cg/vesper.png"

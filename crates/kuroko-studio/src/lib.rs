@@ -20,6 +20,7 @@ mod listen;
 mod pictures;
 pub mod playtest;
 mod project;
+mod sample;
 pub mod search;
 pub mod snapshot;
 pub mod stage;

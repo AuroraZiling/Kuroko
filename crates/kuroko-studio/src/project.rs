@@ -28,6 +28,7 @@ use crate::{
     editor,
     flow::{self, Flow, Moved},
     playtest::{Playtest, Said},
+    sample::Sample,
     search::{INDEX, Index},
     snapshot, stage,
     text::{Lines, Position},
@@ -511,6 +512,28 @@ impl StudioProject {
         self.game().map(|game| KurokoSession::of(Player::new(game)))
     }
 
+    /// A session of a story of two lines and a menu in the look of the game,
+    /// for arranging the screens on.
+    pub fn rehearse_sample(
+        &self,
+        line: String,
+        options: Vec<String>,
+    ) -> Result<KurokoSession, String> {
+        let game = self.sample(&line, &options)?;
+        Ok(KurokoSession::of(Player::new(game)))
+    }
+
+    /// Gives such a session the look the game has now.
+    pub fn refresh_sample(
+        &self,
+        session: &mut KurokoSession,
+        line: String,
+        options: Vec<String>,
+    ) -> Result<JsonValue, String> {
+        let step = session.player().reload(self.sample(&line, &options)?);
+        step.map(|step| json(&step)).map_err(message)
+    }
+
     /// Gives `session` the latest edits; the step it is at, or `null`.
     pub fn refresh(&self, session: &mut KurokoSession) -> Result<JsonValue, String> {
         let step = session.player().reload(self.game()?);
@@ -756,6 +779,13 @@ impl StudioProject {
 
     fn game(&self) -> Result<Game, String> {
         let game = Game::from_source(&self.workspace.source()).map_err(message)?;
+        Ok(game.in_folder(self.workspace.root()))
+    }
+
+    fn sample(&self, line: &str, options: &[String]) -> Result<Game, String> {
+        let project = self.workspace.project();
+        let source = Sample::of(self.workspace.source(), project, line, options)?;
+        let game = Game::from_source(&source).map_err(message)?;
         Ok(game.in_folder(self.workspace.root()))
     }
 

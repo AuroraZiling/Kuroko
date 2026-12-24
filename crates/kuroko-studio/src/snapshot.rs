@@ -333,19 +333,23 @@ pub fn sprite(
     })
 }
 
-fn asset(file: &str) -> AssetFile<'_> {
+/// What a file of the game is, and what scripts call it.
+pub(crate) fn called(file: &str) -> Option<(AssetKind, String)> {
     use AssetKind::*;
     let kinds = [
         Bg, Cg, Mask, Sprite, Face, Prop, Bgm, Bgs, Se, Voice, Video, Font, Ui, Effect, Transition,
         Particle,
     ];
-    let found = kinds.into_iter().find_map(|kind| {
+    kinds.into_iter().find_map(|kind| {
         let key = file.strip_prefix(kind.directories()[0])?;
         let (key, extension) = key.rsplit_once('.')?;
         let fits = kind.extensions().contains(&extension);
         fits.then(|| (kind, key.to_owned()))
-    });
-    match found {
+    })
+}
+
+fn asset(file: &str) -> AssetFile<'_> {
+    match called(file) {
         Some((kind, key)) => AssetFile {
             file,
             kind: Some(kind),

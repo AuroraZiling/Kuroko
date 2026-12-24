@@ -36,7 +36,8 @@ const CACHED_EFFECTS: usize = 64;
 /// Where the bytes of a sound are.
 #[derive(Debug, Clone)]
 pub enum SoundFile {
-    /// A file, read while it plays.
+    /// A file, read when it starts and closed again: Windows moves no folder
+    /// with an open file in it, and music would keep a game from its update.
     Path(PathBuf),
     /// A file already in memory.
     Bytes(Arc<[u8]>),
@@ -204,7 +205,9 @@ impl<B: Backend> NativeOutput<B> {
         repeat: Repeat,
     ) -> Result<StreamingSoundData<FromFileError>, OutputError> {
         let data = match self.open(path)? {
-            SoundFile::Path(file) => StreamingSoundData::from_file(file),
+            SoundFile::Path(file) => std::fs::read(file)
+                .map_err(FromFileError::from)
+                .and_then(|bytes| StreamingSoundData::from_cursor(Cursor::new(bytes))),
             SoundFile::Bytes(bytes) => StreamingSoundData::from_cursor(Cursor::new(bytes)),
         };
         let data = data.map_err(|error| failed(path, error))?;

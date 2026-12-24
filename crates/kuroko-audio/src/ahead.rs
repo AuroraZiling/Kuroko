@@ -11,8 +11,8 @@ use std::{
 
 use crate::native::{SoundFile, SoundSource};
 
-/// Longer files are music and ambience. Those are read while they play, and
-/// would only fill the memory.
+/// Longer files are music and ambience. Those are read when they start, and
+/// would only fill the memory before.
 const LONGEST: u64 = 4 * 1024 * 1024;
 
 /// The files of the next beats, read on a thread of their own, so that a voice

@@ -359,6 +359,26 @@ fn the_real_device_or_none() {
     assert_eq!(events, [ended]);
 }
 
+/// Windows moves no folder with an open file in it, and an update moves the
+/// folders of the game while its music plays.
+#[test]
+fn the_folder_of_playing_music_can_be_moved() {
+    let place = tempfile::tempdir().unwrap();
+    let (old, new) = (place.path().join("game"), place.path().join("moved"));
+    std::fs::create_dir(&old).unwrap();
+    std::fs::write(old.join("theme.wav"), level(0.5, 3000)).unwrap();
+    let source = kuroko_audio::folder(&old);
+    let output = NativeOutput::<Memory>::with_backend(source, ()).unwrap();
+    let mut player = Player::new(output, AudioBusConfig::default());
+    player.run(&bgm("theme.wav", 0));
+    let before = render(&mut player.output, 100);
+    std::fs::rename(&old, &new).unwrap();
+    std::thread::sleep(Duration::from_millis(20));
+    let after = render(&mut player.output, 2000);
+    assert!(before.last().unwrap().abs() > 0.1);
+    near(*after.last().unwrap(), *before.last().unwrap());
+}
+
 #[test]
 fn a_file_says_how_long_it_is() {
     let sounds = concat!(

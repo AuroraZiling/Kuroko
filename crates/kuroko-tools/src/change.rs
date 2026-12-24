@@ -8,7 +8,7 @@ use serde_json::{Map, Value};
 use crate::{json_edit, yaml_edit};
 
 /// The keys of a character's card, in the order they are written.
-const CARD: [&str; 17] = [
+const CARD: [&str; 19] = [
     "id",
     "name",
     "aliases",
@@ -25,6 +25,8 @@ const CARD: [&str; 17] = [
     "blink",
     "bubble_anchor",
     "voiced",
+    "psd",
+    "layers",
     "expressions",
 ];
 
@@ -37,11 +39,49 @@ pub fn character(text: &str, path: &[&str], value: Option<&Value>) -> Result<Str
     set_at(&mut wanted, path, value);
     let expected: Character =
         serde_json::from_value(wanted.clone()).map_err(|error| error.to_string())?;
-    let written = value.map(yaml);
+    let written = value.map(|value| written(path.last().unwrap_or(&""), value));
     let edited = yaml_edit::set(text, path, written.as_deref());
     let edited = edited.filter(|text| Character::parse("", text).as_ref() == Ok(&expected));
     // A file written in another style is written anew.
     Ok(edited.unwrap_or_else(|| write_card(&wanted)))
+}
+
+/// The card in `text` with another name for an expression, in its place.
+pub fn rename_expression(text: &str, from: &str, to: &str) -> Result<String, String> {
+    let now = Character::parse("", text).map_err(|problem| problem.message)?;
+    let mut wanted = now;
+    if let Some(source) = wanted.expressions.remove(from) {
+        wanted.expressions.insert(to.to_owned(), source);
+    }
+    let edited = yaml_edit::rename(text, &["expressions", from], to);
+    let edited = edited.filter(|text| Character::parse("", text).as_ref() == Ok(&wanted));
+    match edited {
+        Some(text) => Ok(text),
+        None => {
+            let wanted = serde_json::to_value(&wanted).map_err(|error| error.to_string())?;
+            Ok(write_card(&wanted))
+        }
+    }
+}
+
+/// The card of a character who was drawn elsewhere, with the `values` at their
+/// paths.
+pub fn drawn_character(id: &str, name: &str, values: &[(Vec<&str>, Value)]) -> String {
+    // Somebody gives them their own.
+    const COLORS: [&str; 6] = [
+        "#f472b6", "#60a5fa", "#34d399", "#fbbf24", "#a78bfa", "#fb7185",
+    ];
+    let sum: usize = id.bytes().map(usize::from).sum();
+    let mut card = serde_json::json!({
+        "id": id,
+        "name": name.trim(),
+        "theme_color": COLORS[sum % COLORS.len()],
+        "expressions": {},
+    });
+    for (path, value) in values {
+        set_at(&mut card, path, Some(value));
+    }
+    write_card(&card)
 }
 
 fn set_at(value: &mut Value, path: &[&str], new: Option<&Value>) {
@@ -73,20 +113,64 @@ fn write_card(card: &Value) -> String {
         !(empty && matches!(*key, "aliases" | "profile"))
     })
     .fold(String::new(), |text, (key, value)| {
-        yaml_edit::set(&text, &[key], Some(&yaml(value))).unwrap_or(text)
+        yaml_edit::set(&text, &[key], Some(&written(key, value))).unwrap_or(text)
     })
+}
+
+/// `value` as YAML after the colon of `key`. Layers are a line for each.
+fn written(key: &str, value: &Value) -> String {
+    let Some(items) = value.as_array().filter(|_| key == "layers") else {
+        return yaml(value);
+    };
+    let plain = |value: &Value| match value.as_str() {
+        Some(text) => yaml_edit::plain(text),
+        None => value.to_string(),
+    };
+    let one_of = |value: &Value| match value.as_array() {
+        Some(names) => {
+            let names: Vec<_> = names.iter().map(plain).collect();
+            format!("[{}]", names.join(", "))
+        }
+        None => plain(value),
+    };
+    let mut lines = String::new();
+    for item in items {
+        let Some(layer) = item.as_object() else {
+            lines += &format!("\n- {}", plain(item));
+            continue;
+        };
+        let image = layer.get("image").map(plain).unwrap_or_default();
+        lines += &format!("\n- image: {image}");
+        if let Some(offset) = layer.get("offset").filter(|offset| !offset.is_null()) {
+            lines += &format!("\n  offset: {}", yaml(offset));
+        }
+        let when = layer.get("when").and_then(Value::as_object);
+        if let Some(when) = when.filter(|when| !when.is_empty()) {
+            let when = when.iter();
+            let when: Vec<_> = when
+                .map(|(key, value)| format!("{key}: {}", one_of(value)))
+                .collect();
+            lines += &format!("\n  when: {{ {} }}", when.join(", "));
+        }
+    }
+    match lines.is_empty() {
+        true => "[]".to_owned(),
+        false => lines,
+    }
 }
 
 /// `value` as YAML after a colon.
 fn yaml(value: &Value) -> String {
     match value {
         Value::String(text) => yaml_edit::string(text),
+        // Nothing stands after the colon.
+        Value::Null => "\n".to_owned(),
         Value::Object(members) if !members.is_empty() => {
             members
                 .iter()
                 .fold(String::new(), |text, (key, value)| {
                     // From empty text there is nothing to refuse.
-                    yaml_edit::set(&text, &[key], Some(&yaml(value))).unwrap_or(text)
+                    yaml_edit::set(&text, &[key], Some(&written(key, value))).unwrap_or(text)
                 })
                 .lines()
                 .fold(String::new(), |text, line| format!("{text}\n{line}"))

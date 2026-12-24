@@ -56,7 +56,7 @@ pub fn take_away(root: &Path, kind: AssetKind, key: &str) -> anyhow::Result<Opti
 
 /// Moves the files `stem` of every format of `kind` to `.cache/recovered`.
 /// The place of the one that was found first.
-fn retire(root: &Path, kind: AssetKind, stem: &str) -> anyhow::Result<Option<PathBuf>> {
+pub(crate) fn retire(root: &Path, kind: AssetKind, stem: &str) -> anyhow::Result<Option<PathBuf>> {
     let mut first = None;
     for extension in kind.extensions() {
         let file = format!("{stem}.{extension}");
@@ -205,7 +205,7 @@ pub fn expression(
 }
 
 /// Copies the picture `from` to `file`, in the format that one has.
-fn import_as(root: &Path, file: &str, from: &Path) -> anyhow::Result<()> {
+pub(crate) fn import_as(root: &Path, file: &str, from: &Path) -> anyhow::Result<()> {
     let wanted = extension(Path::new(file));
     if extension(from) == wanted {
         return import(root, AssetKind::Sprite, file, from).map(|_| ());

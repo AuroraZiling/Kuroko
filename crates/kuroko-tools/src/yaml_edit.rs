@@ -16,6 +16,41 @@ pub fn set(text: &str, path: &[&str], value: Option<&str>) -> Option<String> {
     Some(text)
 }
 
+/// `text` with another key for the entry at `path`. `None` when it has none
+/// there, or has another shape.
+pub fn rename(text: &str, path: &[&str], to: &str) -> Option<String> {
+    let lines: Vec<&str> = text.lines().collect();
+    let (mut within, mut indent) = (0..lines.len(), 0);
+    let mut found = None;
+    for (i, key) in path.iter().enumerate() {
+        let entries = entries(&lines, within.clone(), indent)?;
+        let entry = entries.into_iter().find(|entry| entry.key == *key)?;
+        found = Some((entry.lines.start, entry.rest));
+        within = entry.lines.start + 1..entry.lines.end;
+        if i + 1 < path.len() {
+            let inner = lines[within.clone()].iter().find(|line| is_content(line));
+            indent = indent_of(inner?);
+        }
+    }
+    let (at, rest) = found?;
+    let mut out: Vec<String> = lines.iter().map(|line| (*line).to_owned()).collect();
+    out[at] = format!("{}{}:{rest}", " ".repeat(indent), key(to));
+    let mut text = out.join("\n");
+    text.push('\n');
+    Some(text)
+}
+
+/// `text` without quotes where it is the same without them, as paths and names
+/// are.
+pub fn plain(text: &str) -> String {
+    let fits = |c: char| c.is_alphanumeric() || matches!(c, '_' | '-' | '.' | '/' | '{' | '}');
+    let path = text.contains('/') && text.starts_with(char::is_alphabetic);
+    match path && text.chars().all(fits) {
+        true => text.to_owned(),
+        false => key(text),
+    }
+}
+
 /// An entry of a mapping, with the lines of its value.
 struct Entry {
     key: String,

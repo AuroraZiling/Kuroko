@@ -15,7 +15,7 @@ const t = (words: string) => TABLES["zh-CN"][words]!;
 
 /** What is the same in every language: names, units, keys, and what files and scripts write. */
 const NAMES =
-  /^(Kuroko|Studio|Windows|macOS|Mac|Linux|WebP|itch\.io|WGSL|PSD|PO|ID|zip|kuroko\.json|English|Tab|Esc|Alt|Delete|Page|Up|Ctrl|Shift|Enter|F\d*|Z|K|B|M|S|pt|px|ms|kB|MB|KRK|E|W|x|y|rgba|smile|persistent\.name|name|casual|uniform|standing|arms_crossed|body|outfits|faces|\.md|\.txt)$/;
+  /^(Kuroko|Studio|Inochi|Live|Spine|Windows|macOS|Mac|Linux|WebP|itch\.io|WGSL|PSD|PO|ID|zip|kuroko\.json|English|Tab|Esc|Alt|Delete|Page|Up|Ctrl|Shift|Enter|F\d*|Z|K|B|M|S|pt|px|ms|kB|MB|KRK|E|W|x|y|rgba|smile|persistent\.name|name|casual|uniform|standing|arms_crossed|body|outfits|faces|\.md|\.txt)$/;
 
 /** Everything that a person can read or hear now. */
 function said(): Set<string> {

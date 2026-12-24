@@ -9,7 +9,7 @@ test("an export says what it weighs, the most first", () => {
   const report = { ok: true, out: "", entry: "", files: 5, bytes: 9e6 + 1500, assets };
   expect(weights(report)).toEqual([
     { title: "Music and sounds", size: "4.0 MB", before: null },
-    { title: "Pictures", size: "3.0 MB", before: "6.0 MB" },
+    { title: "Pictures and models", size: "3.0 MB", before: "6.0 MB" },
     { title: "The player", size: "2.0 MB", before: null },
     { title: "Other files", size: "1 kB", before: null },
   ]);

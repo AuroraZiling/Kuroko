@@ -31,7 +31,7 @@ const size = (bytes: number) => (bytes < 1e6 ? `${Math.ceil(bytes / 1000)} kB` :
 
 /** What a writer calls the kinds of files; those of one line belong together. */
 const KINDS: readonly (readonly [title: string, kinds: readonly string[]])[] = [
-  [w("Pictures"), ["bg", "cg", "sprite", "face", "prop", "mask"]],
+  [w("Pictures and models"), ["bg", "cg", "sprite", "face", "model", "prop", "mask"]],
   [w("Music and sounds"), ["bgm", "bgs", "se"]],
   [w("Voices"), ["voice"]],
   [w("Videos"), ["video"]],

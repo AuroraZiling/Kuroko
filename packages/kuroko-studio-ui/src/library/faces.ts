@@ -29,7 +29,11 @@ export function layersOf(studio: Studio, card: CharacterCard | undefined, expres
   return sprite === undefined || sprite.missing.length > 0 ? [] : layered(sprite.layers, sprite.offsets, (file) => studio.url(file));
 }
 
+/** Whether every player shows them as a model, so that nobody sees a picture. */
+export const isPlayed = (card: CharacterCard): boolean => /\.in[px]$/i.test(card.model?.file ?? "");
+
 /** How many of their faces are still to be drawn. */
 export function toDraw(card: CharacterCard): number {
+  if (isPlayed(card)) return 0;
   return Object.values(card.sprites).filter(({ layers, missing }) => layers.length === 0 || missing.length > 0).length;
 }

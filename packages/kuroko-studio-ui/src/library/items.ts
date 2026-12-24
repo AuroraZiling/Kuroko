@@ -11,7 +11,7 @@ import { w } from "../words";
 import { layersOf, usualFace } from "./faces";
 
 /** What a file is to the script. */
-export type FileKind = Exclude<AssetKind, "sprite" | "face">;
+export type FileKind = Exclude<AssetKind, "sprite" | "face" | "model">;
 export type PictureKind = "bg" | "cg" | "prop" | "mask" | "video";
 export type SoundKind = "bgm" | "bgs" | "se" | "voice";
 /** What a game brings itself to be seen on its stage, written and not drawn. */

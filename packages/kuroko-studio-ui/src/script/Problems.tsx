@@ -15,6 +15,7 @@ const KINDS: Record<string, string> = {
   cg: w("Event picture"),
   sprite: w("Character"),
   face: w("Face"),
+  model: w("Model"),
   mask: w("Mask"),
   video: w("Video"),
   bgm: w("Music"),
@@ -28,7 +29,7 @@ const kindOf = (asset: { kind: string }) => t(KINDS[asset.kind] ?? asset.kind);
 const SEVERITY: Record<string, string> = { error: w("Error"), warning: w("Warning") };
 
 /** Pictures of a character are taken in on their card. */
-const ofSomebody = (kind: AssetKind) => kind === "sprite" || kind === "face";
+const ofSomebody = (kind: AssetKind) => kind === "sprite" || kind === "face" || kind === "model";
 
 /** The code of a file that is not there: those have a list of their own. */
 const MISSING = "KRK-W001";

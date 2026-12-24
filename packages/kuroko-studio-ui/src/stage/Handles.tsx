@@ -1,5 +1,5 @@
 import { computed, type GestureResponderEvent, Image, type JSX, type KeyEvent, resource, signal, untracked, View } from "nsh";
-import { type CharacterSnapshot, type Lens, spritesOf, stageRect, type StageSnapshot } from "kuroko-player-ui";
+import { type CharacterSnapshot, type Lens, shapeOf, spritesOf, stageRect, type StageSnapshot } from "kuroko-player-ui";
 
 import { spaced } from "../library/items";
 import { Popover, RING } from "../ui";
@@ -24,6 +24,8 @@ export interface HandlesProps {
   rehearsal: Rehearsal;
   snapshot: StageSnapshot;
   url: (path: string) => string;
+  /** Where the graphics card finds a file. */
+  file: (path: string) => string;
   width: number;
   height: number;
 }
@@ -61,6 +63,7 @@ export function Handles(props: HandlesProps): JSX.Element {
             rehearsal={props.rehearsal}
             character={character()}
             url={props.url}
+            file={props.file}
             lens={lens()}
             stage={stage()}
             foot={at(character().x, character().y)}
@@ -77,6 +80,8 @@ interface HandleProps {
   rehearsal: Rehearsal;
   character: CharacterSnapshot;
   url: (path: string) => string;
+  /** Where the graphics card finds a file. */
+  file: (path: string) => string;
   lens: Lens;
   /** The stage's size as it is without the camera. */
   stage: Size;
@@ -97,10 +102,11 @@ function Handle(props: HandleProps): JSX.Element {
     const { width, height } = await Image.getSize(props.url(path));
     return height > 0 ? width / height : plain;
   });
+  const shape = () => props.character.model && shapeOf(props.file(props.character.model.file));
   const box = () => {
     const { anchor_x, anchor_y, scale } = props.character;
     const height = props.stage.height * props.lens.zoom * HEIGHT * scale;
-    const width = height * (aspect() ?? plain);
+    const width = height * (shape() ?? aspect() ?? plain);
     return { left: props.foot.x - anchor_x * width, top: props.foot.y - anchor_y * height, width, height };
   };
 

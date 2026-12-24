@@ -14,6 +14,8 @@ export interface PictureOptionProps {
   layers: readonly Layer[];
   /** What it is to show. */
   description?: string | null;
+  /** Nobody has to draw it: a model shows it. */
+  played?: boolean;
   checked: boolean;
   /** The keyboard goes to it as it appears. */
   first?: boolean;
@@ -36,13 +38,13 @@ export function PictureOption(props: PictureOptionProps): JSX.Element {
         if (first) queueMicrotask(() => view.focus());
       }}
       checked={props.checked}
-      accessibilityLabel={`${props.name}${drawn() ? "" : t(", still to be drawn")}`}
+      accessibilityLabel={`${props.name}${drawn() || props.played ? "" : t(", still to be drawn")}`}
       onChange={props.onChoose}
       class={`group gap-1 rounded-(--radius-card) p-1 transition-colors duration-120 hover:bg-hover active:bg-press checked:bg-chosen ${SIZES[props.shape].option} ${RING}`}
     >
       <View
         class={`overflow-hidden rounded-(--radius-control) border group-checked:border-accent ${SIZES[props.shape].picture} ${
-          drawn() ? "border-border bg-muted" : "items-center justify-center border-dashed border-input p-1"
+          drawn() ? "border-border bg-muted" : `items-center justify-center p-1 ${props.played ? "border-border bg-muted" : "border-dashed border-input"}`
         }`}
       >
         <If

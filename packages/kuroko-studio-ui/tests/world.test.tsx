@@ -1,7 +1,7 @@
 import { lstat } from "fs/promises";
 import { afterEach, beforeEach, expect, test } from "nsh/test";
 
-import { DRAWING, type Opened, openStudio, picture, PICTURES, STARTER } from "./game";
+import { DOLL, DRAWING, type Opened, openStudio, pause, picture, PICTURES, STARTER } from "./game";
 
 let studio: Opened;
 beforeEach(async () => {
@@ -193,4 +193,56 @@ test("a drawing with layers becomes a character", async () => {
   await app.press("Rename");
   await app.waitFor("label:calm");
   await lstat(`${studio.folder}/assets/chars/rin/face/calm.png`);
+});
+
+test("a character is played with a model", async () => {
+  const { app } = studio;
+  const card = () => studio.read("characters/rin.yaml");
+  await app.press("Rin");
+  await app.dropFiles("text:/^A model of Inochi2D breathes/", [`file:///${DOLL}`]);
+  await app.waitFor("rin.inp");
+  await lstat(`${studio.folder}/assets/models/rin.inp`);
+  expect(await card()).toContain('model:\n  file: "assets/models/rin.inp"');
+  await app.waitFor("Mouth Open, found by itself");
+
+  // What it does at rest, and for the expression that is seen.
+  await app.press("label:Motion at rest");
+  await app.press("role:option >> text:/^idle/");
+  await app.press("label:smile");
+  await app.press("label:Motion of smile");
+  await app.press("role:option >> text:/^wave/");
+  await app.press("label:After the motion >> Again");
+  await app.press("label:Hold a part of the model");
+  await app.press("role:option >> Blush");
+  await app.waitFor("label:No longer hold Blush");
+  await app.wait(100);
+  const text = await card();
+  expect(text).toContain("idle");
+  for (const [what, value] of [["motion", "wave"], ["end", "repeat"], ["Blush", "1"]]) {
+    expect(new RegExp(`"?${what}"?: "?${value}"?`).test(text)).toBe(true);
+  }
+  // Nobody has to draw them, and they are seen as they move.
+  expect(app.shows("label:smile, still to be drawn")).toBe(false);
+  await app.press("label:Let them talk");
+  await pause(app, 700);
+  if (await picture(app, "model")) {
+    await app.press("The Last Lamp on Lantern Hill");
+    await app.press("Dark");
+    await picture(app, "model-dark");
+    await app.scroll("id:figure", -600);
+    await picture(app, "model-figure");
+  }
+
+  // Another name for the expression is one for what the model does, too.
+  await app.press("label:What to do with smile");
+  await app.press("Rename…");
+  await app.clear("role:dialog >> label:Name");
+  await app.type("role:dialog >> label:Name", "grin");
+  await app.press("Rename");
+  await app.waitFor("label:grin");
+  expect(/expressions:\n    "?grin"?:/.test(await card())).toBe(true);
+
+  await app.press("label:Back to pictures");
+  await app.waitFor("text:/^A model of Inochi2D breathes/");
+  expect((await card()).includes("model:")).toBe(false);
 });

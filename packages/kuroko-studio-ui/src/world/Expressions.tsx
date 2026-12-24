@@ -1,17 +1,18 @@
 import { type Accessor, type JSX, signal, Text, View } from "nsh";
 import { Button as Base, RadioGroup } from "nsh/base";
+import { type ModelSnapshot, ModelView } from "kuroko-player-ui";
 
 import { keyFor, pickAsset, split } from "../files";
-import { type Dress, layersOf, spriteOf } from "../library/faces";
+import { type Dress, isPlayed, layersOf, spriteOf } from "../library/faces";
 import { FileDrop } from "../library/Files";
 import type { Item } from "../library/items";
 import { Lift } from "../library/Lift";
 import { Stack } from "../library/Stack";
-import type { CharacterCard } from "../native/types";
+import type { CharacterCard, Described } from "../native/types";
 import { Names } from "../stage/Person";
 import { PictureOption } from "../stage/PictureOption";
 import type { Studio } from "../studio";
-import { Button, type Commands, ContextMenu, Dialog, Field, Icon, Menu, RING, TextInput } from "../ui";
+import { Button, type Commands, ContextMenu, Dialog, Field, Icon, IconButton, Menu, RING, TextInput } from "../ui";
 import { t } from "../words";
 import type { Looking } from "./looking";
 
@@ -23,6 +24,7 @@ export function Expressions(props: { studio: Studio; character: Accessor<Charact
   const asked = signal<{ kind: "add" } | { kind: "describe" | "rename"; key: string } | null>(null);
   const words = signal("");
   const { face, dress, see, wear, stand } = props.looking;
+  const model = () => studio.ask<Described | null>((project) => project.model(character().id));
 
   const path = (key: string) => ["expressions", key];
   const item = (key: string): Item => ({ kind: "character", key: character().id, expression: key });
@@ -101,6 +103,7 @@ export function Expressions(props: { studio: Studio; character: Accessor<Charact
             commands={commands(face())}
             onFiles={(files) => take(face(), files)}
             onPick={() => void pick(face())}
+            moves={model()?.has != null}
           />
         </If>
         <FileDrop
@@ -120,6 +123,7 @@ export function Expressions(props: { studio: Studio; character: Accessor<Charact
                         name={key()}
                         layers={layersOf(studio, character(), key(), dress())}
                         description={spriteOf(studio, character(), key(), dress())?.description}
+                        played={isPlayed(character())}
                         checked={face() === key()}
                         onChoose={() => see(key())}
                       />
@@ -177,6 +181,8 @@ interface FigureProps {
   commands: Commands;
   onFiles: (files: string[]) => void;
   onPick: () => void;
+  /** They are a model that this Studio can show. */
+  moves: boolean;
 }
 
 /** Somebody from head to foot. */
@@ -184,12 +190,20 @@ function Figure(props: FigureProps): JSX.Element {
   const { studio } = props;
   const layers = () => layersOf(studio, props.character, props.face, props.dress);
   const drawn = () => layers().length > 0;
+  /** What their model does, if it is here to be seen. */
+  const played = () => {
+    const { character, face, dress } = props;
+    if (!props.moves) return null;
+    return studio.ask<ModelSnapshot | null>((project) => project.modelState(character.id, face, dress.outfit ?? null, dress.pose ?? null));
+  };
+  const talks = signal(false);
+  const framed = () => drawn() || props.moves;
   return (
     <View class="w-56 shrink-0 gap-2 @min-[620px]:w-72" testID="figure">
       <FileDrop
-        class={`h-84 overflow-hidden rounded-(--radius-card) border @min-[620px]:h-108 ${drawn() ? "bg-muted" : "border-dashed"}`}
+        class={`h-84 overflow-hidden rounded-(--radius-card) border @min-[620px]:h-108 ${framed() ? "bg-muted" : "border-dashed"}`}
         over={FILES}
-        idle={drawn() ? "border-border" : "border-input"}
+        idle={framed() ? "border-border" : "border-input"}
         onFiles={props.onFiles}
       >
         <Lift
@@ -197,8 +211,18 @@ function Figure(props: FigureProps): JSX.Element {
           item={{ kind: "character", key: props.character.id, expression: props.face }}
           class="flex-1 cursor-grab"
         >
+          <If when={played()}>
+            {(model) => (
+              <ModelView
+                model={model()}
+                file={(file) => studio.url(file)}
+                talking={talks()}
+                accessibilityLabel={`${props.character.name}, ${props.face}`}
+              />
+            )}
+          </If>
           <If
-            when={drawn()}
+            when={drawn() || props.moves}
             else={
               <View class="flex-1 items-center justify-center gap-3 p-6">
                 <Icon name="person" size="lg" class="tint-faint" />
@@ -209,15 +233,22 @@ function Figure(props: FigureProps): JSX.Element {
               </View>
             }
           >
-            <View accessibilityLabel={`${props.character.name}, ${props.face}`} role="image" class="flex-1">
-              <Stack layers={layers()} fit="contain" at="bottom" />
-            </View>
+            <If when={!props.moves}>
+              <View accessibilityLabel={`${props.character.name}, ${props.face}`} role="image" class="flex-1">
+                <Stack layers={layers()} fit="contain" at="bottom" />
+              </View>
+            </If>
           </If>
         </Lift>
       </FileDrop>
       <View class="flex-row items-center gap-1.5">
         <Text class="min-w-0 flex-1 truncate px-1 text-body font-semibold text-foreground">{props.face.replaceAll("_", " ")}</Text>
-        <Button size="sm" icon="image" onPress={props.onPick}>{drawn() ? t("Replace…") : t("Import…")}</Button>
+        <If
+          when={props.moves}
+          else={<Button size="sm" icon="image" onPress={props.onPick}>{drawn() ? t("Replace…") : t("Import…")}</Button>}
+        >
+          <IconButton icon="speech" label={t("Let them talk")} pressed={talks()} onPress={() => talks.update((on) => !on)} />
+        </If>
         <MoreButton label={t("What to do with %{face}", { face: props.face })} commands={props.commands} />
       </View>
     </View>

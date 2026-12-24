@@ -41,6 +41,8 @@ function called(kind: AssetKind): string {
       return t("Programs in WGSL");
     case "particle":
       return t("Kinds of weather");
+    case "model":
+      return t("Models");
     default:
       return t("Sounds");
   }
@@ -56,6 +58,10 @@ export const pickText = (): Promise<string | null> => ask(StudioDialogs.text(t("
 /** Asks for a translation that came back from somebody. */
 export const pickExchanged = (): Promise<string | null> =>
   ask(StudioDialogs.open(t("Take in a translation"), t("Take in"), t("Tables and PO files"), ["csv", "tsv", "po"]));
+
+/** Asks for a model that a character is played with. */
+export const pickModel = (): Promise<string | null> =>
+  ask(StudioDialogs.open(t("Choose a model"), t("Take in"), t("Models"), ["inp", "inx", "json", "skel"]));
 
 /** Asks for a drawing with layers. */
 export const pickDrawing = (): Promise<string | null> =>

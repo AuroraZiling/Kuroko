@@ -200,6 +200,8 @@ export interface CharacterCard {
   poses?: string[];
   /** What lies over each other where an expression has no picture of its own, from the bottom up. */
   layers?: CardLayer[];
+  /** What they are played with instead of pictures. */
+  model?: ModelCard;
   /** The file they were drawn in. */
   psd?: { file: string; names?: { [name: string]: string } };
   expressions: { [key: string]: ExpressionSource };
@@ -212,6 +214,47 @@ export interface CharacterCard {
   file: string;
   /** What each expression is drawn with, in the first outfit and the first pose. */
   sprites: { [key: string]: Sprite };
+}
+
+/** A model, and what it does when. */
+export interface ModelCard {
+  file: string;
+  /** The motion it goes on with. */
+  idle?: string;
+  expressions?: { [name: string]: ModelLook };
+  poses?: { [name: string]: ModelLook };
+  outfits?: { [name: string]: ModelLook };
+  /** What opens its mouth and closes its eyes, where the card says. */
+  mouth?: ModelSlide[];
+  blink?: ModelSlide[];
+}
+
+/** What it does for a look: the name of a motion where that is all. */
+export type ModelLook = string | { motion?: string; end?: MotionEnd; parameters?: { [name: string]: number }; skin?: string };
+export type MotionEnd = "rest" | "stay" | "repeat";
+export type ModelSlide = string | { parameter: string; from?: number; to?: number };
+
+/** The model of a character, as `kuroko-tools` describes it. */
+export interface Described {
+  character: string;
+  file: string;
+  /** What it was made with. */
+  kind: string | null;
+  /** Every player shows it. */
+  everywhere: boolean;
+  /** `null` where this Studio cannot read it. */
+  has: ModelContent | null;
+  /** Why it cannot be shown. */
+  problem: string | null;
+}
+
+export interface ModelContent {
+  motions: { name: string; seconds: number }[];
+  expressions: string[];
+  parameters: { name: string; least: number; usual: number; most: number }[];
+  skins: string[];
+  mouth: string[];
+  blink: string[];
 }
 
 /** The files of an expression. */
@@ -340,6 +383,7 @@ export type AssetKind =
   | "mask"
   | "sprite"
   | "face"
+  | "model"
   | "prop"
   | "bgm"
   | "bgs"

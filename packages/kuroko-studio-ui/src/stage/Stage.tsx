@@ -188,6 +188,7 @@ function Scene(props: { rehearsal: Rehearsal; player: Player }): JSX.Element {
                   rehearsal={rehearsal}
                   snapshot={now().snapshot}
                   url={player.url}
+                  file={player.file}
                   width={picture().width}
                   height={picture().height}
                 />

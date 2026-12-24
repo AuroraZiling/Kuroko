@@ -12,6 +12,7 @@ import { Expressions, MoreButton } from "./Expressions";
 import { FaceForm } from "./FaceForm";
 import { LayersForm } from "./LayersForm";
 import { looking } from "./looking";
+import { ModelForm } from "./ModelForm";
 
 const COMMAS = /[,，、]/;
 const listed = (names: readonly string[] = []) => names.join(", ");
@@ -59,6 +60,8 @@ export function Character(props: { studio: Studio; character: Accessor<Character
       <Section title={t("Expressions")} hint={t("Drag one into the script or onto the stage. Drop pictures on a face, or beside them to add new ones.")}>
         <Expressions studio={studio} character={character} looking={look} />
       </Section>
+
+      <ModelForm studio={studio} character={character} looking={look} />
 
       <LayersForm studio={studio} character={character} looking={look} />
 

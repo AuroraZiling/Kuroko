@@ -638,13 +638,13 @@ fn what_a_game_stages_itself_is_looked_at() {
     .with("assets/particles/leaves.yaml", "pictures: [leaf.png]")
     .with(
         "animations/nod.yaml",
-        "tracks: { y: [{ at: 1s, value: 0.1 }], rotate: [{ at: 1s, value: 5 }] }",
+        "tracks: { rotate: [{ at: 1s, value: 5 }], opacity: [{ at: 1s, value: 0.1 }] }",
     );
     let found = findings(&source).join("\n");
     for says in [
         "3:1 no file for the transition `disolve`; a dissolve stands in",
         "5:1 `leaves` falls over the whole stage, not `rin`",
-        "7:1 the camera does not follow the `rotate` of `nod`",
+        "7:1 the camera does not follow the `opacity` of `nod`",
         "8:1 there is no animation `nood`",
         "no file for the particle `assets/particles/leaf.png`",
     ] {

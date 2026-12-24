@@ -245,6 +245,10 @@ pub struct Camera {
     pub x: f64,
     /// Vertical offset of the view, as a fraction of the stage's height.
     pub y: f64,
+    /// How far it leans to the right, in degrees: what it sees leans to the
+    /// left. It goes as near as it must for no corner to be empty.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub roll: f64,
 }
 
 impl Default for Camera {
@@ -253,6 +257,7 @@ impl Default for Camera {
             zoom: 1.0,
             x: 0.0,
             y: 0.0,
+            roll: 0.0,
         }
     }
 }

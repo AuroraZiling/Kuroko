@@ -1,5 +1,5 @@
 use kuroko_project::{AssetKind, Key};
-use kuroko_vm::{Blend, PersistentStore, StageCue, StageSnapshot, Vm};
+use kuroko_vm::{Blend, Camera, PersistentStore, StageCue, StageSnapshot, Vm};
 
 use crate::{source, started, story_of};
 
@@ -404,13 +404,14 @@ fn a_cg_covers_the_characters_until_the_next_background() {
 #[test]
 fn camera_and_effects() {
     let (mut vm, transition) = started(
-        "@camera zoom=1.5 pan=(0.1,-0.2) shake=0.8(0.4s) duration=1s\n@fx sepia intensity=0.5\n@fx flash\n@fx glitch duration=0.2s\nOne.\n\n@camera reset\n@fx sepia clear duration=1s\n@fx blur clear\nTwo.\n",
+        "@camera zoom=1.5 pan=(0.1,-0.2) roll=3 shake=0.8(0.4s) duration=1s\n@fx sepia intensity=0.5\n@fx flash\n@fx glitch duration=0.2s\nOne.\n\n@camera reset\n@fx sepia clear duration=1s\n@fx blur clear\nTwo.\n",
     );
     let snapshot = &transition.frames[0].snapshot;
     assert_eq!(
         (snapshot.camera.zoom, snapshot.camera.x, snapshot.camera.y),
         (1.5, 0.1, -0.2)
     );
+    assert_eq!(snapshot.camera.roll, 3.0);
     let effects: Vec<_> = snapshot
         .effects
         .iter()
@@ -446,7 +447,7 @@ fn camera_and_effects() {
     );
     let transition = vm.step_advance().unwrap();
     assert!(transition.frames[0].snapshot.effects.is_empty());
-    assert_eq!(transition.frames[0].snapshot.camera.zoom, 1.0);
+    assert_eq!(transition.frames[0].snapshot.camera, Camera::default());
     assert_eq!(
         transition.frames[0].cues,
         [
@@ -580,7 +581,8 @@ fn an_animation_leaves_things_where_it_ends() {
         .find(|c| c.id == "sora")
         .unwrap();
     assert_eq!(sora.at, None);
-    assert_eq!(vm.stage().camera.zoom, 0.5);
+    let camera = vm.stage().camera;
+    assert_eq!((camera.zoom, camera.roll), (0.5, 90.0));
 
     vm.step_advance().unwrap();
     let snapshot = vm.snapshot();

@@ -438,6 +438,7 @@ pub fn format_directive(directive: &Directive) -> String {
         Directive::Camera {
             zoom,
             pan,
+            roll,
             shake,
             duration_ms,
             reset,
@@ -445,6 +446,7 @@ pub fn format_directive(directive: &Directive) -> String {
         } => {
             line.option("zoom", zoom);
             line.option("pan", &pan.map(|(x, y)| format!("({x}, {y})")));
+            line.option("roll", roll);
             line.option(
                 "shake",
                 &shake.map(|(intensity, duration)| match duration {

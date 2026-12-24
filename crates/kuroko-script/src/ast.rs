@@ -697,6 +697,9 @@ pub enum Directive {
     Camera {
         zoom: Option<f64>,
         pan: Option<(f64, f64)>,
+        /// How far it leans to the right, in degrees.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        roll: Option<f64>,
         /// Intensity from 0 to 1, and duration.
         shake: Option<(f64, Option<u32>)>,
         duration_ms: Option<u32>,

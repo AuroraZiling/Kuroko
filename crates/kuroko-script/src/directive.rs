@@ -47,7 +47,7 @@ const USAGE: [(&str, &str); 30] = [
     ),
     (
         "camera",
-        "@camera [zoom=<f>] [pan=(x,y)] [shake=<intensity>(<dur>)] [duration=<dur>] [reset] [wait]",
+        "@camera [zoom=<f>] [pan=(x,y)] [roll=<deg>] [shake=<intensity>(<dur>)] [duration=<dur>] [reset] [wait]",
     ),
     (
         "fx",
@@ -309,6 +309,7 @@ fn parse_named(name: &str, name_span: Span, rest: &str, base: usize) -> Result<D
             let camera = Directive::Camera {
                 zoom: args.number("zoom", 0.1, 10.0)?,
                 pan: args.point("pan")?,
+                roll: args.number("roll", -360.0, 360.0)?,
                 shake: args.shake()?,
                 duration_ms: args.duration("duration")?,
                 reset: args.flag("reset"),
@@ -319,6 +320,7 @@ fn parse_named(name: &str, name_span: Span, rest: &str, base: usize) -> Result<D
                 Directive::Camera {
                     zoom: None,
                     pan: None,
+                    roll: None,
                     shake: None,
                     reset: false,
                     ..

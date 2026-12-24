@@ -62,7 +62,7 @@ fn random_documents_round_trip() {
         "**Rin** ({{mood}}): Well{do: @show rin/{{mood}} outfit={{x.y}}; @bg a_{{b}}}, {{x.y}}{w}.",
         "@bg street_{{weather}} transition=dissolve",
         "@move rin at=(0.25, 0.9) duration=0.333s ease=spring",
-        "@camera pan=(-0.1, 0) shake=0.5 reset",
+        "@camera pan=(-0.1, 0) roll=2.5 shake=0.5 reset",
         "@bgm m loop_start=1.234567 volume=0.1",
         "@stop bgs:rain fade=1s",
         "@set a = !(b || c) && -d - (e - f) <= g % (2 * 3)",

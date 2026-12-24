@@ -1003,6 +1003,7 @@ impl<'a> Reducer<'a> {
             Directive::Camera {
                 zoom,
                 pan,
+                roll,
                 shake,
                 duration_ms,
                 reset,
@@ -1017,6 +1018,7 @@ impl<'a> Reducer<'a> {
                 let camera = &mut self.session.stage.camera;
                 camera.zoom = zoom.unwrap_or(camera.zoom);
                 (camera.x, camera.y) = pan.unwrap_or((camera.x, camera.y));
+                camera.roll = roll.unwrap_or(camera.roll);
                 let moved = *camera != before;
                 let mut longest = 0;
                 if moved {
@@ -1138,6 +1140,7 @@ impl<'a> Reducer<'a> {
                 camera.x = tidy(camera.x + rest.x);
                 camera.y = tidy(camera.y + rest.y);
                 camera.zoom = tidy(camera.zoom * rest.scale);
+                camera.roll = tidy(camera.roll + rest.rotate);
                 LookState::default()
             }
             Some(id) => self.leave(id, rest),

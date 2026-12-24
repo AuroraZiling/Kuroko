@@ -873,7 +873,6 @@ impl Checker<'_> {
         };
         if *on == Subject::Camera {
             let tracks = [
-                ("rotate", animation.rotate.is_empty()),
                 ("opacity", animation.opacity.is_empty()),
                 ("tint", animation.tint.is_empty()),
             ];

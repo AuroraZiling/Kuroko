@@ -313,12 +313,13 @@ fn hide_one_or_all() {
 }
 
 #[test]
-fn camera_reads_zoom_pan_shake_and_reset() {
+fn camera_reads_zoom_pan_roll_shake_and_reset() {
     assert_eq!(
-        directive("@camera zoom=1.2 pan=(0.1,-0.05) shake=0.6(0.4s) duration=1s wait"),
+        directive("@camera zoom=1.2 pan=(0.1,-0.05) roll=-4 shake=0.6(0.4s) duration=1s wait"),
         Directive::Camera {
             zoom: Some(1.2),
             pan: Some((0.1, -0.05)),
+            roll: Some(-4.0),
             shake: Some((0.6, Some(400))),
             duration_ms: Some(1000),
             reset: false,
@@ -330,6 +331,7 @@ fn camera_reads_zoom_pan_shake_and_reset() {
     };
     assert!(reset);
     assert!(problem("@camera wait").contains("changes nothing"));
+    assert!(problem("@camera roll=400").contains("roll"));
 }
 
 #[test]

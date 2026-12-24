@@ -591,6 +591,7 @@ fn fields(directive: &Directive, own: &Shorthands) -> Vec<Field> {
         Directive::Camera {
             zoom,
             pan,
+            roll,
             shake,
             duration_ms,
             reset,
@@ -603,6 +604,7 @@ fn fields(directive: &Directive, own: &Shorthands) -> Vec<Field> {
                 pan.map(|(x, y)| format!("({x}, {y})")),
                 false,
             ),
+            number("roll", roll, (-360.0, 360.0, 1.0)),
             field(
                 "shake",
                 Kind::Shake,
@@ -854,7 +856,7 @@ mod tests {
         "@prop all clear",
         "@move rin at=center scale=1 duration=0.6s ease=spring wait",
         "@hide all exit=fade",
-        "@camera zoom=1.15 pan=(-0.05, 0) shake=0.7(0.5s) duration=0.8s",
+        "@camera zoom=1.15 pan=(-0.05, 0) roll=3 shake=0.7(0.5s) duration=0.8s",
         "@camera reset wait",
         "@fx rain intensity=0.5 duration=1s",
         "@fx rain clear",

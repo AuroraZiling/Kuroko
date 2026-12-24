@@ -63,7 +63,7 @@ export function Button(props: ButtonProps) {
         props.onPress();
       }}
       hitSlop={size() === "sm" ? 4 : 0}
-      class={`flex-row items-center ${props.align === "start" ? "justify-start" : "justify-center"} rounded-(--radius) ${PRESSABLE} ${SURFACES[variant()]} ${SIZES[size()]} ${props.class ?? ""}`}
+      class={`flex-row items-center whitespace-nowrap ${props.align === "start" ? "justify-start" : "justify-center"} rounded-(--radius) ${PRESSABLE} ${SURFACES[variant()]} ${SIZES[size()]} ${props.class ?? ""}`}
     >
       <If when={props.icon}>{(icon) => <Icon name={icon()} size={size() === "sm" ? "sm" : "md"} class={TINTS[variant()]} />}</If>
       <Text class={`font-medium ${TEXTS[size()]} ${LABELS[variant()]}`}>{props.children}</Text>

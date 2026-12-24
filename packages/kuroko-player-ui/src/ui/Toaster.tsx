@@ -46,7 +46,7 @@ export function Toaster(props: { message: { id: number; text: string } | null })
                 manager.dismiss(toast().id);
                 sync();
               }}
-              class="self-center rounded-(--radius) border border-border bg-card px-5 py-3 shadow-lg transition-all duration-200"
+              class="self-center rounded-(--radius) bg-card px-5 py-3 shadow-lg ring-1 ring-border transition-all duration-200"
               startingClass="opacity-0 -translate-y-4"
               endingClass="opacity-0 -translate-y-2"
             >

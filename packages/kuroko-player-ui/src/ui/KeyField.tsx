@@ -37,7 +37,7 @@ export function KeyField(props: KeyFieldProps) {
         accessibilityLabel={props.label}
         accessibilityDescription={props.warning}
         onChange={({ value }) => props.onChange(value)}
-        class="h-9 min-w-36 items-center justify-center rounded-(--radius) border border-border bg-background px-3 text-sm text-foreground transition-colors duration-120 hover:border-primary focus:border-primary focus:outline-2 focus:outline-ring data-empty:text-muted-foreground"
+        class="h-9 min-w-36 items-center justify-center whitespace-nowrap rounded-(--radius) border border-border bg-background px-3 text-sm text-foreground transition-colors duration-120 hover:border-primary focus:border-primary focus:outline-2 focus:outline-ring data-empty:text-muted-foreground"
       />
     </View>
   );

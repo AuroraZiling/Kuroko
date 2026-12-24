@@ -31,7 +31,7 @@ export function Choice(props: ChoiceProps) {
           props.onChange(option().value);
         }}
         hitSlop={{ top: 4, bottom: 4 }}
-        class="group h-9 min-w-11 items-center justify-center rounded-(--radius) border border-border px-4 transition-colors duration-200 hover:border-primary active:scale-97 checked:border-primary checked:bg-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:active:scale-100"
+        class="group h-9 min-w-11 items-center justify-center whitespace-nowrap rounded-(--radius) border border-border px-4 transition-colors duration-200 hover:border-primary active:scale-97 checked:border-primary checked:bg-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:active:scale-100"
       >
         <Text
           class="text-base text-foreground transition-colors duration-200 group-checked:font-medium group-checked:text-primary-foreground"

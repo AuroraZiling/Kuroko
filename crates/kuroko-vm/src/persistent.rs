@@ -23,6 +23,8 @@ pub struct PersistentStore {
     pub endings: BTreeSet<String>,
     /// Options the player has chosen before, as opaque keys.
     pub chosen: BTreeSet<String>,
+    /// Keys of the glossary entries whose words the player has met.
+    pub seen_terms: BTreeSet<String>,
     /// The player's settings.
     pub preferences: Preferences,
     /// How many passes of each [`Op::Set::once`](crate::compile::Op::Set) count
@@ -74,6 +76,9 @@ pub struct Preferences {
     pub box_opacity: f64,
     /// Volume of the interface's sounds.
     pub interface_volume: f64,
+    /// How much time there is for a choice that has a limit, as a multiple of
+    /// what the script gives; 0 takes the limit away.
+    pub choice_time: f64,
     /// The keys the player chose, by action; an empty one is none. Actions that
     /// are not here have the player's own.
     pub keys: BTreeMap<String, String>,
@@ -119,6 +124,7 @@ impl Default for Preferences {
             font: None,
             box_opacity: 1.0,
             interface_volume: 0.7,
+            choice_time: 1.0,
             keys: BTreeMap::new(),
         }
     }
@@ -164,6 +170,7 @@ impl PersistentStore {
             heard_bgm: names("heard_bgm"),
             endings: names("endings"),
             chosen: names("chosen"),
+            seen_terms: names("seen_terms"),
             preferences: Preferences::salvaged(&stored["preferences"]),
             counted: BTreeMap::new(),
         };

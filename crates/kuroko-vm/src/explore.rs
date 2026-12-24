@@ -5,13 +5,14 @@ use std::{
     hash::{DefaultHasher, Hash, Hasher},
 };
 
+use kuroko_project::LOCAL_PREFIX;
 use kuroko_script::{Value, ast::AssignOp};
 
 use crate::{
     compile::{Op, StopOp},
     error::{Location, VmError},
     persistent::PersistentStore,
-    reduce::{Reducer, Session, Staging, Stop, lookup},
+    reduce::{Chance, Reducer, Session, Staging, Stop, lookup},
     story::Story,
     view::{Beat, Decision, EndedView},
 };
@@ -30,15 +31,25 @@ pub(crate) fn digest(
 ) -> u64 {
     let mut hasher = DefaultHasher::new();
     op.hash(&mut hasher);
-    for path in story.influence().at(op) {
-        if let Some(value) = lookup(&session.vars, persistent, path) {
-            hash(value, &mut hasher);
+    let influence = story.influence();
+    for path in influence.at(op) {
+        hash(lookup(session, persistent, path), &mut hasher);
+    }
+    // And equal are the calls to go back to, with what is local there.
+    for frame in &session.frames {
+        frame.call.hash(&mut hasher);
+        let locals = influence.at(frame.call + 1);
+        for name in locals.filter_map(|path| path.strip_prefix(LOCAL_PREFIX)) {
+            hash(frame.locals.get(name), &mut hasher);
         }
     }
     hasher.finish()
 }
 
-fn hash(value: &Value, hasher: &mut DefaultHasher) {
+fn hash(value: Option<&Value>, hasher: &mut DefaultHasher) {
+    let Some(value) = value else {
+        return 0u8.hash(hasher);
+    };
     std::mem::discriminant(value).hash(hasher);
     match value {
         Value::Bool(b) => b.hash(hasher),
@@ -47,7 +58,7 @@ fn hash(value: &Value, hasher: &mut DefaultHasher) {
         Value::String(s) => s.hash(hasher),
         Value::List(items) => {
             items.len().hash(hasher);
-            items.iter().for_each(|item| hash(item, hasher));
+            items.iter().for_each(|item| hash(Some(item), hasher));
         }
     }
 }
@@ -55,9 +66,9 @@ fn hash(value: &Value, hasher: &mut DefaultHasher) {
 /// Where a stretch of story without a decision led.
 #[derive(Debug)]
 pub(crate) enum Leg {
-    /// To a menu, with the options that can be chosen; or to a call that has
-    /// several results to try, by their numbers.
-    Choice { op: usize, options: Vec<usize> },
+    /// To a menu, with the options that can be chosen; or to a call or a
+    /// `@random` that has several results to try.
+    Choice { op: usize, options: Vec<Decision> },
     /// To the end; `op` is the last beat before it.
     Ended {
         view: EndedView,
@@ -67,6 +78,8 @@ pub(crate) enum Leg {
     Loop(Location),
     /// Into a loop the mocked results of calls never leave.
     MockLoop(Location),
+    /// Into labels that call one another without coming back.
+    TooDeep(Location),
     /// To the beat it was looking for.
     Found,
     /// Beyond the budget.
@@ -74,7 +87,8 @@ pub(crate) enum Leg {
 }
 
 /// Follows the story from `pc` to the next decision. Calls that decide nothing,
-/// or have nothing else to return, return their mocks.
+/// or have nothing else to return, return their mocks; and a `@random` that
+/// decides nothing gives the lowest it can.
 pub(crate) struct Walker<'a> {
     pub(crate) story: &'a Story,
     pub(crate) session: Session,
@@ -84,6 +98,12 @@ pub(crate) struct Walker<'a> {
     /// return its mock. The mocks after it are in `mocks`.
     pub(crate) returned: Vec<Value>,
     mocks: Vec<Value>,
+    /// What every `@random` on the way gave, in turn, up to the last that did
+    /// not give the lowest it can. Those after it are in `lowest`.
+    pub(crate) rolls: Vec<i64>,
+    lowest: Vec<i64>,
+    /// Whether some `@random` has more results than are tried.
+    pub(crate) partial: bool,
 }
 
 impl<'a> Walker<'a> {
@@ -95,7 +115,15 @@ impl<'a> Walker<'a> {
             notices: Vec::new(),
             returned: Vec::new(),
             mocks: Vec::new(),
+            rolls: Vec::new(),
+            lowest: Vec::new(),
+            partial: false,
         }
+    }
+
+    fn reducer(&mut self) -> Reducer<'_> {
+        let (session, persistent) = (&mut self.session, &mut self.persistent);
+        Reducer::new(self.story, session, persistent, Staging::Ignore).with_chance(Chance::Ask)
     }
 
     pub(crate) fn walk(&mut self, mut pc: usize, visit: &mut dyn FnMut(usize) -> bool) -> Leg {
@@ -104,34 +132,52 @@ impl<'a> Walker<'a> {
         let mut called = false;
         let mut last = None;
         for _ in 0..LEG_LIMIT {
-            let mut reducer = Reducer::new(
-                story,
-                &mut self.session,
-                &mut self.persistent,
-                Staging::Ignore,
-            );
+            let mut reducer = self.reducer();
             let stop = reducer.run(pc);
-            self.notices.append(&mut reducer.notices);
+            let mut notices = std::mem::take(&mut reducer.notices);
+            self.notices.append(&mut notices);
             let (op, beat) = match stop {
                 Err(VmError::InfiniteLoop(at)) => return Leg::Loop(at),
+                Err(VmError::TooDeep(at)) => return Leg::TooDeep(at),
                 Err(_) => return Leg::Exhausted,
                 Ok(Stop::Ended(view)) => return Leg::Ended { view, last },
                 Ok(Stop::Beat { op, beat, .. }) => (op, beat),
+                Ok(Stop::Roll { op, low, high }) => {
+                    let results = story.rolls_to_try(op, low, high);
+                    if results.is_empty() {
+                        if !passed.insert(digest(story, op, &self.session, &self.persistent)) {
+                            return Leg::Loop(story.location(op));
+                        }
+                        self.decide(op, &Decision::Random(low));
+                        pc = op + 1;
+                        continue;
+                    }
+                    if high.abs_diff(low) >= results.len() as u64 {
+                        self.partial = true;
+                        self.notices.push(format!(
+                            "{}: only {} of the numbers from {low} to {high} were tried",
+                            story.location(op),
+                            results.len()
+                        ));
+                    }
+                    let options = results.into_iter().map(Decision::Random).collect();
+                    return Leg::Choice { op, options };
+                }
             };
             if visit(op) {
                 return Leg::Found;
             }
             if let Beat::Choice(choice) = beat {
                 let options = choice.options.iter().filter(|option| option.enabled);
-                return Leg::Choice {
-                    op,
-                    options: options.map(|option| option.index).collect(),
-                };
+                let options = options.map(|option| Decision::Choice(option.index));
+                let options = options.collect();
+                return Leg::Choice { op, options };
             }
             if matches!(beat, Beat::Call(_)) {
-                let returns = story.returns_to_try(op).len();
-                if returns > 0 {
-                    let options = (0..returns).collect();
+                let returns = story.returns_to_try(op);
+                if !returns.is_empty() {
+                    let options = returns.into_iter().map(|value| Decision::Call(Some(value)));
+                    let options = options.collect();
                     return Leg::Choice { op, options };
                 }
             }
@@ -174,13 +220,19 @@ impl<'a> Walker<'a> {
                     self.returned.append(&mut self.mocks);
                 }
                 if let Some(var) = &call.bind {
-                    Reducer::new(
-                        self.story,
-                        &mut self.session,
-                        &mut self.persistent,
-                        Staging::Ignore,
-                    )
-                    .assign(var, AssignOp::Set, value.clone(), op);
+                    let var = var.clone();
+                    self.reducer()
+                        .assign(&var, AssignOp::Set, value.clone(), op);
+                }
+                Some(op + 1)
+            }
+            Decision::Random(result) => {
+                let mut reducer = self.reducer();
+                let (low, _) = reducer.range(op)?;
+                reducer.decide_roll(op, *result);
+                self.lowest.push(*result);
+                if *result != low {
+                    self.rolls.append(&mut self.lowest);
                 }
                 Some(op + 1)
             }
@@ -188,11 +240,13 @@ impl<'a> Walker<'a> {
     }
 }
 
-/// A menu, or a call with several results, waiting to be tried out.
+/// A menu, or a call or a `@random` with several results, waiting to be tried
+/// out.
 struct Node {
     /// The one before it and the option taken there.
     parent: Option<(usize, usize)>,
     op: usize,
+    options: Vec<Decision>,
     session: Session,
     persistent: PersistentStore,
 }
@@ -201,8 +255,9 @@ struct Node {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Order {
     /// The nearest one, so that the first route found is the shortest. Calls
-    /// return something else than their mocks only when nothing is left to try
-    /// without that, so that a route has it only if it takes that.
+    /// return something else than their mocks, and `@random` gives something else
+    /// than the lowest, only when nothing is left to try without that, so that a
+    /// route has it only if it takes that.
     Nearest,
     /// For stories with more ways than can be tried: to the end first, then
     /// every option there was on the way, then on from each of those to the end,
@@ -210,8 +265,8 @@ pub(crate) enum Order {
     Farthest,
 }
 
-/// Tries every option of every menu and every result of every call, skipping
-/// points it has already been to.
+/// Tries every option of every menu and every result of every call and
+/// `@random`, skipping points it has already been to.
 pub(crate) struct Explorer<'a> {
     story: &'a Story,
     nodes: Vec<Node>,
@@ -229,6 +284,8 @@ pub(crate) struct Explorer<'a> {
     /// How many more beats may be passed.
     budget: usize,
     passed: usize,
+    /// Whether some `@random` has more results than were tried.
+    pub(crate) partial: bool,
     pub(crate) notices: Vec<String>,
     start: Option<(Session, usize)>,
     persistent: PersistentStore,
@@ -261,13 +318,15 @@ impl<'a> Explorer<'a> {
             taken: HashMap::new(),
             budget,
             passed: 0,
+            partial: false,
             notices: Vec::new(),
             start: Some(start),
             persistent,
         }
     }
 
-    /// How many different menus, and calls with several results, were met.
+    /// How many different menus, and calls and `@random`s with several results,
+    /// were met.
     pub(crate) fn states(&self) -> usize {
         self.nodes.len()
     }
@@ -291,15 +350,18 @@ impl<'a> Explorer<'a> {
                 let (node, option) = next.or_else(|| self.later.pop_front())?;
                 let Node {
                     op,
+                    options,
                     session,
                     persistent,
                     ..
                 } = &self.nodes[node];
-                let taken = self.taken.entry((*op, option)).or_default();
+                let decision = &options[option];
+                let taken = self.taken.entry((*op, number(option, decision)));
+                let taken = taken.or_default();
                 first = *taken == 0;
                 *taken += 1;
                 let mut walker = Walker::new(story, session.clone(), persistent.clone());
-                let pc = walker.decide(*op, &self.decision(*op, option))?;
+                let pc = walker.decide(*op, decision)?;
                 (Some((node, option)), walker, pc)
             }
         };
@@ -322,6 +384,7 @@ impl<'a> Explorer<'a> {
             self.target == Some(op)
         });
         self.notices.append(&mut walker.notices);
+        self.partial |= walker.partial;
         let Walker {
             session,
             persistent,
@@ -331,21 +394,25 @@ impl<'a> Explorer<'a> {
             && self.seen.insert(digest(story, *op, &session, &persistent))
         {
             let node = self.nodes.len();
-            let mut options = options.clone();
-            if self.order == Order::Nearest && !story.returns_to_try(*op).is_empty() {
-                let others = options.split_off(1).into_iter();
+            let mut tried: Vec<usize> = (0..options.len()).collect();
+            if self.order == Order::Nearest && !matches!(options[0], Decision::Choice(_)) {
+                let others = tried.split_off(1).into_iter();
                 self.later.extend(others.map(|option| (node, option)));
             }
             if self.order == Order::Farthest && (new || !first) {
-                let taken = |option: &usize| self.taken.get(&(*op, *option));
-                options.sort_by_key(|option| taken(option).copied().unwrap_or(0));
-                self.queue.push_front((node, options.remove(0)));
+                let taken = |option: usize| {
+                    let taken = self.taken.get(&(*op, number(option, &options[option])));
+                    taken.copied().unwrap_or(0)
+                };
+                tried.sort_by_key(|option| taken(*option));
+                self.queue.push_front((node, tried.remove(0)));
             }
             self.queue
-                .extend(options.into_iter().map(|option| (node, option)));
+                .extend(tried.into_iter().map(|option| (node, option)));
             self.nodes.push(Node {
                 parent,
                 op: *op,
+                options: options.clone(),
                 session,
                 persistent,
             });
@@ -353,25 +420,24 @@ impl<'a> Explorer<'a> {
         Some(Trial { leg, route })
     }
 
-    /// What is done to take `option` at `op`.
-    fn decision(&self, op: usize, option: usize) -> Decision {
-        let mut returns = self.story.returns_to_try(op);
-        if returns.is_empty() {
-            Decision::Choice(option)
-        } else {
-            Decision::Call(Some(returns.swap_remove(option)))
-        }
-    }
-
     /// What was decided up to and including `last`.
     fn route(&self, last: Option<(usize, usize)>) -> Vec<Decision> {
         let mut route = Vec::new();
         let mut next = last;
         while let Some((node, option)) = next {
-            route.push(self.decision(self.nodes[node].op, option));
+            route.push(self.nodes[node].options[option].clone());
             next = self.nodes[node].parent;
         }
         route.reverse();
         route
+    }
+}
+
+/// What tells `decision`, the one at `position` of those there are, from the
+/// others of its op: options that are not there now keep their numbers.
+fn number(position: usize, decision: &Decision) -> usize {
+    match decision {
+        Decision::Choice(option) => *option,
+        Decision::Call(_) | Decision::Random(_) => position,
     }
 }

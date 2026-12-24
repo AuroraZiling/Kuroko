@@ -25,8 +25,10 @@
 
 mod audio;
 mod compile;
+mod dice;
 mod error;
 mod explore;
+mod glossary;
 mod influence;
 mod jump;
 mod language;
@@ -45,14 +47,16 @@ mod vm;
 
 pub use crate::{
     audio::AudioCommand,
+    dice::Dice,
     error::{Location, VmError},
+    glossary::EntryView,
     jump::JumpOutcome,
     language::Origin,
     persistent::{PersistentStore, Preferences, VoicePreference},
     playtest::{
         EndingReport, LabelRef, PlaytestLimits, PlaytestRunner, RouteReport, RouteStep, SweepReport,
     },
-    save::{LoadOutcome, SAVE_FORMAT, SaveInfo, SaveSlot, SavedBeat},
+    save::{LoadOutcome, SAVE_FORMAT, SaveInfo, SaveSlot, SavedBeat, SavedCall},
     snapshot::{
         Backdrop, CharacterSnapshot, EffectSnapshot, StageCue, StageFrame, StageSnapshot,
         VideoSnapshot,
@@ -62,8 +66,9 @@ pub use crate::{
     text::{TextMark, TextMarkKind, TextRun},
     vars::StoryVars,
     view::{
-        BacklogEntry, Beat, CallView, ChoiceView, Decision, EndedView, HudValue, LineView,
-        OptionView, PageLine, Speaker, Transition, VideoView, View, VoiceView, WaitView,
+        BacklogEntry, Beat, CallView, ChoiceView, Decision, EndedView, FaceView, HudValue,
+        LimitView, LineView, OptionView, PageLine, Speaker, Transition, VideoView, View, VoiceView,
+        WaitView,
     },
     vm::{BACKLOG_LIMIT, Interrupt, Vm},
 };

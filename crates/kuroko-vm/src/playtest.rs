@@ -14,7 +14,7 @@ use crate::{
     error::{Location, VmError},
     explore::{Explorer, Leg, Order, Walker, digest},
     persistent::PersistentStore,
-    reduce::Session,
+    reduce::{CALL_LIMIT, Chance, Session},
     story::{EndingInfo, Story},
     text::plain,
     vars::StoryVars,
@@ -96,6 +96,9 @@ pub struct RouteReport {
     pub vars: StoryVars,
     /// How many of the route's choices were used.
     pub used: usize,
+    /// What every `@random` on the way gave, in turn.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub rolls: Vec<i64>,
     /// Why the route stopped before an end.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub stopped: Option<String>,
@@ -117,6 +120,8 @@ struct Found {
     loops: BTreeMap<String, Diagnostic>,
     notices: BTreeSet<String>,
     states: usize,
+    /// Whether some `@random` has more results than were tried.
+    partial: bool,
 }
 
 /// The way to an ending.
@@ -125,6 +130,8 @@ struct Way {
     route: Vec<usize>,
     /// See [`EndingReport::returns`].
     returns: Vec<Value>,
+    /// See [`EndingReport::rolls`].
+    rolls: Vec<i64>,
     playthrough: usize,
 }
 
@@ -142,6 +149,10 @@ pub struct EndingReport {
     /// Those left out at the end return their mocks: mostly all of them.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub returns: Vec<Value>,
+    /// What `@random` gives on the way, in turn, to be passed with the route.
+    /// Those left out at the end give the lowest they can.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub rolls: Vec<i64>,
     /// 1 when a new player can reach it; more when it needs what earlier
     /// playthroughs leave in `persistent.*`.
     pub playthrough: Option<usize>,
@@ -152,7 +163,8 @@ pub struct EndingReport {
 pub struct SweepReport {
     /// Every declared ending.
     pub endings: Vec<EndingReport>,
-    /// Whether everything was tried; otherwise the limits stopped the sweep.
+    /// Whether everything was tried; otherwise the limits stopped the sweep, or
+    /// a `@random` has more results than are tried, which `notices` then says.
     pub complete: bool,
     /// How many beats the story has.
     pub beats: usize,
@@ -163,7 +175,8 @@ pub struct SweepReport {
     pub unreached: Vec<LabelRef>,
     /// Where the story just stops, without an ending.
     pub silent_ends: Vec<Location>,
-    /// How many different menus, and calls with several results, were met.
+    /// How many different menus, and calls and `@random`s with several results,
+    /// were met.
     pub states: usize,
     /// Problems in the script that were passed over.
     pub notices: Vec<String>,
@@ -190,28 +203,48 @@ impl PlaytestRunner {
     }
 
     /// Plays from the start, choosing the options of `route` in turn. The calls
-    /// that return something return `returns` in turn, then their mocks. The
-    /// route may end at a menu: the report then ends with the menu's options.
-    pub fn route(&self, route: &[usize], returns: &[serde_json::Value]) -> RouteReport {
+    /// that return something return `returns` in turn, then their mocks, and
+    /// `@random` gives `rolls` in turn, then the lowest it can. The route may end
+    /// at a menu: the report then ends with the menu's options.
+    pub fn route(
+        &self,
+        route: &[usize],
+        returns: &[serde_json::Value],
+        rolls: &[i64],
+    ) -> RouteReport {
         let mut returns = returns.iter();
         let mut vm = Vm::new(Arc::clone(&self.story), PersistentStore::default());
+        vm.chance = Chance::Given(rolls.iter().copied().collect());
+        let unused = |vm: &Vm| match &vm.chance {
+            Chance::Given(left) => left.len(),
+            _ => 0,
+        };
         let mut report = RouteReport {
             steps: Vec::new(),
             finished: false,
             ending: None,
             vars: StoryVars::default(),
             used: 0,
+            rolls: Vec::new(),
             stopped: None,
             notices: Vec::new(),
             diagnostics: Vec::new(),
         };
         let mut passed = HashSet::new();
+        let mut left = rolls.len();
         let mut result = vm.start();
         for _ in 0..self.limits.beats {
+            if std::mem::replace(&mut left, unused(&vm)) > left {
+                passed.clear();
+            }
             match result {
                 Ok(transition) => report.notices.extend(transition.notices),
                 Err(VmError::InfiniteLoop(at)) => {
                     report.diagnostics.push(self.endless(&at));
+                    break;
+                }
+                Err(VmError::TooDeep(at)) => {
+                    report.diagnostics.push(self.too_deep(&at));
                     break;
                 }
                 Err(error) => {
@@ -262,7 +295,8 @@ impl PlaytestRunner {
                 _ => vm.step_advance(),
             };
             report.steps.push(step);
-            if !passed.insert(digest(&self.story, op, &vm.session, &vm.persistent)) {
+            let point = digest(&self.story, op, &vm.session, &vm.persistent);
+            if result.is_ok() && !passed.insert(point) {
                 report
                     .diagnostics
                     .push(self.endless(&self.story.location(op)));
@@ -270,6 +304,13 @@ impl PlaytestRunner {
             }
         }
         report.vars = vm.vars().clone();
+        let decisions = vm.decisions.iter();
+        report.rolls = decisions
+            .filter_map(|decision| match decision {
+                Decision::Random(result) => Some(*result),
+                _ => None,
+            })
+            .collect();
         if report.finished && report.used < route.len() {
             let left = route.len() - report.used;
             report.notices.push(format!(
@@ -280,6 +321,12 @@ impl PlaytestRunner {
             let left = returns.len();
             report.notices.push(format!(
                 "the story ended with {left} results for calls left"
+            ));
+        }
+        if report.finished && unused(&vm) > 0 {
+            let left = unused(&vm);
+            report.notices.push(format!(
+                "the story ended with {left} results for `@random` left"
             ));
         }
         report
@@ -313,8 +360,8 @@ impl PlaytestRunner {
         }
     }
 
-    /// Tries every option of every menu, and every result of every call that
-    /// decides something. Endings that need something of an
+    /// Tries every option of every menu, and every result of every call and every
+    /// `@random` that decides something. Endings that need something of an
     /// earlier playthrough are looked for by starting over with the profile a
     /// player has after reaching the others.
     pub fn sweep(&self) -> SweepReport {
@@ -328,7 +375,7 @@ impl PlaytestRunner {
 
         let vm = Vm::new(Arc::clone(&self.story), PersistentStore::default());
         let mut persistent = vm.persistent().scratch();
-        let Ok(start) = vm.opening() else {
+        let Ok(start) = vm.opening(0) else {
             return self.report(found, false);
         };
         for playthrough in 1..=self.limits.playthroughs {
@@ -349,10 +396,14 @@ impl PlaytestRunner {
                 }
             }
             for (id, route) in &routes {
-                found.endings.entry(id.clone()).or_insert_with(|| Way {
-                    route: chosen(route),
-                    returns: self.replay(route, persistent.clone()).returned,
-                    playthrough,
+                found.endings.entry(id.clone()).or_insert_with(|| {
+                    let played = self.replay(route, persistent.clone());
+                    Way {
+                        route: chosen(route),
+                        returns: played.returned,
+                        rolls: played.rolls,
+                        playthrough,
+                    }
                 });
             }
             if found.endings.len() == story.endings().len() || !complete {
@@ -367,6 +418,7 @@ impl PlaytestRunner {
             }
             persistent = later.scratch();
         }
+        let complete = complete && !found.partial;
         self.report(found, complete)
     }
 
@@ -397,6 +449,9 @@ impl PlaytestRunner {
                 Leg::Loop(at) => {
                     found.loops.insert(at.to_string(), self.endless(&at));
                 }
+                Leg::TooDeep(at) => {
+                    found.loops.insert(at.to_string(), self.too_deep(&at));
+                }
                 Leg::MockLoop(at) => {
                     found.notices.insert(format!(
                         "{at}: with the mocked results the story loops here"
@@ -410,6 +465,7 @@ impl PlaytestRunner {
             *visited |= now;
         }
         found.states += explorer.states();
+        found.partial |= explorer.partial;
         let passed = explorer.passed();
         found.notices.extend(explorer.notices);
         (passed, complete)
@@ -424,6 +480,7 @@ impl PlaytestRunner {
             loops,
             mut notices,
             states,
+            partial: _,
         } = found;
         let mut labels: BTreeMap<LabelRef, bool> = BTreeMap::new();
         for (beat, visited) in story.program.beats.iter().zip(&visited) {
@@ -449,6 +506,7 @@ impl PlaytestRunner {
                 reached: found.is_some(),
                 route: found.map(|way| way.route.clone()),
                 returns: found.map(|way| way.returns.clone()).unwrap_or_default(),
+                rolls: found.map(|way| way.rolls.clone()).unwrap_or_default(),
                 playthrough: found.map(|way| way.playthrough),
             }
         };
@@ -488,15 +546,15 @@ impl PlaytestRunner {
     fn replay(&self, route: &[Decision], persistent: PersistentStore) -> Walker<'_> {
         let vm = Vm::new(Arc::clone(&self.story), persistent);
         let persistent = vm.persistent().clone();
-        let Ok((session, mut pc)) = vm.opening() else {
+        let Ok((session, mut pc)) = vm.opening(0) else {
             return Walker::new(&self.story, Session::default(), persistent);
         };
         let mut walker = Walker::new(&self.story, session, persistent);
         let mut route = route.iter();
         while let Leg::Choice { op, options } = walker.walk(pc, &mut |_| false) {
             let next = route.next().filter(|next| match next {
-                Decision::Choice(option) => options.contains(option),
-                Decision::Call(_) => true,
+                Decision::Choice(_) => options.contains(next),
+                Decision::Call(_) | Decision::Random(_) => true,
             });
             let Some(next) = next.and_then(|next| walker.decide(op, next)) else {
                 break;
@@ -507,18 +565,30 @@ impl PlaytestRunner {
     }
 
     fn endless(&self, at: &Location) -> Diagnostic {
+        let message = "from here the story repeats for ever: no choice leads out";
+        let help = "add a choice, a condition that ends the loop, or an `@ending`";
+        self.stuck(at, message, help)
+    }
+
+    fn too_deep(&self, at: &Location) -> Diagnostic {
+        let message = format!("more than {CALL_LIMIT} calls wait here for one another to be over");
+        let help = "go there with `@jump`, or let the label `@return` before it calls again";
+        self.stuck(at, &message, help)
+    }
+
+    fn stuck(&self, at: &Location, message: &str, help: &str) -> Diagnostic {
         let scene = self.story.project.scene_in(&at.file);
         let offset = scene.map_or(0, |scene| scene.offset(at.line, at.col));
         let line = scene.and_then(|scene| scene.source[offset..].lines().next());
         Diagnostic {
             code: Code::InfiniteLoop,
             severity: Code::InfiniteLoop.severity(),
-            message: "from here the story repeats for ever: no choice leads out".to_owned(),
+            message: message.to_owned(),
             file: at.file.clone(),
             line: at.line,
             col: at.col,
             span: Span::new(offset, offset + line.map_or(0, str::len)),
-            help: Some("add a choice, a condition that ends the loop, or an `@ending`".to_owned()),
+            help: Some(help.to_owned()),
         }
     }
 }
@@ -527,7 +597,7 @@ impl PlaytestRunner {
 fn chosen(route: &[Decision]) -> Vec<usize> {
     let options = route.iter().filter_map(|decision| match decision {
         Decision::Choice(option) => Some(*option),
-        Decision::Call(_) => None,
+        Decision::Call(_) | Decision::Random(_) => None,
     });
     options.collect()
 }

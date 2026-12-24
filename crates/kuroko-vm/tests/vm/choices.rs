@@ -3,6 +3,7 @@
 use std::{collections::BTreeSet, sync::Arc};
 
 use kuroko_project::freeze_ids;
+use kuroko_script::Shorthands;
 use kuroko_vm::{
     AudioCommand, BACKLOG_LIMIT, Beat, Decision, PersistentStore, SaveInfo, Vm, VmError,
 };
@@ -195,7 +196,7 @@ fn marks_stay_when_ids_are_frozen() {
     vm.step_advance().unwrap();
     vm.choose(0).unwrap();
     let profile = serde_json::to_string(vm.persistent()).unwrap();
-    let frozen = freeze_ids("main", FORK, &BTreeSet::new());
+    let frozen = freeze_ids("main", FORK, &BTreeSet::new(), &Shorthands::default());
     assert!(!frozen.added.is_empty());
     let (profile, whole) = PersistentStore::read(&profile);
     assert!(whole);

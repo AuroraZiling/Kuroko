@@ -77,7 +77,7 @@ fn a_slot_describes_itself() {
     let slot = save(&vm);
     assert_eq!(
         (slot.format, slot.game.as_str(), slot.game_version.as_str()),
-        (1, "com.example.test", "0.1.0")
+        (2, "com.example.test", "0.1.0")
     );
     assert_eq!(
         (slot.timestamp_ms, slot.thumbnail.as_deref()),

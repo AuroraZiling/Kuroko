@@ -1,6 +1,9 @@
 //! Which files the story needs next.
 
-use std::collections::{HashMap, VecDeque};
+use std::{
+    collections::{HashMap, VecDeque},
+    rc::Rc,
+};
 
 use kuroko_project::{AssetKind, Dress};
 use kuroko_script::{
@@ -20,6 +23,13 @@ use crate::{
 /// take: enough for them to be there in time, and few enough that no picture
 /// is loaded for a scene the reader may never see.
 const BEATS_AHEAD: usize = 5;
+
+/// A call of a label that is not over on a way.
+struct Waiting {
+    call: usize,
+    /// The one that waits for this one.
+    before: Option<Rc<Waiting>>,
+}
 
 impl Vm {
     /// The files the next five beats use, whichever way the story goes, nearest
@@ -58,31 +68,53 @@ impl Vm {
         let mut seen = HashMap::new();
         // Before the story starts, its first beat is ahead too.
         let beats = usize::from(self.at.is_none());
-        let mut ways: VecDeque<_> = start.map(|op| (op, beats)).into_iter().collect();
-        while let Some((at, beats)) = ways.pop_front() {
+        // Each way has the calls it goes back to, the last one first.
+        let waiting = self.session.frames.iter().fold(None, |before, frame| {
+            let call = frame.call;
+            Some(Rc::new(Waiting { call, before }))
+        });
+        let mut ways: VecDeque<_> = start.map(|op| (op, beats, waiting)).into_iter().collect();
+        while let Some((at, beats, calls)) = ways.pop_front() {
             let Some(op) = story.program.ops.get(at) else {
                 continue;
             };
-            if seen.get(&at).is_some_and(|before| *before <= beats) {
+            // A label goes on elsewhere after each call of it.
+            let place = (at, calls.as_ref().map(|waiting| waiting.call));
+            if seen.get(&place).is_some_and(|before| *before <= beats) {
                 continue;
             }
-            seen.insert(at, beats);
+            seen.insert(place, beats);
             found.add(at, op);
             match op {
-                Op::Goto(to) => ways.push_front((*to, beats)),
+                Op::Goto(to) => ways.push_front((*to, beats, calls)),
                 Op::Branch { otherwise, .. } => {
-                    ways.push_front((*otherwise, beats));
-                    ways.push_front((at + 1, beats));
+                    ways.push_front((*otherwise, beats, calls.clone()));
+                    ways.push_front((at + 1, beats, calls));
                 }
-                Op::Stage(_) | Op::Set { .. } => ways.push_front((at + 1, beats)),
-                Op::Dangling(_) | Op::Ending { .. } | Op::End => {}
+                Op::Stage(_) | Op::Set { .. } | Op::Random { .. } | Op::Uncalled(_) => {
+                    ways.push_front((at + 1, beats, calls));
+                }
+                Op::Enter { target, .. } => {
+                    let waiting = Waiting {
+                        call: at,
+                        before: calls,
+                    };
+                    ways.push_front((*target, beats, Some(Rc::new(waiting))));
+                }
+                Op::Return { .. } => {
+                    if let Some(call) = calls {
+                        ways.push_front((call.call + 1, beats, call.before.clone()));
+                    }
+                }
+                Op::Dangling(_) | Op::Ending { .. } => {}
                 Op::Beat { .. } if beats == BEATS_AHEAD => {}
                 Op::Beat { stop, .. } => match stop {
-                    StopOp::Choice { options, end } => {
+                    StopOp::Choice { options, end, .. } => {
                         let targets = options.iter().map(|option| option.target);
-                        ways.extend(targets.chain([*end]).map(|to| (to, beats + 1)));
+                        let targets = targets.chain([*end]);
+                        ways.extend(targets.map(|to| (to, beats + 1, calls.clone())));
                     }
-                    _ => ways.push_back((at + 1, beats + 1)),
+                    _ => ways.push_back((at + 1, beats + 1, calls)),
                 },
             }
         }
@@ -104,7 +136,7 @@ struct Files<'a> {
 impl Files<'_> {
     fn add(&mut self, at: usize, op: &Op) {
         let vm = self.vm;
-        let value = |path: &str| shown(&vm.session.vars, &vm.persistent, path);
+        let value = |path: &str| shown(&vm.session, &vm.persistent, path);
         match op {
             Op::Stage(directive) => match directive.filled(value).as_ref() {
                 Directive::Bg {
@@ -150,10 +182,12 @@ impl Files<'_> {
                 stop: StopOp::Dialogue(line),
                 ..
             } => {
-                if let Some(expression) = &line.expression {
-                    let expression = fill_name(expression, value);
-                    self.sprite(&line.speaker, Some(&expression));
+                let expression = line.expression.as_deref();
+                let expression = expression.map(|expression| fill_name(expression, value));
+                if let Some(expression) = &expression {
+                    self.sprite(&line.speaker, Some(expression));
                 }
+                self.face(&line.speaker, expression.as_deref());
                 self.voice(Some(at), line.voice.as_deref());
             }
             Op::Beat {
@@ -181,6 +215,31 @@ impl Files<'_> {
         let told = spoken.and_then(|op| self.teller.voice(op));
         if let Some(key) = told.or(key) {
             self.asset(AssetKind::Voice, key);
+        } else if let Some(op) = spoken
+            && let Some(key) = self.story.auto_voice(op, self.teller.language())
+        {
+            self.asset(AssetKind::Voice, &key);
+        }
+    }
+
+    /// The face beside the text, where it is a picture of its own.
+    fn face(&mut self, speaker: &str, expression: Option<&str>) {
+        let project = &self.story.project;
+        let Some(card) = project.cast.resolve(speaker) else {
+            return;
+        };
+        let stage = &self.vm.session.stage;
+        let shown = stage.characters.iter().find(|shown| shown.id == card.id);
+        let shown = shown.map(|shown| shown.expression.as_str());
+        let expression = expression.or(shown).or(card.default_expression());
+        let (outfit, pose) = self.worn.get(&card.id).cloned().unwrap_or_default();
+        let dress = Dress {
+            outfit: outfit.as_deref(),
+            pose: pose.as_deref(),
+        };
+        let face = expression.and_then(|expression| project.face(&card.id, expression, dress));
+        for path in face.map(|face| face.layers).unwrap_or_default() {
+            self.push(path);
         }
     }
 

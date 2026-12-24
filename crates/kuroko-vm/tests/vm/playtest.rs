@@ -11,7 +11,7 @@ fn runner(scene: &str) -> PlaytestRunner {
 
 #[test]
 fn a_route_is_played_with_mocked_calls() {
-    let report = runner(RICH).route(&[0, 1], &[]);
+    let report = runner(RICH).route(&[0, 1], &[], &[]);
     assert!(report.finished && report.stopped.is_none());
     assert_eq!(report.ending.unwrap().id, "good");
     assert_eq!((report.used, report.notices.len()), (2, 0));
@@ -43,13 +43,13 @@ fn a_route_is_played_with_mocked_calls() {
 #[test]
 fn a_route_may_stop_at_a_menu_or_go_wrong() {
     let runner = runner(RICH);
-    let report = runner.route(&[], &[]);
+    let report = runner.route(&[], &[], &[]);
     assert!(!report.finished);
     assert_eq!(report.stopped.as_deref(), Some("the route ends at a menu"));
     assert_eq!(report.steps.last().unwrap().options.len(), 3);
-    let report = runner.route(&[7], &[]);
+    let report = runner.route(&[7], &[], &[]);
     assert_eq!(report.stopped.as_deref(), Some("option 7 cannot be chosen"));
-    let report = runner.route(&[2, 0, 0], &[]);
+    let report = runner.route(&[2, 0, 0], &[], &[]);
     assert!(report.finished);
     assert_eq!(
         report.notices,
@@ -67,7 +67,7 @@ fn a_sweep_finds_every_ending_and_its_route() {
     for ending in &sweep.endings {
         let route = ending.route.as_ref().unwrap();
         assert!(route.len() <= 2, "{route:?}");
-        let played = runner.route(route, &[]);
+        let played = runner.route(route, &[], &[]);
         assert_eq!(played.ending.as_ref(), Some(&ending.ending));
     }
     // "Lucky." too, which the mocked roll rules out.
@@ -127,7 +127,7 @@ fn e005_loops_without_a_way_out() {
         assert_eq!(found.code, Code::InfiniteLoop);
         assert!(line.contains(&found.line), "{scene}: {found:?}");
         assert!(!sweep.passed());
-        let route = runner.route(&[0], &[]);
+        let route = runner.route(&[0], &[], &[]);
         assert_eq!(route.diagnostics.len(), 1, "{scene}");
         assert!(!route.finished);
     }
@@ -163,7 +163,7 @@ fn returns_to_endings(scene: &str) -> Vec<(String, Vec<serde_json::Value>)> {
     let ways = sweep.endings.into_iter().map(|ending| {
         let returns = serde_json::to_value(&ending.returns).unwrap();
         let returns = returns.as_array().unwrap().clone();
-        let played = runner.route(&ending.route.unwrap(), &returns);
+        let played = runner.route(&ending.route.unwrap(), &returns, &[]);
         assert_eq!(played.ending.as_ref(), Some(&ending.ending));
         assert!(played.notices.is_empty(), "{played:#?}");
         (ending.ending.id, returns)
@@ -231,12 +231,12 @@ fn a_call_with_nothing_but_its_mock_is_told_of() {
     };
     assert!(notice.contains("what `logic:count` returns"), "{notice}");
     // The route still takes any result of the right type.
-    let played = runner(scene).route(&[], &[json!(6)]);
+    let played = runner(scene).route(&[], &[json!(6)], &[]);
     assert_eq!(played.ending.unwrap().id, "high");
     assert_eq!(played.steps[0].returned, Some(json!(6)));
-    let played = runner(scene).route(&[], &[json!("six")]);
+    let played = runner(scene).route(&[], &[json!("six")], &[]);
     assert!(played.stopped.unwrap().contains("logic:count"));
-    let played = runner(scene).route(&[], &[json!(1), json!(2)]);
+    let played = runner(scene).route(&[], &[json!(1), json!(2)], &[]);
     assert_eq!(
         played.notices,
         ["the story ended with 1 results for calls left"]
@@ -249,13 +249,16 @@ fn a_route_may_ask_the_same_again() {
         "## start\n@call logic:roll(dc=1) -> met\n@if !met\n@jump #start\n@endif\n@ending done\n";
     let runner = runner(scene);
     let tries = [false, false, false, true].map(|tried| json!(tried));
-    let played = runner.route(&[], &tries);
+    let played = runner.route(&[], &tries, &[]);
     assert!(
         played.finished && played.diagnostics.is_empty(),
         "{played:#?}"
     );
     assert_eq!(played.steps.len(), 4);
-    assert!(!runner.route(&[], &[]).finished, "the mock never leads out");
+    assert!(
+        !runner.route(&[], &[], &[]).finished,
+        "the mock never leads out"
+    );
     assert!(runner.sweep().passed());
 }
 
@@ -281,7 +284,7 @@ fn choices_that_no_longer_matter_are_no_reason_to_try_again() {
     assert!(sweep.passed() && sweep.complete, "{sweep:#?}");
     assert_eq!(sweep.beats_reached, sweep.beats);
     for ending in &sweep.endings {
-        let played = runner.route(ending.route.as_ref().unwrap(), &[]);
+        let played = runner.route(ending.route.as_ref().unwrap(), &[], &[]);
         assert_eq!(played.ending.as_ref(), Some(&ending.ending));
     }
 }
@@ -320,7 +323,7 @@ fn a_story_too_large_to_try_is_seen_to_its_end() {
     assert!(sweep.passed(), "{:#?}", sweep.endings);
     assert_eq!(sweep.beats_reached, sweep.beats);
     for ending in &sweep.endings {
-        let played = runner.route(ending.route.as_ref().unwrap(), &[]);
+        let played = runner.route(ending.route.as_ref().unwrap(), &[], &[]);
         assert_eq!(played.ending.as_ref(), Some(&ending.ending));
     }
 }

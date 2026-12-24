@@ -2,7 +2,7 @@
 
 use std::collections::BTreeMap;
 
-use kuroko_project::CallKind;
+use kuroko_project::{CallKind, FaceCut};
 use kuroko_script::{Value, ast::DialogueMode};
 use serde::{Deserialize, Serialize};
 
@@ -115,8 +115,25 @@ pub struct LineView {
     pub cues: Vec<StageFrame>,
     /// The voice clip that goes with it.
     pub voice: Option<VoiceView>,
+    /// The face beside it, for a speaker whose card has one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub face: Option<FaceView>,
     /// Whether the story goes on by itself once the line is shown (`{nw}`).
     pub auto_advance: bool,
+}
+
+/// The face of who speaks, beside what they say.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct FaceView {
+    /// The id of the character.
+    pub character: String,
+    /// Their expression.
+    pub expression: String,
+    /// The images, from bottom to top; none means a placeholder.
+    pub layers: Vec<String>,
+    /// The part of them that is the face; all of it without one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub cut: Option<FaceCut>,
 }
 
 /// A voice clip.
@@ -144,6 +161,10 @@ pub struct PageLine {
     /// sees leaves it out.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub origin: Option<Origin>,
+    /// The expression of its face, for a speaker whose card has one. What the
+    /// player sees leaves it out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expression: Option<String>,
 }
 
 /// A choice menu.
@@ -151,8 +172,24 @@ pub struct PageLine {
 pub struct ChoiceView {
     /// The line the menu answers.
     pub prompt: Option<PageLine>,
+    /// The face beside that line.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub face: Option<FaceView>,
     /// The options shown.
     pub options: Vec<OptionView>,
+    /// How long the player has, where the script says so.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub limit: Option<LimitView>,
+}
+
+/// The time there is for a choice. Keeping it is for the host: the VM knows no
+/// time, and takes what happens at its end as any other choice.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct LimitView {
+    /// How long, in milliseconds, before the player's setting.
+    pub timeout_ms: u32,
+    /// The [`index`](OptionView::index) of the option to choose then.
+    pub default: usize,
 }
 
 /// One option of a menu.
@@ -251,4 +288,6 @@ pub enum Decision {
     Choice(usize),
     /// What the call returned.
     Call(Option<Value>),
+    /// What a `@random` gave: chance decides, not the player.
+    Random(i64),
 }

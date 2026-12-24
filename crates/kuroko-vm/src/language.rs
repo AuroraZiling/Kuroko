@@ -8,8 +8,9 @@ use std::collections::{BTreeMap, HashMap};
 
 use kuroko_project::{BeatText, Project, Translation, Words};
 use kuroko_script::{
+    Shorthands,
     ast::{Inline, InlineKind},
-    parse_text,
+    parse_text_with,
 };
 use serde::{Deserialize, Serialize};
 
@@ -32,10 +33,13 @@ pub(crate) struct Languages {
 
 #[derive(Debug)]
 struct Language {
+    tag: String,
     names: Words,
     titles: Words,
     hud: Words,
     hints: Words,
+    /// What the glossary says, by key.
+    entries: Words,
     /// By the beat's op.
     beats: HashMap<usize, Told>,
 }
@@ -73,7 +77,8 @@ impl Languages {
             if let Some(translation) = project.translation(tag)
                 && tag != project.manifest.locales.default
             {
-                let language = Language::new(translation, &languages.beats);
+                let known = &project.shorthands;
+                let language = Language::new(translation, &languages.beats, known);
                 languages.by_tag.insert(tag.to_owned(), language);
             }
         }
@@ -111,38 +116,39 @@ fn each_variable(text: &[Inline], hear: &mut dyn FnMut(&str)) {
     for inline in text {
         match &inline.kind {
             InlineKind::Var(path) => hear(path),
-            InlineKind::Speed(_, children)
-            | InlineKind::Size(_, children)
-            | InlineKind::Color(_, children)
-            | InlineKind::Shake(children)
-            | InlineKind::Wave(children) => each_variable(children, hear),
-            _ => {}
+            kind => each_variable(kind.children().unwrap_or_default(), hear),
         }
     }
 }
 
 impl Language {
-    fn new(translation: &Translation, ops: &HashMap<String, usize>) -> Self {
+    fn new(translation: &Translation, ops: &HashMap<String, usize>, known: &Shorthands) -> Self {
         let beats = translation.beats.iter();
+        let entries = translation.glossary.iter();
         Self {
+            tag: translation.language.clone(),
+            entries: entries
+                .filter(|(_, entry)| !entry.text.is_empty())
+                .map(|(key, entry)| (key.clone(), entry.text.clone()))
+                .collect(),
             names: translation.names.clone(),
             titles: translation.titles.clone(),
             hud: translation.hud.clone(),
             hints: translation.hints.clone(),
             beats: beats
-                .filter_map(|(id, beat)| Some((*ops.get(id)?, Told::new(beat))))
+                .filter_map(|(id, beat)| Some((*ops.get(id)?, Told::new(beat, known))))
                 .collect(),
         }
     }
 }
 
 impl Told {
-    fn new(beat: &BeatText) -> Self {
+    fn new(beat: &BeatText, known: &Shorthands) -> Self {
         // One that cannot be read counts as missing; the project's check
         // says why.
         let read = |text: &str| match text {
             "" => None,
-            text => parse_text(text).ok(),
+            text => parse_text_with(text, known).ok(),
         };
         Self {
             texts: match &beat.text {
@@ -209,6 +215,16 @@ impl<'a> Teller<'a> {
     /// The voice clip of the line at `op` in the player's language.
     pub(crate) fn voice(&self, op: usize) -> Option<&'a str> {
         self.main?.beats.get(&op)?.voice.as_deref()
+    }
+
+    /// The language they read, unless it is the scripts'.
+    pub(crate) fn language(&self) -> Option<&'a str> {
+        self.main.map(|language| language.tag.as_str())
+    }
+
+    /// What the entry `key` of the glossary says in the player's language.
+    pub(crate) fn entry(&self, key: &str) -> Option<&'a str> {
+        self.main?.entries.get(key).map(String::as_str)
     }
 
     pub(crate) fn name(&self, name: &mut String) {
@@ -318,6 +334,7 @@ impl<'a> Teller<'a> {
         let mut line = line.clone();
         // Where it came from is for the story to know.
         let origin = line.origin.take();
+        line.expression = None;
         if self.is_plain() {
             return line;
         }
@@ -373,7 +390,7 @@ pub(crate) fn spoken_after(program: &Program, op: usize) -> Option<usize> {
     let ops = program.ops.iter().enumerate().skip(op + 1);
     for (at, op) in ops {
         match op {
-            Op::Stage(_) | Op::Set { .. } => {}
+            Op::Stage(_) | Op::Set { .. } | Op::Random { .. } => {}
             Op::Beat {
                 stop: StopOp::Dialogue(_) | StopOp::Narration(_),
                 ..

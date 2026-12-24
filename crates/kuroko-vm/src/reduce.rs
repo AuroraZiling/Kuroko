@@ -1,13 +1,16 @@
 //! The one reducer behind everything the VM does.
 
-use std::{borrow::Cow, collections::BTreeMap};
+use std::{
+    borrow::Cow,
+    collections::{BTreeMap, VecDeque},
+};
 
-use kuroko_project::{AssetKind, PERSISTENT_PREFIX};
+use kuroko_project::{AssetKind, Dress, LOCAL_PREFIX, PERSISTENT_PREFIX};
 use kuroko_script::{
     Expr, Value,
     ast::{
-        Action, Animation, AssignOp, CallDirective, Dialogue, DialogueMode, Directive, Inline,
-        ModeChange, RULE, StopTarget,
+        Action, Animation, AssignOp, CallDirective, ChoiceLimit, Dialogue, DialogueMode, Directive,
+        Inline, ModeChange, RULE, StopTarget,
     },
     expr::{assign, evaluate},
     fill_name,
@@ -16,6 +19,7 @@ use kuroko_script::{
 use crate::{
     audio::{AudioCommand, play_bgm, play_bgs},
     compile::{Op, OptionOp, StopOp},
+    dice::Dice,
     error::VmError,
     language::{Teller, spoken_after},
     persistent::PersistentStore,
@@ -25,14 +29,17 @@ use crate::{
     text::{TextRun, flatten},
     vars::StoryVars,
     view::{
-        Beat, CallView, ChoiceView, EndedView, LineView, OptionView, PageLine, Speaker, VideoView,
-        VoiceView, WaitView,
+        Beat, CallView, ChoiceView, EndedView, FaceView, LimitView, LineView, OptionView, PageLine,
+        Speaker, VideoView, VoiceView, WaitView,
     },
 };
 
 /// Operations between two stops before the story counts as looping. No
 /// script gets near it: a scene has some hundred lines.
 const STEP_LIMIT: usize = 100_000;
+/// Calls of labels that wait for one another. A story that has more never
+/// comes back from them.
+pub(crate) const CALL_LIMIT: usize = 100;
 
 /// Durations of animations whose script gives none, in milliseconds.
 mod default {
@@ -56,6 +63,34 @@ pub(crate) struct Session {
     pub(crate) beats: u32,
     /// How often each [`Op::Set::once`] was passed so far, by its place.
     pub(crate) passes: BTreeMap<String, u32>,
+    /// The calls to go back to, the last one first to be over.
+    pub(crate) frames: Vec<Frame>,
+    /// The values of the label the story is in, without `local.`.
+    pub(crate) locals: BTreeMap<String, Value>,
+    pub(crate) dice: Dice,
+}
+
+/// A call of a label that is not over.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Frame {
+    /// The [`Op::Enter`].
+    pub(crate) call: usize,
+    /// What was local where it is.
+    pub(crate) locals: BTreeMap<String, Value>,
+    /// The mode to go back to, if the label is of another scene.
+    pub(crate) mode: Option<DialogueMode>,
+}
+
+/// Where the results of `@random` come from.
+#[derive(Debug, Clone, Default)]
+pub(crate) enum Chance {
+    /// The dice of the playthrough.
+    #[default]
+    Dice,
+    /// These in turn, and then the lowest.
+    Given(VecDeque<i64>),
+    /// Whoever runs the story: it stops with [`Stop::Roll`].
+    Ask,
 }
 
 /// What becomes of staging.
@@ -102,6 +137,12 @@ pub(crate) enum Stop {
         beat: Beat,
     },
     Ended(EndedView),
+    /// At a `@random` whose result is to be [decided](Reducer::decide_roll).
+    Roll {
+        op: usize,
+        low: i64,
+        high: i64,
+    },
 }
 
 pub(crate) struct Reducer<'a> {
@@ -109,6 +150,9 @@ pub(crate) struct Reducer<'a> {
     pub(crate) session: &'a mut Session,
     pub(crate) persistent: &'a mut PersistentStore,
     pub(crate) staging: Staging,
+    pub(crate) chance: Chance,
+    /// What `@random` gave on the way.
+    pub(crate) rolls: Vec<i64>,
     pub(crate) notices: Vec<String>,
 }
 
@@ -124,8 +168,16 @@ impl<'a> Reducer<'a> {
             session,
             persistent,
             staging,
+            chance: Chance::Dice,
+            rolls: Vec::new(),
             notices: Vec::new(),
         }
+    }
+
+    /// The same, with the results of `@random` from elsewhere.
+    pub(crate) fn with_chance(mut self, chance: Chance) -> Self {
+        self.chance = chance;
+        self
     }
 
     /// Runs from `pc` to the next beat, and enters it.
@@ -152,7 +204,39 @@ impl<'a> Reducer<'a> {
                     self.persistent.endings.insert(id.clone());
                     return Ok(self.end(Some(id.clone()), title.clone()));
                 }
-                Op::End => return Ok(self.end(None, None)),
+                Op::Enter { target, .. } => {
+                    if self.session.frames.len() >= CALL_LIMIT {
+                        return Err(VmError::TooDeep(story.location(pc)));
+                    }
+                    self.call_label(pc);
+                    *target
+                }
+                Op::Return { value } => match self.go_back(value.as_ref(), pc) {
+                    Some(next) => next,
+                    None => return Ok(self.end(None, None)),
+                },
+                Op::Random { .. } => {
+                    if let Some((low, high)) = self.range(pc) {
+                        let result = match &mut self.chance {
+                            Chance::Ask => return Ok(Stop::Roll { op: pc, low, high }),
+                            Chance::Dice => self.session.dice.roll(low, high),
+                            Chance::Given(results) => {
+                                self.session.dice.pass();
+                                let given = results.pop_front().unwrap_or(low);
+                                let result = given.clamp(low, high);
+                                if given != result {
+                                    let message =
+                                        format!("{given} is not between {low} and {high}");
+                                    self.notice(pc, &message);
+                                }
+                                result
+                            }
+                        };
+                        self.rolls.push(result);
+                        self.store_roll(pc, result);
+                    }
+                    pc + 1
+                }
                 Op::Beat { stop, .. } => {
                     let before = self.session.clone();
                     match self.enter(pc, stop) {
@@ -166,7 +250,7 @@ impl<'a> Reducer<'a> {
                         Entered::Passed(next) => next,
                     }
                 }
-                Op::Stage(_) | Op::Set { .. } => {
+                Op::Stage(_) | Op::Set { .. } | Op::Uncalled(_) => {
                     self.apply(pc);
                     pc + 1
                 }
@@ -203,7 +287,97 @@ impl<'a> Reducer<'a> {
                     self.assign(var, *op, value, pc);
                 }
             }
+            Op::Uncalled(target) => {
+                self.notice(pc, &format!("there is no label `{target}` to call"));
+            }
             _ => {}
+        }
+    }
+
+    /// Goes from the call at `pc` into its label.
+    pub(crate) fn call_label(&mut self, pc: usize) {
+        let Op::Enter { args, mode, .. } = &self.story.program.ops[pc] else {
+            return;
+        };
+        let mut locals = BTreeMap::new();
+        for (name, value) in args {
+            if let Some(value) = self.evaluate(value, pc) {
+                locals.insert(name.clone(), value);
+            }
+        }
+        let before = self.session.stage.mode;
+        self.session.frames.push(Frame {
+            call: pc,
+            locals: std::mem::replace(&mut self.session.locals, locals),
+            mode: mode.map(|_| before),
+        });
+        if let Some(mode) = mode {
+            self.switch(*mode);
+        }
+    }
+
+    /// Goes back to the call the story is in, with what `value` gives: where it
+    /// goes on. `None` when it is in none.
+    fn go_back(&mut self, value: Option<&Expr>, pc: usize) -> Option<usize> {
+        if self.session.frames.is_empty() {
+            return None;
+        }
+        let given = value.and_then(|value| self.evaluate(value, pc));
+        let Frame { call, locals, mode } = self.session.frames.pop()?;
+        self.session.locals = locals;
+        if let Some(mode) = mode {
+            self.switch(mode);
+        }
+        if let Op::Enter {
+            bind: Some(var), ..
+        } = &self.story.program.ops[call]
+        {
+            match given {
+                Some(value) => self.assign(var, AssignOp::Set, value, pc),
+                None if value.is_none() => {
+                    self.notice(pc, &format!("nothing is returned here for `{var}`"));
+                }
+                None => {}
+            }
+        }
+        Some(call + 1)
+    }
+
+    /// Changes the mode, unless it is that already.
+    fn switch(&mut self, mode: DialogueMode) {
+        let stage = &mut self.session.stage;
+        if stage.mode != mode {
+            stage.mode = mode;
+            stage.page.clear();
+        }
+    }
+
+    /// The ends of the range of the `@random` at `pc`; `None` when it gives
+    /// nothing.
+    pub(crate) fn range(&mut self, pc: usize) -> Option<(i64, i64)> {
+        let Op::Random { low, high, .. } = &self.story.program.ops[pc] else {
+            return None;
+        };
+        let (low, high) = (self.evaluate(low, pc)?, self.evaluate(high, pc)?);
+        match (low, high) {
+            (Value::Int(low), Value::Int(high)) if low <= high => Some((low, high)),
+            (low, high) => {
+                let message = format!("there is no whole number from {low} to {high}");
+                self.notice(pc, &message);
+                None
+            }
+        }
+    }
+
+    /// Goes on from [`Stop::Roll`] at `pc` with `result`.
+    pub(crate) fn decide_roll(&mut self, pc: usize, result: i64) {
+        self.session.dice.pass();
+        self.store_roll(pc, result);
+    }
+
+    fn store_roll(&mut self, pc: usize, result: i64) {
+        if let Op::Random { var, .. } = &self.story.program.ops[pc] {
+            self.assign(var, AssignOp::Set, Value::Int(result), pc);
         }
     }
 
@@ -219,6 +393,7 @@ impl<'a> Reducer<'a> {
     }
 
     fn end(&mut self, ending: Option<String>, title: Option<String>) -> Stop {
+        self.session.frames.clear();
         self.close(0);
         Stop::Ended(EndedView { ending, title })
     }
@@ -231,12 +406,12 @@ impl<'a> Reducer<'a> {
     // Variables
 
     fn lookup(&self, path: &str) -> Option<Value> {
-        lookup(&self.session.vars, self.persistent, path).cloned()
+        lookup(self.session, self.persistent, path).cloned()
     }
 
     /// The text of `{{path}}` in a line.
     fn shown(&self, path: &str) -> String {
-        shown(&self.session.vars, self.persistent, path)
+        shown(self.session, self.persistent, path)
     }
 
     /// The story in the player's languages.
@@ -260,6 +435,9 @@ impl<'a> Reducer<'a> {
     }
 
     pub(crate) fn assign(&mut self, var: &str, op: AssignOp, value: Value, at: usize) {
+        if let Some(name) = var.strip_prefix(LOCAL_PREFIX) {
+            return self.assign_local(name, op, value, at);
+        }
         let declared = self.story.project.manifest.variable_type(var);
         let (Some(declared), Some(current)) = (declared, self.lookup(var)) else {
             return self.notice(at, &format!("undeclared variable `{var}`"));
@@ -277,6 +455,25 @@ impl<'a> Reducer<'a> {
             Some(name) => self.persistent.vars.insert(name.to_owned(), result),
             None => self.session.vars.0.insert(var.to_owned(), result),
         };
+    }
+
+    /// What is local has the type of what it is given.
+    fn assign_local(&mut self, name: &str, op: AssignOp, value: Value, at: usize) {
+        let result = match (op, self.session.locals.get(name)) {
+            (AssignOp::Set, _) => Ok(value),
+            (op, Some(current)) => assign(op, current.clone(), value, Default::default()),
+            (_, None) => {
+                let message = format!("`{LOCAL_PREFIX}{name}` has no value to change");
+                return self.notice(at, &message);
+            }
+        };
+        match result {
+            Ok(result) => _ = self.session.locals.insert(name.to_owned(), result),
+            Err(error) => {
+                let message = format!("`{LOCAL_PREFIX}{name}` is unchanged: {error}");
+                self.notice(at, &message);
+            }
+        }
     }
 
     // Recording
@@ -326,8 +523,8 @@ impl<'a> Reducer<'a> {
         if let Staging::Record(recorder) = &mut self.staging {
             recorder.cue_hold = Some(0);
         }
-        for action in actions {
-            self.stage(&action.directive, op);
+        for part in actions.iter().flat_map(|action| action.directive.parts()) {
+            self.stage(part, op);
         }
         let Staging::Record(recorder) = &mut self.staging else {
             return None;
@@ -346,7 +543,11 @@ impl<'a> Reducer<'a> {
         let beat = match stop {
             StopOp::Dialogue(dialogue) => self.line(op, Some(dialogue), &dialogue.text),
             StopOp::Narration(text) => self.line(op, None, text),
-            StopOp::Choice { options, end } => match self.choice(op, options) {
+            StopOp::Choice {
+                options,
+                limit,
+                end,
+            } => match self.choice(op, options, limit.as_ref()) {
                 Some(choice) => Beat::Choice(choice),
                 None => return Entered::Passed(*end),
             },
@@ -387,6 +588,7 @@ impl<'a> Reducer<'a> {
             marks: Vec::new(),
             cues: Vec::new(),
             voice: None,
+            face: None,
             auto_advance: false,
         };
         if matches!(self.staging, Staging::Ignore) {
@@ -407,17 +609,26 @@ impl<'a> Reducer<'a> {
                 self.voice(key, id.clone(), Some(op));
             }
         }
-        // A line can have a voice in one language only.
         if self.session.stage.voice.is_none()
-            && let Some(key) = self.teller().voice(op)
+            && let Some(key) = self.own_voice(op)
         {
-            self.voice(key, id.clone(), None);
+            self.voice(&key, id.clone(), None);
+        }
+        if let (Some(dialogue), Some(id)) = (dialogue, &id) {
+            let named = dialogue.expression.as_deref();
+            let named = named.map(|expression| fill_name(expression, |path| self.shown(path)));
+            view.face = self.face(id, named);
         }
         self.session.stage.focus = id;
         view.voice = self.session.stage.voice.take();
         self.close(0);
 
         let flat = flatten(text, &mut |path| self.shown(path));
+        for term in flat.runs.iter().filter_map(|run| run.term.as_ref()) {
+            if !self.persistent.seen_terms.contains(term) {
+                self.persistent.seen_terms.insert(term.clone());
+            }
+        }
         view.cues = flat
             .cues
             .iter()
@@ -435,6 +646,7 @@ impl<'a> Reducer<'a> {
             origin: story
                 .languages
                 .origin(story, op, text, &|path| self.shown(path)),
+            expression: view.face.as_ref().map(|face| face.expression.clone()),
         };
         let stage = &mut self.session.stage;
         if stage.mode == DialogueMode::Nvl {
@@ -442,6 +654,40 @@ impl<'a> Reducer<'a> {
         }
         stage.last_line = Some(line);
         Beat::Line(view)
+    }
+
+    /// The voice of a line whose script gives it none: it can have one in one
+    /// language only, or a file that is named after it.
+    fn own_voice(&self, op: usize) -> Option<String> {
+        let teller = self.teller();
+        if let Some(key) = teller.voice(op) {
+            return Some(key.to_owned());
+        }
+        self.story.auto_voice(op, teller.language())
+    }
+
+    /// The face of the character `id`, on stage or not. Without an expression
+    /// `named` for it, it has that of the stage.
+    fn face(&self, id: &str, named: Option<Cow<'_, str>>) -> Option<FaceView> {
+        let project = &self.story.project;
+        let card = project.cast.get(id)?;
+        let stage = &self.session.stage;
+        let on_stage = stage.characters.iter().find(|shown| shown.id == *id);
+        let expression = named
+            .or_else(|| Some(Cow::Borrowed(on_stage?.expression.as_str())))
+            .or_else(|| card.default_expression().map(Cow::Borrowed))
+            .unwrap_or(Cow::Borrowed("normal"));
+        let dress = Dress {
+            outfit: stage.outfits.get(id).map(String::as_str),
+            pose: on_stage.and_then(|shown| shown.pose.as_deref()),
+        };
+        let face = project.face(id, &expression, dress)?;
+        Some(FaceView {
+            character: id.to_owned(),
+            expression: expression.into_owned(),
+            layers: face.layers,
+            cut: face.cut,
+        })
     }
 
     fn speaker(&self, dialogue: &Dialogue, id: Option<&str>) -> Speaker {
@@ -455,7 +701,12 @@ impl<'a> Reducer<'a> {
     }
 
     /// The menu, or `None` when no option can be chosen.
-    fn choice(&mut self, op: usize, options: &[OptionOp]) -> Option<ChoiceView> {
+    fn choice(
+        &mut self,
+        op: usize,
+        options: &[OptionOp],
+        limit: Option<&ChoiceLimit>,
+    ) -> Option<ChoiceView> {
         let mut shown = Vec::new();
         for (index, option) in options.iter().enumerate() {
             if let Some(condition) = &option.condition
@@ -475,13 +726,28 @@ impl<'a> Reducer<'a> {
                 chosen: false,
             });
         }
-        if !shown.iter().any(|option| option.enabled) {
-            return None;
-        }
+        let enabled = |option: &&OptionView| option.enabled;
+        let first = shown.iter().find(enabled)?.index;
+        let limit = limit.map(|limit| {
+            // What cannot be chosen is not what happens by itself either.
+            let mut options = shown.iter().filter(enabled);
+            let given = options.any(|option| option.index == limit.default);
+            LimitView {
+                timeout_ms: limit.timeout_ms,
+                default: if given { limit.default } else { first },
+            }
+        });
         self.close(0);
+        let prompt = self.session.stage.last_line.clone();
+        let face = prompt.as_ref().and_then(|line| {
+            let speaker = line.speaker.as_ref()?.id.as_deref()?;
+            self.face(speaker, line.expression.as_deref().map(Cow::Borrowed))
+        });
         Some(ChoiceView {
-            prompt: self.session.stage.last_line.clone(),
+            prompt,
+            face,
             options: shown,
+            limit,
         })
     }
 
@@ -762,10 +1028,14 @@ impl<'a> Reducer<'a> {
             | Directive::Stop { .. } => self.sound(directive),
             Directive::Wait { .. }
             | Directive::Set { .. }
+            | Directive::Local { .. }
+            | Directive::Random { .. }
             | Directive::Jump(_)
             | Directive::Call(_)
+            | Directive::CallLabel(_)
+            | Directive::Custom(_)
             | Directive::Ending { .. }
-            | Directive::Return => {}
+            | Directive::Return { .. } => {}
         }
     }
 
@@ -1076,19 +1346,22 @@ enum Entered {
 }
 
 pub(crate) fn lookup<'v>(
-    vars: &'v StoryVars,
+    session: &'v Session,
     persistent: &'v PersistentStore,
     path: &str,
 ) -> Option<&'v Value> {
-    match path.strip_prefix(PERSISTENT_PREFIX) {
-        Some(name) => persistent.vars.get(name),
-        None => vars.get(path),
+    if let Some(name) = path.strip_prefix(PERSISTENT_PREFIX) {
+        return persistent.vars.get(name);
+    }
+    match path.strip_prefix(LOCAL_PREFIX) {
+        Some(name) => session.locals.get(name),
+        None => session.vars.get(path),
     }
 }
 
 /// The text of `{{path}}` in a line.
-pub(crate) fn shown(vars: &StoryVars, persistent: &PersistentStore, path: &str) -> String {
-    lookup(vars, persistent, path)
+pub(crate) fn shown(session: &Session, persistent: &PersistentStore, path: &str) -> String {
+    lookup(session, persistent, path)
         .map_or_else(|| format!("{{{{{path}}}}}"), |value| value.to_string())
 }
 

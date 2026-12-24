@@ -16,7 +16,7 @@ use crate::{
     error::VmError,
     explore::{Explorer, Leg, Order, Walker},
     persistent::PersistentStore,
-    reduce::{Reducer, Session, Staging, Stop},
+    reduce::{Chance, Reducer, Session, Staging, Stop},
     story::Story,
     view::{Beat, Decision, Transition},
     vm::{BACKLOG_LIMIT, Checkpoint, Vm},
@@ -49,6 +49,13 @@ struct Way {
 }
 
 impl Way {
+    /// Goes on from `pc`, up to a beat or to a `@random` that is to be decided.
+    fn run(&mut self, story: &Story, pc: usize) -> Result<Stop, VmError> {
+        let (session, persistent) = (&mut self.before, &mut self.persistent);
+        let reducer = Reducer::new(story, session, persistent, Staging::Settle);
+        reducer.with_chance(Chance::Ask).run(pc)
+    }
+
     fn pass(&mut self, op: usize, before: Session, beat: &Beat) {
         if beat.is_kept() {
             let decisions = self.decisions.len();
@@ -77,7 +84,7 @@ impl Vm {
         let target = story.program.beat(scene, label, found.ordinal.unwrap_or(0));
         let target = target.ok_or_else(gone)?;
 
-        let start = self.opening()?;
+        let start = self.opening(self.session.dice.seed)?;
         let way = Way {
             before: start.0.clone(),
             history: VecDeque::new(),
@@ -122,8 +129,15 @@ impl Vm {
         let outcome = slot.map(|slot| {
             let loaded = fresh.load(&slot)?;
             let way = fresh.at.and_then(|op| {
-                let pass = self.passes();
-                retrace(&fresh, op, &slot.decisions, pass)
+                let (pass, decisions) = (self.passes(), &slot.decisions);
+                retrace(&fresh, op, decisions, pass).or_else(|| {
+                    // Without the `@random` that gave them, results are in the way.
+                    let decisions = decisions.iter();
+                    let own = decisions.filter(|made| !matches!(made, Decision::Random(_)));
+                    let own: Vec<_> = own.cloned().collect();
+                    let any = own.len() < slot.decisions.len();
+                    any.then(|| retrace(&fresh, op, &own, 1)).flatten()
+                })
             });
             let exact = way.is_some();
             let transition = match (way, fresh.at) {
@@ -162,7 +176,7 @@ impl Vm {
 /// `target` is met after them; `None` where they lead elsewhere.
 fn retrace(vm: &Vm, target: usize, decisions: &[Decision], mut pass: usize) -> Option<Way> {
     let story = &*vm.story;
-    let (before, mut pc) = vm.opening().ok()?;
+    let (before, mut pc) = vm.opening(vm.session.dice.seed).ok()?;
     let mut way = Way {
         before,
         history: VecDeque::new(),
@@ -171,10 +185,21 @@ fn retrace(vm: &Vm, target: usize, decisions: &[Decision], mut pass: usize) -> O
     };
     let mut left = decisions.iter();
     for _ in 0..SEARCH_BUDGET {
-        let mut reducer =
-            Reducer::new(story, &mut way.before, &mut way.persistent, Staging::Settle);
-        let Stop::Beat { op, before, beat } = reducer.run(pc).ok()? else {
-            return None;
+        let (op, before, beat) = match way.run(story, pc).ok()? {
+            Stop::Beat { op, before, beat } => (op, before, beat),
+            Stop::Ended(_) => return None,
+            Stop::Roll { op, low, high } => {
+                // One that is new has not given anything yet.
+                let result = match left.as_slice().first() {
+                    Some(Decision::Random(result)) => {
+                        left.next();
+                        (*result).clamp(low, high)
+                    }
+                    _ => low,
+                };
+                pc = decide(story, &mut way, op, Decision::Random(result))?;
+                continue;
+            }
         };
         if op == target && left.len() == 0 {
             pass -= 1;
@@ -252,10 +277,18 @@ fn replay(
 ) -> Result<Way, VmError> {
     let mut route = route.into_iter();
     loop {
-        let stop =
-            Reducer::new(story, &mut way.before, &mut way.persistent, Staging::Settle).run(pc)?;
-        let Stop::Beat { op, before, beat } = stop else {
-            return Err(VmError::UnknownAnchor("the end of the story".to_owned()));
+        let (op, before, beat) = match way.run(story, pc)? {
+            Stop::Beat { op, before, beat } => (op, before, beat),
+            Stop::Ended(_) => {
+                return Err(VmError::UnknownAnchor("the end of the story".to_owned()));
+            }
+            Stop::Roll { op, low, high } => {
+                let decided = !story.rolls_to_try(op, low, high).is_empty();
+                let decided = decided.then(|| route.next()).flatten();
+                let decided = decided.unwrap_or(Decision::Random(low));
+                pc = decide(story, &mut way, op, decided).unwrap_or(op + 1);
+                continue;
+            }
         };
         if op == target {
             way.before = before;
@@ -293,7 +326,15 @@ fn force(story: &Story, mut way: Way, path: &[usize]) -> Way {
         let mut reducer =
             Reducer::new(story, &mut way.before, &mut way.persistent, Staging::Settle);
         let Some((before, beat)) = reducer.stop_at(op) else {
-            reducer.apply(op);
+            match &story.program.ops[op] {
+                Op::Enter { target, .. } if *target == next => reducer.call_label(op),
+                Op::Random { .. } => {
+                    if let Some((low, _)) = reducer.range(op) {
+                        decide(story, &mut way, op, Decision::Random(low));
+                    }
+                }
+                _ => reducer.apply(op),
+            }
             continue;
         };
         way.pass(op, before, &beat);
@@ -341,12 +382,17 @@ fn path(story: &Story, start: usize, target: usize) -> Option<Vec<usize>> {
             path.reverse();
             return Some(path);
         }
-        story.program.successors(op, &mut |next| {
+        let mut lead = |next| {
             came_from.entry(next).or_insert_with(|| {
                 queue.push_back(next);
                 op
             });
-        });
+        };
+        story.program.successors(op, &mut lead);
+        // Into a called label too; behind the call one gets without it.
+        if let Op::Enter { target, .. } = &story.program.ops[op] {
+            lead(*target);
+        }
     }
     None
 }

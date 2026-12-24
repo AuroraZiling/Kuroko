@@ -2,12 +2,12 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use kuroko_project::{AssetKind, PERSISTENT_PREFIX, Project};
+use kuroko_project::{AssetKind, LOCAL_PREFIX, PERSISTENT_PREFIX, Project};
 use kuroko_script::{
     Expr,
     ast::{
-        AssignOp, Block, BlockKind, CallDirective, Choice, Dialogue, DialogueMode, Directive,
-        DisabledIf, Inline, ModeChange,
+        AssignOp, Block, BlockKind, CallDirective, Choice, ChoiceLimit, Dialogue, DialogueMode,
+        Directive, DisabledIf, Inline, JumpTarget, LabelCall, ModeChange,
     },
     expr::{BinaryOp, ExprKind},
     name_vars,
@@ -24,6 +24,8 @@ pub(crate) struct Program {
     pub(crate) beats: Vec<BeatPlace>,
     /// The first op of each label, by scene and label.
     pub(crate) labels: BTreeMap<(String, String), usize>,
+    /// The calls of labels.
+    pub(crate) calls: Vec<CallPlace>,
     /// Scene ids, by [`Origin::scene`].
     pub(crate) scenes: Vec<String>,
     pub(crate) gallery: Vec<GalleryImage>,
@@ -45,10 +47,23 @@ pub(crate) struct BeatPlace {
     pub(crate) op: usize,
 }
 
+/// Where a call of a label is.
+#[derive(Debug)]
+pub(crate) struct CallPlace {
+    pub(crate) scene: usize,
+    pub(crate) label: String,
+    /// Its position among the calls of its label.
+    pub(crate) ordinal: usize,
+    pub(crate) op: usize,
+    /// The scene and the label that are called.
+    pub(crate) target: (String, String),
+}
+
 #[derive(Debug)]
 pub(crate) enum Op {
     /// Staging, `@mode` included.
     Stage(Directive),
+    /// `@set`, and `@local`, whose variable has the prefix scripts read it with.
     Set {
         var: String,
         op: AssignOp,
@@ -66,12 +81,33 @@ pub(crate) enum Op {
     Goto(usize),
     /// A jump to a label that does not exist.
     Dangling(String),
+    /// `@call` of a label: goes on at `target`, and once that is over at the
+    /// next op.
+    Enter {
+        target: usize,
+        args: Vec<(String, Expr)>,
+        /// The variable receiving what comes back.
+        bind: Option<String>,
+        /// The mode of the label's scene, when that is another one.
+        mode: Option<DialogueMode>,
+    },
+    /// The call of a label that does not exist: it is passed over.
+    Uncalled(String),
+    /// `@random`.
+    Random {
+        var: String,
+        low: Expr,
+        high: Expr,
+    },
     Ending {
         id: String,
         title: Option<String>,
     },
-    /// `@return`, or the end of a scene.
-    End,
+    /// `@return`, or the end of a scene: back to where the label was called,
+    /// or the end of the story.
+    Return {
+        value: Option<Expr>,
+    },
     /// The story stops here.
     Beat {
         beat: usize,
@@ -86,6 +122,7 @@ pub(crate) enum StopOp {
     /// `end` follows the menu.
     Choice {
         options: Vec<OptionOp>,
+        limit: Option<ChoiceLimit>,
         end: usize,
     },
     Call(CallDirective),
@@ -121,6 +158,7 @@ impl Program {
             label: String::new(),
             ordinal: 0,
             counters: 0,
+            called: 0,
         };
         for scene in project.scenes() {
             compiler.program.scenes.push(scene.id.clone());
@@ -132,9 +170,10 @@ impl Program {
                 compiler.label.clone_from(&label.id);
                 compiler.ordinal = 0;
                 compiler.counters = 0;
+                compiler.called = 0;
                 compiler.blocks(&label.body);
             }
-            compiler.push(Op::End, scene.source.len());
+            compiler.push(Op::Return { value: None }, scene.source.len());
         }
         compiler.finish()
     }
@@ -146,7 +185,9 @@ impl Program {
             .copied()
     }
 
-    /// Calls `visit` with every op that can follow `op`, conditions left aside.
+    /// Calls `visit` with every op that can follow `op` in the same label or one
+    /// it goes on to, conditions left aside. A call is over in one step, and
+    /// nothing follows a `@return`.
     pub(crate) fn successors(&self, op: usize, visit: &mut impl FnMut(usize)) {
         match &self.ops[op] {
             Op::Goto(to) => visit(*to),
@@ -154,15 +195,20 @@ impl Program {
                 visit(op + 1);
                 visit(*otherwise);
             }
-            Op::Dangling(_) | Op::Ending { .. } | Op::End => {}
+            Op::Dangling(_) | Op::Ending { .. } | Op::Return { .. } => {}
             Op::Beat {
-                stop: StopOp::Choice { options, end },
+                stop: StopOp::Choice { options, end, .. },
                 ..
             } => {
                 options.iter().for_each(|option| visit(option.target));
                 visit(*end);
             }
-            Op::Beat { .. } | Op::Stage(_) | Op::Set { .. } => visit(op + 1),
+            Op::Beat { .. }
+            | Op::Stage(_)
+            | Op::Set { .. }
+            | Op::Random { .. }
+            | Op::Enter { .. }
+            | Op::Uncalled(_) => visit(op + 1),
         }
     }
 
@@ -190,6 +236,8 @@ struct Compiler<'a> {
     ordinal: usize,
     /// How many ops of the label have a place in [`Op::Set::once`].
     counters: usize,
+    /// How many labels the label has called.
+    called: usize,
 }
 
 impl Compiler<'_> {
@@ -199,6 +247,21 @@ impl Compiler<'_> {
                 Some(start) => Op::Goto(*start),
                 None => Op::Dangling(format!("{}#{}", target.0, target.1)),
             };
+        }
+        let Program {
+            ops, calls, labels, ..
+        } = &mut self.program;
+        for call in calls {
+            let Op::Enter { target, .. } = &mut ops[call.op] else {
+                continue;
+            };
+            match labels.get(&call.target) {
+                Some(start) => *target = *start,
+                None => {
+                    let (scene, label) = &call.target;
+                    ops[call.op] = Op::Uncalled(format!("{scene}#{label}"));
+                }
+            }
         }
         self.program
     }
@@ -279,6 +342,7 @@ impl Compiler<'_> {
         let menu = self.beat(
             StopOp::Choice {
                 options: Vec::new(),
+                limit: choice.limit,
                 end: PENDING,
             },
             offset,
@@ -300,7 +364,7 @@ impl Compiler<'_> {
         self.land(&ends);
         let next = self.next();
         if let Op::Beat {
-            stop: StopOp::Choice { options, end },
+            stop: StopOp::Choice { options, end, .. },
             ..
         } = &mut self.program.ops[menu]
         {
@@ -318,8 +382,56 @@ impl Compiler<'_> {
         }
     }
 
+    /// The scene and the label `target` means here, and the mode the scene
+    /// starts in when that is another one.
+    fn target(&self, target: &JumpTarget) -> ((String, String), Option<DialogueMode>) {
+        let current = &self.program.scenes[self.program.scenes.len() - 1];
+        let scene = target.scene.as_ref().unwrap_or(current).clone();
+        // Every scene starts in its own mode, whichever label is entered.
+        let other = (scene != *current).then(|| self.project.scene(&scene));
+        let mode = other.flatten().map(|scene| scene.default_mode());
+        ((scene, target.label.clone()), mode)
+    }
+
+    fn call(&mut self, call: &LabelCall, offset: usize) {
+        let (target, mode) = self.target(&call.target);
+        let enter = Op::Enter {
+            target: PENDING,
+            args: call.args.clone(),
+            bind: call.bind.clone(),
+            mode,
+        };
+        let op = self.push(enter, offset);
+        self.program.calls.push(CallPlace {
+            scene: self.program.scenes.len() - 1,
+            label: self.label.clone(),
+            ordinal: self.called,
+            op,
+            target,
+        });
+        self.called += 1;
+    }
+
     fn directive(&mut self, directive: &Directive, offset: usize) {
         match directive {
+            Directive::Custom(custom) => {
+                for part in &custom.body {
+                    self.directive(part, offset);
+                }
+            }
+            Directive::Local { var, value, .. } => {
+                let set = Op::Set {
+                    var: format!("{LOCAL_PREFIX}{var}"),
+                    op: AssignOp::Set,
+                    value: value.clone(),
+                    once: None,
+                };
+                self.push(set, offset);
+            }
+            Directive::Random { var, low, high, .. } => {
+                let (var, low, high) = (var.clone(), low.clone(), high.clone());
+                self.push(Op::Random { var, low, high }, offset);
+            }
             Directive::Set { var, op, value, .. } => {
                 let once = var.starts_with(PERSISTENT_PREFIX)
                     && (*op != AssignOp::Set || accumulates(value, var));
@@ -339,21 +451,18 @@ impl Compiler<'_> {
                 );
             }
             Directive::Jump(target) => {
-                let current = &self.program.scenes[self.program.scenes.len() - 1];
-                let scene = target.scene.as_ref().unwrap_or(current).clone();
-                // Every scene starts in its own mode, whichever label is entered.
-                if scene != *current
-                    && let Some(to) = self.project.scene(&scene)
-                {
-                    let mode = match to.default_mode() {
+                let (target, mode) = self.target(target);
+                if let Some(mode) = mode {
+                    let mode = match mode {
                         DialogueMode::Adv => ModeChange::Adv,
                         DialogueMode::Nvl => ModeChange::NvlClear,
                     };
                     self.push(Op::Stage(Directive::Mode { mode }), offset);
                 }
                 let op = self.push(Op::Goto(PENDING), offset);
-                self.jumps.push((op, (scene, target.label.clone())));
+                self.jumps.push((op, target));
             }
+            Directive::CallLabel(call) => self.call(call, offset),
             Directive::Call(call) => {
                 self.beat(StopOp::Call(call.clone()), offset);
             }
@@ -385,8 +494,9 @@ impl Compiler<'_> {
                     offset,
                 );
             }
-            Directive::Return => {
-                self.push(Op::End, offset);
+            Directive::Return { value } => {
+                let value = value.clone();
+                self.push(Op::Return { value }, offset);
             }
             staging => {
                 if let Directive::Cg {

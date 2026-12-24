@@ -5,12 +5,15 @@ use std::{
     sync::Arc,
 };
 
-use kuroko_project::{AssetKind, BeatAnchor, MatchLevel, Project};
+use kuroko_project::{AssetKind, BeatAnchor, MatchLevel};
+use kuroko_script::{Value, ast::DialogueMode};
 use serde::{Deserialize, Serialize};
 
 use crate::{
+    compile::Op,
+    dice::Dice,
     error::VmError,
-    reduce::Session,
+    reduce::{Frame, Session},
     stage::StageState,
     story::Story,
     text::plain,
@@ -20,7 +23,10 @@ use crate::{
 };
 
 /// The version of the save format.
-pub const SAVE_FORMAT: u32 = 1;
+///
+/// Version 2 adds the calls that are not over, local values and the state of
+/// chance; what a save of version 1 leaves out is as at the start of a game.
+pub const SAVE_FORMAT: u32 = 2;
 /// How many earlier beats a save holds, for going back right after loading.
 const SAVED_HISTORY: usize = 32;
 /// How much of the current line a slot shows.
@@ -80,6 +86,74 @@ pub struct SavedBeat {
     /// their place.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub passes: BTreeMap<String, u32>,
+    /// The calls of labels it is in, the last one first to be over.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub calls: Vec<SavedCall>,
+    /// The values of its label, without `local.`.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub locals: BTreeMap<String, Value>,
+    /// Where `@random` is.
+    #[serde(default)]
+    pub dice: Dice,
+}
+
+/// A call of a label that is not over, in terms that survive editing the
+/// script.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct SavedCall {
+    /// The scene the call is in.
+    pub scene: String,
+    /// The label the call is in.
+    pub label: String,
+    /// Its position among the calls of its label.
+    pub ordinal: usize,
+    /// What it calls: `scene#label`.
+    pub target: String,
+    /// The values of the label the call is in.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub locals: BTreeMap<String, Value>,
+    /// The mode to go back to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mode: Option<DialogueMode>,
+}
+
+impl SavedCall {
+    fn new(story: &Story, frame: &Frame) -> Self {
+        let program = &story.program;
+        let place = program.calls.iter().find(|place| place.op == frame.call);
+        let place = place.expect("a frame is of a call");
+        Self {
+            scene: program.scenes[place.scene].clone(),
+            label: place.label.clone(),
+            ordinal: place.ordinal,
+            target: format!("{}#{}", place.target.0, place.target.1),
+            locals: frame.locals.clone(),
+            mode: frame.mode,
+        }
+    }
+
+    /// The call in the script as it is now: of its label's the one of the same
+    /// label nearest to where it was, else the one in its place.
+    fn frame(&self, story: &Story) -> Option<Frame> {
+        let program = &story.program;
+        let calls = program.calls.iter().filter(|place| {
+            place.label == self.label
+                && program.scenes[place.scene] == self.scene
+                && matches!(program.ops[place.op], Op::Enter { .. })
+        });
+        let calls: Vec<_> = calls.collect();
+        let same = calls.iter().filter(|place| {
+            let (scene, label) = &place.target;
+            self.target.split_once('#') == Some((scene, label))
+        });
+        let nearest = same.min_by_key(|place| place.ordinal.abs_diff(self.ordinal));
+        let place = nearest.or_else(|| calls.get(self.ordinal).or(calls.last()))?;
+        Some(Frame {
+            call: place.op,
+            locals: self.locals.clone(),
+            mode: self.mode,
+        })
+    }
 }
 
 /// What loading a save gave.
@@ -90,7 +164,7 @@ pub struct LoadOutcome {
     pub transition: Transition,
     /// How the beat was found in the script. After
     /// [`LabelStart`](MatchLevel::LabelStart) the player should be told that
-    /// the story changed since.
+    /// the story changed since: the beat is gone, or a call it was made in.
     pub level: MatchLevel,
 }
 
@@ -101,6 +175,9 @@ impl SavedBeat {
             stage,
             beats,
             passes,
+            frames,
+            locals,
+            dice,
         } = checkpoint.before.clone();
         let anchor = story.anchor(checkpoint.op);
         Self {
@@ -110,10 +187,15 @@ impl SavedBeat {
             beats,
             decisions: checkpoint.decisions,
             passes,
+            calls: frames.iter().map(|f| SavedCall::new(story, f)).collect(),
+            locals,
+            dice,
         }
     }
 
-    fn session(&self, project: &Project) -> Session {
+    /// The state it holds, and whether every call it was in is still there.
+    fn session(&self, story: &Story) -> (Session, bool) {
+        let project = &story.project;
         let mut stage = self.stage.clone();
         // Assets may have come or gone since.
         let path = |kind, key: &str| project.asset(kind, key).map(str::to_owned);
@@ -127,12 +209,19 @@ impl SavedBeat {
             .characters
             .retain(|character| project.cast.get(&character.id).is_some());
         let vars = StoryVars::restored(&project.manifest.variables, &self.vars);
-        Session {
+        let frames = self.calls.iter().filter_map(|call| call.frame(story));
+        let frames: Vec<_> = frames.collect();
+        let whole = frames.len() == self.calls.len();
+        let session = Session {
             vars,
             stage,
             beats: self.beats,
             passes: self.passes.clone(),
-        }
+            frames,
+            locals: self.locals.clone(),
+            dice: self.dice,
+        };
+        (session, whole)
     }
 }
 
@@ -208,12 +297,12 @@ impl Vm {
             let decisions = saved.decisions.min(slot.decisions.len());
             Some(Checkpoint {
                 op,
-                before: saved.session(project),
+                before: saved.session(&story).0,
                 decisions,
             })
         };
         let history: VecDeque<_> = slot.history.iter().filter_map(checkpoint).collect();
-        let before = slot.beat.session(project);
+        let (before, whole) = slot.beat.session(&story);
         // What the save has passed was counted when it was.
         let passes = before.passes.clone();
         let counted = std::mem::replace(&mut self.persistent.counted, passes);
@@ -224,7 +313,11 @@ impl Vm {
         let transition = settled?;
         Ok(LoadOutcome {
             transition,
-            level: found.level,
+            // Without a call, the story ends where it would have gone back.
+            level: match whole {
+                true => found.level,
+                false => MatchLevel::LabelStart,
+            },
         })
     }
 }

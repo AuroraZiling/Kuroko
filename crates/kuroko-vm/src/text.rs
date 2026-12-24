@@ -27,6 +27,19 @@ pub struct TextRun {
     /// The annotation over the text.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub ruby: Option<String>,
+    /// Whether the text is bold.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub bold: bool,
+    /// Whether the text is slanted.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub italic: bool,
+    /// The font, one of the theme's `fonts` by name; that of the other text
+    /// where the theme does not have it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub font: Option<String>,
+    /// The entry of the glossary the text leads to.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub term: Option<String>,
 }
 
 fn one() -> f64 {
@@ -89,6 +102,10 @@ pub(crate) fn flatten<'a>(
         shake: false,
         wave: false,
         ruby: None,
+        bold: false,
+        italic: false,
+        font: None,
+        term: None,
     };
     let mut flat = Flat::default();
     flat.push(inlines, &style, variable);
@@ -116,6 +133,11 @@ impl<'a> Flat<'a> {
                 InlineKind::Ruby { base, text } => {
                     style.ruby = Some(text.clone());
                     self.text(base, style);
+                    continue;
+                }
+                InlineKind::Term { key, text } => {
+                    style.term = Some(key.clone());
+                    self.text(text, style);
                     continue;
                 }
                 InlineKind::Pause(ms) => {
@@ -150,6 +172,18 @@ impl<'a> Flat<'a> {
                 }
                 InlineKind::Wave(children) => {
                     style.wave = true;
+                    children
+                }
+                InlineKind::Bold(children) => {
+                    style.bold = true;
+                    children
+                }
+                InlineKind::Italic(children) => {
+                    style.italic = true;
+                    children
+                }
+                InlineKind::Font(name, children) => {
+                    style.font = Some(name.clone());
                     children
                 }
             };

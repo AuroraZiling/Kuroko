@@ -13,6 +13,9 @@ use crate::{
     language::Languages,
 };
 
+/// How many results of one `@random` are tried.
+pub(crate) const ROLLS_TRIED: i128 = 100;
+
 /// A project compiled for the VM. It is immutable, so that any number of VMs
 /// can share it.
 #[derive(Debug)]
@@ -107,6 +110,12 @@ impl Story {
         &self.program.music
     }
 
+    /// Whether a menu of the story gives the player only so much time.
+    pub fn timed(&self) -> bool {
+        let timed = |op: &Op| matches!(op, Op::Beat { stop: StopOp::Choice { limit, .. }, .. } if limit.is_some());
+        self.program.ops.iter().any(timed)
+    }
+
     /// How many beats the story has.
     pub fn beat_count(&self) -> usize {
         self.program.beats.len()
@@ -114,7 +123,8 @@ impl Story {
 
     /// Which variables matter where. Only trying things out needs it.
     pub(crate) fn influence(&self) -> &Influence {
-        self.influence.get_or_init(|| Influence::new(&self.program))
+        self.influence
+            .get_or_init(|| Influence::new(&self.program, &self.project.manifest))
     }
 
     /// Where an op was written.
@@ -164,6 +174,33 @@ impl Story {
     pub(crate) fn seen_key(&self, op: usize) -> String {
         let mut keys = self.profile_keys(op);
         keys.next().expect("every beat has a key")
+    }
+
+    /// The voice that the line at `op` finds by itself, in `language` first.
+    pub(crate) fn auto_voice(&self, op: usize, language: Option<&str>) -> Option<String> {
+        if !self.project.manifest.audio.auto_voice {
+            return None;
+        }
+        let (scene, label, ordinal) = self.beat_at(op);
+        let beat = &scene.label_beats(label)?.beats.get(ordinal)?;
+        let id = beat.id.as_ref()?;
+        self.project.auto_voice(&scene.id, id, language)
+    }
+
+    /// The results to try of the `@random` at `op`, whose range is from `low` to
+    /// `high`: nothing, unless the story goes by it and there is more than one.
+    /// The first is the lowest. Of a range with too many, some are left out.
+    pub(crate) fn rolls_to_try(&self, op: usize, low: i64, high: i64) -> Vec<i64> {
+        let Op::Random { var, .. } = &self.program.ops[op] else {
+            return Vec::new();
+        };
+        if low == high || !self.influence().has(op + 1, var) {
+            return Vec::new();
+        }
+        let steps = i128::from(high) - i128::from(low);
+        let last = steps.min(ROLLS_TRIED - 1);
+        let tried = (0..=last).map(|i| (i128::from(low) + steps * i / last) as i64);
+        tried.collect()
     }
 
     /// Whether the beat at `op` is a menu.

@@ -11,10 +11,11 @@ use kuroko_script::ast::{AssignOp, DialogueMode};
 use crate::{
     audio::{AudioCommand, restore},
     compile::{Op, StopOp},
+    dice::Dice,
     error::VmError,
     language::Teller,
     persistent::PersistentStore,
-    reduce::{Recorder, Reducer, Session, Staging, Stop, lookup, shown},
+    reduce::{Chance, Recorder, Reducer, Session, Staging, Stop, lookup, shown},
     save::SaveSlot,
     snapshot::{StageFrame, StageSnapshot, snapshot},
     stage::StageState,
@@ -52,6 +53,8 @@ pub struct Vm {
     pub(crate) history: VecDeque<Checkpoint>,
     pub(crate) recorded: bool,
     pub(crate) decisions: Vec<Decision>,
+    /// Where the results of `@random` come from.
+    pub(crate) chance: Chance,
     pending: Pending,
 }
 
@@ -111,6 +114,7 @@ impl Vm {
             history: VecDeque::new(),
             recorded: false,
             decisions: Vec::new(),
+            chance: Chance::Dice,
             pending: Pending::default(),
         }
     }
@@ -162,15 +166,22 @@ impl Vm {
 
     // Commands
 
-    /// Starts a new game.
+    /// Starts a new game, in which `@random` gives the same every time.
     pub fn start(&mut self) -> Result<Transition, VmError> {
-        let (session, pc) = self.opening()?;
+        self.start_with(0)
+    }
+
+    /// Starts a new game with a `seed` that `@random` goes by: from the same one
+    /// the same decisions lead to the same story.
+    pub fn start_with(&mut self, seed: u32) -> Result<Transition, VmError> {
+        let (session, pc) = self.opening(seed)?;
         let lead = restore(&self.session.stage, &session.stage);
         let mut fresh = Self::new(
             Arc::clone(&self.story),
             std::mem::take(&mut self.persistent),
         );
         fresh.session = session;
+        fresh.chance = self.chance.clone();
         match fresh.play(pc, lead) {
             Ok(transition) => {
                 *self = fresh;
@@ -184,13 +195,14 @@ impl Vm {
     }
 
     /// The state of a new game and its first op.
-    pub(crate) fn opening(&self) -> Result<(Session, usize), VmError> {
+    pub(crate) fn opening(&self, seed: u32) -> Result<(Session, usize), VmError> {
         let manifest = &self.story.project.manifest;
         let (scene, label) = (&manifest.entry_scene, &manifest.entry_label);
         let pc = self.story.program.label(scene, label);
         let pc = pc.ok_or_else(|| VmError::NoEntry(format!("{scene}#{label}")))?;
         let mut session = Session {
             vars: StoryVars::defaults(&manifest.variables),
+            dice: Dice::new(seed),
             ..Session::default()
         };
         let scene = self.story.project.scene(scene);
@@ -391,7 +403,7 @@ impl Vm {
                     beat: Beat::Line(mut line),
                     ..
                 }) => {
-                    let value = |path: &str| shown(&session.vars, &self.persistent, path);
+                    let value = |path: &str| shown(&session, &self.persistent, path);
                     self.teller().line(op, &mut line, &value);
                     Some(BacklogEntry {
                         steps: newest - i,
@@ -518,13 +530,18 @@ impl Vm {
         let mut session = self.session.clone();
         let story = Arc::clone(&self.story);
         let staging = Staging::Record(Recorder::leading(lead));
-        let mut reducer = Reducer::new(&story, &mut session, &mut self.persistent, staging);
+        let mut reducer = Reducer::new(&story, &mut session, &mut self.persistent, staging)
+            .with_chance(self.chance.clone());
         let stop = reducer.run(pc)?;
         let notices = std::mem::take(&mut reducer.notices);
+        let rolls = std::mem::take(&mut reducer.rolls);
+        self.chance = std::mem::take(&mut reducer.chance);
         let Staging::Record(Recorder { frames, .. }) = reducer.staging else {
             unreachable!("the reducer keeps its staging")
         };
         self.session = session;
+        self.decisions
+            .extend(rolls.into_iter().map(Decision::Random));
         self.arrive(stop);
         self.pending = Pending {
             frames: frames.iter().cloned().collect(),
@@ -559,10 +576,13 @@ impl Vm {
         let mut reducer = Reducer::new(&story, &mut session, &mut self.persistent, Staging::Settle);
         let stop = reducer.run(op)?;
         let notices = std::mem::take(&mut reducer.notices);
+        let rolls = std::mem::take(&mut reducer.rolls);
         let audio = restore(&self.session.stage, &session.stage);
         self.session = session;
         self.history = history;
         self.decisions = decisions;
+        self.decisions
+            .extend(rolls.into_iter().map(Decision::Random));
         self.arrive(stop);
         self.pending = Pending::default();
         let frames = vec![self.settled_frame(audio)];
@@ -581,6 +601,7 @@ impl Vm {
                 (self.at, self.recorded) = (None, false);
                 Beat::Ended(view)
             }
+            Stop::Roll { .. } => unreachable!("the VM's rolls are not asked for"),
             Stop::Beat { op, before, beat } => {
                 self.at = Some(op);
                 self.recorded = beat.is_kept();
@@ -646,7 +667,7 @@ impl Vm {
     /// those changed. The story does not move.
     pub fn retell(&mut self) -> &View {
         let teller = self.teller();
-        let value = |path: &str| shown(&self.session.vars, &self.persistent, path);
+        let value = |path: &str| shown(&self.session, &self.persistent, path);
         let beat = teller.beat(self.at, &self.beat, &value);
         let page = self.session.stage.page.iter();
         let page = page.map(|line| teller.page_line(line)).collect();
@@ -658,7 +679,7 @@ impl Vm {
     }
 
     fn hud(&self, teller: &Teller<'_>) -> Option<Vec<HudValue>> {
-        let value = |path: &str| lookup(&self.session.vars, &self.persistent, path).cloned();
+        let value = |path: &str| lookup(&self.session, &self.persistent, path).cloned();
         self.session.stage.hud.then(|| {
             self.story
                 .hud
@@ -681,13 +702,13 @@ impl Vm {
         }
     }
 
-    /// Every variable as scripts write it, `persistent.` ones included: what a
-    /// custom HUD or an `@call` screen may read.
+    /// Every declared variable as scripts write it, `persistent.` ones included:
+    /// what a custom HUD or an `@call` screen may read.
     pub fn variables(&self) -> BTreeMap<String, kuroko_script::Value> {
         let paths = self.story.project.manifest.variable_paths();
         paths
             .filter_map(|path| {
-                let value = lookup(&self.session.vars, &self.persistent, &path)?.clone();
+                let value = lookup(&self.session, &self.persistent, &path)?.clone();
                 Some((path, value))
             })
             .collect()

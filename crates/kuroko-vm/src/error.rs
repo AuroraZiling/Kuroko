@@ -56,6 +56,9 @@ pub enum VmError {
     /// The script loops without ever stopping for the player (`KRK-E005`).
     #[error("{0}: the story loops here without stopping for the player")]
     InfiniteLoop(Location),
+    /// Labels call labels that call labels, without coming back (`KRK-E005`).
+    #[error("{0}: too many calls are waiting to be gone back to")]
+    TooDeep(Location),
     /// There is no earlier beat to go back to.
     #[error("there is no earlier beat to go back to")]
     NothingToRollBack,

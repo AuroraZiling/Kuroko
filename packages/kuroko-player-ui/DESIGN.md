@@ -51,6 +51,8 @@ middle or at the top of the stage; the HUD and the choices make room for it.
 | `primary`, `primary-foreground` | The accent: main action, value, selection |
 | `destructive` | Deleting a save |
 | `dialogue`, `dialogue-foreground`, `dialogue-muted` | The dialogue box, choices, the HUD |
+| `dialogue-read` | Lines read before and options chosen before; as the text, until the theme has `read_text` |
+| `dialogue-ground` | Behind choices, the HUD, and the quick actions and marks of words without a box; as `dialogue`, unless that is clear and the words have an edge |
 | `nameplate`, `nameplate-foreground` | The speaker's name, where the character has no color |
 | `stage` | Behind the stage |
 | `scrim` | Under dialogs and custom screens |
@@ -59,8 +61,8 @@ middle or at the top of the stage; the HUD and the choices make room for it.
 ## Controls (`src/ui`)
 
 Screens are composed from these only: `Button` (`primary`, `secondary`, `ghost`, `danger`; `sm`, `md`, `lg`),
-`IconButton`, `Slider`, `Switch`, `Choice` (one of a few, as chips under a label), `Tabs`, `Page` (a full-window menu), `Confirm`, `Toaster`, `Icon`. Icons are one
-family, drawn on 24 points with a stroke of 2 and round ends.
+`IconButton` (`ghost`, `danger`, `stage` for one over a picture), `Slider`, `Switch`, `Choice` (one of a few, as chips under a label), `Tabs`, `Field` (a line to write in), `KeyField` (a key to press), `Page` (a full-window
+menu), `Confirm` (may ask for a line of text too), `Toaster`, `Icon`. Icons are one family, drawn on 24 points with a stroke of 2 and round ends.
 
 Hover washes the surface, pressing scales it (0.97, small controls 0.94), the keyboard's focus shows a ring of 2 points
 in `ring`. Targets are at least 44 points high, the quick actions through their hit area.
@@ -75,6 +77,24 @@ in `ring`. Targets are at least 44 points high, the quick actions through their 
 | `settle` | spring 320 / 30 | Choices, dialogs |
 
 The staging's own durations are the script's. "Reduced" is what a player who asked for less motion sees.
+
+## Words
+
+A player sets the size of the words (0.75 to 2 times the theme's), their font, if the theme offers others, and how much
+of the picture the box lets through. The size and the font are for what is told: dialogue, choices, the second language
+and the backlog. The interface keeps its own.
+
+The box grows with its words up to most of the stage, or not quite half of it beside a menu. Beyond that the line moves
+up in it by whole rows as it is written, and what shows at once is turned by the screenful, with a mark at the foot
+while there is more. A row is never cut through. Options that do not fit scroll.
+
+A theme can give the words a `shadow`, a `glow` and an `outline`, for a game without a box. The outline is the same
+words four times behind the line, each with a sharp shadow of itself on the other side: eight directions, measured once
+and never laid out again. It is for the dialogue only, and grows with the text. A box that is clear has no edge and no
+shadow either. Where the player lets less than half of the box stay, words with no edge of their own get an outline.
+
+What was read before says so in color, and only where the theme has `read_text`. For an option chosen before, a screen
+reader says it in words.
 
 ### Stage
 
@@ -106,6 +126,8 @@ picture. The two look alike in everything but the two rows that say so.
 | Language changed | The line stands there whole in the new one; it is not written again | Same |
 | Line finished | The mark at the end breathes, 2 points | Still |
 | Speaker's name changes | None: it belongs to the line | |
+| A line too long for its box | Moves up by whole rows, `base`, ease-out | Jumps |
+| Last choice, next choice | The picture and the words are there at once | Same |
 | Auto and skip | The button fills with the accent, `fast` | Same |
 | Interface hidden | Fades, `slow` | Same |
 
@@ -130,6 +152,10 @@ The HUD stands in its corner of the stage; in a bottom corner it stands above th
 | Page opens, closes | Fades; opening, it grows from 0.985, `settle` | Fade |
 | Tab, page of slots changes | The mark slides, `base`; the content cross-fades, `fast` | Fade |
 | Save written | The slot's picture fades in, `slow`; a toast comes down from the top, 200 ms | Fade |
+| Save locked, unlocked; key changed | The icon, the key: at once | Same |
+| Picture opens, closes | Fades, `fast`. The next one is there at once: variants of a picture are compared | Same |
+| Piece of music starts, ends | Its row has the accent's edge and a pause icon, `fast`. The music itself fades | Same |
+| Sample of the settings | Follows the slider, no easing | Same |
 | Slider dragged | Follows the pointer, no easing | Same |
 | Switch | Thumb slides, `base` | Jumps |
 | Choice | The chip fills with the accent, `fast` | Same |
@@ -147,7 +173,13 @@ accessible text, and a screen reader hears the line before it.
 
 ## Sound
 
-The interface is silent. The game's own sound is the only one.
+The interface is silent, unless the theme has `sounds`: for coming to a control, pressing one, and the menu or a question
+opening and closing. Of what happens at one moment one sound is heard, and coming to a control makes none just after
+another, since the focus moves by itself then. They have a volume of their own and never lower the music. A press on the
+stage has no sound: reading on is not using the interface.
+
+The gallery's music room plays on the music's bus. Closing the gallery, or going on with the story, gives back what
+belongs there. While a piece plays, the system's own media controls show it.
 
 ## Storyboards
 
@@ -157,12 +189,17 @@ solid color under it: while a screen effect is on, the web draws the stage witho
 
 ## Keyboard
 
-Space or Enter advances, the wheel or Page Up goes back, Ctrl held skips, A toggles auto, S and L save and load, B opens
-the backlog, H or a right-click hides the interface, F5 and F9 save and load quickly, Escape opens the menu and closes
-what is on top, 1 to 9 choose. Every control is also a stop of Tab. The story's keys are bound only while the story has the
-window; during a custom screen only Escape, F5 and F9 stay, as the letters may be typed into it.
+`src/keys.ts` is the table of what the keys do: Space advances, Page Up goes back a line, Shift with Page Up and Page
+Down goes to the last and the next choice, F skips, A toggles auto, H hides the interface, S and L save and load, F5 and
+F9 do so quickly, B opens the backlog, C the settings. The player can change each of these in the settings; only what
+they changed is kept. Two actions on one key are pointed out, and the one they changed runs.
 
-On the web the browser has the full-screen switch, so the settings show none.
+What always works cannot be changed, so that nobody locks themselves out: Enter advances, Escape opens the menu and
+closes what is on top, 1 to 9 and the arrows choose, Ctrl held skips, the wheel goes back, a right-click hides the
+interface. Every control is also a stop of Tab. The story's keys are bound only while the story has the window; during a
+custom screen only Escape and the quick keys stay, as the letters may be typed into it.
+
+On the web the browser has the full-screen switch and the size of the window, so the settings show neither.
 
 By touch: a tap advances, a swipe to the right goes back, a swipe up opens the backlog, a long press hides the
 interface.

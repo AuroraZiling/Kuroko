@@ -1,15 +1,16 @@
-import { locale, Scroll, signal, Text, View } from "nsh";
+import { locale, Scroll, signal, Text, untracked, View } from "nsh";
 import { Button } from "nsh/base";
 import { t } from "nsh/i18n";
 
-import { type Player, QUICK_SLOT } from "../player";
+import { CAN_SAVE } from "../files";
+import { AUTO_SLOTS, PAGE_SLOTS, PAGES, type Player, QUICK_SLOT } from "../player";
 import type { SaveInfo, StageSnapshot } from "../runtime/protocol";
 import { StageRenderer } from "../stage/StageRenderer";
 import { motion } from "../theme";
-import { FrameContext, IconButton, Presence, PRESSABLE, Tabs } from "../ui";
+import { Button as TextButton, FrameContext, Icon, IconButton, type IconName, Presence, PRESSABLE, Tabs, useSounds } from "../ui";
 
-const PAGES = 8;
-const SLOTS = 6;
+/** The page of what the game saved by itself. */
+const AUTO = "auto";
 
 /** The stage of a save, unless an older engine wrote it in another form. */
 export function stageOf(save: SaveInfo): StageSnapshot | null {
@@ -29,15 +30,25 @@ interface SlotProps {
   name: string;
   mode: "save" | "load";
   width: number;
+  /** The player saved in it: it takes a note, and can be locked. */
+  own: boolean;
 }
+
+/** What a slot says of its save: the player's own words, or else the line it was made at. */
+const about = ({ note, summary }: SaveInfo) => note || summary;
 
 function Slot(props: SlotProps) {
   const { player } = props;
+  const { moved, pressed } = useSounds();
   const save = () => player.saves().get(props.slot);
+  const locked = () => save()?.locked ?? false;
   const height = () => (props.width * 9) / 16;
+  const spoken = ({ scene_title, timestamp_ms, note }: SaveInfo) =>
+    [`${props.name}: ${scene_title}`, note, when(timestamp_ms), locked() ? t("saves.locked") : ""].filter(Boolean).join(", ");
   const press = () => {
+    pressed();
     if (props.mode === "load") player.askLoad(props.slot);
-    else if (save() === undefined) void player.save(props.slot);
+    else if (save() === undefined || locked()) void player.save(props.slot);
     else {
       player.ask({
         title: t("saves.overwriteTitle", { slot: props.name }),
@@ -50,8 +61,9 @@ function Slot(props: SlotProps) {
   return (
     <View style={{ width: props.width }}>
       <Button
+        {...moved}
         disabled={props.mode === "load" && save() === undefined}
-        accessibilityLabel={save() ? `${props.name}: ${save()!.scene_title}, ${when(save()!.timestamp_ms)}` : t("saves.none", { slot: props.name })}
+        accessibilityLabel={save() ? spoken(save()!) : t("saves.none", { slot: props.name })}
         onPress={press}
         testID={`slot-${props.slot}`}
         class={`overflow-hidden rounded-(--radius) border border-border bg-card hover:border-primary ${PRESSABLE}`}
@@ -88,7 +100,12 @@ function Slot(props: SlotProps) {
           <If when={save()}>
             {(info) => (
               <>
-                <Text class="truncate text-xs text-muted-foreground">{info().summary}</Text>
+                <View class="flex-row items-center gap-1">
+                  <If when={info().note}>
+                    <Icon name="note" size={12} class="tint-muted-foreground" />
+                  </If>
+                  <Text class="flex-1 truncate text-xs text-muted-foreground">{about(info())}</Text>
+                </View>
                 <Text class="text-xs text-muted-foreground tabular-nums">{`${props.name} · ${when(info().timestamp_ms)}`}</Text>
               </>
             )}
@@ -96,11 +113,21 @@ function Slot(props: SlotProps) {
         </View>
       </Button>
       <If when={save()}>
-        <View class="absolute right-1 top-1 rounded-(--radius) bg-card/85">
+        <View class="absolute right-1 top-1 flex-row rounded-(--radius) bg-card/85">
+          <If when={props.own}>
+            <IconButton icon="note" label={t("saves.noteLabel", { slot: props.name })} onPress={() => player.askNote(props.slot, props.name)} />
+            <IconButton
+              icon={locked() ? "lock" : "unlock"}
+              label={t("saves.lockLabel", { slot: props.name })}
+              on={locked()}
+              onPress={() => void player.markSave(props.slot, { locked: !locked() })}
+            />
+          </If>
           <IconButton
             icon="delete"
             label={t("saves.deleteLabel", { slot: props.name })}
             variant="danger"
+            disabled={locked()}
             onPress={() =>
               player.ask({
                 title: t("saves.deleteTitle", { slot: props.name }),
@@ -118,35 +145,84 @@ function Slot(props: SlotProps) {
 }
 
 // The page of slots the player looked at last.
-const lastPage = signal("1");
+const lastPage = signal<string | null>(null);
+
+/** The page with the newest save, for who comes to load. */
+function newestPage(player: Player): string {
+  const newest = player.newestSave;
+  if (newest === null || newest.slot === QUICK_SLOT) return "1";
+  return AUTO_SLOTS.includes(newest.slot) ? AUTO : String(Math.ceil(Number(newest.slot) / PAGE_SLOTS));
+}
+
+/** What takes the saves to another device and back. A narrow window has only the icon. */
+function Move(props: { icon: IconName; label: string; disabled?: boolean; onPress: () => void }) {
+  const frame = FrameContext();
+  return (
+    <If
+      when={!frame().compact}
+      else={<IconButton icon={props.icon} label={props.label} disabled={props.disabled} onPress={props.onPress} />}
+    >
+      <TextButton variant="ghost" size="sm" icon={props.icon} disabled={props.disabled} onPress={props.onPress}>
+        {props.label}
+      </TextButton>
+    </If>
+  );
+}
+
+interface Place {
+  slot: string;
+  name: string;
+  own: boolean;
+}
 
 /** Slots to save into or to load from, each with a picture of its moment. */
 export function Saves(props: { player: Player; mode: "save" | "load" }) {
+  const { player } = props;
   const frame = FrameContext();
   const width = signal(0);
   const columns = () => (frame().compact ? 2 : 3);
   const slotWidth = () => Math.floor((width() - 16 * (columns() - 1)) / columns());
-  const slots = () => {
-    const page = Number(lastPage()) - 1;
-    const slots = Array.from({ length: SLOTS }, (_, i) => page * SLOTS + i + 1);
-    return slots.map((n) => ({ slot: String(n), name: t("saves.slot", { number: n }) }));
+  const loads = () => props.mode === "load";
+  // Only the game writes on its own page.
+  const first = untracked(() => (loads() ? newestPage(player) : "1"));
+  const page = () => (lastPage() === AUTO && !loads() ? "1" : (lastPage() ?? first));
+  const pages = () => {
+    const own = Array.from({ length: PAGES }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }));
+    return loads() ? [{ value: AUTO, label: t("saves.autoPage") }, ...own] : own;
   };
-  const quick = () => props.mode === "load" && lastPage() === "1" && props.player.saves().has(QUICK_SLOT);
-  const all = () => (quick() ? [{ slot: QUICK_SLOT, name: t("saves.quick") }, ...slots()] : slots());
+  const slots = (): Place[] => {
+    const before = (Number(page()) - 1) * PAGE_SLOTS;
+    const slots = Array.from({ length: PAGE_SLOTS }, (_, i) => before + i + 1);
+    return slots.map((n) => ({ slot: String(n), name: t("saves.slot", { number: n }), own: true }));
+  };
+  /** The newest first. */
+  const autosaves = (): Place[] => {
+    const saves = AUTO_SLOTS.flatMap((slot) => player.saves().get(slot) ?? []).sort((a, b) => b.timestamp_ms - a.timestamp_ms);
+    return saves.map(({ slot }, at) => ({ slot, name: t("saves.auto", { number: at + 1 }), own: false }));
+  };
+  const quick = (): Place[] => (loads() && page() === "1" && player.saves().has(QUICK_SLOT) ? [{ slot: QUICK_SLOT, name: t("saves.quick"), own: false }] : []);
+  const all = () => (page() === AUTO ? autosaves() : [...quick(), ...slots()]);
   return (
     <View class="flex-1 gap-4">
-      <Tabs
-        label={t("saves.pages")}
-        variant="row"
-        items={Array.from({ length: PAGES }, (_, i) => ({ value: String(i + 1), label: String(i + 1) }))}
-        value={lastPage()}
-        onChange={lastPage.set}
-      />
+      <View class="flex-row items-center justify-between gap-4">
+        <Tabs label={t("saves.pages")} variant="row" items={pages()} value={page()} onChange={lastPage.set} />
+        <If when={loads()}>
+          <View class="flex-row gap-1">
+            <If when={CAN_SAVE}>
+              <Move icon="export" label={t("saves.export")} disabled={player.saves().size === 0} onPress={() => void player.exportSaves()} />
+            </If>
+            <Move icon="import" label={t("saves.import")} onPress={() => void player.importSaves()} />
+          </View>
+        </If>
+      </View>
+      <If when={page() === AUTO && all().length === 0}>
+        <Text class="py-6 text-base text-muted-foreground">{player.preferences().autosave ? t("saves.autoEmpty") : t("saves.autoOff")}</Text>
+      </If>
       <Scroll class="flex-1" contentClass="pb-6">
         <View class="flex-row flex-wrap gap-4" onLayout={({ bounds }) => width.set(bounds.size.width)}>
           <If when={width() > 0}>
             <Each of={all()} key={(item) => item.slot}>
-              {(item) => <Slot player={props.player} slot={item().slot} name={item().name} mode={props.mode} width={slotWidth()} />}
+              {(item) => <Slot player={player} slot={item().slot} name={item().name} own={item().own} mode={props.mode} width={slotWidth()} />}
             </Each>
           </If>
         </View>

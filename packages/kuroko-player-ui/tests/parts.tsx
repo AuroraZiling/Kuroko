@@ -46,6 +46,7 @@ function DialogueBox(props: DialogueProps) {
   return (
     <View testID="own-box" class="absolute inset-x-10 bottom-10 gap-2 bg-card p-6">
       <Text class="text-card-foreground">{`${props.speaker()?.name ?? "Narrator"} (${props.finished() ? "over" : "speaking"}, ${props.text().length})`}</Text>
+      <Text class="text-card-foreground">{`${props.read() ? "known" : "new"}, ${props.opacity()}`}</Text>
       {props.words({ color: "text-card-foreground", size: 30, mark: false })}
       <View class="flex-row gap-2" style={{ pointerEvents: "box-none" }}>
         <Each of={props.actions()} key={(action) => action.id}>
@@ -63,6 +64,7 @@ function ChoiceList(props: ChoiceProps) {
         <Button accessibilityLabel={`own ${option.text}`} disabled={!option.enabled} onPress={option.choose} class="bg-card p-3">
           {option.words({ color: "text-card-foreground" })}
           {option.hint !== null && <Text class="text-muted-foreground">{option.hint}</Text>}
+          {option.chosen && <Text class="text-muted-foreground">{`${option.text}, as before`}</Text>}
         </Button>
       ))}
     </View>
@@ -97,6 +99,9 @@ function GameMenu(props: MenuProps) {
             <View>
               {save().picture(160)}
               <Text class="text-foreground">{`slot ${save().slot}: ${save().summary}`}</Text>
+              <Button accessibilityLabel={`own mark on ${save().slot}`} onPress={() => props.mark(save().slot, { note: "Here", locked: !save().locked })}>
+                <Text class="text-foreground">{`${save().note} ${save().locked ? "(kept)" : "(free)"}`}</Text>
+              </Button>
             </View>
           )}
         </Each>

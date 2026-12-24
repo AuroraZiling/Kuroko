@@ -132,6 +132,7 @@ export type PageName = "save" | "load" | "backlog" | "settings" | "gallery";
 
 /** A save, as a slot shows it. */
 export interface SavedGame {
+  /** Where it is: what it was saved in, `quick`, or `auto-1` to `auto-3`, which the game itself writes. */
   slot: string;
   /** When it was made, as `Date` takes it. */
   time: number;
@@ -139,6 +140,10 @@ export interface SavedGame {
   scene: string;
   /** The line it was made at. */
   summary: string;
+  /** What the player wrote about it. */
+  note: string;
+  /** It can be neither replaced nor deleted. */
+  locked: boolean;
   /** The stage of that moment, `width` points wide. */
   picture: (width: number) => JSX.Element;
 }
@@ -157,7 +162,16 @@ export interface PastLine {
 export interface GalleryView {
   /** A picture not seen yet has no `picture`. */
   images: { picture: string | null; description: string | null; unlocked: boolean }[];
+  /**
+   * The pictures as `kuroko.json` groups them, by their places in `images`: every one is in one group, many alone. A
+   * title is there once one of its pictures was seen.
+   */
+  groups: { title: string | null; images: number[] }[];
   endings: { title: string | null; reached: boolean }[];
+  /** The music heard so far, for `playMusic`. */
+  music: { key: string; title: string; composer: string | null }[];
+  /** How many pieces there are. */
+  musicCount: number;
 }
 
 /** What the settings change. */
@@ -220,9 +234,15 @@ export interface MenuProps extends PartProps {
   load: (slot: string) => void;
   /** Deletes a save, without asking. */
   remove: (slot: string) => void;
+  /** Writes a note on a save or locks it. Not in the slots the game itself writes: `quick` and `auto-1` to `auto-3`. */
+  mark: (slot: string, mark: { note?: string; locked?: boolean }) => void;
   /** What was said, newest last. */
   backlog: () => PastLine[];
   gallery: () => GalleryView;
+  /** The key of the piece the player listens to; `null` while the usual music plays. */
+  playing: () => string | null;
+  /** Plays a piece the gallery lists, or the usual music again. That is back by itself when the page is left. */
+  playMusic: (key: string | null) => void;
   preferences: () => Preferences;
   /** Changes some of the settings. They apply at once and are kept. */
   setPreferences: (change: Partial<Preferences>) => void;

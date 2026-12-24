@@ -1,10 +1,14 @@
-import { type JSX, platform, Scroll, Text, View } from "nsh";
+import { type JSX, platform, Scroll, signal, Text, View } from "nsh";
 import { currentWindow } from "nsh/desktop";
 import { t } from "nsh/i18n";
 
+import { familyOf, fontName } from "../fonts";
+import { isFree, type KeyEntry, keyName, keyOf, KEYS, shares, withKey } from "../keys";
 import type { Player } from "../player";
 import type { Preferences } from "../runtime/protocol";
-import { Choice, FrameContext, Slider, Switch } from "../ui";
+import { HAS_WINDOWS } from "../system";
+import { Button, Choice, FrameContext, KeyField, Slider, Switch } from "../ui";
+import { Sample } from "./Sample";
 
 /** The right end of the text speed: everything at once. */
 const INSTANT = 125;
@@ -19,18 +23,113 @@ function Section(props: { title: string; children: JSX.Element }) {
   );
 }
 
-type VolumeKey = "master_volume" | "bgm_volume" | "bgs_volume" | "se_volume" | "voice_volume";
+type VolumeKey = "master_volume" | "bgm_volume" | "bgs_volume" | "se_volume" | "voice_volume" | "interface_volume";
 
-const VOLUMES: readonly VolumeKey[] = ["master_volume", "bgm_volume", "bgs_volume", "se_volume", "voice_volume"];
-/** The second language of a player who reads one. */
+const VOLUMES: readonly VolumeKey[] = ["master_volume", "bgm_volume", "bgs_volume", "se_volume", "voice_volume", "interface_volume"];
+/** The choice of no second language, and of the theme's own font. */
 const NONE = "";
+/** What a player calls the fonts that every system has. */
+const FONTS = { sans: "settings.sans", serif: "settings.serif", mono: "settings.mono" } as const;
+
+/** The heights a window can have, for a stage that fills it. */
+const HEIGHTS = [720, 900, 1080, 1440, 1800, 2160];
+
+/** The size of the window, and whether it fills the screen. The system keeps both for the next time. */
+function Display(props: { player: Player }) {
+  const window = currentWindow();
+  const full = () => window.state()?.mode === "fullScreen";
+  const { stage } = props.player.game();
+  const sizes = () => {
+    const state = window.state();
+    const room = state?.display?.visibleBounds.size;
+    if (!state || !room) return [];
+    const [width, height] = [state.bounds.size.width - state.contentBounds.size.width, state.bounds.size.height - state.contentBounds.size.height];
+    return HEIGHTS.map((high) => ({ width: Math.round((high * stage.width) / stage.height), height: high }))
+      .filter((size) => size.width + width <= room.width && size.height + height <= room.height)
+      .map((size) => ({ ...size, frame: { width: size.width + width, height: size.height + height } }));
+  };
+  const now = () => {
+    const size = window.state()?.contentBounds.size;
+    const near = (a: number, b: number) => Math.abs(a - b) < 1.5;
+    return full() ? undefined : sizes().find(({ width, height }) => size && near(width, size.width) && near(height, size.height));
+  };
+  return (
+    <Section title={t("settings.display")}>
+      <If when={sizes().length > 1}>
+        <Choice
+          label={t("settings.window")}
+          options={sizes().map(({ width, height }) => ({ value: String(height), title: `${width} × ${height}` }))}
+          value={String(now()?.height ?? "")}
+          onChange={(value) => {
+            const size = sizes().find(({ height }) => String(height) === value);
+            if (size === undefined) return;
+            window.setMode("normal");
+            window.setBounds({ size: size.frame });
+            window.center();
+          }}
+        />
+      </If>
+      <Switch label={t("settings.fullScreen")} checked={full()} onChange={(on) => window.setMode(on ? "fullScreen" : "normal")} />
+    </Section>
+  );
+}
+
+/** What each key does, and which. */
+function Keys(props: { player: Player }) {
+  const { player } = props;
+  const preferences = () => player.preferences();
+  /** The key that was not taken, and by what. */
+  const refused = signal<{ entry: KeyEntry; key: string } | null>(null);
+  const change = (entry: KeyEntry, key: string) => {
+    if (key !== "" && !isFree(key)) {
+      refused.set({ entry, key });
+      return;
+    }
+    refused.set(null);
+    player.setPreferences({ keys: withKey(preferences(), entry, key) });
+  };
+  const warning = (entry: KeyEntry) => {
+    const not = refused();
+    if (not?.entry === entry) return t("settings.keyKept", { key: keyName(not.key) });
+    const others = shares(preferences(), entry);
+    return others.length > 0 ? t("settings.keyShared", { actions: others.map((other) => t(`keys.${other}`)).join(", ") }) : undefined;
+  };
+  return (
+    <Section title={t("settings.keys")}>
+      <Text class="py-1 text-sm text-muted-foreground">{t("settings.keysHint")}</Text>
+      {KEYS.map((entry) => (
+        <KeyField
+          label={t(`keys.${entry.action}`)}
+          value={keyOf(preferences(), entry)}
+          placeholder={t("settings.noKey")}
+          warning={warning(entry)}
+          onChange={(key) => change(entry, key)}
+        />
+      ))}
+      <Button
+        variant="secondary"
+        size="sm"
+        icon="rewind"
+        class="my-2 self-start"
+        disabled={Object.keys(preferences().keys).length === 0}
+        onPress={() => {
+          refused.set(null);
+          player.setPreferences({ keys: {} });
+        }}
+      >
+        {t("settings.keysReset")}
+      </Button>
+    </Section>
+  );
+}
 
 export function Settings(props: { player: Player; ownWindow: boolean }) {
   const { player } = props;
   const frame = FrameContext();
   const preferences = () => player.preferences();
   const change = (change: Partial<Preferences>) => player.setPreferences(change);
-  const { cast, voiced, languages } = player.game();
+  const { cast, voiced, languages, theme } = player.game();
+  const sounds = Object.keys(theme.sounds).length > 0;
 
   const volume = (label: () => string, value: () => number, set: (value: number) => void) => (
     <Slider label={label()} value={Math.round(value() * 100)} step={5} format={percent} onChange={(v) => set(v / 100)} />
@@ -83,22 +182,59 @@ export function Settings(props: { player: Player; ownWindow: boolean }) {
         checked={preferences().skip_unread}
         onChange={(skip_unread) => change({ skip_unread })}
       />
+      <Switch
+        label={t("settings.skipAfter")}
+        hint={t("settings.skipAfterHint")}
+        checked={preferences().skip_after_choice}
+        onChange={(skip_after_choice) => change({ skip_after_choice })}
+      />
+      <Switch
+        label={t("settings.autosave")}
+        hint={t("settings.autosaveHint")}
+        checked={preferences().autosave}
+        onChange={(autosave) => change({ autosave })}
+      />
     </Section>
   );
 
-  const display = () => {
-    const window = currentWindow();
-    const full = () => window.state()?.mode === "fullScreen";
-    return (
-      <Section title={t("settings.display")}>
-        <Switch label={t("settings.fullScreen")} checked={full()} onChange={(on) => window.setMode(on ? "fullScreen" : "normal")} />
-      </Section>
-    );
-  };
+  const fontTitle = (font: string) => (font in FONTS ? t(FONTS[font as keyof typeof FONTS]) : fontName(font));
+  const text = (
+    <Section title={t("settings.text")}>
+      <Sample player={player} />
+      <Slider
+        label={t("settings.size")}
+        value={Math.round(preferences().text_scale * 100)}
+        min={75}
+        max={200}
+        step={5}
+        format={percent}
+        onChange={(value) => change({ text_scale: value / 100 })}
+      />
+      {theme.reader_fonts.length > 0 && (
+        <Choice
+          label={t("settings.font")}
+          options={[
+            { value: NONE, title: t("settings.ownFont") },
+            ...theme.reader_fonts.map((font) => ({ value: font, title: fontTitle(font), font: familyOf(font) })),
+          ]}
+          value={player.readerFont ?? NONE}
+          onChange={(font) => change({ font: font === NONE ? null : font })}
+        />
+      )}
+      <Slider
+        label={t("settings.box")}
+        value={Math.round(preferences().box_opacity * 100)}
+        step={5}
+        format={percent}
+        onChange={(value) => change({ box_opacity: value / 100 })}
+      />
+    </Section>
+  );
 
+  const heard = (key: VolumeKey) => (key === "voice_volume" ? voiced : key !== "interface_volume" || sounds);
   const sound = (
     <Section title={t("settings.sound")}>
-      {VOLUMES.filter((key) => voiced || key !== "voice_volume").map((key) =>
+      {VOLUMES.filter(heard).map((key) =>
         volume(() => t(`settings.${key}`), () => preferences()[key], (value) => change({ [key]: value })),
       )}
       {voiced && (
@@ -129,12 +265,14 @@ export function Settings(props: { player: Player; ownWindow: boolean }) {
       <View class={frame().compact ? "gap-6" : "flex-row gap-6"}>
         <View class={frame().compact ? "gap-6" : "flex-1 gap-6"}>
           {speech}
+          {text}
           {reading}
-          {props.ownWindow && platform.desktop && display()}
+          {props.ownWindow && HAS_WINDOWS && <Display player={player} />}
         </View>
         <View class={frame().compact ? "gap-6" : "flex-1 gap-6"}>
           {sound}
           {voices}
+          {platform.desktop && <Keys player={player} />}
         </View>
       </View>
     </Scroll>

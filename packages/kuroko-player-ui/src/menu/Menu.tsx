@@ -114,6 +114,8 @@ function OwnMenu(props: { player: Player; page: () => PageName; content: () => J
       time: save.timestamp_ms,
       scene: save.scene_title,
       summary: save.summary,
+      note: save.note,
+      locked: save.locked,
       picture(width) {
         const stage = stageOf(save);
         const height = stage === null ? (width * 9) / 16 : (width * stage.height) / stage.width;
@@ -137,9 +139,12 @@ function OwnMenu(props: { player: Player; page: () => PageName; content: () => J
   };
   const gallery = (): GalleryView => {
     player.view();
-    const { images, endings } = player.gallery();
+    const { images, groups, endings, music, music_count } = player.gallery();
     return {
       endings,
+      music,
+      musicCount: music_count,
+      groups,
       images: images.map(({ path, description, unlocked }) => ({
         picture: unlocked && path !== null ? player.url(path) : null,
         description: unlocked ? description : null,
@@ -147,12 +152,14 @@ function OwnMenu(props: { player: Player; page: () => PageName; content: () => J
       })),
     };
   };
-  const actions: Pick<OwnMenuProps, "close" | "toTitle" | "save" | "load" | "remove" | "setPreferences"> = {
+  const actions: Pick<OwnMenuProps, "close" | "toTitle" | "save" | "load" | "remove" | "mark" | "playMusic" | "setPreferences"> = {
     close: () => player.closePage(),
     toTitle: () => player.askTitle(),
     save: (slot) => void player.save(slot),
     load: (slot) => player.askLoad(slot),
     remove: (slot) => void player.deleteSave(slot),
+    mark: (slot, mark) => void player.markSave(slot, mark),
+    playMusic: (key) => player.playMusic(player.gallery().music.find((piece) => piece.key === key) ?? null),
     setPreferences: (change) => player.setPreferences(change),
   };
   return (
@@ -166,6 +173,7 @@ function OwnMenu(props: { player: Player; page: () => PageName; content: () => J
       saves={saves}
       backlog={backlog}
       gallery={gallery}
+      playing={() => player.music()?.key ?? null}
       preferences={() => player.preferences()}
     />
   );

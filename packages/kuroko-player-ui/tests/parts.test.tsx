@@ -53,6 +53,7 @@ test("a game brings its own title, dialogue, choices and values", async () => {
   await app.waitFor("label:The first line, with red in it.");
   await app.clock!.runFor(4000);
   await app.waitFor("Rin (over, 31)");
+  await app.waitFor("new, 1");
   // A press on the box itself reads on, as one on the stage does.
   await app.press("id:own-box", { position: { x: 600, y: 10 } });
   await app.waitFor("label:Which one?");
@@ -63,6 +64,12 @@ test("a game brings its own title, dialogue, choices and values", async () => {
   await app.waitFor("label:You took the red one.");
   await app.waitFor("own love 2 of 1280");
   await app.waitFor("Narrator (over, 21)");
+  await app.keyboard.press("shift+pageup");
+  await app.waitFor("The red one, as before");
+  expect(app.shows("The blue one, as before")).toBe(false);
+  await app.waitFor("known, 1");
+  await app.press("label:own The red one");
+  await app.waitFor("label:You took the red one.");
   await next(app);
   await app.waitFor("Red Ending");
   await app.press("Title screen");
@@ -93,6 +100,8 @@ test("a menu of the game's own has the player's pages, and the means for its own
   await app.waitFor("2 endings");
   await app.press("label:own save into 1");
   await app.waitFor("slot 1: Which one?");
+  await app.press("label:own mark on 1");
+  await app.waitFor("Here (kept)");
   await app.press("label:own faster");
   await app.waitFor("speed 90");
   // The player's own content of the page.

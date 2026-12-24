@@ -87,6 +87,14 @@ export interface ThemeInfo {
   /** How many lines of text the box always has room for. */
   dialogue_lines: number;
   boxes: Boxes;
+  /** Where the parts of the screens are, for those that the theme moves. */
+  layout: { [part in PartName]?: PartLayout };
+  /** The game's name on the title screen: its color, and how large it is; `null` as the player has it. */
+  title_text: string | null;
+  title_font_size: number | null;
+  /** Under the options of a menu, and their words; `null` as the dialogue box has them. */
+  choice_bg: string | null;
+  choice_text: string | null;
   /** Other families or font files the player can read the story in. */
   reader_fonts: string[];
   /** What scripts set words in with `{font=<name>}`: families or font files, by name. */
@@ -116,6 +124,22 @@ export interface MenuColors {
   muted?: string;
   muted_foreground?: string;
   border?: string;
+  /** A file of the game, over the whole window. */
+  picture?: string;
+}
+
+/** A part of the screens that a theme can move. */
+export type PartName = "title" | "title_menu" | "dialogue" | "nameplate" | "choices" | "menu";
+
+/** What a part keeps to. */
+export type Anchor = "top-left" | "top" | "top-right" | "left" | "center" | "right" | "bottom-left" | "bottom" | "bottom-right";
+
+/** Where a part is, in points of a window of 1280 × 720. */
+export interface PartLayout {
+  anchor?: Anchor;
+  /** From the edges it keeps to, or to the right of and below the middle. */
+  offset?: [number, number];
+  width?: number;
 }
 
 /** Pictures in place of the drawn boxes. */
@@ -123,6 +147,10 @@ export interface Boxes {
   dialogue?: BoxImage;
   nameplate?: BoxImage;
   choice?: BoxImage;
+  /** Under each of what the title screen offers. */
+  button?: BoxImage;
+  /** A file of the game in the place of its name on the title screen. */
+  logo?: string;
 }
 
 export interface BoxImage {

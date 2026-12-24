@@ -1,5 +1,6 @@
 import { type Accessor, computed, type Edges, type JSX, signal, Text, View } from "nsh";
 
+import { ArrangeContext, beside, layAt, type Spot, spanOf, spotOf } from "../layout";
 import { OwnPart, partProps, quickActions } from "../parts";
 import type { Player } from "../player";
 import type { WordsStyle } from "../runtime/game-ui";
@@ -7,7 +8,7 @@ import type { FaceView, PageLine, Speaker, TextRun } from "../runtime/protocol";
 import { plain } from "../text";
 import { surfaceOf, textOn } from "../theme";
 import type { Typewriter } from "../typewriter";
-import { FrameContext, Icon, useInsets } from "../ui";
+import { type Frame, FrameContext, Icon, useInsets } from "../ui";
 import { BoxPicture, edgeOf } from "./BoxPicture";
 import { Choices } from "./Choices";
 import { Face, faceKey } from "./Face";
@@ -213,11 +214,14 @@ const FACE_MOST = 0.24;
 /** The words take presses only for those that lead to the glossary, and never in a picture of the interface. */
 export const wordPresses = (player: Player, drawn: boolean | undefined) => (player.game().glossary && !drawn ? "box-none" : "none");
 
-/** Where the box stands. In an upright window that is always the foot; one in the middle makes way for a menu. */
-export function placeOf(player: Player, compact: boolean): "bottom" | "center" | "top" {
-  if (compact) return "bottom";
-  const place = player.game().theme.dialogue_position;
-  return place === "center" && player.view()?.beat.type === "choice" ? "top" : place;
+/** What the box keeps to. In an upright window that is always the foot; one in the middle makes way for a menu. */
+export function boxSpot(player: Player, frame: Frame): Spot {
+  const spot = spotOf(player.game().theme, "dialogue", frame, frame);
+  if (frame.compact) return { x: "center", y: "end", dx: 0, dy: APART, width: frame.width - 24 };
+  if (spot.y !== "center" || player.view()?.beat.type !== "choice") return spot;
+  // Beside the options it can stay.
+  const options = spanOf(spotOf(player.game().theme, "choices", frame, frame), frame.width);
+  return beside(spanOf(spot, frame.width), options) ? spot : { ...spot, y: "start", dy: APART };
 }
 
 export const wordsHeight = (player: Player, lines: number, scale = player.textScale) => {
@@ -226,7 +230,7 @@ export const wordsHeight = (player: Player, lines: number, scale = player.textSc
 };
 
 /** All of the box but its words. */
-const AROUND = NAMEPLATE + BORDER + ACTIONS + APART;
+const AROUND = NAMEPLATE + BORDER + ACTIONS;
 /** How much of the stage's height a box may take that has many or large words, alone and beside a menu. */
 const [ALONE, BESIDE] = [0.94, 0.45];
 
@@ -240,17 +244,17 @@ export function wholeRows(player: Player, room: number): number {
  * How high the words may stand in a frame of this height, with `around` above and below them. What a theme asks for at
  * the size it was made for is always there.
  */
-function mostWords(player: Player, height: number, lines: number, around: number): number {
+function mostWords(player: Player, height: number, lines: number, around: number, apart: number): number {
   const share = player.view()?.beat.type === "choice" && player.textScale > 1 ? BESIDE : ALONE;
-  return wholeRows(player, Math.max(wordsHeight(player, lines, 1), height * share - AROUND - around));
+  return wholeRows(player, Math.max(wordsHeight(player, lines, 1), height * share - AROUND - apart - around));
 }
 
 
 /** How much of the stage's height the box takes, before it is there to be measured. */
-export function boxHeight(player: Player, height: number): number {
+export function boxHeight(player: Player, frame: Frame): number {
   const { dialogue_lines } = player.game().theme;
-  const around = ABOVE + BELOW;
-  return AROUND + around + Math.min(wordsHeight(player, dialogue_lines), mostWords(player, height, dialogue_lines, around));
+  const [around, apart] = [ABOVE + BELOW, Math.max(0, boxSpot(player, frame).dy)];
+  return AROUND + apart + around + Math.min(wordsHeight(player, dialogue_lines), mostWords(player, frame.height, dialogue_lines, around, apart));
 }
 
 /** What is said now, or was last: the words stay while their box goes away. */
@@ -313,24 +317,45 @@ function Box(props: DialogueBoxProps) {
     right: BORDER + inset() + aside("right"),
     bottom: 0,
   });
-  const place = () => placeOf(player, frame().compact);
-  const apart = () => (frame().compact ? Math.max(12, insets().bottom) : APART);
+  const arrange = ArrangeContext();
+  const spot = computed(() => boxSpot(player, frame()));
+  /** The room between the box and the edge of the stage it is at. */
+  const lying = () => {
+    const at = layAt(spot());
+    if (frame().compact) return { ...at, paddingBottom: Math.max(12, insets().bottom) };
+    if (spot().y === "end") return at;
+    // Nothing is above the name of one at the top, and what is chosen keeps off its foot.
+    return { ...at, paddingTop: spot().y === "start" ? Math.max(0, spot().dy - APART) : 0, paddingBottom: APART };
+  };
   const around = () => above() + BELOW;
-  const most = () => mostWords(player, frame().height, lines(), around());
+  const most = () => mostWords(player, frame().height, lines(), around(), Math.max(0, spot().dy));
+  /** The name on the upper edge of the box. */
+  const named = () => spotOf(theme(), "nameplate", { compact: false }, { width: spot().width, height: 0 });
   const reel = useReel(player, { room: most, step: () => wordsHeight(player, 1) });
   const look = () => surfaceOf(theme(), player.preferences().box_opacity);
   return (
     <View
       onLayout={({ bounds }) => props.onHeight?.(bounds.size.height)}
-      class={`absolute inset-x-0 items-center ${place() === "bottom" ? "bottom-0" : place() === "top" ? "top-0" : "inset-y-0 justify-center"}`}
-      style={{ pointerEvents: "box-none", paddingHorizontal: frame().compact ? 12 : 60, paddingBottom: apart() }}
+      class={`absolute inset-x-0 ${spot().y === "end" ? "bottom-0" : spot().y === "start" ? "top-0" : "inset-y-0"}`}
+      style={{ pointerEvents: "box-none", ...lying() }}
     >
-      <View class="w-full" style={{ pointerEvents: "box-none", maxWidth: theme().dialogue_width_px }}>
-        <View class="pointer-events-none z-1 justify-end px-6" style={{ height: NAMEPLATE, marginLeft: aside("left"), marginRight: aside("right") }}>
+      <View style={{ pointerEvents: "box-none", width: spot().width }}>
+        <View
+          class="z-1 justify-end"
+          style={{
+            pointerEvents: arrange === null ? "none" : "box-none",
+            height: NAMEPLATE,
+            marginLeft: aside("left"),
+            marginRight: aside("right"),
+            alignItems: named().x === "start" ? "flex-start" : named().x === "end" ? "flex-end" : "center",
+            transform: [{ translateX: named().x === "end" ? -named().dx : named().dx }, { translateY: named().dy }],
+          }}
+        >
           <Each of={shown()?.speaker ? [shown()!.speaker!] : []} key={(speaker) => speaker.name}>
             {(speaker) => (
               <View class="translate-y-3.5">
                 <Nameplate player={player} speaker={speaker()} />
+                {arrange?.over("nameplate", () => ({ width: spot().width - aside("left") - aside("right"), height: 0 }))}
               </View>
             )}
           </Each>
@@ -387,6 +412,11 @@ function Box(props: DialogueBoxProps) {
             <QuickBar player={player} drawn={props.rehearsal} />
           </View>
         </View>
+        {arrange && (
+          <View class="absolute inset-x-0 bottom-0" style={{ pointerEvents: "box-none", top: NAMEPLATE }}>
+            {arrange.over("dialogue", () => ({ ...frame(), top: NAMEPLATE - APART }))}
+          </View>
+        )}
         <If when={props.retouch}>
           {(retouch) => (
             <View class="absolute inset-0 z-1" style={{ pointerEvents: "box-none" }}>

@@ -10,6 +10,7 @@ const info = {
   radius_px: 2, backdrop_blur_px: 0, font_family: "serif", title_font_family: "serif", dialogue_font_size: 22, line_height: 1.6,
   menu: {}, dialogue_position: "bottom", dialogue_width_px: 1160, dialogue_lines: 3, boxes: {},
   reader_fonts: [], fonts: {}, face_side: "left", face_size_px: 132, shadow: null, glow: null, outline: null, read_text: null, sounds: {},
+  layout: {}, title_text: null, title_font_size: null, choice_bg: null, choice_text: null,
 } satisfies ThemeInfo;
 
 test("a line is cut into what a reader sees as characters", () => {

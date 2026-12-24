@@ -1,8 +1,9 @@
-import { computed, type JSX, type Size, Text, View } from "nsh";
+import { computed, Image, type JSX, type Size, Text, View } from "nsh";
 import { Dialog } from "nsh/base";
 import { t } from "nsh/i18n";
 
 import { headingFont } from "../fonts";
+import { wholePart } from "../layout";
 import { menuPages, OwnPart, partProps } from "../parts";
 import type { PageName, Player } from "../player";
 import type { GalleryView, GlossaryView, MapView, MenuProps as OwnMenuProps, PastLine, SavedGame } from "../runtime/game-ui";
@@ -10,7 +11,7 @@ import type { MapPicture } from "../runtime/protocol";
 import { StageRenderer } from "../stage/StageRenderer";
 import { plain } from "../text";
 import { motion } from "../theme";
-import { AsideContext, Button, FrameContext, Hints, IconButton, type IconName, InterfaceFrame, Layer, Presence, Settle, Tabs, Toaster, useInsets } from "../ui";
+import { AsideContext, Button, type Frame, FrameContext, Hints, IconButton, type IconName, InterfaceFrame, Layer, Presence, Settle, Tabs, Toaster, useInsets } from "../ui";
 import { Backlog } from "./Backlog";
 import { Gallery } from "./Gallery";
 import { Glossary } from "./Glossary";
@@ -73,7 +74,7 @@ export function Menu(props: MenuProps) {
       rail={
         <Tabs
           label={t("menu.label")}
-          variant={FrameContext()().compact ? "row" : "rail"}
+          variant={railOver(player, FrameContext()()) ? "row" : "rail"}
           short={FrameContext()().compact}
           items={menuPages(player).map(({ id, label }) => ({ value: id, label, icon: ICONS[id] }))}
           value={page()}
@@ -228,6 +229,9 @@ function OwnMenu(props: { player: Player; page: () => PageName; content: () => J
   );
 }
 
+/** Whether the list of pages is over them: in a narrow window, and where the theme has it so. */
+const railOver = (player: Player, { compact }: Frame) => compact || wholePart(player.game().theme, "menu").anchor === "top";
+
 function MenuLayout(props: { player: Player; title: string; rail: JSX.Element; children: JSX.Element }) {
   const { player } = props;
   const frame = FrameContext();
@@ -249,6 +253,9 @@ function MenuLayout(props: { player: Player; title: string; rail: JSX.Element; c
       </If>
     </If>
   );
+  const theme = () => player.game().theme;
+  const rail = () => wholePart(theme(), "menu");
+  const over = () => railOver(player, frame());
   const padding = () => ({
     paddingTop: Math.max(24, insets().top),
     paddingBottom: insets().bottom,
@@ -257,9 +264,12 @@ function MenuLayout(props: { player: Player; title: string; rail: JSX.Element; c
   });
   return (
     <Settle from={0.985} class="flex-1">
-      <View class={`flex-1 ${frame().compact ? "gap-4" : "flex-row gap-8"}`} style={padding()}>
-        <If when={!frame().compact}>
-          <View class="w-56 gap-6 pb-6">
+      <If when={theme().menu.picture}>
+        {(picture) => <Image src={player.url(picture())} class="pointer-events-none absolute inset-0 object-cover" accessibilityElementsHidden />}
+      </If>
+      <View class={`flex-1 ${over() ? "gap-4" : rail().anchor === "right" ? "flex-row-reverse gap-8" : "flex-row gap-8"}`} style={padding()}>
+        <If when={!over()}>
+          <View class="gap-6 pb-6" style={{ width: Math.min(rail().width, frame().width / 3) }}>
             <Text class="h-11 px-4 text-base font-semibold leading-11 text-muted-foreground" style={{ numberOfLines: 1 }}>
               {player.game().title}
             </Text>
@@ -275,11 +285,11 @@ function MenuLayout(props: { player: Player; title: string; rail: JSX.Element; c
               {props.title}
             </Text>
             <View class="flex-row gap-2">
-              <If when={frame().compact}>{leave()}</If>
+              <If when={over()}>{leave()}</If>
               <IconButton icon="close" label={inStory() ? t("menu.back") : t("menu.close")} onPress={() => player.closePage()} />
             </View>
           </View>
-          <If when={frame().compact}>
+          <If when={over()}>
             <View>{props.rail}</View>
           </If>
           {props.children}

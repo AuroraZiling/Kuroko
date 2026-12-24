@@ -17,6 +17,8 @@ export interface ButtonProps {
   leads?: boolean;
   /** Where it stands: `"self-start"`, `"flex-1"`. */
   class?: string;
+  /** What it is drawn with in the place of a surface, and the room that keeps clear at its sides. */
+  picture?: { view: JSX.Element; clear: number } | null;
   onPress: () => void;
   children: JSX.Element;
 }
@@ -66,8 +68,10 @@ export function Button(props: ButtonProps) {
       disabled={props.disabled}
       onPress={press}
       hitSlop={size() === "sm" ? 4 : 0}
-      class={`flex-row items-center whitespace-nowrap ${props.align === "start" ? "justify-start" : "justify-center"} rounded-(--radius) ${PRESSABLE} ${SURFACES[variant()]} ${SIZES[size()]} ${ring()} ${props.class ?? ""}`}
+      class={`flex-row items-center whitespace-nowrap ${props.align === "start" ? "justify-start" : "justify-center"} rounded-(--radius) ${PRESSABLE} ${props.picture ? "hover:brightness-110" : SURFACES[variant()]} ${SIZES[size()]} ${ring()} ${props.class ?? ""}`}
+      style={props.picture ? { paddingHorizontal: Math.max(24, props.picture.clear) } : {}}
     >
+      <If when={props.picture}>{(picture) => picture().view}</If>
       <If when={props.icon}>{(icon) => <Icon name={icon()} size={size() === "sm" ? "sm" : "md"} class={TINTS[variant()]} />}</If>
       <Text class={`font-medium ${TEXTS[size()]} ${LABELS[variant()]}`}>{props.children}</Text>
     </Base>

@@ -2,6 +2,7 @@ import { type AnimatedNode, createMotion, keymap, platform, reduceMotion, Scroll
 import { Button } from "nsh/base";
 import { t } from "nsh/i18n";
 
+import { ArrangeContext, beside, layAt, type Spot, spanOf, spotOf } from "../layout";
 import { OwnPart, partProps } from "../parts";
 import type { Player } from "../player";
 import type { ChoiceOption, WordsStyle } from "../runtime/game-ui";
@@ -11,7 +12,7 @@ import { motion } from "../theme";
 import { FrameContext, Icon, useControl } from "../ui";
 import { BoxPicture, edgeOf } from "./BoxPicture";
 import { Countdown } from "./Countdown";
-import { blur, boxHeight, placeOf } from "./Dialogue";
+import { blur, boxHeight, boxSpot } from "./Dialogue";
 import { plainLook } from "./look";
 import { RichText } from "./RichText";
 import { Subtitle } from "./Subtitle";
@@ -27,7 +28,7 @@ function OptionWords(props: { player: Player; option: OptionView; style?: WordsS
         runs={props.option.runs}
         size={size()}
         lineHeight={props.style?.lineHeight ?? 1.4}
-        color={props.style?.color ?? (props.option.chosen ? "text-dialogue-read" : "text-dialogue-foreground")}
+        color={props.style?.color ?? (props.option.chosen && props.player.game().theme.read_text !== null ? "text-dialogue-read" : "text-choice-foreground")}
         class={place()}
         look={look()}
       />
@@ -52,7 +53,7 @@ function Option(props: OptionProps) {
   const look = () =>
     picture()
       ? "hover:scale-102 motion-reduce:hover:scale-100"
-      : "rounded-(--radius) border border-dialogue-border bg-dialogue-ground shadow-md hover:border-primary focus-visible:border-primary";
+      : "rounded-(--radius) border border-dialogue-border bg-choice shadow-md hover:border-primary focus-visible:border-primary";
   const label = option.hint ? `${plain(option.runs)}. ${option.hint}` : plain(option.runs);
   const { moved, press, ring } = useControl(() => props.onChoose(), {
     silent: true,
@@ -81,16 +82,16 @@ function Option(props: OptionProps) {
         style={{ backdropFilter: picture() ? "none" : blur(player), paddingHorizontal: Math.max(20, edgeOf(picture()) + 8) }}
       >
         <If when={picture()}>{(box) => <BoxPicture player={player} box={box()} />}</If>
-        <Text class="w-4 text-center text-sm text-dialogue-muted tabular-nums group-hover:text-primary">
+        <Text class="w-4 text-center text-sm text-choice-foreground/65 tabular-nums group-hover:text-primary">
           {platform.desktop && props.position < 9 ? props.position + 1 : ""}
         </Text>
         <View class={`flex-1 gap-0.5 ${option.enabled ? "" : "opacity-55"}`}>
           <OptionWords player={player} option={option} centered />
-          <If when={option.hint}>{(hint) => <Text class="text-center text-sm text-dialogue-foreground">{hint()}</Text>}</If>
+          <If when={option.hint}>{(hint) => <Text class="text-center text-sm text-choice-foreground">{hint()}</Text>}</If>
         </View>
         <View class="w-4 items-center">
           <If when={!option.enabled}>
-            <Icon name="lock" size="sm" class="tint-dialogue-muted" />
+            <Icon name="lock" size="sm" class="tint-choice-foreground/65" />
           </If>
         </View>
       </Button>
@@ -178,9 +179,21 @@ function Options(props: ChoicesProps) {
       const told = beat()?.prompt && player.view()?.mode === "bubble" ? (props.taken ?? 0) : 0;
       return { top: 0, bottom: LOW + (told > 0 ? told + 4 : 0) };
     }
-    const taken = beat()?.prompt ? Math.max(boxHeight(player, frame().height), props.taken ?? 0) : 0;
-    return placeOf(player, frame().compact) === "bottom" ? { top: 0, bottom: taken } : { top: taken, bottom: 0 };
+    const taken = beat()?.prompt ? Math.max(boxHeight(player, frame()), props.taken ?? 0) : 0;
+    const box = boxSpot(player, frame());
+    // Beside the box all of the height is theirs.
+    if (beside(spanOf(box, frame().width), spanOf(across(), frame().width))) return { top: 0, bottom: 0 };
+    return box.y === "end" ? { top: 0, bottom: taken } : { top: taken, bottom: 0 };
   };
+  const across = () => spotOf(player.game().theme, "choices", frame(), frame());
+  /** Where they are in the room there is. */
+  const spot = (): Spot => {
+    const { top, bottom } = room();
+    const spot = spotOf(player.game().theme, "choices", frame(), { width: frame().width, height: frame().height - top - bottom });
+    return low() && player.game().theme.layout.choices === undefined ? { ...spot, y: "end", dy: 0 } : spot;
+  };
+  const arrange = ArrangeContext();
+  const free = () => ({ width: frame().width, height: frame().height - room().top - room().bottom });
   const menu = (choice: ChoiceBeat) => {
     const picked = signal<number | null>(null);
     /** What the player chose, or what is taken as their time is over. */
@@ -215,8 +228,8 @@ function Options(props: ChoicesProps) {
       <View
         role="group"
         accessibilityLabel={t("story.choices")}
-        class="w-full max-w-160 gap-3 self-center"
-        style={{ pointerEvents: chosen() === null ? "box-none" : "none" }}
+        class={`gap-3 ${props.inline ? "w-full max-w-160 self-center" : ""}`}
+        style={{ pointerEvents: chosen() === null ? "box-none" : "none", ...(props.inline ? {} : { width: spot().width }) }}
       >
         <If when={player.time()}>{(time) => <Countdown time={time()} />}</If>
         <Each of={choice.options} key={(option) => option.index}>
@@ -231,6 +244,7 @@ function Options(props: ChoicesProps) {
             />
           )}
         </Each>
+        {!props.inline && arrange?.over("choices", free)}
       </View>
     );
   };
@@ -249,8 +263,8 @@ function Options(props: ChoicesProps) {
       style={{ pointerEvents: over() ? "auto" : "box-none", ...room() }}
       scrollable={over()}
       bounces={false}
-      contentClass={`grow px-6 ${low() ? "justify-end" : "justify-center"}`}
-      contentStyle={{ pointerEvents: "box-none" }}
+      contentClass="grow"
+      contentStyle={{ pointerEvents: "box-none", ...layAt(spot()) }}
       onLayout={({ bounds }) => height.set(bounds.size.height)}
     >
       <View style={{ pointerEvents: "box-none", paddingVertical: over() ? 16 : 0 }} onLayout={({ bounds }) => whole.set(bounds.size.height)}>

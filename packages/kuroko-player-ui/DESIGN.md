@@ -52,9 +52,11 @@ middle or at the top of the stage; the HUD and the choices make room for it.
 | `destructive` | Deleting a save |
 | `dialogue`, `dialogue-foreground`, `dialogue-muted` | The dialogue box, choices, the HUD |
 | `dialogue-read` | Lines read before and options chosen before; as the text, until the theme has `read_text` |
-| `dialogue-ground` | Behind choices, the HUD, and the quick actions and marks of words without a box; as `dialogue`, unless that is clear and the words have an edge |
+| `choice`, `choice-foreground` | The options of a menu in the story; as the dialogue's, until the theme has `choice_bg` or `choice_text` |
+| `dialogue-ground` | Behind the HUD, the clock of a choice, and the quick actions and marks of words without a box; as `dialogue`, unless that is clear and the words have an edge |
 | `nameplate`, `nameplate-foreground` | The speaker's name, where the character has no color |
 | `stage` | Behind the stage |
+| `title-foreground` | The game's name on the title screen |
 | `scrim` | Under dialogs and custom screens |
 | `radius`, `radius-lg` | Controls and boxes; large surfaces |
 

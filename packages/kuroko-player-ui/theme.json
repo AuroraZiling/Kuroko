@@ -19,10 +19,13 @@
       "dialogue-border": "#f8fafc29",
       "dialogue-read": "#f8fafc",
       "dialogue-ground": "rgba(18, 18, 24, 0.78)",
+      "choice": "rgba(18, 18, 24, 0.78)",
+      "choice-foreground": "#f8fafc",
       "nameplate": "#ec4899",
       "nameplate-foreground": "#14141b",
       "stage": "#0b0b10",
       "stage-foreground": "#f5f5f7",
+      "title-foreground": "#f5f5f7",
       "scrim": "#0b0b1099"
     }
   }

@@ -409,7 +409,7 @@ export function Theme(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Elem
   );
 }
 
-const BOXES: { name: keyof Boxes; title: string }[] = [
+const BOXES: { name: Exclude<keyof Boxes, "logo">; title: string }[] = [
   { name: "dialogue", title: "Dialogue box" },
   { name: "nameplate", title: "Nameplate" },
   { name: "choice", title: "Choices" },
@@ -419,7 +419,7 @@ const BOXES: { name: keyof Boxes; title: string }[] = [
 const EDGE = 32;
 
 /** The picture one of the boxes is drawn with, and how much of its edges keeps its shape. */
-function Box(props: { studio: Studio; name: keyof Boxes; title: string }): JSX.Element {
+function Box(props: { studio: Studio; name: Exclude<keyof Boxes, "logo">; title: string }): JSX.Element {
   const { studio, name, title } = props;
   const box = () => studio.snapshot().theme.boxes?.[name];
   const file = () => studio.snapshot().look.boxes[name]?.image;

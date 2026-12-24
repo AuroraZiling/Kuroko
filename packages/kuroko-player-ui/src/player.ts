@@ -28,6 +28,7 @@ import type {
   StoryMap,
   View,
   Voice,
+  ThemeInfo,
 } from "./runtime/protocol";
 import { spritesOf } from "./runtime/protocol";
 import type { Sound } from "./runtime/sound";
@@ -164,6 +165,9 @@ export class Player {
   readonly #onLanguage: (language: string, menu: GameInfo["menu"]) => void;
 
   readonly #game: Signal<GameInfo>;
+  readonly #dress = signal<ThemeInfo | null>(null);
+  /** The game as it is shown. */
+  readonly #shown: Accessor<GameInfo>;
   readonly #preferences: Signal<Preferences>;
   readonly #screen = signal<"title" | "story">("title");
   readonly #page = signal<PageName | null>(null);
@@ -242,6 +246,10 @@ export class Player {
     this.#languages = options.languages ?? [];
     this.#onLanguage = options.onLanguage ?? (() => {});
     this.#game = signal(options.session.game);
+    this.#shown = computed(() => {
+      const [game, theme] = [this.#game(), this.#dress()];
+      return theme === null ? game : { ...game, theme };
+    });
     this.#preferences = signal(options.session.preferences());
     this.voicing = new Voicing(options.speech ?? null, this.#preferences);
     this.#pages = computed((): PageName[] => {
@@ -261,7 +269,11 @@ export class Player {
   // What the screens show
 
   get game(): Accessor<GameInfo> {
-    return this.#game;
+    return this.#shown;
+  }
+  /** Shows the game in another look, for whoever is making one; `null` for its own. */
+  dress(theme: ThemeInfo | null): void {
+    this.#dress.set(theme);
   }
   /** Who speaks now, for the mouths on the stage. */
   get speech(): Accessor<Speech> {

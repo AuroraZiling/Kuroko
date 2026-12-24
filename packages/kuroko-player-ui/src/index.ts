@@ -21,6 +21,7 @@ export {
 } from "./board/links";
 export { follow } from "./follow";
 export { loadFonts } from "./fonts";
+export { type Arranging, ArrangeContext, anchorOf, keepsOf, keptAt, rectOf, type Room, type Side, type Spot, spotOf, wholePart } from "./layout";
 export { DEVICE_LANGUAGES, rightToLeft, speak } from "./language";
 export { TitlePicture, type TitlePictureProps } from "./menu/Title";
 export { Player, type PageName, type PlayerOptions, QUICK_SLOT, type Question } from "./player";
@@ -67,5 +68,5 @@ export { Story, type StoryProps, storyRect } from "./story/Story";
 export { plain } from "./text";
 export { contrast, gameTheme, parseColor, type Rgba, textOn } from "./theme";
 export { Typewriter } from "./typewriter";
-export { FrameContext, InterfaceFrame } from "./ui";
+export { type Frame, FrameContext, InterfaceFrame } from "./ui";
 export { TRANSLATIONS } from "./words";

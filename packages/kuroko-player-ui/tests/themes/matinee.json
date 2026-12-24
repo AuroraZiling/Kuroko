@@ -1,0 +1,69 @@
+{
+  "preset": "noir-suspense",
+  "tokens": {
+    "accent": "#d9a441",
+    "dialogue_bg": "#14100ce6",
+    "dialogue_text": "#f3e9d7",
+    "nameplate_bg": "#d9a441",
+    "radius_px": 2,
+    "title_text": "#f3e9d7",
+    "choice_bg": "#d9a441",
+    "choice_text": "#1a140c"
+  },
+  "typography": {
+    "font_family": "serif",
+    "title_font_family": "serif",
+    "title_font_size": 88
+  },
+  "menu": {
+    "background": "#17120d",
+    "foreground": "#f3e9d7"
+  },
+  "dialogue": {
+    "lines": 2
+  },
+  "layout": {
+    "title": {
+      "anchor": "top",
+      "offset": [
+        0,
+        150
+      ],
+      "width": 1000
+    },
+    "title_menu": {
+      "anchor": "bottom",
+      "offset": [
+        0,
+        64
+      ],
+      "width": 300
+    },
+    "dialogue": {
+      "anchor": "bottom",
+      "offset": [
+        0,
+        36
+      ],
+      "width": 900
+    },
+    "nameplate": {
+      "anchor": "top",
+      "offset": [
+        0,
+        0
+      ]
+    },
+    "choices": {
+      "anchor": "center",
+      "offset": [
+        0,
+        -20
+      ],
+      "width": 520
+    },
+    "menu": {
+      "anchor": "top"
+    }
+  }
+}

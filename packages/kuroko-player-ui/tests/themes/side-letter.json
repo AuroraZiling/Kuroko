@@ -1,0 +1,67 @@
+{
+  "preset": "paper-novel",
+  "tokens": {
+    "accent": "#2f5d62",
+    "dialogue_bg": "#fbf7eef2",
+    "dialogue_text": "#2b2622",
+    "nameplate_bg": "#2f5d62",
+    "radius_px": 14,
+    "title_text": "#ffffff",
+    "choice_bg": "#2f5d62f0",
+    "choice_text": "#ffffff"
+  },
+  "typography": {
+    "title_font_size": 60
+  },
+  "menu": {
+    "background": "#f3ecdf"
+  },
+  "dialogue": {
+    "lines": 5
+  },
+  "layout": {
+    "title": {
+      "anchor": "bottom-right",
+      "offset": [
+        80,
+        300
+      ],
+      "width": 560
+    },
+    "title_menu": {
+      "anchor": "bottom-right",
+      "offset": [
+        80,
+        72
+      ],
+      "width": 280
+    },
+    "dialogue": {
+      "anchor": "left",
+      "offset": [
+        48,
+        40
+      ],
+      "width": 560
+    },
+    "nameplate": {
+      "anchor": "top-left",
+      "offset": [
+        20,
+        0
+      ]
+    },
+    "choices": {
+      "anchor": "right",
+      "offset": [
+        72,
+        0
+      ],
+      "width": 460
+    },
+    "menu": {
+      "anchor": "right",
+      "width": 260
+    }
+  }
+}

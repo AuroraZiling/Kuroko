@@ -22,11 +22,10 @@ export const FrameContext = context<() => Frame>(() => ({ width: 1280, height: 7
 
 const SMALLEST = 0.62;
 
+const fitting = (width: number, height: number) => (height > width ? width / 640 : Math.min(width / 1280, height / 720));
+
 /** The scale of an interface that fills `width` × `height` window points. */
-export function interfaceScale(width: number, height: number): number {
-  const fits = height > width ? width / 640 : Math.min(width / 1280, height / 720);
-  return Math.max(SMALLEST, fits);
-}
+export const interfaceScale = (width: number, height: number): number => Math.max(SMALLEST, fitting(width, height));
 
 export interface FrameProps {
   /** Where it lies in the window. */
@@ -42,7 +41,8 @@ export interface FrameProps {
 export function InterfaceFrame(props: FrameProps) {
   const frame = (): Frame => {
     const { width, height } = props.rect;
-    const scale = props.picture ? Math.min(width / 1280, height / 720) : interfaceScale(width, height);
+    // Before it is laid out it has no size to fit.
+    const scale = props.picture ? fitting(width, height) || 1 : interfaceScale(width, height);
     return { width: width / scale, height: height / scale, scale, compact: width / scale < 900, picture: props.picture === true };
   };
   return (

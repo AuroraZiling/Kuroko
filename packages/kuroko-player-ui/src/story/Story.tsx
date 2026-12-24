@@ -8,7 +8,7 @@ import { Bubbles, FOOT } from "./Bubble";
 import { CallHost } from "./CallHost";
 import { ChatPage } from "./Chat";
 import { Choices } from "./Choices";
-import { DialogueBox, DialoguePage, placeOf, type Retouch } from "./Dialogue";
+import { DialogueBox, DialoguePage, boxSpot, type Retouch } from "./Dialogue";
 import { Ending } from "./Ending";
 import { Hud, type HudProps } from "./Hud";
 import { VideoScreen } from "./VideoScreen";
@@ -36,8 +36,8 @@ function Values(props: { player: Player; height: number | null }) {
   const frame = FrameContext();
   const taken = (): HudProps["taken"] => {
     if (props.height === null) return { top: 0, bottom: FOOT };
-    const place = placeOf(props.player, frame().compact);
-    return { top: place === "top" ? props.height : 0, bottom: place === "bottom" ? props.height : 0 };
+    const { y } = boxSpot(props.player, frame());
+    return { top: y === "start" ? props.height : 0, bottom: y === "end" ? props.height : 0 };
   };
   return <Hud player={props.player} taken={taken()} />;
 }

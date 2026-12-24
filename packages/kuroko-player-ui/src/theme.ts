@@ -220,10 +220,13 @@ export function gameTheme(theme: ThemeInfo): Theme {
     "dialogue-border": fade(theme.dialogue_text, BORDER),
     "dialogue-read": theme.read_text ?? theme.dialogue_text,
     "dialogue-ground": unboxed(theme) ? fade(textOn(theme.dialogue_text), GROUND) : theme.dialogue_bg,
+    choice: theme.choice_bg ?? (unboxed(theme) ? fade(textOn(theme.choice_text ?? theme.dialogue_text), GROUND) : theme.dialogue_bg),
+    "choice-foreground": theme.choice_text ?? theme.dialogue_text,
     nameplate: theme.nameplate_bg,
     "nameplate-foreground": textOn(theme.nameplate_bg),
     stage: palette.stage,
     "stage-foreground": "#f5f5f7",
+    "title-foreground": theme.title_text ?? "#f5f5f7",
     scrim: fade(palette.stage, 0.6),
   };
   return {

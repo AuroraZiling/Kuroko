@@ -115,10 +115,14 @@ export interface GameTheme {
     radius_px?: number;
     backdrop_blur_px?: number;
     read_text?: string;
+    title_text?: string;
+    choice_bg?: string;
+    choice_text?: string;
   };
   typography: {
     font_family?: string;
     title_font_family?: string;
+    title_font_size?: number;
     dialogue_font_size?: number;
     line_height?: number;
     reader_fonts?: string[];

@@ -19,7 +19,7 @@ export type View = "write" | "map";
 /** What the rail leads to. */
 export type Section = "scenes" | "cast" | "pictures" | "sound" | "notes" | "variables" | "look";
 /** The parts of the look. */
-export type LookPart = "theme" | "title" | "screen" | "again";
+export type LookPart = "theme" | "title" | "screens" | "screen" | "again";
 /** What is wrong with the game, and the files it lacks. */
 export type ChecksPart = "problems" | "missing";
 /** What is made in a dialog of its own. */
@@ -52,6 +52,15 @@ export interface Caret {
   at: Position;
 }
 
+/** A change made with controls: the file as it was, and as it is with it. */
+interface Change {
+  file: string;
+  before: string;
+  after: string;
+}
+/** How many of them are kept to be taken back. */
+const KEPT = 100;
+
 /** How long the writer rests before the game is read again. */
 const REST_MS = 200;
 
@@ -70,6 +79,9 @@ export class Studio {
   #rest: number | undefined;
   #closed = false;
   #editing: Editing | null = null;
+  /** What was changed with controls, and what was taken back of it. */
+  readonly #done: Change[] = [];
+  readonly #undone: Change[] = [];
   /** What is dragged out of the lists. */
   readonly hand = new Hand();
   readonly listener: Listener;
@@ -230,9 +242,43 @@ export class Studio {
    */
   shortcuts: { readonly [keystroke: string]: () => void } = {};
 
-  /** Takes the last change to the script in view back, or does it `again`, wherever the keyboard is. */
+  /** Takes the last change to what is in view back, or does it `again`, wherever the keyboard is. */
   retrace(again: boolean): void {
-    if (!this.motion.retrace(again)) this.#editing?.retrace(again);
+    if (this.motion.retrace(again)) return;
+    if (this.view() === "write" && this.section() === "look") return this.#retake("theme.json", again);
+    if (this.view() === "write" && this.section() === "cast" && this.carded()) return this.#retake(`characters/${this.person()}.yaml`, again);
+    this.#editing?.retrace(again);
+  }
+
+  /** The same for a file that is changed with controls. */
+  #retake(file: string, again: boolean): void {
+    this.settle();
+    const [from, to] = again ? [this.#undone, this.#done] : [this.#done, this.#undone];
+    const at = from.findLastIndex((change) => change.file === file);
+    if (at === -1) return;
+    const [change] = from.splice(at, 1) as [Change];
+    const [was, next] = again ? [change.before, change.after] : [change.after, change.before];
+    // Somebody else went on from there: what they wrote stays.
+    if (this.project.text(file) !== was) return;
+    this.#do(t("It was not taken back"), () => {
+      this.project.edit(file, this.project.version(file) ?? 0, next);
+      this.project.save(file);
+    });
+    this.#reread([file]);
+    to.push(change);
+  }
+
+  /** Makes a change with controls that can be taken back. */
+  #make(file: string, failure: string, change: () => void): void {
+    this.settle();
+    const before = this.project.text(file) ?? "{}\n";
+    const done = this.#do(failure, change);
+    this.#reread([file]);
+    const after = this.project.text(file);
+    if (!done || after === null || after === before) return;
+    this.#done.push({ file, before, after });
+    this.#done.splice(0, this.#done.length - KEPT);
+    this.#undone.splice(0, this.#undone.length, ...this.#undone.filter((undone) => undone.file !== file));
   }
 
   /** Writes a tag into the line at the caret. */
@@ -313,8 +359,7 @@ export class Studio {
   }
 
   setCharacter(id: string, path: readonly string[], value: Json): void {
-    this.#do(t("The card was not changed"), () => this.project.setCharacter(id, [...path], value));
-    this.#reread([`characters/${id}.yaml`]);
+    this.#make(`characters/${id}.yaml`, t("The card was not changed"), () => this.project.setCharacter(id, [...path], value));
   }
 
   setManifest(path: readonly string[], value: Json): boolean {
@@ -324,8 +369,7 @@ export class Studio {
   }
 
   setTheme(path: readonly string[], value: Json): void {
-    this.#do(t("The theme was not changed"), () => this.project.setTheme([...path], value));
-    this.#reread(["theme.json"]);
+    this.#make("theme.json", t("The theme was not changed"), () => this.project.setTheme([...path], value));
   }
 
   addScene(title: string): void {

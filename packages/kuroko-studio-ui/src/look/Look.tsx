@@ -6,6 +6,7 @@ import { Tabs } from "../ui";
 import { t } from "../words";
 import { Again } from "./Again";
 import { HudPanel } from "./Hud";
+import { Screens } from "./Screens";
 import { Theme } from "./Theme";
 import { TitleScreen } from "./TitleScreen";
 
@@ -23,6 +24,7 @@ export function Look(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Eleme
           items={[
             { value: "theme", label: t("Theme") },
             { value: "title", label: t("Title screen") },
+            { value: "screens", label: t("Arrangement") },
             { value: "screen", label: t("Values on screen") },
             { value: "again", label: t("Reading again") },
           ]}
@@ -33,6 +35,9 @@ export function Look(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Eleme
       </If>
       <If when={part() === "title"}>
         <TitleScreen studio={studio} rehearsal={rehearsal} />
+      </If>
+      <If when={part() === "screens"}>
+        <Screens studio={studio} />
       </If>
       <If when={part() === "screen"}>
         <HudPanel studio={studio} />

@@ -52,7 +52,7 @@ const keyOf = (anchor: Anchor) => `${anchor.scene}#${anchor.label}:${anchor.ordi
 const ECHO_MS = 1000;
 
 /** What a player keeps on their computer: a rehearsal has no saves and no profile. */
-const NOTHING_KEPT = {
+export const NOTHING_KEPT = {
   restore: async () => {},
   flush: async () => {},
   saves: async () => [],

@@ -16,10 +16,13 @@ const STORY = [
   "dialogue-border",
   "dialogue-read",
   "dialogue-ground",
+  "choice",
+  "choice-foreground",
   "nameplate",
   "nameplate-foreground",
   "stage",
   "stage-foreground",
+  "title-foreground",
   "scrim",
 ] as const;
 

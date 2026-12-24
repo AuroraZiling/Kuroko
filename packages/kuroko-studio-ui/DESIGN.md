@@ -36,7 +36,7 @@ Everything has one place, and stays there. The window is 1480 × 920 at first an
 | Sound | Music, ambience, sounds, voices | The script, to put them in |
 | Notes | The pages | One page |
 | Variables | Those of one game, those across games | The script, to put them in |
-| Look | | The theme, the title screen, the values on screen |
+| Look | | The theme, the title screen, the arrangement of the screens, the values on screen |
 
 The stage stays beside every page, at the line of the caret. Beside the script it has the details of that line below
 it. The story map has the panel to itself. Problems open as a drawer under either, on what there is to look at: what is
@@ -173,6 +173,19 @@ It has four pages, and each shows what it changes as players see it.
 - **Reading again** is what players can go back to: how much the map in their menu shows and what it leaves out, and the
   scenes their gallery plays again. A scene to play again is a name, where it begins and where it ends; the end offers only
   the parts of the scene it begins in.
+
+## The arrangement
+
+- **The screen is the control.** Title screen, dialogue, choices and menu are each shown with this game's own words and
+  pictures, the wide window and an upright one side by side. A part has a frame once the pointer or the focus is on it,
+  and is dragged; its sides are pulled for its width. Both windows follow in the same frame.
+- **It keeps to an edge.** Dragged near another edge, corner or middle, a part takes that as its own. The nine places are
+  below as well, as a small picture of the screen, with the two distances beside them in numbers.
+- **What belongs to the part is with it**: its colors, its pictures and its size of letters, so that nobody has to look for
+  them on another page.
+- **All screens at once** are finished arrangements to begin with. The menu is a drawing, since a window has one theme, and
+  that is Studio's.
+- **Ctrl+Z works here** and on every other page of forms, a change at a time.
 
 ## Sharing
 
@@ -324,7 +337,8 @@ file's last version stays in `.cache/recovered`.
 | It is held at the edge of the script | The script scrolls, faster nearer to the edge | Same |
 | Somebody's page steps aside | None: the script is there at once | |
 | A sound is listened to | Its sign and its time change at once | Same |
-| A layer is dragged | It follows the pointer | Same |
+| A part of a screen, or a layer, is dragged | It follows the pointer and holds on to edges and middles; the upright window follows | Same |
+| A finished arrangement is chosen | Its edge and its wash, fast; the screens have it at once | Same |
 | Studio's language changes | None: everything is written anew at once | |
 | Somebody is dragged on the stage | They follow the pointer, and hold on to the script's named places | Same |
 | The pointer comes to something on the stage | Its edge and its name fade in, fast | Same |
@@ -378,8 +392,8 @@ file's last version stays in `.cache/recovered`.
 | Arrows, Home, End on the ruler of a movement | Move its line by 50 ms, with Shift by 10. Space plays |
 | Arrows, Delete on a key of a movement | Move it by 50 ms, with Shift by 10; remove it |
 | Shift+F10 on a game of the start screen | Open it, show its folder, take it off the list |
-| Arrows on a layer | Move it by a point, with Shift by ten |
-| Ctrl+Z, Ctrl+Shift+Z outside of a field | Takes the last change to the script back, does it again |
+| Arrows on a part of a screen, or on a layer | Move it by a point, with Shift by ten |
+| Ctrl+Z, Ctrl+Shift+Z outside of a field | Takes the last change to the script, or on a page of forms the last one there, back, and does it again |
 
 Ctrl is Command on a Mac. Everything else is also a stop of Tab, and says its name and state to a screen reader.
 

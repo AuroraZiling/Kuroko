@@ -27,6 +27,7 @@ import {
 } from "../ui";
 import { t, told, w } from "../words";
 import { colorsOf, hardToRead } from "./colors";
+import { Own } from "./Own";
 import { Edges, InterfaceSounds, ReaderFonts, ScriptFonts } from "./Words";
 
 const PRESETS = StudioProject.presets() as ThemeInfo[];
@@ -139,21 +140,9 @@ export function Theme(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Elem
     });
   };
   const row = (name: Name, control: JSX.Element, hint?: string) => (
-    <Field layout="row" label={t(VALUES[name].title)} hint={hint}>
-      <View class="flex-row items-center gap-1">
-        <View class="min-w-0 flex-1">{control}</View>
-        {/* Its place stays free: the controls keep their width. */}
-        <View class={own(name) ? "" : "invisible"}>
-          <IconButton
-            size="sm"
-            icon="restart"
-            label={t("%{title}: as the preset has it", { title: t(VALUES[name].title) })}
-            disabled={!own(name)}
-            onPress={() => set(name, null)}
-          />
-        </View>
-      </View>
-    </Field>
+    <Own label={t(VALUES[name].title)} hint={hint} own={own(name)} undo={t("%{title}: as the preset has it", { title: t(VALUES[name].title) })} onReset={() => set(name, null)}>
+      {control}
+    </Own>
   );
   const color = (name: Color, hint: string, alpha = false) =>
     row(
@@ -298,6 +287,17 @@ export function Theme(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Elem
         }
       >
         <View class="gap-1.5">
+          <If
+            when={look().layout.dialogue === undefined}
+            else={
+              <Field layout="row" label={t("Place")}>
+                <View class="flex-row items-center gap-3">
+                  <Text class="shrink text-body text-muted-foreground">{t("Put there by hand")}</Text>
+                  <Button size="sm" onPress={() => studio.lookPart.set("screens")}>{t("Arrange the screens")}</Button>
+                </View>
+              </Field>
+            }
+          >
           {row(
             "dialogue_position",
             <View class="flex-row">
@@ -322,6 +322,7 @@ export function Theme(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Elem
             />,
             t("At most, in a window that is 1280 wide."),
           )}
+          </If>
           {row(
             "dialogue_lines",
             <Slider
@@ -416,6 +417,7 @@ const BOXES: { name: BoxName; title: string }[] = [
   { name: "dialogue", title: w("Dialogue box") },
   { name: "nameplate", title: w("Nameplate") },
   { name: "choice", title: w("Choices") },
+  { name: "button", title: w("Buttons of the title screen") },
 ];
 
 /** How wide an edge is shown at most, until somebody says otherwise. */

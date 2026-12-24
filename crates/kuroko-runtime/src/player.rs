@@ -222,17 +222,28 @@ impl Player {
         without_cues(self.vm.view().clone())
     }
 
-    /// The folder of the game, if it is in one.
-    #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn root(&self) -> Option<&std::path::Path> {
-        self.game.root.as_deref()
+    /// The address of a file of the game.
+    pub(crate) fn address(&self, path: &str) -> String {
+        self.game.address(path)
     }
 
-    /// Plays the game's sound on this device, if its folder is known.
+    /// The files of the game, if this device has them.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn files(&self) -> Option<Arc<kuroko_files::GameFiles>> {
+        self.game.files.clone()
+    }
+
+    /// See [`Game::keep_packs`].
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn keep_packs(&self) -> impl FnOnce() -> std::io::Result<()> + Send + use<> {
+        self.game.keep_packs()
+    }
+
+    /// Plays the game's sound on this device, if it has the files.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn play_sound(&mut self) {
-        if let Some(root) = &self.game.root {
-            self.sound = Sound::native(root, self.audio_config());
+        if let Some(files) = self.files() {
+            self.sound = Sound::native(files, self.audio_config());
         }
     }
 

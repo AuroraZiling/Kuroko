@@ -49,8 +49,10 @@ export interface Question {
 export interface PlayerOptions {
   session: Session;
   sound: Sound;
-  /** The URL of a project-relative file. */
+  /** The URL of a project-relative file, for a view. */
   url: (path: string) => string;
+  /** Its address for the stage on the graphics card, if that is another one. */
+  file?: (path: string) => string;
   custom?: CustomUi;
   /** Loads an image ahead of showing it. */
   loadImage?: (url: string) => Promise<void>;
@@ -99,10 +101,12 @@ const message = (error: unknown) => (error instanceof Error ? error.message : St
  */
 export class Player {
   readonly url: (path: string) => string;
+  readonly file: (path: string) => string;
   readonly custom: CustomUi;
   readonly #session: Session;
   readonly #sound: Sound;
-  #loadImage: (url: string) => Promise<void>;
+  /** Loads a picture for the stage on the graphics card, while that draws. */
+  #ahead: ((file: string) => Promise<void>) | null = null;
   readonly #prefetch: (url: string) => Promise<void>;
   /** When the ending was reached, on the clock of `performance.now()`. */
   #endedAt = 0;
@@ -157,11 +161,11 @@ export class Player {
 
   constructor(options: PlayerOptions) {
     this.url = options.url;
+    this.file = options.file ?? options.url;
     this.custom = options.custom ?? NO_CUSTOM_UI;
     this.#session = options.session;
     this.#sound = options.sound;
     this.#prefetch = options.loadImage ?? ((url) => Image.prefetch(url));
-    this.#loadImage = this.#prefetch;
     this.#onBeat = options.onBeat ?? (() => {});
     this.#languages = options.languages ?? [];
     this.#onLanguage = options.onLanguage ?? (() => {});
@@ -1000,8 +1004,8 @@ export class Player {
   }
 
   /** Has the pictures of the stage loaded by who draws it; `null` when that are views again. */
-  loadWith(load: ((url: string) => Promise<void>) | null): void {
-    this.#loadImage = load ?? this.#prefetch;
+  loadWith(load: ((file: string) => Promise<void>) | null): void {
+    this.#ahead = load;
   }
 
   // Waiting
@@ -1031,7 +1035,7 @@ export class Player {
 
   async #picture(path: string): Promise<void> {
     try {
-      await this.#loadImage(this.url(path));
+      await (this.#ahead === null ? this.#prefetch(this.url(path)) : this.#ahead(this.file(path)));
     } catch (error) {
       console.warn(`${path} did not load:`, message(error));
     }

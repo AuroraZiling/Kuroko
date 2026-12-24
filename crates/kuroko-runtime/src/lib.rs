@@ -14,6 +14,8 @@
 mod game;
 mod language;
 mod link;
+#[cfg(not(target_arch = "wasm32"))]
+mod packs;
 mod player;
 mod remote;
 mod save;
@@ -24,7 +26,8 @@ use nsh_core::prelude::*;
 
 pub use crate::{
     game::{
-        BUNDLE_FILE, CastInfo, GAME_VARIABLE, Game, GameError, GameInfo, LanguageInfo, StageInfo,
+        BUNDLE_FILE, CastInfo, GAME_VARIABLE, Game, GameError, GameInfo, LanguageInfo, PackProblem,
+        PackProblemKind, PackState, StageInfo,
     },
     link::{KurokoLink, STUDIO_VARIABLE},
     player::{

@@ -9,6 +9,7 @@ import { DEVICE_LANGUAGES, speak } from "./language";
 import { Player } from "./player";
 import { studio } from "./remote";
 import { collector, type CustomUi, type CustomUiApi, NO_CUSTOM_UI } from "./runtime/custom";
+import { nativeAddresses, webAddresses } from "./runtime/addresses";
 import type { Session } from "./runtime/protocol";
 import { nativeSound, webSound } from "./runtime/sound";
 import { gameTheme } from "./theme";
@@ -25,8 +26,7 @@ type Register = (api: CustomUiApi) => void;
 export async function openGame(): Promise<Player> {
   const web = platform.os === "web";
   const session = web ? await fetchGame() : ((await KurokoSession.open()) as unknown as Session);
-  const root = web ? `${GAME}/` : session.game.root_url!;
-  const url = (path: string) => root + path.split("/").map(encodeURIComponent).join("/");
+  const { url, file } = web ? webAddresses(session, GAME) : nativeAddresses(session);
   const custom = session.game.custom_ui ? await loadUi(web) : NO_CUSTOM_UI;
   const { fonts, theme } = session.game;
   const register = async (file: string) => (web ? (await registerFont(url(file))).family : session.registerFont(file));
@@ -39,6 +39,7 @@ export async function openGame(): Promise<Player> {
   const player = new Player({
     session,
     url,
+    file,
     custom,
     sound: web ? webSound(session, url) : nativeSound(session),
     onBeat: remote.report,

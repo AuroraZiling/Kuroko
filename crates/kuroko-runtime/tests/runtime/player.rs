@@ -17,7 +17,22 @@ fn a_game_tells_about_itself() {
     assert_eq!(info.title_image.as_deref(), Some("assets/bg/title.jpg"));
     assert_eq!(info.cast.len(), 1);
     assert!(info.voiced && info.gallery && info.custom_ui && !info.custom_hud);
-    assert_eq!(info.root_url, None);
+    assert!(info.packs.is_empty() && !info.updates);
+}
+
+#[test]
+fn a_host_gets_the_addresses_of_files() {
+    let mut bundle = crate::bundle();
+    bundle.stored.insert(
+        "assets/bg/shop.png".to_owned(),
+        "assets/bg/shop.webp".to_owned(),
+    );
+    let game = Game::from_bundle(&serde_json::to_string(&bundle).unwrap()).unwrap();
+    assert_eq!(game.address("assets/bg/shop.png"), "assets/bg/shop.webp");
+    assert_eq!(
+        game.address("assets/bg/100% 凛.png"),
+        "assets/bg/100%25%20%E5%87%9B.png"
+    );
 }
 
 #[test]

@@ -2,6 +2,8 @@
 
 mod comfort;
 mod languages;
+#[cfg(not(target_arch = "wasm32"))]
+mod packs;
 mod player;
 mod remote;
 

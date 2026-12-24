@@ -18,11 +18,20 @@ pub(crate) enum Sound {
 }
 
 impl Sound {
-    /// Plays the files in `root` on this device; silence without a device.
+    /// Plays the game's `files` on this device; silence without a device.
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn native(root: &std::path::Path, config: AudioBusConfig) -> Self {
-        let output = kuroko_audio::NativeOutput::new(kuroko_audio::folder(root));
-        let audio = match output {
+    pub(crate) fn native(
+        files: std::sync::Arc<kuroko_files::GameFiles>,
+        config: AudioBusConfig,
+    ) -> Self {
+        use kuroko_audio::SoundFile;
+        use kuroko_files::Place;
+
+        let source = move |path: &str| match files.place(path) {
+            Place::Loose(file) => Ok(SoundFile::Path(file)),
+            Place::Packed(..) => Ok(SoundFile::Bytes(files.read(path)?.into())),
+        };
+        let audio = match kuroko_audio::NativeOutput::new(Box::new(source)) {
             Ok(output) => kuroko_audio::Audio::new(output, config),
             Err(error) => {
                 log::warn!("the game plays without sound: {error}");

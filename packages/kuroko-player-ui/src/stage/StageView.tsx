@@ -63,7 +63,7 @@ function Drawn(props: StageViewProps) {
     clearTimeout(late);
     if (state?.snapshot.video?.path != null) standIn.set(true);
     else if (!untracked(standIn)) late = setTimeout(() => standIn.set(true), LATE_MS);
-    stage.set({ turn: untracked(stage).turn + 1, state: state && located(state, player.url) });
+    stage.set({ turn: untracked(stage).turn + 1, state: state && located(state, player.file) });
   };
   const drawn = ({ turn }: { turn: number }) => {
     const now = untracked(stage);
@@ -118,12 +118,12 @@ class Pictures {
   }
 
   /** Done once the picture is there, or never will be. */
-  readonly load = (url: string): Promise<void> => {
-    const waiting = this.#waiting.get(url);
+  readonly load = (file: string): Promise<void> => {
+    const waiting = this.#waiting.get(file);
     if (waiting !== undefined) return waiting.there;
     let tell!: () => void;
     const there = new Promise<void>((resolve) => (tell = resolve));
-    this.#waiting.set(url, { there, tell });
+    this.#waiting.set(file, { there, tell });
     // Pictures are asked for one by one, and sent together.
     if (!this.#asked) {
       this.#asked = true;
@@ -144,10 +144,10 @@ class Pictures {
 }
 
 /** The state with the addresses of its files. */
-function located({ snapshot, cues, instant }: StageState, url: (path: string) => string): StageState {
+function located({ snapshot, cues, instant }: StageState, address: (path: string) => string): StageState {
   const file = <T extends { path: string | null }>(image: T | null): T | null =>
-    image && image.path !== null ? { ...image, path: url(image.path) } : image;
-  const person = (character: CharacterSnapshot) => ({ ...character, layers: character.layers.map(url) });
+    image && image.path !== null ? { ...image, path: address(image.path) } : image;
+  const person = (character: CharacterSnapshot) => ({ ...character, layers: character.layers.map(address) });
   return {
     snapshot: {
       ...snapshot,
@@ -158,7 +158,7 @@ function located({ snapshot, cues, instant }: StageState, url: (path: string) =>
     },
     cues: cues.map((cue) => {
       if (cue.cue === "exit") return { ...cue, character: person(cue.character) };
-      return cue.cue === "backdrop" && cue.mask !== undefined ? { ...cue, mask: url(cue.mask) } : cue;
+      return cue.cue === "backdrop" && cue.mask !== undefined ? { ...cue, mask: address(cue.mask) } : cue;
     }),
     instant,
   };

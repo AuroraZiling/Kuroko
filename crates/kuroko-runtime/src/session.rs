@@ -69,6 +69,26 @@ impl KurokoSession {
         json(&self.player.view())
     }
 
+    /// The address of the file `path` of the game: where this device has the
+    /// game a `file:` URL, with a `#` and a name after it when the file is in
+    /// an archive, which `packed` reads; else a part of an address, from the
+    /// game's folder on.
+    pub fn address(&self, path: String) -> String {
+        self.player.address(&path)
+    }
+
+    /// The content of a file of the game, for one that views cannot be given
+    /// the address of. Throws on the web.
+    pub fn packed(&self, path: String) -> Result<Vec<u8>, String> {
+        packed(&self.player, &path)
+    }
+
+    /// Copies the packs beside the program to where an update of the program
+    /// leaves them. There are none on the web.
+    pub async fn keep_packs(this: Instance<Self>) -> Result<(), String> {
+        this.with(|session| keep_packs(&session.player)).await
+    }
+
     // Commands
 
     /// Ends the story and plays the title screen's music; what the host has
@@ -490,7 +510,9 @@ fn open(_: Option<String>) -> Result<KurokoSession, String> {
 #[cfg(not(target_arch = "wasm32"))]
 fn open(folder: Option<String>) -> Result<KurokoSession, String> {
     let folder = folder.map_or_else(Game::folder, Into::into);
-    let mut player = Player::new(Game::from_folder(&folder).map_err(message)?);
+    let data = nsh_core::data_dir();
+    let game = Game::open(&folder, data.as_deref()).map_err(message)?;
+    let mut player = Player::new(game);
     player.play_sound();
     Ok(KurokoSession::of(player))
 }
@@ -500,13 +522,37 @@ fn read(_: &Player, _: &str) -> impl Future<Output = Result<Vec<u8>, String>> + 
     std::future::ready(Err("a browser cannot read files of a folder".to_owned()))
 }
 
+#[cfg(target_arch = "wasm32")]
+fn packed(_: &Player, _: &str) -> Result<Vec<u8>, String> {
+    Err("a browser cannot read files of a folder".to_owned())
+}
+
+#[cfg(target_arch = "wasm32")]
+fn keep_packs(_: &Player) -> impl Future<Output = Result<(), String>> + use<> {
+    std::future::ready(Ok(()))
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn keep_packs(player: &Player) -> impl Future<Output = Result<(), String>> + use<> {
+    let kept = blocking(player.keep_packs());
+    async move { kept.await.map_err(message)?.map_err(message) }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn packed(player: &Player, file: &str) -> Result<Vec<u8>, String> {
+    let files = player.files().ok_or("the game is not in a folder")?;
+    files
+        .read(file)
+        .map_err(|error| format!("`{file}`: {error}"))
+}
+
 /// The bytes of a file of the game.
 #[cfg(not(target_arch = "wasm32"))]
 fn read(player: &Player, file: &str) -> impl Future<Output = Result<Vec<u8>, String>> + use<> {
-    let path = player.root().map(|root| root.join(file));
+    let (files, file) = (player.files(), file.to_owned());
     async move {
-        let path = path.ok_or("the game is not in a folder")?;
-        let data = blocking(move || std::fs::read(path));
+        let files = files.ok_or("the game is not in a folder")?;
+        let data = blocking(move || files.read(&file));
         data.await.map_err(message)?.map_err(message)
     }
 }

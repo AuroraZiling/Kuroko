@@ -23,6 +23,7 @@ const url = (path: string) => root + path;
 /** What a stage asks of a player. */
 const player = {
   url,
+  file: url,
   stage: () => states[at()]!,
   game: () => ({ stage: states[at()]!.snapshot, effects }),
   loadWith() {},

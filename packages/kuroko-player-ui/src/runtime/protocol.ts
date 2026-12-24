@@ -35,8 +35,19 @@ export interface GameInfo {
   cast: { id: string; name: string; color: string }[];
   voiced: boolean;
   gallery: boolean;
-  /** The URL of the folder with the assets; `null` on the web, where they lie next to the page. */
-  root_url: string | null;
+  /** What lies beside the game to change it or add to it, used or not. */
+  packs: PackState[];
+  /** The game says where newer versions of it are. */
+  updates: boolean;
+}
+
+/** A patch or extra content. */
+export interface PackState {
+  id: string;
+  title: string;
+  version: string | null;
+  /** Why it is not used: for the player, and for its author. */
+  problem: { kind: "stranger" | "other_game" | "other_version" | "newer" | "broken"; message: string } | null;
 }
 
 export type FitMode = "letterbox" | "cover_safe";
@@ -375,6 +386,15 @@ export interface Session {
   readonly game: GameInfo;
   /** The current beat in the player's languages, as after a change of them. */
   readonly view: View;
+  /**
+   * The address of a file: a `file:` URL, with `#` and a name in an archive; on the web a part of an address, from
+   * the game's folder on.
+   */
+  address(path: string): string;
+  /** The content of a file. Not on the web. */
+  packed(path: string): Uint8Array<ArrayBuffer>;
+  /** Copies the packs beside the program to where an update of the program leaves them. */
+  keepPacks(): Promise<void>;
   /** Tells the story in the first of these languages the game has, for a player who has not chosen one. */
   greet(languages: string[]): void;
   title(): AudioCommand[];

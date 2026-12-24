@@ -146,7 +146,10 @@ function OwnMenu(props: { player: Player; page: () => PageName; content: () => J
       musicCount: music_count,
       groups,
       images: images.map(({ path, description, unlocked }) => ({
-        picture: unlocked && path !== null ? player.url(path) : null,
+        // Only for one that is shown: there may be hundreds.
+        get picture() {
+          return unlocked && path !== null ? player.url(path) : null;
+        },
         description: unlocked ? description : null,
         unlocked,
       })),

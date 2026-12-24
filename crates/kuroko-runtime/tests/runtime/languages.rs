@@ -40,7 +40,7 @@ fn player() -> Player {
     Player::new(Game::from_bundle(&bundle).unwrap())
 }
 
-fn plain(runs: &[TextRun]) -> String {
+pub(crate) fn plain(runs: &[TextRun]) -> String {
     runs.iter().map(|run| run.text.as_str()).collect()
 }
 

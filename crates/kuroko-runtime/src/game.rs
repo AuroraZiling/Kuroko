@@ -5,6 +5,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
+#[cfg(not(target_arch = "wasm32"))]
+use kuroko_files::{GameFiles, Layer};
 use kuroko_project::{
     AssetKind, BUNDLE_FORMAT, LoadError, Project, ProjectBundle, ProjectSource, TITLE_KEY,
     language_name,
@@ -48,9 +50,54 @@ pub enum GameError {
 pub struct Game {
     /// The story.
     pub story: Arc<Story>,
-    /// The folder its assets lie in; the host knows it when there is none.
+    /// Its files; the host knows them when there are none.
     #[cfg(not(target_arch = "wasm32"))]
-    pub root: Option<PathBuf>,
+    pub files: Option<Arc<GameFiles>>,
+    /// The assets whose files have another name than in the project.
+    stored: BTreeMap<String, String>,
+    /// The packs that were found.
+    packs: Vec<PackState>,
+    /// The folders they were looked for in.
+    #[cfg(not(target_arch = "wasm32"))]
+    pack_places: Vec<PathBuf>,
+}
+
+/// A pack beside the game, for the player to see.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PackState {
+    /// Its id, or its folder's name when it cannot be read.
+    pub id: String,
+    /// What it is called.
+    pub title: String,
+    /// Its version, when it can be read.
+    pub version: Option<String>,
+    /// Why it is not used.
+    pub problem: Option<PackProblem>,
+}
+
+/// Why a pack is not used.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PackProblem {
+    /// What a player has to know.
+    pub kind: PackProblemKind,
+    /// What its author has to.
+    pub message: String,
+}
+
+/// What a player has to know about a pack that is not used.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PackProblemKind {
+    /// Nobody can tell that the game's author made it.
+    Stranger,
+    /// It is for another game.
+    OtherGame,
+    /// It is for another version of the game.
+    OtherVersion,
+    /// It is made for a newer player.
+    Newer,
+    /// A file is gone or damaged, or the game does not open with it.
+    Broken,
 }
 
 /// What the player shows of a game before and around the story.
@@ -90,9 +137,10 @@ pub struct GameInfo {
     pub voiced: bool,
     /// Whether there is anything for the gallery: CGs, endings or music.
     pub gallery: bool,
-    /// The `file:` URL of the folder with the assets, ending in a slash.
-    /// `None` on the web, where they lie next to the page.
-    pub root_url: Option<String>,
+    /// The packs beside the game, used or not.
+    pub packs: Vec<PackState>,
+    /// Whether players can look for newer versions of it.
+    pub updates: bool,
 }
 
 /// A language, as the settings list it.
@@ -133,7 +181,10 @@ impl Game {
         if bundle.format != BUNDLE_FORMAT {
             return Err(GameError::Format(bundle.format));
         }
-        Self::from_source(&bundle)
+        Ok(Self {
+            stored: bundle.stored.clone(),
+            ..Self::from_source(&bundle)?
+        })
     }
 
     /// Reads a game from its project files. Problems in the project are
@@ -146,7 +197,11 @@ impl Game {
         Ok(Self {
             story: Arc::new(Story::new(loaded.project)),
             #[cfg(not(target_arch = "wasm32"))]
-            root: None,
+            files: None,
+            stored: BTreeMap::new(),
+            packs: Vec::new(),
+            #[cfg(not(target_arch = "wasm32"))]
+            pack_places: Vec::new(),
         })
     }
 
@@ -154,34 +209,91 @@ impl Game {
     /// has it.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn from_folder(folder: &Path) -> Result<Self, GameError> {
+        Self::with_packs(folder, &[])
+    }
+
+    /// Reads the game in `folder` with the packs beside it and in the folder
+    /// `data`, where the player's saves are.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn open(folder: &Path, data: Option<&Path>) -> Result<Self, GameError> {
+        Self::with_packs(folder, &crate::packs::places(folder, data))
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn with_packs(folder: &Path, places: &[PathBuf]) -> Result<Self, GameError> {
         let unreadable = |message: String| GameError::Folder {
             folder: folder.display().to_string(),
             message,
         };
-        let bundle = folder.join(BUNDLE_FILE);
-        let game = if bundle.is_file() {
-            let text = std::fs::read_to_string(bundle);
-            Self::from_bundle(&text.map_err(|error| unreadable(error.to_string()))?)?
-        } else if folder.join(kuroko_project::MANIFEST_FILE).is_file() {
-            let source = kuroko_project::DirSource::new(folder);
-            Self::from_source(&source.map_err(|error| unreadable(error.to_string()))?)?
-        } else {
-            return Err(GameError::Missing(folder.display().to_string()));
-        };
         let root = std::path::absolute(folder).map_err(|error| unreadable(error.to_string()))?;
-        Ok(Self {
-            root: Some(root),
-            ..game
-        })
+        let file = folder.join(BUNDLE_FILE);
+        if file.is_file() {
+            let text = std::fs::read_to_string(file);
+            let text = text.map_err(|error| unreadable(error.to_string()))?;
+            let mut bundle: ProjectBundle = serde_json::from_str(&text)?;
+            if bundle.format != BUNDLE_FORMAT {
+                return Err(GameError::Format(bundle.format));
+            }
+            let ground = Layer::exported(root, bundle.stored.clone());
+            let ground = ground.map_err(|error| unreadable(error.to_string()))?;
+            let plain = (bundle.clone(), GameFiles::new(ground.clone()));
+            let mut files = GameFiles::new(ground);
+            let mut packs = crate::packs::lay(&mut bundle, &mut files, places);
+            let mut game = Self::from_source(&bundle);
+            if let (Err(error), true) = (&game, packs.iter().any(|pack| pack.problem.is_none())) {
+                // Without them it can be played.
+                let problem = PackProblem {
+                    kind: PackProblemKind::Broken,
+                    message: format!("the game does not open with it: {error}"),
+                };
+                log::warn!("no pack is used: {}", problem.message);
+                for pack in packs.iter_mut().filter(|pack| pack.problem.is_none()) {
+                    pack.problem = Some(problem.clone());
+                }
+                (bundle, files) = plain;
+                game = Self::from_source(&bundle);
+            }
+            return Ok(Self {
+                files: Some(Arc::new(files)),
+                packs,
+                pack_places: places.to_vec(),
+                ..game?
+            });
+        }
+        if !folder.join(kuroko_project::MANIFEST_FILE).is_file() {
+            return Err(GameError::Missing(folder.display().to_string()));
+        }
+        let source = kuroko_project::DirSource::new(folder);
+        let source = source.map_err(|error| unreadable(error.to_string()))?;
+        Ok(Self::from_source(&source)?.in_folder(&root))
+    }
+
+    /// Copies the packs beside the program into the folder with the player's
+    /// data. An update replaces the program with everything beside it.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn keep_packs(&self) -> impl FnOnce() -> std::io::Result<()> + Send + use<> {
+        let places = self.pack_places.clone();
+        move || crate::packs::keep(&places)
     }
 
     /// The game with its files in `folder`, for one that was read elsewhere.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn in_folder(self, folder: &Path) -> Self {
         Self {
-            root: Some(folder.to_owned()),
+            files: Some(Arc::new(GameFiles::new(Layer::folder(folder)))),
             ..self
         }
+    }
+
+    /// The address of the file `path`: where the player's own device has the
+    /// game, its `file:` URL, with a `#` and a name after it when it is in an
+    /// archive; else a part of an address, from the game's folder on.
+    pub fn address(&self, path: &str) -> String {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(files) = &self.files {
+            return files.address(path);
+        }
+        relative(self.stored.get(path).map_or(path, String::as_str))
     }
 
     /// Where the game of this player is: the folder named by
@@ -253,7 +365,8 @@ impl Game {
             gallery: !self.story.gallery().is_empty()
                 || !self.story.endings().is_empty()
                 || self.music().next().is_some(),
-            root_url: self.root_url(),
+            packs: self.packs.clone(),
+            updates: manifest.updates.has_source(),
         }
     }
 
@@ -284,16 +397,21 @@ impl Game {
         let project = self.story.project();
         project.asset(kind, TITLE_KEY).map(str::to_owned)
     }
+}
 
-    #[cfg(target_arch = "wasm32")]
-    fn root_url(&self) -> Option<String> {
-        None
-    }
+/// `path` as a part of an address.
+fn relative(path: &str) -> String {
+    use std::fmt::Write as _;
 
-    #[cfg(not(target_arch = "wasm32"))]
-    fn root_url(&self) -> Option<String> {
-        self.root.as_deref().map(file_url)
-    }
+    path.bytes().fold(String::new(), |mut address, byte| {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'/' | b'-' | b'.' | b'_' | b'~' => {
+                address.push(char::from(byte));
+            }
+            _ => _ = write!(address, "%{byte:02X}"),
+        }
+        address
+    })
 }
 
 /// The font files of a game, those its theme names first: the rest are for its
@@ -315,43 +433,4 @@ fn fonts(project: &Project) -> Vec<String> {
     let mut seen = BTreeSet::new();
     fonts.retain(|file| seen.insert(file.clone()));
     fonts
-}
-
-/// The `file:` URL of a directory.
-#[cfg(not(target_arch = "wasm32"))]
-fn file_url(directory: &Path) -> String {
-    use std::fmt::Write;
-
-    let path = directory.to_string_lossy().replace('\\', "/");
-    let mut url = String::from("file://");
-    if !path.starts_with('/') {
-        url.push('/');
-    }
-    for byte in path.bytes() {
-        match byte {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'/' | b':' | b'-' | b'.' | b'_' | b'~' => {
-                url.push(char::from(byte));
-            }
-            _ => _ = write!(url, "%{byte:02X}"),
-        }
-    }
-    if !url.ends_with('/') {
-        url.push('/');
-    }
-    url
-}
-
-#[cfg(all(test, not(target_arch = "wasm32")))]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn folders_become_urls() {
-        let url = |path: &str| file_url(Path::new(path));
-        assert_eq!(url("/home/ai/my game"), "file:///home/ai/my%20game/");
-        assert_eq!(
-            url("D:\\Games\\黒子"),
-            "file:///D:/Games/%E9%BB%92%E5%AD%90/"
-        );
-    }
 }

@@ -7,13 +7,13 @@ use serde_json::Value;
 
 use crate::{Run, command, run, starter};
 
-fn put(path: &Path, content: &str) {
+pub(crate) fn put(path: &Path, content: &str) {
     fs::create_dir_all(path.parent().expect("a folder")).expect("the folder");
     fs::write(path, content).expect("the file");
 }
 
 /// Folders laid out as `nsh package` leaves them.
-fn players(folder: &Path) {
+pub(crate) fn players(folder: &Path) {
     put(
         &folder.join("web/index.html"),
         r#"<title>Kuroko Player</title><script type="application/json" id="nsh-app">{"assets":{},"fonts":[]}</script>"#,
@@ -39,7 +39,7 @@ fn players(folder: &Path) {
     );
 }
 
-fn export(dir: &Path, target: &str, out: &str) -> Run {
+pub(crate) fn export(dir: &Path, target: &str, out: &str) -> Run {
     // The starter's own screen needs `nsh`; its storyboard does without.
     fs::remove_file(dir.join("game/ui/NameInput.tsx")).ok();
     let players_folder = dir.join("players");
@@ -49,7 +49,7 @@ fn export(dir: &Path, target: &str, out: &str) -> Run {
         .args(["export", "game", "--target", target, "--out", out, "--json"]))
 }
 
-fn json(path: &Path) -> Value {
+pub(crate) fn json(path: &Path) -> Value {
     let text =
         fs::read_to_string(path).unwrap_or_else(|error| panic!("{}: {error}", path.display()));
     serde_json::from_str(&text).expect("it is JSON")
@@ -159,6 +159,130 @@ fn an_export_has_the_games_icon() {
     let done = export(dir.path(), "web", "web");
     assert_eq!(done.code, 0, "{}{}", done.stdout, done.stderr);
     assert!(!dir.path().join("web/icons").exists());
+}
+
+/// Asks for `settings` in the game's `export`.
+pub(crate) fn asks(dir: &Path, settings: Value) {
+    let manifest = dir.join("game/kuroko.json");
+    let mut game = json(&manifest);
+    game["export"] = settings;
+    put(&manifest, &game.to_string());
+}
+
+#[test]
+fn an_export_leaves_out_what_nothing_uses() {
+    let dir = starter();
+    let assets = dir.path().join("game/assets");
+    for file in [
+        "bg/draft.png",
+        "audio/se/old.ogg",
+        "extra/a.png",
+        "extra/b.txt",
+    ] {
+        put(&assets.join(file), "a draft");
+    }
+    let done = export(dir.path(), "web", "dist");
+    assert_eq!(done.code, 0, "{}{}", done.stdout, done.stderr);
+    let report = done.json();
+    let left_out = &report["left_out"];
+    let expected = [
+        "assets/audio/se/old.ogg",
+        "assets/bg/draft.png",
+        "assets/extra/a.png",
+        "assets/extra/b.txt",
+    ];
+    assert_eq!(*left_out, serde_json::json!(expected));
+    let game = dir.path().join("dist/game");
+    let bundle = json(&game.join("game.json"));
+    let listed = bundle["assets"].as_array().expect("a list").clone();
+    for file in expected {
+        assert!(!game.join(file).exists(), "{file}");
+        assert!(!listed.contains(&file.into()), "{file}");
+    }
+    // Every file it names is there, and every one it weighed.
+    let mut files = 0;
+    for file in &listed {
+        let file = file.as_str().expect("a path");
+        if file.starts_with("assets/") {
+            assert!(game.join(file).is_file(), "{file}");
+            files += 1;
+        }
+    }
+    let kinds = report["assets"].as_array().expect("a list");
+    let weighed: u64 = kinds.iter().filter_map(|kind| kind["files"].as_u64()).sum();
+    assert_eq!(weighed, files);
+    assert!(
+        kinds
+            .iter()
+            .any(|kind| kind["kind"] == "voice" || kind["kind"] == "bg")
+    );
+
+    asks(
+        dir.path(),
+        serde_json::json!({ "keep": ["assets/extra/*"] }),
+    );
+    let done = export(dir.path(), "web", "dist");
+    assert_eq!(done.json()["left_out"], serde_json::json!(expected[..2]));
+    assert!(game.join("assets/extra/b.txt").is_file());
+    let kinds = &done.json()["assets"];
+    let last = kinds
+        .as_array()
+        .and_then(|kinds| kinds.last())
+        .expect("one");
+    assert_eq!(
+        (&last["kind"], &last["files"]),
+        (&"other".into(), &2.into())
+    );
+}
+
+/// Every picture of an export is what it is in the project.
+#[test]
+fn smaller_exports_show_the_same() {
+    let dir = starter();
+    asks(
+        dir.path(),
+        serde_json::json!({ "webp": true, "pack": true }),
+    );
+    let done = export(dir.path(), "windows", "dist");
+    assert_eq!(done.code, 0, "{}{}", done.stdout, done.stderr);
+    let report = done.json();
+    let sum = |what: &str| -> u64 {
+        let kinds = report["assets"].as_array().expect("a list");
+        kinds.iter().filter_map(|kind| kind[what].as_u64()).sum()
+    };
+    assert!(sum("bytes") < sum("before"), "{report}");
+
+    let out = dir.path().join("dist/game");
+    assert!(out.join("assets.pack").is_file() && !out.join("assets").exists());
+    let game = kuroko_runtime::Game::from_folder(&out).expect("a game");
+    let files = game.files.clone().expect("its files");
+    let bundle = json(&out.join("game.json"));
+    let mut pictures = 0;
+    for file in bundle["assets"].as_array().expect("a list") {
+        let file = file.as_str().expect("a path");
+        if !file.starts_with("assets/") {
+            continue;
+        }
+        let shipped = files.read(file).expect("it is there");
+        let original = fs::read(dir.path().join("game").join(file)).expect("it is there");
+        if file.ends_with(".png") {
+            let read = |bytes: &[u8]| image::load_from_memory(bytes).expect("a picture");
+            assert_eq!(
+                read(&shipped).to_rgba8(),
+                read(&original).to_rgba8(),
+                "{file}"
+            );
+            pictures += 1;
+        } else {
+            assert!(shipped == original, "{file}");
+        }
+    }
+    assert!(pictures > 0);
+    // For a browser they stay files of their own.
+    let done = export(dir.path(), "web", "web");
+    assert_eq!(done.code, 0, "{}{}", done.stdout, done.stderr);
+    let web = dir.path().join("web/game");
+    assert!(!web.join("assets.pack").exists() && web.join("assets").is_dir());
 }
 
 /// The game's own screens, signed for the game and trusted by it alone.

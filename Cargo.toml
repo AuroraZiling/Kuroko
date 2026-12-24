@@ -58,10 +58,11 @@ serde-saphyr = { version = "3.1", default-features = false, features = ["deseria
 # Audio: OGG, MP3, WAV and FLAC through Symphonia
 kira = { version = "0.12", default-features = false, features = ["cpal", "mp3", "ogg", "vorbis", "flac", "wav", "pcm"] }
 
-# The signatures of packs, updates and players
+# Exports: pictures as WebP, and the signatures of packs, updates and players
 ed25519-dalek = "3"
 semver = { version = "1", features = ["serde"] }
 sha2 = "0.11"
+webp = { version = "0.3", default-features = false }
 
 # Logging
 log = "0.4"
@@ -89,3 +90,16 @@ undocumented_unsafe_blocks = "warn"
 [profile.dev]
 # Line tables are enough for backtraces and keep the target directory small.
 debug = "line-tables-only"
+
+# Pictures are encoded in tests, too.
+[profile.dev.package.libwebp-sys]
+opt-level = 3
+
+[profile.dev.package.image]
+opt-level = 2
+
+[profile.dev.package.png]
+opt-level = 2
+
+[profile.dev.package.image-webp]
+opt-level = 2

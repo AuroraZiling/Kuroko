@@ -6,6 +6,7 @@
 //! These use the file system and other programs, unlike the core crates, and
 //! leave it to their caller to show what they return.
 
+pub mod assets;
 pub mod cache;
 pub mod change;
 mod effects;
@@ -19,6 +20,7 @@ pub mod import;
 pub mod init;
 pub mod json_edit;
 pub mod live;
+mod pictures;
 pub mod player;
 pub mod playtest;
 pub mod report;

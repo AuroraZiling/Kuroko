@@ -6,10 +6,12 @@ use std::fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::Context as _;
+use kuroko_files::BUNDLE;
 use kuroko_project::{Manifest, ProjectBundle};
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
+use crate::assets::{Assets, KindSize};
 use crate::files;
 use crate::icon::{self, Icon};
 use crate::player::{self, Target};
@@ -17,13 +19,27 @@ use crate::ui::UiProject;
 use crate::{Finding, Game, Progress};
 
 /// Marks a folder that an export may replace.
-const MARKER: &str = "kuroko-export.json";
+pub(crate) const MARKER: &str = "kuroko-export.json";
 /// Where an export is put together, inside its folder: then it takes its place by
 /// renaming alone, and no other folder has to be writable.
 const WORK: &str = ".kuroko-export";
 /// The folder of the game's data, next to the page or the program.
 const GAME: &str = "game";
-const BUNDLE: &str = "game.json";
+
+/// What [`MARKER`] says: enough to tell later what players have.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub(crate) struct Marker {
+    game: String,
+    version: String,
+    target: Target,
+    /// The version of Kuroko, whose player it is.
+    pub(crate) kuroko: String,
+    /// Where the game's data is.
+    data: String,
+    /// The digest of the game's own screens, which are a part of the program.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) ui: Option<String>,
+}
 
 /// What an export made.
 #[derive(Debug, Clone, Serialize)]
@@ -40,6 +56,10 @@ pub struct Report {
     pub files: usize,
     /// Their size.
     pub bytes: u64,
+    /// What the game's assets weigh, kind by kind.
+    pub assets: Vec<KindSize>,
+    /// The assets that stayed behind, because nothing uses them.
+    pub left_out: Vec<String>,
     /// The errors that kept it from being exported.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub diagnostics: Vec<Finding>,
@@ -52,56 +72,104 @@ pub fn run(
     target: Target,
     out: &Path,
 ) -> anyhow::Result<Report> {
-    let game = Game::open(dir)?;
-    let mut errors = game.errors();
-    let ui = UiProject::prepare(&game, dir)?;
-    if let Some(ui) = &ui {
-        let (found, _) = ui.check()?;
-        errors.extend(found.into_iter().filter(Finding::is_error));
+    let (ready, errors) = Ready::new(dir)?;
+    if !errors.is_empty() {
+        return Ok(Report {
+            ok: false,
+            target,
+            out: files::slashes(out),
+            entry: String::new(),
+            files: 0,
+            bytes: 0,
+            assets: Vec::new(),
+            left_out: Vec::new(),
+            diagnostics: errors,
+        });
     }
-    let mut report = Report {
-        ok: errors.is_empty(),
-        target,
-        out: files::slashes(out),
-        entry: String::new(),
-        files: 0,
-        bytes: 0,
-        diagnostics: errors,
-    };
-    if !report.ok {
-        return Ok(report);
-    }
-
-    let icon = icon::of(game.project(), dir);
-    let icon = icon.map(|path| Icon::read(&path)).transpose()?;
-    let draft = Draft::new(out)?;
-    let made = draft.made();
+    let draft = Draft::new(out, MARKER)?;
     let player = player::find(progress, target)?;
-    progress("Assembling the game");
-    let manifest = &game.project().manifest;
-    let marker = json!({ "game": manifest.id, "version": manifest.version, "target": target });
-    files::write(&made.join(MARKER), format!("{marker:#}\n"))?;
-    let app = App {
-        manifest,
-        player: &player,
-        out: &made,
-        icon,
-    };
-    let (entry, data) = app.assemble(target, ui.as_ref())?;
-    let bundle = ProjectBundle::new(&game.source)?;
-    files::write(&data.join(BUNDLE), serde_json::to_string(&bundle)?)?;
-    let assets = dir.join("assets");
-    if assets.is_dir() {
-        files::copy_all(&assets, &data.join("assets"))?;
-    }
-    draft.finish()?;
+    let assets = Assets::gather(progress, &ready.game, dir, &draft.pictures())?;
+    ready.export(progress, &player, &assets, target, draft)
+}
 
-    report.entry = files::slashes(&entry);
-    for file in files::list(out)? {
-        report.files += 1;
-        report.bytes += fs::metadata(out.join(file))?.len();
+/// A game without errors.
+pub(crate) struct Ready<'a> {
+    pub(crate) game: Game,
+    dir: &'a Path,
+    ui: Option<UiProject>,
+}
+
+impl<'a> Ready<'a> {
+    /// The game in `dir`, and what keeps it from being exported.
+    pub(crate) fn new(dir: &'a Path) -> anyhow::Result<(Self, Vec<Finding>)> {
+        let game = Game::open(dir)?;
+        let mut errors = game.errors();
+        let ui = UiProject::prepare(&game, dir)?;
+        if let Some(ui) = &ui {
+            let (found, _) = ui.check()?;
+            errors.extend(found.into_iter().filter(Finding::is_error));
+        }
+        Ok((Self { game, dir, ui }, errors))
     }
-    Ok(report)
+
+    /// Puts it together with its `assets` and a `player`, and where the
+    /// `draft` is for.
+    pub(crate) fn export(
+        &self,
+        progress: Progress<'_>,
+        player: &Path,
+        assets: &Assets,
+        target: Target,
+        draft: Draft<'_>,
+    ) -> anyhow::Result<Report> {
+        progress("Assembling the game");
+        let manifest = &self.game.project().manifest;
+        let icon = icon::of(self.game.project(), self.dir);
+        let icon = icon.map(|path| Icon::read(&path)).transpose()?;
+        let (out, made) = (draft.out, draft.made());
+        let app = App {
+            manifest,
+            player,
+            out: &made,
+            icon,
+        };
+        let (entry, data) = app.assemble(target, self.ui.as_ref())?;
+        let marker = Marker {
+            game: manifest.id.clone(),
+            version: manifest.version.clone(),
+            target,
+            kuroko: env!("CARGO_PKG_VERSION").to_owned(),
+            data: files::slashes(data.strip_prefix(&made)?),
+            ui: crate::ui::digest(self.dir)?,
+        };
+        let marker = serde_json::to_string_pretty(&marker)?;
+        files::write(&made.join(MARKER), format!("{marker}\n"))?;
+        let mut bundle = ProjectBundle::new(&self.game.source)?;
+        bundle.assets.retain(|file| !assets.left_out.contains(file));
+        bundle.stored.clone_from(&assets.stored);
+        files::write(&data.join(BUNDLE), serde_json::to_string(&bundle)?)?;
+        // A page fetches files one by one.
+        let packed = manifest.export.pack && target != Target::Web;
+        assets.write(&data, packed)?;
+        draft.finish()?;
+
+        let mut report = Report {
+            ok: true,
+            target,
+            out: files::slashes(out),
+            entry: files::slashes(&entry),
+            files: 0,
+            bytes: 0,
+            assets: assets.sizes(),
+            left_out: assets.left_out.clone(),
+            diagnostics: Vec::new(),
+        };
+        for file in files::list(out)? {
+            report.files += 1;
+            report.bytes += fs::metadata(out.join(file))?.len();
+        }
+        Ok(report)
+    }
 }
 
 /// Puts the program of a game into `out`, without the game itself; where the
@@ -124,24 +192,26 @@ pub(crate) fn program(
 
 /// An export in the making. The earlier one stays as it is until this one is
 /// done, and for good when it fails.
-struct Draft<'a> {
+pub(crate) struct Draft<'a> {
     out: &'a Path,
+    /// The file that says what the folder is.
+    marker: &'static str,
     /// Whether the folder is only there for this one.
     fresh: bool,
 }
 
 impl<'a> Draft<'a> {
     /// Begins one for the folder `out`, which must be empty or an earlier
-    /// export.
-    fn new(out: &'a Path) -> anyhow::Result<Self> {
+    /// export: one with the file `marker`.
+    pub(crate) fn new(out: &'a Path, marker: &'static str) -> anyhow::Result<Self> {
         let fresh = !out.exists();
-        if !fresh && !entries(out)?.is_empty() && !out.join(MARKER).is_file() {
+        if !fresh && !entries(out)?.is_empty() && !out.join(marker).is_file() {
             anyhow::bail!(
                 "`{}` is not empty, and not an earlier export",
                 out.display()
             );
         }
-        let draft = Self { out, fresh };
+        let draft = Self { out, marker, fresh };
         // One that was cut off leaves its files.
         draft.clean()?;
         let made = draft.made();
@@ -151,12 +221,17 @@ impl<'a> Draft<'a> {
     }
 
     /// Where to put it together.
-    fn made(&self) -> PathBuf {
+    pub(crate) fn made(&self) -> PathBuf {
         self.out.join(WORK).join("new")
     }
 
+    /// Where pictures wait to go along.
+    pub(crate) fn pictures(&self) -> PathBuf {
+        self.out.join(WORK).join("pictures")
+    }
+
     /// Puts it in the place of the earlier one.
-    fn finish(self) -> anyhow::Result<()> {
+    pub(crate) fn finish(self) -> anyhow::Result<()> {
         let (made, old) = (self.made(), self.out.join(WORK).join("old"));
         fs::create_dir_all(&old)
             .with_context(|| format!("cannot make the folder `{}`", old.display()))?;
@@ -164,8 +239,8 @@ impl<'a> Draft<'a> {
         let mut coming = entries(&made)?;
         // The folder is without the marker for no longer than it takes to
         // rename a file: an export that is cut off can be replaced.
-        leaving.sort_by_key(|name| name == MARKER);
-        coming.sort_by_key(|name| name != MARKER);
+        leaving.sort_by_key(|name| name == self.marker);
+        coming.sort_by_key(|name| name != self.marker);
         let leaving = leaving
             .iter()
             .map(|name| (self.out.join(name), old.join(name)));
@@ -411,37 +486,38 @@ impl App<'_> {
         // screens bring theirs; a game without any runs no extensions.
         let assets = nsh.join("assets");
         let updater = assets.join(UPDATER);
-        let Some(ui) = ui else {
-            return self.without_extensions(&updater);
-        };
+        let updates = &self.manifest.updates;
+        if ui.is_none() && !updates.has_source() {
+            return match updater.is_file() {
+                true => fs::remove_file(&updater)
+                    .with_context(|| format!("cannot remove `{}`", updater.display())),
+                false => Ok(()),
+            };
+        }
         let package = assets.join("extensions/ui.nshpkg");
-        let root = ui.package(&self.manifest.id, &package)?;
+        let root = ui.map(|ui| ui.package(&self.manifest.id, &package));
+        let root = root.transpose()?;
+        if !updater.is_file() {
+            files::write(&updater, "{}")?;
+        }
         edit_json(&updater, |config| {
             self.name(config);
-            config["extensions"]["roots"] = json!([root]);
-        })
-    }
-
-    /// Takes the extensions out of the update configuration, and the file
-    /// away where nothing else is configured.
-    fn without_extensions(&self, updater: &Path) -> anyhow::Result<()> {
-        if !updater.is_file() {
-            return Ok(());
-        }
-        let mut updates = false;
-        edit_json(updater, |config| {
-            self.name(config);
-            if let Some(keys) = config.as_object_mut() {
-                keys.remove("extensions");
-                updates = ["github", "url", "packages"]
-                    .iter()
-                    .any(|key| keys.contains_key(*key));
+            match root {
+                Some(root) => {
+                    config["extensions"]["api"] = json!("1.0");
+                    config["extensions"]["roots"] = json!([root]);
+                }
+                None => _ = config.as_object_mut().map(|keys| keys.remove("extensions")),
             }
-        })?;
-        if updates {
-            return Ok(());
-        }
-        fs::remove_file(updater).with_context(|| format!("cannot remove `{}`", updater.display()))
+            // Where its own newer versions are.
+            if updates.has_source() {
+                config["publicKey"] = json!(updates.public_key);
+                match &updates.github {
+                    Some(github) => config["github"] = json!(github),
+                    None => config["url"] = json!(updates.url),
+                }
+            }
+        })
     }
 
     /// Makes the app of `config` the game.
@@ -571,7 +647,7 @@ fn escape(text: &str) -> String {
 }
 
 /// `title` as a file name on every system.
-fn file_name(title: &str) -> String {
+pub(crate) fn file_name(title: &str) -> String {
     let name: String = title
         .chars()
         .map(|c| {

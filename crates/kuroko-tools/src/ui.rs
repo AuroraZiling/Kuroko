@@ -47,6 +47,24 @@ pub enum UiCheck {
     },
 }
 
+/// A digest of the code of the game's own screens in `dir`: `None` without
+/// any. What `extensions.json` says of them can change without them.
+pub(crate) fn digest(dir: &Path) -> anyhow::Result<Option<String>> {
+    let sources = dir.join("ui");
+    if !sources.is_dir() {
+        return Ok(None);
+    }
+    let mut text = String::new();
+    for file in files::list(&sources)? {
+        let name = files::slashes(&file);
+        if name != "extensions.json" {
+            let digest = kuroko_files::sha256(&fs::read(sources.join(&file))?);
+            text.push_str(&format!("{digest} {name}\n"));
+        }
+    }
+    Ok((!text.is_empty()).then(|| kuroko_files::sha256(text.as_bytes())))
+}
+
 /// The generated project.
 pub struct UiProject {
     folder: PathBuf,

@@ -24,6 +24,7 @@ serde.workspace = true
 serde_json.workspace = true
 
 [dev-dependencies]
+kuroko-runtime.workspace = true
 tempfile.workspace = true
 
 [lints]

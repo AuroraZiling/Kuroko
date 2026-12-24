@@ -2075,6 +2075,7 @@ dependencies = [
  "image",
  "interprocess",
  "kuroko-files",
+ "kuroko-model",
  "kuroko-project",
  "kuroko-script",
  "kuroko-vm",

@@ -606,7 +606,7 @@ fn beside(root: &Path, file: &Path) -> String {
 }
 
 /// Changes the card at `path` line by line, with the line ends it has.
-fn edit(
+pub(crate) fn edit(
     path: &Path,
     file: &str,
     change: impl FnOnce(String) -> Result<String, String>,
@@ -863,6 +863,17 @@ pub fn rename(
             };
             if let Some(new) = in_layers(layers).filter(|new| new != layers) {
                 text = set(text, &["expressions", key, "layers"], json!(new))?;
+            }
+        }
+        if let Some(model) = &card.model {
+            let (looks, all) = match what {
+                Naming::Expression => ("expressions", &model.expressions),
+                Naming::Outfit => ("outfits", &model.outfits),
+                Naming::Pose => ("poses", &model.poses),
+            };
+            if let Some(look) = all.get(from) {
+                text = set(text, &["model", looks, to], json!(look))?;
+                text = change::character(&text, &["model", looks, from], None)?;
             }
         }
         if let Some(psd) = &card.psd {

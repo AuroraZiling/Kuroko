@@ -5,7 +5,7 @@ use std::path::Path;
 use anyhow::Context as _;
 use kuroko_project::{CheckReport, DirSource, LoadedProject, MANIFEST_FILE, Project};
 
-use crate::{effects::check, finding::Finding};
+use crate::{check, finding::Finding, models::Models};
 
 /// A game and what is wrong with it.
 pub struct Game {
@@ -15,6 +15,8 @@ pub struct Game {
     pub loaded: LoadedProject,
     /// What is wrong between them.
     pub report: CheckReport,
+    /// What is in the models of its characters.
+    pub models: Models,
 }
 
 impl Game {
@@ -29,11 +31,13 @@ impl Game {
             );
         }
         let loaded = Project::load(&source)?;
-        let report = check(&loaded);
+        let mut models = Models::new(dir);
+        let report = check(&loaded, &mut models);
         Ok(Self {
             source,
             loaded,
             report,
+            models,
         })
     }
 

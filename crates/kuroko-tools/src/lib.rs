@@ -26,6 +26,7 @@ pub mod json_edit;
 pub mod keys;
 pub mod layers;
 pub mod live;
+pub mod models;
 pub mod patch;
 mod pictures;
 pub mod player;
@@ -37,9 +38,21 @@ pub mod ui;
 pub mod voices;
 pub mod yaml_edit;
 
-pub use effects::check;
+use kuroko_project::{CheckReport, LoadedProject};
+
 pub use finding::Finding;
 pub use game::Game;
+
+/// Everything wrong with a game, what its programs and the models of its
+/// characters say included. The core checks the rest without knowing how
+/// anything is drawn.
+pub fn check(loaded: &LoadedProject, models: &mut models::Models) -> CheckReport {
+    let mut report = kuroko_project::check(loaded);
+    let problems = &mut report.diagnostics;
+    problems.extend(effects::problems(&loaded.project));
+    problems.extend(models.problems(&loaded.project));
+    report
+}
 
 /// Hears what is being done, for work that takes a while.
 pub type Progress<'a> = &'a dyn Fn(&str);

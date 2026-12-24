@@ -1,7 +1,7 @@
 //! Checks the programs a game brings to its stage itself:
 //! `assets/effects/*.wgsl` and `assets/transitions/*.wgsl`.
 
-use kuroko_project::{AssetKind, CheckReport, EFFECT_UNIFORMS, LoadedProject, Project};
+use kuroko_project::{AssetKind, EFFECT_UNIFORMS, Project};
 use kuroko_script::{
     Code, Diagnostic, LineIndex, Span,
     ast::{EFFECTS, TRANSITIONS},
@@ -83,15 +83,8 @@ impl Use {
     }
 }
 
-/// Everything wrong with a game, what its programs say included. The core
-/// checks the rest without knowing how anything is drawn.
-pub fn check(loaded: &LoadedProject) -> CheckReport {
-    let mut report = kuroko_project::check(loaded);
-    report.diagnostics.extend(problems(&loaded.project));
-    report
-}
-
-fn problems(project: &Project) -> Vec<Diagnostic> {
+/// What is wrong with the programs of a game.
+pub(crate) fn problems(project: &Project) -> Vec<Diagnostic> {
     let mut problems = Vec::new();
     let transitions = project.transitions().iter();
     let transitions = transitions.map(|(name, source)| (name.as_str(), source.as_str()));
@@ -157,8 +150,11 @@ mod tests {
             )
             .with("scenes/main.scene.md", "## start\n@ending done\n")
             .with(format!("assets/{folder}/{name}.wgsl"), source);
-        let report = check(&Project::load(&game).unwrap());
-        report.diagnostics.iter().map(ToString::to_string).collect()
+        let loaded = Project::load(&game).unwrap();
+        problems(&loaded.project)
+            .iter()
+            .map(ToString::to_string)
+            .collect()
     }
 
     #[test]

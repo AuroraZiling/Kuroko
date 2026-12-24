@@ -8,7 +8,7 @@ use serde_json::{Map, Value};
 use crate::{json_edit, yaml_edit};
 
 /// The keys of a character's card, in the order they are written.
-const CARD: [&str; 19] = [
+const CARD: [&str; 20] = [
     "id",
     "name",
     "aliases",
@@ -25,6 +25,7 @@ const CARD: [&str; 19] = [
     "blink",
     "bubble_anchor",
     "voiced",
+    "model",
     "psd",
     "layers",
     "expressions",

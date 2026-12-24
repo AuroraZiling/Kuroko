@@ -24,6 +24,7 @@ use kuroko_script::Diagnostic;
 use kuroko_tools::{
     cache::{self, CACHE},
     check, fault, files, live,
+    models::Models,
 };
 use serde::{Deserialize, Serialize};
 use thiserror::Error;
@@ -177,6 +178,8 @@ pub struct Workspace {
     restored: Vec<String>,
     loaded: LoadedProject,
     report: CheckReport,
+    /// What is in the models of its characters.
+    models: Models,
     /// Why the files as they are now are no game; the fields above are then
     /// from before.
     broken: Option<Broken>,
@@ -267,7 +270,8 @@ impl Workspace {
             Err(error) if left.is_empty() => return Err(error.into()),
             Err(error) => (Project::load(&source)?, Some(error.into())),
         };
-        let report = check(&loaded);
+        let mut models = Models::with_readers(root, kuroko_stage_gpu::readers());
+        let report = check(&loaded, &mut models);
         pictures::clear(&root.join(CACHE));
         let mut workspace = Self {
             root: root.to_owned(),
@@ -280,6 +284,7 @@ impl Workspace {
             restored: Vec::new(),
             loaded,
             report,
+            models,
             broken,
         };
         workspace.copy_replaced();
@@ -298,6 +303,11 @@ impl Workspace {
             }
         }
         Ok(workspace)
+    }
+
+    /// What is in the models of its characters.
+    pub fn models(&self) -> &Models {
+        &self.models
     }
 
     /// The files with edits that were not saved when the Studio ended the last
@@ -769,9 +779,10 @@ impl Workspace {
             unread: &self.unread,
             others: &self.others,
         };
+        let models = &mut self.models;
         let read = fault::caught(|| {
             Project::load(&files).map(|loaded| {
-                let report = check(&loaded);
+                let report = check(&loaded, models);
                 (loaded, report)
             })
         });

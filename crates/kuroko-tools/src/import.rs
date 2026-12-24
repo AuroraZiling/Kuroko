@@ -10,7 +10,7 @@ use anyhow::{Context as _, anyhow, bail};
 use kuroko_project::{AssetKind, Dress, ExpressionSource, Project};
 use serde_json::Value;
 
-use crate::{cache, change, files};
+use crate::{cache, change, files, models};
 
 /// Copies the file `from` to where the key `key` of `kind` is looked for in
 /// the game at `root`, and returns its place in the game. A file that was
@@ -74,7 +74,8 @@ pub(crate) fn retire(root: &Path, kind: AssetKind, stem: &str) -> anyhow::Result
 /// Makes `from` the asset `key` of `kind` in the game at `root`, and returns
 /// the files of the game that changed. The key of a sprite is
 /// `character/expression`, and the character's card gets the picture too; that of
-/// a face is the same, and the card says where it goes.
+/// a face is the same, and the card says where it goes. The key of a model is
+/// its character, whose card gets it.
 pub fn register(
     root: &Path,
     project: &Project,
@@ -82,6 +83,9 @@ pub fn register(
     key: &str,
     from: &Path,
 ) -> anyhow::Result<Vec<String>> {
+    if kind == AssetKind::Model {
+        return models::take_in(root, project, key, from);
+    }
     if !matches!(kind, AssetKind::Sprite | AssetKind::Face) || key.starts_with("assets/") {
         return Ok(vec![import(root, kind, key, from)?]);
     }

@@ -12,6 +12,7 @@ use kuroko_project::{
 };
 use kuroko_tools::{
     Finding, Game, check, import,
+    models::Models,
     report::{Check, Graph, Playtest, Playthrough},
 };
 use schemars::JsonSchema;
@@ -555,7 +556,7 @@ fn validate(dir: &Path, asked: SceneValidate) -> anyhow::Result<Answer> {
                 file: &file,
                 text,
             };
-            let report = check(&Project::load(&source)?);
+            let report = check(&Project::load(&source)?, &mut Models::new(dir));
             let found = report.diagnostics.iter().map(Finding::from).collect();
             (file, found)
         }

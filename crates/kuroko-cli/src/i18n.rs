@@ -1,10 +1,14 @@
-//! `kuroko i18n extract`.
+//! `kuroko i18n`: extracting, and exchanging translations with others.
 
-use std::{collections::BTreeSet, fs, path::Path};
+use std::{collections::BTreeSet, path::Path};
 
 use anyhow::bail;
 use kuroko_project::{is_language, translation_file};
-use kuroko_tools::{Finding, Game, files};
+use kuroko_tools::{
+    Finding, Game,
+    exchange::{self, Format, Taken},
+    files,
+};
 use serde::Serialize;
 
 use crate::output::{self, Outcome, Output};
@@ -114,14 +118,7 @@ pub(crate) fn extract(
                 translation.add_menu();
             }
             let file = translation_file(language);
-            let path = dir.join(&file);
-            let text = serde_json::to_string_pretty(&translation)? + "\n";
-            // Git may have given the file the line ends of Windows.
-            let old = fs::read_to_string(&path).map(|old| old.replace("\r\n", "\n"));
-            let changed = !old.is_ok_and(|old| old == text);
-            if changed {
-                files::write(&path, &text)?;
-            }
+            let changed = exchange::save(dir, &translation)?;
             let progress = translation.progress();
             report.files.push(Extracted {
                 language: language.clone(),
@@ -169,6 +166,89 @@ fn lines(report: &Report) -> String {
                 file.language
             ));
         }
+    }
+    text
+}
+
+#[derive(Serialize)]
+struct Exported {
+    ok: bool,
+    language: String,
+    file: String,
+    texts: usize,
+    missing: usize,
+    outdated: usize,
+}
+
+pub(crate) fn export(
+    output: &Output,
+    dir: &Path,
+    language: &str,
+    out: &Path,
+) -> anyhow::Result<Outcome> {
+    let game = Game::open(dir)?;
+    let project = game.project();
+    let text = exchange::write(project, language, Format::of(out)?)?;
+    files::write(out, text)?;
+    let progress = project.extract(language).progress();
+    let report = Exported {
+        ok: true,
+        language: language.to_owned(),
+        file: files::slashes(out),
+        texts: progress.texts,
+        missing: progress.missing,
+        outdated: progress.outdated,
+    };
+    output.result(&report, |report| {
+        format!(
+            "{}: {} texts, {} to translate, {} from older words",
+            report.file, report.texts, report.missing, report.outdated
+        )
+    })?;
+    Ok(Outcome::Clean)
+}
+
+pub(crate) fn import(
+    output: &Output,
+    dir: &Path,
+    language: &str,
+    from: &Path,
+) -> anyhow::Result<Outcome> {
+    let game = Game::open(dir)?;
+    // What cannot be read would be lost.
+    let file = translation_file(language);
+    let lost = |error: &Finding| {
+        error.code == "KRK-E001" && (!error.file.starts_with("locales/") || error.file == file)
+    };
+    if let Some(broken) = game.errors().into_iter().find(lost) {
+        bail!("this has to be put right first: {}", broken.line());
+    }
+    let (translation, taken) = exchange::take(game.project(), language, from)?;
+    exchange::save(dir, &translation)?;
+    output.result(&taken, |taken| taken_in(&file, taken))?;
+    Ok(Outcome::of(taken.ok))
+}
+
+fn taken_in(file: &str, taken: &Taken) -> String {
+    let mut text = String::new();
+    for problem in &taken.problems {
+        text.push_str(&format!("{}: {}\n", problem.key, problem.message));
+    }
+    for key in &taken.outdated {
+        text.push_str(&format!("{key}: was made from older words\n"));
+    }
+    for key in &taken.unknown {
+        text.push_str(&format!("{key}: the game has no such text\n"));
+    }
+    text.push_str(&format!(
+        "{file}: {} changed, {} as before",
+        taken.changed, taken.unchanged
+    ));
+    if taken.confirmed > 0 {
+        text.push_str(&format!(", {} looked at", taken.confirmed));
+    }
+    if taken.empty > 0 {
+        text.push_str(&format!(", {} still to translate", taken.empty));
     }
     text
 }

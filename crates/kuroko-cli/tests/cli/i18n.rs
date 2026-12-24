@@ -108,3 +108,83 @@ fn a_damaged_translation_is_not_written_over() {
         assert_eq!(fs::read_to_string(&path).expect("the file"), damaged);
     }
 }
+
+#[test]
+fn a_translation_goes_to_a_spreadsheet_and_back() {
+    let dir = starter();
+    let run = |arguments: &[&str]| kuroko(dir.path(), arguments);
+    let early = run(&["i18n", "export", "game", "--lang", "ja", "--out", "ja.csv"]);
+    assert_eq!(early.code, 2, "there are no ids yet: {}", early.stdout);
+    run(&["freeze-ids", "game"]);
+    let out = run(&[
+        "i18n", "export", "game", "--lang", "ja", "--out", "ja.csv", "--json",
+    ]);
+    assert_eq!(out.code, 0, "{}", out.stdout);
+    assert_eq!(out.json()["missing"], out.json()["texts"]);
+
+    let path = dir.path().join("ja.csv");
+    let table = fs::read_to_string(&path).expect("a table");
+    assert!(table.starts_with("\u{feff}kuroko 1,where,speaker,source,translation,state\r\n"));
+    let made = table.replacen(",,missing", ",夕暮れ,", 1);
+    fs::write(&path, made).expect("written");
+    let back = run(&[
+        "i18n", "import", "game", "--lang", "ja", "--from", "ja.csv", "--json",
+    ]);
+    assert_eq!(back.json()["changed"], 1, "{}", back.stdout);
+    let file = fs::read_to_string(dir.path().join(FILE)).expect("the translation");
+    assert!(file.contains("夕暮れ"));
+    let other = run(&[
+        "i18n",
+        "import",
+        "game",
+        "--lang",
+        "ja",
+        "--from",
+        "game/kuroko.json",
+    ]);
+    assert_eq!(other.code, 2);
+}
+
+#[test]
+fn words_and_voices_are_counted() {
+    let dir = starter();
+    let run = |arguments: &[&str]| kuroko(dir.path(), arguments);
+    let stats = run(&["stats", "game", "--json"]).json();
+    assert_eq!(stats["scenes"].as_array().map(Vec::len), Some(2));
+    let human = run(&["stats", "game"]);
+    assert!(human.stdout.starts_with("en: "), "{}", human.stdout);
+
+    run(&["freeze-ids", "game"]);
+    let script = [
+        "voice",
+        "script",
+        "game",
+        "--out",
+        "read",
+        "--speaker",
+        "rin",
+        "--json",
+    ];
+    let written = run(&script);
+    assert_eq!(
+        written.json()["speakers"][0]["speaker"],
+        "rin",
+        "{}",
+        written.stdout
+    );
+    assert!(dir.path().join("read/rin.html").exists());
+    fs::create_dir(dir.path().join("takes")).expect("a folder");
+    fs::write(dir.path().join("takes/nobody_001.ogg"), "?").expect("written");
+    let taken = run(&["voice", "import", "game", "--from", "takes", "--json"]);
+    assert_eq!(taken.code, 1);
+    assert_eq!(taken.json()["unknown"][0], "nobody_001.ogg");
+}
+
+#[test]
+fn a_playtest_starts_with_other_values() {
+    let dir = starter();
+    let run = |set: &str| kuroko(dir.path(), &["playtest", "game", "--set", set, "--json"]);
+    assert_eq!(run("affection.rin=40").code, 0);
+    assert_eq!(run("affection.nobody=1").code, 2);
+    assert_eq!(run("affection.rin=much").code, 2);
+}

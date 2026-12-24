@@ -16,12 +16,14 @@ mod playtest;
 mod psd;
 mod release;
 mod render;
+mod stats;
+mod voice;
 
 use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use kuroko_tools::patch;
+use kuroko_tools::{patch, voices};
 
 use crate::output::{Outcome, Output};
 
@@ -133,6 +135,11 @@ enum Command {
         #[command(subcommand)]
         command: I18n,
     },
+    /// Have the game spoken
+    Voice {
+        #[command(subcommand)]
+        command: Voice,
+    },
     /// Make a character out of the layers of a PSD file, or read it again when it
     /// changed: folders called `faces`, `outfits` and `poses` have a layer for
     /// each
@@ -145,6 +152,12 @@ enum Command {
         /// The character's id; the one the file is named after without it
         #[arg(long, value_name = "ID")]
         character: Option<String>,
+    },
+    /// Count what there is to read, by scene, by character and by language
+    Stats {
+        /// The game's folder
+        #[arg(default_value = ".")]
+        dir: PathBuf,
     },
     /// Make a folder that players can open, or a pack for those who have an
     /// earlier one
@@ -229,6 +242,66 @@ enum I18n {
         #[arg(long)]
         menu: bool,
     },
+    /// Write a translation for a spreadsheet (`.csv`) or a translator's
+    /// program (`.po`)
+    Export {
+        /// The game's folder
+        #[arg(default_value = ".")]
+        dir: PathBuf,
+        /// The language, such as `ja`
+        #[arg(long)]
+        lang: String,
+        /// The file to write
+        #[arg(long, value_name = "FILE")]
+        out: PathBuf,
+    },
+    /// Take in what came back from one, and say what it lost on the way
+    Import {
+        /// The game's folder
+        #[arg(default_value = ".")]
+        dir: PathBuf,
+        /// The language, such as `ja`
+        #[arg(long)]
+        lang: String,
+        /// The file to read
+        #[arg(long, value_name = "FILE")]
+        from: PathBuf,
+    },
+}
+
+#[derive(Subcommand)]
+enum Voice {
+    /// Write what each voice actor reads, with the names their files get
+    Script {
+        /// The game's folder
+        #[arg(default_value = ".")]
+        dir: PathBuf,
+        /// The folder to write
+        #[arg(long, value_name = "FOLDER")]
+        out: PathBuf,
+        /// A translation instead of the language of the scripts
+        #[arg(long)]
+        lang: Option<String>,
+        /// Only these characters, by id
+        #[arg(long, value_delimiter = ',', value_name = "ID")]
+        speaker: Vec<String>,
+        /// Only lines without a recording
+        #[arg(long)]
+        missing: bool,
+    },
+    /// Take a folder of recordings into the game, each called after the id of
+    /// its line
+    Import {
+        /// The game's folder
+        #[arg(default_value = ".")]
+        dir: PathBuf,
+        /// The folder with the recordings
+        #[arg(long, value_name = "FOLDER")]
+        from: PathBuf,
+        /// A translation instead of the language of the scripts
+        #[arg(long)]
+        lang: Option<String>,
+    },
 }
 
 fn main() -> ExitCode {
@@ -262,11 +335,37 @@ fn main() -> ExitCode {
         Command::I18n {
             command: I18n::Extract { dir, lang, menu },
         } => i18n::extract(&output, &dir, &lang, menu),
+        Command::I18n {
+            command: I18n::Export { dir, lang, out },
+        } => i18n::export(&output, &dir, &lang, &out),
+        Command::I18n {
+            command: I18n::Import { dir, lang, from },
+        } => i18n::import(&output, &dir, &lang, &from),
+        Command::Voice {
+            command:
+                Voice::Script {
+                    dir,
+                    out,
+                    lang,
+                    speaker,
+                    missing,
+                },
+        } => {
+            let wanted = voices::Wanted {
+                speakers: speaker,
+                missing,
+            };
+            voice::script(&output, &dir, lang.as_deref(), &wanted, &out)
+        }
+        Command::Voice {
+            command: Voice::Import { dir, from, lang },
+        } => voice::import(&output, &dir, lang.as_deref(), &from),
         Command::Psd {
             file,
             dir,
             character,
         } => psd::run(&output, &dir, character.as_deref(), &file),
+        Command::Stats { dir } => stats::run(&output, &dir),
         Command::Export {
             dir,
             target: Some(target),

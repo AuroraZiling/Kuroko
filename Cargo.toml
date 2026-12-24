@@ -47,6 +47,16 @@ image = { version = "0.25", default-features = false, features = ["jpeg", "png",
 pollster = "0.4"
 tiny-skia = "0.12"
 
+# The same stage in browsers: what it asks of them, and the step that writes
+# the JavaScript for that
+js-sys = "0.3"
+unicode-linebreak = "0.1"
+wasm-bindgen = "0.2"
+wasm-bindgen-cli-support = "0.2"
+wasm-bindgen-futures = "0.4"
+wasm-bindgen-shared = "0.2"
+web-sys = "0.3"
+
 # Pictures of Studio's window
 windows = "0.62"
 

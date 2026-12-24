@@ -21,6 +21,9 @@ pub enum AssetKind {
     Sprite,
     /// The face of an expression beside the text, keyed alike.
     Face,
+    /// What a character is played with instead of pictures, keyed by the
+    /// character.
+    Model,
     /// A thing on stage.
     Prop,
     /// Music.
@@ -53,6 +56,7 @@ const IMAGES: &[&str] = &["png", "webp", "jpg", "jpeg"];
 const SOUNDS: &[&str] = &["ogg", "mp3", "wav", "flac"];
 const VIDEOS: &[&str] = &["mp4", "webm", "mov"];
 const FONTS: &[&str] = &["ttf", "otf", "woff2", "woff"];
+const MODELS: &[&str] = &["inp", "inx", "model3.json", "skel", "json"];
 pub(crate) const PROP_FOLDER: &str = "assets/props/";
 pub(crate) const PROP_SUFFIX: &str = ".yaml";
 
@@ -64,6 +68,7 @@ impl AssetKind {
             AssetKind::Cg => "cg",
             AssetKind::Sprite => "sprite",
             AssetKind::Face => "face",
+            AssetKind::Model => "model",
             AssetKind::Prop => "prop",
             AssetKind::Bgm => "bgm",
             AssetKind::Bgs => "bgs",
@@ -84,7 +89,7 @@ impl AssetKind {
     pub fn named(name: &str) -> Option<Self> {
         use AssetKind::*;
         let kinds = [
-            Bg, Cg, Sprite, Face, Prop, Bgm, Bgs, Se, Voice, Video, Mask, Font, Ui, Effect,
+            Bg, Cg, Sprite, Face, Model, Prop, Bgm, Bgs, Se, Voice, Video, Mask, Font, Ui, Effect,
             Transition, Particle, Module,
         ];
         kinds.into_iter().find(|kind| kind.as_str() == name)
@@ -96,6 +101,7 @@ impl AssetKind {
             AssetKind::Bg => &["assets/bg/"],
             AssetKind::Cg => &["assets/cg/", "assets/bg/"],
             AssetKind::Sprite | AssetKind::Face => &["assets/chars/"],
+            AssetKind::Model => &["assets/models/"],
             AssetKind::Prop => &[PROP_FOLDER],
             AssetKind::Bgm => &["assets/audio/bgm/"],
             AssetKind::Bgs => &["assets/audio/bgs/"],
@@ -135,6 +141,7 @@ impl AssetKind {
             | AssetKind::Mask
             | AssetKind::Ui => IMAGES,
             AssetKind::Bgm | AssetKind::Bgs | AssetKind::Se | AssetKind::Voice => SOUNDS,
+            AssetKind::Model => MODELS,
             AssetKind::Video => VIDEOS,
             AssetKind::Font => FONTS,
             AssetKind::Effect | AssetKind::Transition => &["wgsl"],

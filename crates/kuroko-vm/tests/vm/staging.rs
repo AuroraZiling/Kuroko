@@ -1,5 +1,5 @@
-use kuroko_project::{AssetKind, Key};
-use kuroko_vm::{Blend, Camera, PersistentStore, StageCue, StageSnapshot, Vm};
+use kuroko_project::{AssetKind, Key, MotionEnd};
+use kuroko_vm::{Blend, Camera, PersistentStore, SaveInfo, StageCue, StageSnapshot, Vm};
 
 use crate::{source, started, story_of};
 
@@ -619,4 +619,55 @@ fn looks_and_effects_are_of_one_thing() {
     assert_eq!(next.notices.len(), 1);
     assert!(vm.stage().characters[0].look.tint.is_none());
     assert!(vm.snapshot().characters[0].effects.is_empty());
+}
+
+#[test]
+fn a_model_does_what_the_card_says_and_is_saved() {
+    let card = "id: rin\nname: Rin\nposes: [stand, wave]\nmodel:\n  file: assets/models/rin.inp\n  \
+        idle: breathe\n  expressions:\n    smile: { motion: blush, end: stay, parameters: { Brow: 0.5 } }\n  \
+        poses:\n    wave: wave\nexpressions:\n  normal: assets/chars/rin.png\n  smile:\n  angry:\n";
+    let scene = "@show rin\nOne.\n\n@show rin/smile pose=wave\nTwo.\n\n@show rin/angry\nThree.\n";
+    let source = crate::source(scene)
+        .with("characters/rin.yaml", card)
+        .with_asset("assets/models/rin.inp");
+    let story = crate::story_of(&source);
+    let mut vm = Vm::new(story.clone(), PersistentStore::default());
+    assert_eq!(vm.upcoming_assets(), ["assets/models/rin.inp"]);
+    vm.start().unwrap();
+    let does = |vm: &Vm| {
+        let rin = vm.snapshot().characters.remove(0);
+        let model = rin.model.expect("a model");
+        assert_eq!(
+            (&model.file[..], model.idle.as_deref()),
+            ("assets/models/rin.inp", Some("breathe"))
+        );
+        let motions = model
+            .motions
+            .into_iter()
+            .map(|motion| (motion.name, motion.end));
+        (motions.collect::<Vec<_>>(), model.parameters)
+    };
+    let motion = |name: &str, end: MotionEnd| (name.to_owned(), end);
+    // Nothing on the card is for the expression: the model may know the word.
+    assert_eq!(does(&vm).0, [motion("normal", MotionEnd::Rest)]);
+    vm.step_advance().unwrap();
+    let smiling = does(&vm);
+    let both = [
+        motion("wave", MotionEnd::Rest),
+        motion("blush", MotionEnd::Stay),
+    ];
+    assert_eq!(smiling.0, both);
+    assert_eq!(smiling.1.get("Brow"), Some(&0.5));
+
+    let slot = vm.save(SaveInfo::default()).unwrap();
+    vm.step_advance().unwrap();
+    assert_ne!(does(&vm), smiling);
+    let mut later = Vm::new(story, PersistentStore::default());
+    later.load(&slot).unwrap();
+    assert_eq!(does(&later), smiling);
+
+    // Without its file there are the pictures.
+    let (mut vm, _) = started("@show rin\nOne.\n");
+    vm.start().unwrap();
+    assert_eq!(vm.snapshot().characters[0].model, None);
 }

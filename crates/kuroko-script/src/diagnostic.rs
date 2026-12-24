@@ -49,6 +49,9 @@ pub enum Code {
     /// Missing or outdated translation.
     #[serde(rename = "KRK-W005")]
     Translation,
+    /// A character's model that is not what the card says of it.
+    #[serde(rename = "KRK-W006")]
+    Model,
 }
 
 impl Code {
@@ -65,6 +68,7 @@ impl Code {
             Code::DeadEnd => "KRK-W003",
             Code::LongBeat => "KRK-W004",
             Code::Translation => "KRK-W005",
+            Code::Model => "KRK-W006",
         }
     }
 
@@ -80,7 +84,8 @@ impl Code {
             | Code::UnreachableLabel
             | Code::DeadEnd
             | Code::LongBeat
-            | Code::Translation => Severity::Warning,
+            | Code::Translation
+            | Code::Model => Severity::Warning,
         }
     }
 }

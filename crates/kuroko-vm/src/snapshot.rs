@@ -1,7 +1,8 @@
 //! The stage as a renderer sees it.
 
 use kuroko_project::{
-    AssetKind, Character, Dress, Facing, FitMode, Frames, Keyframes, Offset, Project, Tint,
+    AssetKind, Character, Dress, Facing, FitMode, Frames, Keyframes, ModelState, Offset, Project,
+    Tint,
 };
 use kuroko_script::ast::{Placement, Slot};
 use serde::{Deserialize, Serialize};
@@ -175,6 +176,10 @@ pub struct CharacterSnapshot {
     /// closed last.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub blink: Vec<String>,
+    /// The model that is there instead of the pictures, where the renderer can
+    /// show it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<ModelState>,
 }
 
 /// An animation that repeats.
@@ -361,6 +366,7 @@ fn sprites(
             pose: character.pose.as_deref(),
         };
         let sprite = project.sprite(id, expression, dress).unwrap_or_default();
+        let model = project.model(id, expression, dress);
         // A card without a list of them has nothing to tell apart.
         let dress = card.map(|card| card.dressed(dress)).unwrap_or_default();
         let told = |name: Option<&str>, known: fn(&Character) -> &Vec<String>| {
@@ -404,6 +410,7 @@ fn sprites(
             frames: sprite.frames,
             mouth: sprite.mouth,
             blink: sprite.blink,
+            model,
         }
     };
     let characters = shown.iter().zip(positions).zip(ranks).map(snapshot);
@@ -453,6 +460,7 @@ fn thing(project: &Project, prop: &PropState, z: usize) -> CharacterSnapshot {
         frames: project.prop_frames(&prop.key),
         mouth: Vec::new(),
         blink: Vec::new(),
+        model: None,
     }
 }
 

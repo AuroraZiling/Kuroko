@@ -29,6 +29,7 @@ mod locals;
 mod lore;
 mod manifest;
 mod menu;
+mod model;
 mod particles;
 mod project;
 mod recording;
@@ -63,6 +64,7 @@ pub use crate::{
         MusicInfo, PERSISTENT_PREFIX, SCHEMA_VERSION, StageSettings, TITLE_KEY, VariableDecl,
     },
     menu::{MENU_LANGUAGES, MenuText, MenuWords, menu_words, menus_speak},
+    model::{ModelKind, ModelLook, ModelMotion, ModelSource, ModelState, MotionEnd, Slide},
     particles::{Particles, PieceShape},
     project::{
         EFFECT_UNIFORMS, LoadError, LoadedProject, MANIFEST_FILE, Project, Scene, THEME_FILE,

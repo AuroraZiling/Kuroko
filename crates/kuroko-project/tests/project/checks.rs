@@ -736,3 +736,67 @@ fn a_layout_has_parts_at_places_they_can_be_at() {
         assert!(only.contains(problem), "{only}");
     }
 }
+
+#[test]
+fn a_model_stands_in_for_the_pictures() {
+    let game = |file: &str, more: &str| {
+        let card = format!(
+            "id: rin\nname: Rin\nmodel:\n  file: {file}\n{more}expressions:\n  normal: assets/chars/rin.png\n  \
+             smile: assets/chars/rin_smile.png\n"
+        );
+        source("## start\n@show rin/smile\n@ending done\n").with("characters/rin.yaml", card)
+    };
+    // Every player shows those of Inochi2D: no picture is needed.
+    let everywhere = game("assets/models/rin.inp", "  idle: breathe\n")
+        .with_asset("assets/models/rin.inp")
+        .with_asset("assets/models/other.inp");
+    let everywhere = report(&everywhere);
+    assert_eq!(everywhere.diagnostics, []);
+    assert!(everywhere.files.contains_key("assets/models/rin.inp"));
+    assert!(!everywhere.files.contains_key("assets/models/other.inp"));
+
+    // The others need the pictures, and everything in the folder goes along.
+    let live2d = game("assets/models/rin/rin.model3.json", "")
+        .with_asset("assets/models/rin/rin.model3.json")
+        .with_asset("assets/models/rin/rin.moc3")
+        .with_asset("assets/models/rin/2048/texture_00.png");
+    let live2d = report(&live2d);
+    let missing: Vec<_> = live2d.unresolved.iter().map(|one| &one.key[..]).collect();
+    assert_eq!(missing, ["rin/normal", "rin/smile"]);
+    let models = live2d
+        .files
+        .keys()
+        .filter(|file| file.starts_with("assets/models/"));
+    assert_eq!(models.count(), 3);
+
+    assert_only(
+        &findings(&game("assets/models/lost.inp", ""))[..1],
+        "KRK-W001 characters/rin.yaml:3:1 no file for the model `rin`; the picture of the card stands in",
+    );
+    for (file, more, what) in [
+        ("assets/models/rin.moc3", "", "is no model"),
+        (
+            "assets/models/rin.inp",
+            "  expressions: { grin: wave }\n",
+            "the card has no expression `grin`",
+        ),
+        (
+            "assets/models/rin.inp",
+            "  poses: { lean: wave }\n",
+            "the card has no pose `lean`",
+        ),
+        (
+            "assets/models/rin.inp",
+            "  motions: [wave]\n",
+            "unknown field `motions`",
+        ),
+    ] {
+        let found = findings(&game(file, more).with_asset(file));
+        assert!(
+            found
+                .iter()
+                .any(|one| one.contains("KRK-E001") && one.contains(what)),
+            "{found:#?}"
+        );
+    }
+}

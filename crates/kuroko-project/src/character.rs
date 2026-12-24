@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     assets::{RATE_IS, is_rate},
     data::DataFile,
+    model::{ModelKind, ModelSource},
 };
 
 /// How many frames there are in a second where a card does not say.
@@ -70,6 +71,10 @@ pub struct Character {
     /// The PSD file the layers came from, for it to be read again.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub psd: Option<PsdSource>,
+    /// The model they are played with instead of the pictures, wherever the
+    /// player can show it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub model: Option<ModelSource>,
     /// The expressions, by key.
     #[serde(default)]
     pub expressions: BTreeMap<String, ExpressionSource>,
@@ -274,7 +279,7 @@ mod names {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(untagged, deny_unknown_fields)]
 pub enum ExpressionSource {
-    /// Nothing of its own: the `layers` of the card.
+    /// Nothing of its own: the `layers` of the card, or its `model`.
     Card,
     /// One image.
     Image(String),
@@ -515,7 +520,7 @@ impl Character {
                 ExpressionSource::Layers { layers } if layers.is_empty() => {
                     report(key, format!("`{key}` has no layers"));
                 }
-                ExpressionSource::Card if self.layers.is_empty() => {
+                ExpressionSource::Card if self.layers.is_empty() && self.model.is_none() => {
                     let message = format!("`{key}` has no picture, and the card no `layers`");
                     report(key, message);
                 }
@@ -530,6 +535,9 @@ impl Character {
         }
         for (at, problem) in self.wrong_layers(&self.layers) {
             report(at, problem);
+        }
+        for (at, problem) in self.wrong_model() {
+            report(&at, problem);
         }
         for (what, paths) in [("mouth", &self.mouth), ("blink", &self.blink)] {
             if paths.len() > STEPS {
@@ -605,6 +613,38 @@ impl Character {
                     format!("the card has no {what} `{name}` for this layer"),
                 )
             }));
+        }
+        wrong
+    }
+
+    /// What is wrong with the model, each with what to look for in the card.
+    fn wrong_model(&self) -> Vec<(String, String)> {
+        let Some(model) = &self.model else {
+            return Vec::new();
+        };
+        let mut wrong = Vec::new();
+        let file = &model.file;
+        if ModelKind::of(file).is_none() {
+            let problem = format!(
+                "`{file}` is no model: those of Inochi2D end with `.inp`, those of Live2D with \
+                 `.model3.json` and those of Spine with `.skel` or `.json`"
+            );
+            wrong.push((file.clone(), problem));
+        }
+        for (what, name, look) in model.looks() {
+            let known = match what {
+                "expression" => self.expressions.contains_key(name),
+                "pose" => self.poses.iter().any(|known| known == name),
+                _ => self.outfits.iter().any(|known| known == name),
+            };
+            if !known {
+                let problem = format!("the card has no {what} `{name}` for the model");
+                wrong.push((name.to_owned(), problem));
+            }
+            if look.parameters.values().any(|value| !value.is_finite()) {
+                let problem = format!("the parameters of `{name}` are numbers");
+                wrong.push((name.to_owned(), problem));
+            }
         }
         wrong
     }

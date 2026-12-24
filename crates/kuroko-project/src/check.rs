@@ -16,12 +16,13 @@ use serde::Serialize;
 
 use crate::{
     assets::{AssetKind, AssetUse, PROP_FOLDER, PROP_SUFFIX, UnresolvedAsset},
-    character::Character,
+    character::{Character, Dress},
     glossary::each,
     graph::{NodeId, StoryGraph},
     keyframes::ANIMATIONS,
     locals::{Env, Gives, Locals, Step},
     manifest::{LOCAL_PREFIX, PERSISTENT_PREFIX, TITLE_KEY, is_picture},
+    model::ModelKind,
     project::{LoadedProject, Project, Scene},
     shipping::matches as fits,
     translation::{Texts, check_translations},
@@ -126,6 +127,7 @@ fn missing(project: &Project, asset: &UnresolvedAsset) -> Diagnostic {
         AssetKind::Mask | AssetKind::Transition => "a dissolve",
         AssetKind::Effect | AssetKind::Particle => "nothing",
         AssetKind::Sprite if steps => "a still face",
+        AssetKind::Model => "the picture of the card",
         AssetKind::Font => "the system's",
         AssetKind::Ui => "the preset's box",
         _ => "a placeholder",
@@ -537,6 +539,7 @@ impl Checker<'_> {
                 self.sprite(&character.id, expression, at.clone());
                 self.face(character, expression, at);
             }
+            self.model(character);
             for (what, apart, files) in character.steps() {
                 let (there, missing): (Vec<_>, Vec<_>) = files
                     .into_iter()
@@ -555,6 +558,27 @@ impl Checker<'_> {
                     self.missing_asset(AssetKind::Sprite, &key, None, missing, at);
                 }
             }
+        }
+    }
+
+    /// The model of a character, with what belongs to it.
+    fn model(&mut self, card: &Character) {
+        let project = self.project;
+        let Some(model) = &card.model else { return };
+        let files = project.model_files(&model.file);
+        for file in &files {
+            self.uses(AssetKind::Model, file);
+        }
+        if !files.contains(&model.file.as_str()) {
+            let file = &project.data.characters[&card.id];
+            let (line, col) = file.line_col(file.find_key("model"));
+            let at = AssetUse {
+                file: file.path.clone(),
+                line,
+                col,
+            };
+            let expected = vec![model.file.clone()];
+            self.missing_asset(AssetKind::Model, &card.id, None, expected, at);
         }
     }
 
@@ -1232,6 +1256,12 @@ impl Checker<'_> {
             .collect();
         for file in sprites.iter().flat_map(|sprite| &sprite.layers) {
             self.uses(AssetKind::Sprite, file);
+        }
+        // Nobody sees the pictures where every player shows the model.
+        let model = project.model(id, expression, Dress::default());
+        let kind = model.and_then(|model| ModelKind::of(&model.file));
+        if kind.is_some_and(ModelKind::is_everywhere) {
+            return;
         }
         let mut expected = Vec::new();
         for path in sprites.iter().flat_map(|sprite| &sprite.missing) {

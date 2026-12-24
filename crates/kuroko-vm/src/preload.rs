@@ -5,7 +5,7 @@ use std::{
     rc::Rc,
 };
 
-use kuroko_project::{AssetKind, Dress};
+use kuroko_project::{AssetKind, Dress, ModelKind};
 use kuroko_script::{
     ast::{Animation, Directive},
     fill_name,
@@ -275,6 +275,15 @@ impl Files<'_> {
             outfit: outfit.as_deref(),
             pose: pose.as_deref(),
         };
+        let model = expression.and_then(|expression| project.model(&card.id, expression, dress));
+        if let Some(model) = model {
+            let kind = ModelKind::of(&model.file);
+            self.push(model.file);
+            // Its pictures are only for players that cannot show it.
+            if kind.is_some_and(ModelKind::is_everywhere) {
+                return;
+            }
+        }
         let sprite = expression.and_then(|expression| project.sprite(&card.id, expression, dress));
         let sprite = sprite.unwrap_or_default();
         let frames = sprite.frames.map(|frames| frames.files).unwrap_or_default();

@@ -460,6 +460,19 @@ impl Project {
         &self.animations
     }
 
+    /// Something about the card of the character `id`, at the first mention of
+    /// `key` in it.
+    pub fn about_card(
+        &self,
+        id: &str,
+        key: &str,
+        code: Code,
+        message: impl Into<String>,
+    ) -> Option<Diagnostic> {
+        let card = self.data.characters.get(id)?;
+        Some(card.at_key(code, key, message))
+    }
+
     /// The parts of the player the project brings itself.
     pub fn ui_parts(&self) -> impl Iterator<Item = &'static UiPart> + '_ {
         UI_PARTS

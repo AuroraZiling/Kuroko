@@ -70,6 +70,8 @@ fn known_as(kind: AssetKind) -> &'static str {
         | AssetKind::Ui => "Pictures",
         AssetKind::Font => "Fonts",
         AssetKind::Video => "Videos",
+        AssetKind::Effect | AssetKind::Transition => "Programs in WGSL",
+        AssetKind::Particle => "Kinds of weather",
         _ => "Sounds",
     }
 }

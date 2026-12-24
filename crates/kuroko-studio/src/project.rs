@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use kuroko_project::{AssetKind, BeatAnchor, Dress, PRESETS, ProjectBundle, Theme};
+use kuroko_project::{AssetKind, BeatAnchor, Dress, Keyframes, PRESETS, ProjectBundle, Theme};
 use kuroko_runtime::{Game, KurokoSession, Player, RemoteCommand};
 use kuroko_script::Shorthands;
 use kuroko_tools::{
@@ -308,6 +308,26 @@ impl StudioProject {
             format!("glossary/{id}.md"),
             &change::new_entry(title.trim()),
         )
+    }
+
+    /// Adds an animation and returns its name.
+    pub fn add_animation(&mut self, title: String) -> Result<String, String> {
+        let file = |id: &str| format!("animations/{id}.yaml");
+        let id = self.free_name(&title, "movement", file);
+        self.add(file(&id), change::NEW_ANIMATION)?;
+        Ok(id)
+    }
+
+    /// Makes the animation `name` be `keyframes`, as [`Self::snapshot`] has
+    /// them.
+    pub fn set_animation(&mut self, name: String, keyframes: JsonValue) -> Result<(), String> {
+        let wanted: Keyframes = serde_json::from_value(keyframes).map_err(message)?;
+        let file = format!("animations/{name}.yaml");
+        let text = self.workspace.text(&file);
+        let text = text.ok_or_else(|| format!("the game has no file `{file}`"))?;
+        let text = change::animation(text, &wanted)?;
+        self.stale = true;
+        self.workspace.put(&file, &text).map_err(message)
     }
 
     /// Takes a text of the writer's into the lorebook and returns its file.

@@ -9,8 +9,8 @@ use std::borrow::Cow;
 use kuroko_script::{
     Expr, Shorthands,
     ast::{
-        Animation, AssignOp, BlockKind, Directive, EASINGS, EFFECTS, InlineKind, ModeChange,
-        Placement, SPRITE_ANIMATIONS, StopTarget, TRANSITIONS,
+        Animation, AssignOp, BLENDS, BlockKind, Directive, EASINGS, EFFECTS, InlineKind, Look,
+        ModeChange, Placement, SPRITE_ANIMATIONS, SPRITE_EFFECTS, StopTarget, TRANSITIONS, Tone,
     },
     format_directive, format_expr, parse_scene_with, parse_text_with,
 };
@@ -52,6 +52,15 @@ pub enum FieldKind {
     },
     /// A character.
     Character,
+    /// A character, or a prop as `prop:<key>`.
+    Subject {
+        /// Whether it can be the camera, too.
+        camera: bool,
+    },
+    /// One of the project's animations, or `stop`.
+    Keyframes,
+    /// A color such as `#ffcc88`, or `none`.
+    Tint,
     /// An expression of the card's character.
     Expression,
     /// An outfit of the card's character.
@@ -166,12 +175,15 @@ pub fn with(
         return Err(format!("`@{}` needs a value here", card.name));
     }
     field.value = value.map(str::to_owned);
-    // Another character has other expressions and clothes, and a prop that
-    // leaves is placed nowhere.
+    // Another character has other expressions and clothes, a prop that leaves
+    // is placed nowhere, rain falls on everyone, and what is heard once does
+    // not come in slowly.
     let leaves = card.name == "prop" && key == "clear" && value.is_some();
     for field in &mut card.fields {
         let gone = match key {
             "character" => matches!(&*field.key, "expression" | "outfit" | "pose"),
+            "effect" => field.key == "on" && value.is_some_and(is_wide),
+            "loop" => field.key == "fade" && value.is_none(),
             _ => leaves && !matches!(&*field.key, "key" | "clear" | "wait"),
         };
         if gone {
@@ -344,13 +356,19 @@ impl Card {
     }
 }
 
+/// Whether every game has the effect `name` and it is for the whole stage.
+fn is_wide(name: &str) -> bool {
+    EFFECTS.contains(&name) && !SPRITE_EFFECTS.contains(&name)
+}
+
 fn form(name: &str, key: &str) -> Form {
     match (name, key) {
         (_, "description" | "title") => Form::Quoted,
-        (_, "wait" | "clear" | "reset" | "lock") => Form::Flag,
+        (_, "wait" | "clear" | "reset" | "lock") | ("se", "loop") => Form::Flag,
         ("wait", "duration")
         | (_, "key" | "id" | "effect" | "target" | "mode" | "visible" | "label" | "condition")
         | ("move" | "hide", "character")
+        | ("animate", _)
         | ("set" | "local" | "random", _) => Form::Word,
         _ => Form::Option,
     }
@@ -416,6 +434,15 @@ fn fields(directive: &Directive, own: &Shorthands) -> Vec<Field> {
         let options = options.to_vec();
         field(key, Kind::Animation { options }, animation(value), false)
     };
+    let rotate = |look: &Look| number("rotate", &look.rotate, (-360.0, 360.0, 5.0));
+    let opacity = |look: &Look| number("opacity", &look.opacity, (0.0, 1.0, 0.05));
+    let tint = |look: &Look| field("tint", Kind::Tint, look.tint.clone(), false);
+    let blend = |look: &Look| {
+        let options = BLENDS.to_vec();
+        field("blend", Kind::Choice { options }, look.blend.clone(), false)
+    };
+    let pan = |tone: &Tone| number("pan", &tone.pan, (-1.0, 1.0, 0.1));
+    let lowpass = |tone: &Tone| number("lowpass", &tone.lowpass, (20.0, 20_000.0, 100.0));
     const VOLUME: (f64, f64, f64) = (0.0, 1.0, 0.05);
     const SCALE: (f64, f64, f64) = (0.1, 4.0, 0.05);
     match directive {
@@ -452,6 +479,7 @@ fn fields(directive: &Directive, own: &Shorthands) -> Vec<Field> {
             scale,
             flip,
             z,
+            look,
             enter,
             wait,
         } => vec![
@@ -463,6 +491,10 @@ fn fields(directive: &Directive, own: &Shorthands) -> Vec<Field> {
             number("scale", scale, SCALE),
             boolean("flip", flip),
             number("z", &z.map(f64::from), (-10.0, 10.0, 1.0)),
+            rotate(look),
+            opacity(look),
+            tint(look),
+            blend(look),
             animated("enter", &SPRITE_ANIMATIONS, enter),
             flag("wait", *wait),
         ],
@@ -470,6 +502,7 @@ fn fields(directive: &Directive, own: &Shorthands) -> Vec<Field> {
             character,
             at,
             scale,
+            look,
             duration_ms,
             ease,
             wait,
@@ -477,6 +510,9 @@ fn fields(directive: &Directive, own: &Shorthands) -> Vec<Field> {
             field("character", Kind::Character, Some(character.clone()), true),
             field("at", Kind::Placement, placement(at), false),
             number("scale", scale, SCALE),
+            rotate(look),
+            opacity(look),
+            tint(look),
             time("duration", duration_ms),
             field(
                 "ease",
@@ -521,6 +557,7 @@ fn fields(directive: &Directive, own: &Shorthands) -> Vec<Field> {
             size,
             flip,
             z,
+            look,
             enter,
             duration_ms,
             ease,
@@ -534,6 +571,10 @@ fn fields(directive: &Directive, own: &Shorthands) -> Vec<Field> {
             number("size", size, (0.05, 1.5, 0.05)),
             boolean("flip", flip),
             number("z", &z.map(f64::from), (-10.0, 10.0, 1.0)),
+            rotate(look),
+            opacity(look),
+            tint(look),
+            blend(look),
             animated("enter", &SPRITE_ANIMATIONS, enter),
             time("duration", duration_ms),
             field(
@@ -575,24 +616,51 @@ fn fields(directive: &Directive, own: &Shorthands) -> Vec<Field> {
             flag("reset", *reset),
             flag("wait", *wait),
         ],
+        Directive::Animate {
+            on,
+            animation,
+            wait,
+        } => vec![
+            field(
+                "on",
+                Kind::Subject { camera: true },
+                Some(on.to_string()),
+                true,
+            ),
+            field(
+                "animation",
+                Kind::Keyframes,
+                Some(animation.clone().unwrap_or_else(|| "stop".to_owned())),
+                true,
+            ),
+            flag("wait", *wait),
+        ],
         Directive::Fx {
             effect,
+            on,
             intensity,
             duration_ms,
             clear,
-        } => vec![
-            field(
-                "effect",
-                Kind::Choice {
-                    options: names(&EFFECTS),
-                },
-                Some(effect.clone()),
-                true,
-            ),
-            number("intensity", intensity, VOLUME),
-            time("duration", duration_ms),
-            flag("clear", *clear),
-        ],
+        } => {
+            let mut fields = vec![
+                field(
+                    "effect",
+                    Kind::Choice {
+                        options: names(&EFFECTS),
+                    },
+                    Some(effect.clone()),
+                    true,
+                ),
+                number("intensity", intensity, VOLUME),
+                time("duration", duration_ms),
+                flag("clear", *clear),
+            ];
+            if !is_wide(effect) {
+                let on = on.as_ref().map(ToString::to_string);
+                fields.insert(1, field("on", Kind::Subject { camera: false }, on, false));
+            }
+            fields
+        }
         Directive::Video {
             key,
             skippable,
@@ -608,12 +676,17 @@ fn fields(directive: &Directive, own: &Shorthands) -> Vec<Field> {
             volume,
             loop_start,
             loop_end,
+            next,
+            tone,
         } => {
             const SECONDS: (f64, f64, f64) = (0.0, 3600.0, 0.1);
             vec![
                 asset("bgm", key),
+                field("next", Kind::Asset { asset: "bgm" }, next.clone(), false),
                 time("fade", fade_ms),
                 number("volume", volume, VOLUME),
+                pan(tone),
+                lowpass(tone),
                 number("loop_start", loop_start, SECONDS),
                 number("loop_end", loop_end, SECONDS),
             ]
@@ -623,17 +696,36 @@ fn fields(directive: &Directive, own: &Shorthands) -> Vec<Field> {
             key,
             fade_ms,
             volume,
+            tone,
         } => vec![
             field("id", Kind::Name, Some(id.clone()), true),
             asset("bgs", key),
             time("fade", fade_ms),
             number("volume", volume, VOLUME),
+            pan(tone),
+            lowpass(tone),
         ],
-        Directive::Se { key, volume, rate } => vec![
-            asset("se", key),
-            number("volume", volume, VOLUME),
-            number("rate", rate, (0.25, 4.0, 0.05)),
-        ],
+        Directive::Se {
+            key,
+            volume,
+            rate,
+            tone,
+            looped,
+            fade_ms,
+        } => {
+            let mut fields = vec![
+                asset("se", key),
+                number("volume", volume, VOLUME),
+                number("rate", rate, (0.25, 4.0, 0.05)),
+                pan(tone),
+                lowpass(tone),
+                flag("loop", *looped),
+            ];
+            if *looped {
+                fields.push(time("fade", fade_ms));
+            }
+            fields
+        }
         Directive::Voice { key, character } => vec![
             asset("voice", key),
             field("char", Kind::Character, character.clone(), false),
@@ -643,10 +735,12 @@ fn fields(directive: &Directive, own: &Shorthands) -> Vec<Field> {
                 StopTarget::Bgm => "bgm".to_owned(),
                 StopTarget::Bgs(None) => "bgs".to_owned(),
                 StopTarget::Bgs(Some(id)) => format!("bgs:{id}"),
+                StopTarget::Se(None) => "se".to_owned(),
+                StopTarget::Se(Some(key)) => format!("se:{key}"),
                 StopTarget::Voice => "voice".to_owned(),
                 StopTarget::All => "all".to_owned(),
             };
-            let options = names(&["bgm", "bgs", "voice", "all"]);
+            let options = names(&["bgm", "bgs", "se", "voice", "all"]);
             vec![
                 field("target", Kind::Choice { options }, Some(target), true),
                 time("fade", fade_ms),
@@ -765,6 +859,17 @@ mod tests {
         "@fx rain intensity=0.5 duration=1s",
         "@fx rain clear",
         "@fx sakura intensity=0.7",
+        "@fx glitch on=prop:lantern intensity=0.7 duration=0.5s",
+        "@show rin rotate=-5 opacity=0.5 tint=#ffcc88 blend=multiply",
+        "@move rin rotate=90 opacity=0 tint=none duration=1s",
+        "@prop lantern at=center rotate=10 blend=add",
+        "@animate rin nod wait",
+        "@animate prop:lantern sway",
+        "@animate camera stop",
+        "@bgm intro next=evening volume=0.5 pan=-0.5 lowpass=800",
+        "@bgs air wind pan=1",
+        "@se crickets pan=0.5 lowpass=2000 loop fade=1s",
+        "@stop se:crickets",
         "@video opening skippable=false loop=true",
         "@bgm evening fade=2s volume=0.8 loop_start=28.5714 loop_end=51.4286",
         "@bgs air wind fade=2s volume=0.35",

@@ -207,14 +207,26 @@ impl From<LoadError> for Broken {
 
 /// Whether the Studio keeps the content of the file `path`.
 fn is_text(path: &str) -> bool {
-    matches!(
-        path,
-        MANIFEST_FILE | "theme.json" | "directives.yaml" | "ui/extensions.json"
-    ) || (path.starts_with("characters/") && path.ends_with(".yaml"))
-        || (path.starts_with("world/") && path.ends_with(".md"))
-        || (path.starts_with("glossary/") && path.ends_with(".md"))
-        || (path.starts_with("locales/") && path.ends_with(".json"))
-        || (path.starts_with("scenes/") && path.ends_with(".scene.md"))
+    const FOLDERS: [(&str, &str); 10] = [
+        ("characters/", ".yaml"),
+        ("animations/", ".yaml"),
+        ("world/", ".md"),
+        ("glossary/", ".md"),
+        ("locales/", ".json"),
+        ("scenes/", ".scene.md"),
+        ("assets/props/", ".yaml"),
+        ("assets/particles/", ".yaml"),
+        ("assets/effects/", ".wgsl"),
+        ("assets/transitions/", ".wgsl"),
+    ];
+    let known = [
+        MANIFEST_FILE,
+        "theme.json",
+        "directives.yaml",
+        "ui/extensions.json",
+    ];
+    known.contains(&path)
+        || (FOLDERS.iter()).any(|(folder, end)| path.starts_with(folder) && path.ends_with(end))
 }
 
 impl Workspace {

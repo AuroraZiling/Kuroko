@@ -7,7 +7,7 @@ use kuroko_script::{Shorthand, Shorthands, ast::Slot};
 use serde::Serialize;
 
 use crate::{
-    card::{self, FieldKind},
+    card::{self, Field, FieldKind},
     text::Position,
 };
 
@@ -62,7 +62,8 @@ pub const DIRECTIVES: &[(&str, &str, &str)] = &[
     ("hide", "@hide x", "Hide a character"),
     ("prop", "@prop x", "Put a thing on stage, or clear it"),
     ("camera", "@camera reset", "Zoom, pan or shake the view"),
-    ("fx", "@fx rain", "Add or clear an effect"),
+    ("fx", "@fx glitch", "Add or clear an effect"),
+    ("animate", "@animate rin nod", "Play an animation"),
     ("video", "@video x", "Play a video"),
     ("bgm", "@bgm x", "Play music"),
     ("bgs", "@bgs x y", "Play an ambient loop"),
@@ -426,7 +427,7 @@ impl Finder<'_> {
         }
         if let Some((key, _)) = word.split_once('=') {
             let field = fields.iter().find(|field| *field.key == *key);
-            return field.map_or_else(Vec::new, |field| self.values(&field.kind, arguments));
+            return field.map_or_else(Vec::new, |field| self.values(field, arguments));
         }
         let places: Vec<_> = fields
             .iter()
@@ -438,7 +439,7 @@ impl Finder<'_> {
             {
                 return self.expressions(character);
             }
-            return self.values(&field.kind, arguments);
+            return self.values(field, arguments);
         }
         let options = fields.iter().filter(|field| {
             let written = [format!(" {}=", field.key), format!(" {} ", field.key)];
@@ -459,12 +460,36 @@ impl Finder<'_> {
             .collect()
     }
 
-    fn values(&self, kind: &FieldKind, arguments: &str) -> Vec<Item> {
+    fn values(&self, field: &Field, arguments: &str) -> Vec<Item> {
         let names = |names: &[&str]| {
             let names = names.iter().map(|name| Item::new(*name));
             names.collect()
         };
+        let named = |names: Vec<&str>, detail: &str| {
+            let names = names.into_iter();
+            let names = names.map(|name| Item::new(name).detail(detail));
+            names.collect::<Vec<_>>()
+        };
+        let kind = &field.kind;
         match kind {
+            FieldKind::Subject { camera } => {
+                let cast = self.project.cast.iter();
+                let cast = cast.map(|card| Item::new(&card.id).detail(&card.name));
+                let props = self.assets(AssetKind::Prop).into_iter();
+                let props = props.map(|prop| Item {
+                    label: format!("prop:{}", prop.label),
+                    ..prop
+                });
+                let camera = camera.then(|| Item::new("camera"));
+                cast.chain(props).chain(camera).collect()
+            }
+            FieldKind::Keyframes => {
+                let own = self.project.animations().keys().map(String::as_str);
+                let mut items = named(own.collect(), "an animation of this game");
+                items.push(Item::new("stop").detail("ends the one that repeats"));
+                items
+            }
+            FieldKind::Tint => names(&["none"]),
             FieldKind::Asset { asset } => match AssetKind::named(asset) {
                 Some(kind) => self.assets(kind),
                 None => Vec::new(),
@@ -492,7 +517,26 @@ impl Finder<'_> {
                 });
                 known.into_iter().flatten().map(Item::new).collect()
             }
-            FieldKind::Choice { options } | FieldKind::Animation { options } => names(options),
+            FieldKind::Choice { options } | FieldKind::Animation { options } => {
+                let project = self.project;
+                let mut items = names(&options[..]);
+                let particles = project.particles();
+                let own: Vec<&str> = match &*field.key {
+                    "transition" => project.transitions().keys().map(String::as_str).collect(),
+                    "effect" => {
+                        let falls = particles.keys().map(String::as_str);
+                        let falls = falls.filter(|name| !options.contains(name));
+                        project
+                            .effects()
+                            .map(|(name, _)| name)
+                            .chain(falls)
+                            .collect()
+                    }
+                    _ => Vec::new(),
+                };
+                items.extend(named(own, "of this game"));
+                items
+            }
             FieldKind::Bool => names(&["true", "false"]),
             FieldKind::Placement => names(&Slot::ALL.map(Slot::name)),
             FieldKind::Variable => self.variables(),
@@ -708,7 +752,10 @@ mod tests {
         assert_eq!(at("@show rin at=").len(), 7);
         assert!(at("@bg hill \"a ").is_empty());
         assert_eq!(at("@bgs "), ["air"]);
-        assert_eq!(at("@stop "), ["bgm", "bgs", "voice", "all"]);
+        assert_eq!(at("@stop "), ["bgm", "bgs", "se", "voice", "all"]);
+        assert_eq!(at("@animate "), ["rin", "camera"]);
+        assert_eq!(at("@animate rin "), ["stop"]);
+        assert_eq!(at("@fx glitch on="), ["rin"]);
         assert_eq!(at("@bg street_{{"), ["rin.love}}"]);
         assert_eq!(at("@show rin/{{ri"), ["rin.love}}"]);
         assert_eq!(at("@bg {{rin.love}} w"), ["transition=", "wait"]);

@@ -4,8 +4,8 @@
 use std::collections::BTreeMap;
 
 use kuroko_project::{
-    AssetKind, AssetUse, Character, Dress, LoreEntry, Manifest, Node, Project, ResolvedTheme,
-    Theme, UnresolvedAsset,
+    AssetKind, AssetUse, Character, Dress, Keyframes, LoreEntry, Manifest, Node, Project,
+    ResolvedTheme, Theme, UnresolvedAsset,
 };
 use kuroko_script::{Diagnostic, Shorthand, Shorthands};
 use serde::{Deserialize, Serialize};
@@ -31,6 +31,8 @@ pub struct Snapshot<'a> {
     glossary: Vec<Entry<'a>>,
     directives: Vec<OwnDirective>,
     calls: Vec<&'a str>,
+    /// How the game's people, props and camera move by themselves, by name.
+    animations: &'a BTreeMap<String, Keyframes>,
     assets: Vec<AssetFile<'a>>,
     /// Where the pictures that were replaced are read from.
     copies: &'a BTreeMap<String, String>,
@@ -245,6 +247,7 @@ pub fn of(workspace: &Workspace) -> Snapshot<'_> {
             .keys()
             .map(String::as_str)
             .collect(),
+        animations: project.animations(),
         assets: project.asset_files().map(asset).collect(),
         copies: workspace.copies(),
         unresolved: report.unresolved.iter().map(missing).collect(),
@@ -333,7 +336,8 @@ pub fn sprite(
 fn asset(file: &str) -> AssetFile<'_> {
     use AssetKind::*;
     let kinds = [
-        Bg, Cg, Mask, Sprite, Face, Prop, Bgm, Bgs, Se, Voice, Video, Font, Ui, Effect,
+        Bg, Cg, Mask, Sprite, Face, Prop, Bgm, Bgs, Se, Voice, Video, Font, Ui, Effect, Transition,
+        Particle,
     ];
     let found = kinds.into_iter().find_map(|kind| {
         let key = file.strip_prefix(kind.directories()[0])?;

@@ -1,8 +1,9 @@
 // The graphics card and the views draw the same stage. Both renderers read the
 // same snapshots; what differs is measured on a real platform:
 // `nsh test tests/stage.test.tsx --target windows --headless`, which also saves
-// the pictures in `.nsh/shots/`. Without one nothing is drawn, and the views
-// stand in for the graphics card.
+// the pictures in `.nsh/shots/`. `--target web` does the same in a browser; for
+// that `NSH_WASM_BINDGEN` names the program of `crates/kuroko-bindgen`. Without a
+// platform nothing is drawn, and the views stand in for the graphics card.
 
 import { type App, expect, open, test } from "nsh/test";
 import { inflateSync } from "zlib";
@@ -50,6 +51,14 @@ const stage = (over: Partial<StageSnapshot>): StageState => ({
 });
 
 const two = [person("rin", { x: 0.3, brightness: 0.72, flip: true }), person("haru", { x: 0.7, scale: 1.02, speaking: true, z: 1 })];
+
+/**
+ * Those the views of a browser get wrong: what is under a shader effect stands straight there, and is not mirrored. The
+ * graphics card has them as it does elsewhere.
+ */
+const WRONG_IN_A_PAGE = ["own-effects", "looks", "effects-on-one"];
+/** Letters this small are in lines of whole pixels there. */
+const FAR_IN_A_PAGE = 1.6;
 
 /** Each stage, and how far apart its two pictures may be: on average, and the share of places that differ visibly. */
 const STAGES: [name: string, state: StageState, mean: number, visible: number][] = [
@@ -215,7 +224,7 @@ async function apart(png: Uint8Array): Promise<{ mean: number; visible: number }
 }
 
 /** Both stages at the first of `states`, and whether anything is drawn: without a window it is not. */
-async function show(states: StageState[]): Promise<{ app: App; draws: boolean }> {
+async function show(states: StageState[]): Promise<{ app: App; draws: boolean; page: boolean }> {
   const app = await open("./stage.tsx", {
     platform: "windows",
     width: WIDTH * 2,
@@ -228,11 +237,11 @@ async function show(states: StageState[]): Promise<{ app: App; draws: boolean }>
   );
   // One on the left; on the right only where the graphics card draws nothing.
   await app.waitUntil(() => app.count("id:stage-views") === (draws ? 1 : 2));
-  return { app, draws };
+  return { app, draws, page: app.count("In a page") > 0 };
 }
 
 test("both renderers draw the same stage", async () => {
-  const { app, draws } = await show(STAGES.map(([, state]) => state));
+  const { app, draws, page } = await show(STAGES.map(([, state]) => state));
   const found: string[] = [];
   for (const [i, [name, , mean, visible]] of STAGES.entries()) {
     if (i > 0) await app.press("label:Next");
@@ -243,7 +252,9 @@ test("both renderers draw the same stage", async () => {
     const far = await apart(await app.screenshot(`.nsh/shots/stage-${name}.png`));
     const said = `${name}: ${far.mean.toFixed(2)} on average, ${(far.visible * 100).toFixed(2)}% visible`;
     console.log(said);
-    if (far.mean > mean || far.visible > visible) found.push(said);
+    if (page && WRONG_IN_A_PAGE.includes(name)) continue;
+    const more = page ? FAR_IN_A_PAGE : 1;
+    if (far.mean > mean * more || far.visible > visible * more) found.push(said);
   }
   expect(found).toEqual([]);
 }, 120_000);
@@ -252,9 +263,11 @@ test("a mask leads the change to another place", async () => {
   const night = stage({ backdrop: { kind: "bg", key: "night", description: null, path: "night.png" } });
   // Long, as each step of a test waits up to two seconds for the stage to stand still.
   const change = { cue: "backdrop", transition: "rule", mask: "wipe.png", duration_ms: 20_000 } as const;
-  const { app, draws } = await show([night, { ...stage({}), cues: [change], instant: false }]);
+  const { app, draws, page } = await show([night, { ...stage({}), cues: [change], instant: false }]);
   if (!draws) return;
   await app.press("label:Next");
+  // There a picture waits for nothing.
+  if (page) await app.wait(4000);
   const { width, channels, data } = await pixels(await app.screenshot(".nsh/shots/stage-rule.png"));
   /** Whether a place on the right stage, from 0 to 1, is still the green of the night. */
   const isNight = (x: number) => {

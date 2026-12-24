@@ -72,8 +72,34 @@ finds a variable that does not exist and a name nothing can fit; a value without
 | `@bgm key` | `fade=1s`, `volume=0.8`, `loop_start=12.5`, `loop_end=73.2` (seconds). The same key again plays on |
 | `@bgs id key` | Ambience; several at once, each with an id. `fade=`, `volume=` |
 | `@se key` | `volume=`, `rate=` |
-| `@voice key` | `char=rin`; usually written on the line instead |
+| `@voice key` | `char=rin`; usually written on the line instead, or found by itself: see below |
 | `@stop bgm`, `@stop bgs`, `@stop bgs:id`, `@stop voice`, `@stop all` | `fade=` |
+
+### Voices by the names of lines
+
+With `"audio": { "auto_voice": true }` in `kuroko.json` a line needs no voice in the script. It plays
+`assets/audio/voice/<scene>/<id>.ogg`, by the id that `kuroko freeze-ids` gave it, where that file exists; in a
+translation first `voice/<language>/<scene>/<id>`. A voice that is written, in the script or the translation, comes
+before it. Write `voiced: true` on the card of everybody who has a voice: `kuroko check` then lists each of their lines
+that is still to be recorded, with its words, and files that no line finds.
+
+## Directives of the game's own
+
+What is staged the same way again and again gets a name in `directives.yaml`:
+
+```yaml
+heartbeat:
+  description: The picture beats once
+  params: { strength: 0.4, sound: heart }
+  do:
+    - "@camera shake={strength}(300ms)"
+    - "@se {sound}"
+```
+
+Then `@heartbeat strength=0.8` is a directive as any other, on a line, in `{do: …}` and as an action of an option as far
+as its parts may stand there. A parameter with nothing after the colon has to be given. It stands for the directives that
+every game has, not for others of the game's own; there is no code in it. `kuroko check` reports a mistake where it is
+defined and where it is used.
 
 ## Files
 
@@ -132,6 +158,22 @@ expressions:
 The first of each is how they come on. `@show haru outfit=uniform` changes it, and it stays, also while they are away,
 until another `@show` says otherwise. Each expression has a picture for every outfit and pose; `kuroko check` lists those
 that are still to be drawn. Use expressions for the face, outfits and poses for the rest: not `school_shy` and `casual_shy`.
+
+### The face beside the words
+
+`face` shows whoever speaks in the dialogue box as well, with the expression and the clothes of the line, also when they
+are not on the stage. It is a square of the sprite, with the middle of the face and the height of the square as parts of
+the picture, or pictures of its own:
+
+```yaml
+face: { x: 0.5, y: 0.14, size: 0.22 }
+```
+
+```yaml
+face: "assets/chars/haru/{outfit}/face_{expression}.png"
+```
+
+Where it stands and how large it is, is said in the theme ([look.md](look.md)). Somebody without a `face` has none.
 
 ## Working without art
 

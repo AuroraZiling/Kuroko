@@ -15,6 +15,8 @@ theme.json               colors, fonts, menus, the dialogue box, the HUD, sounds
 characters/<id>.yaml     a card per character: names, color, expressions, outfits
 scenes/<id>.scene.md     the script
 ui/extensions.json       what `@call` may call; ui/*.tsx are its screens, and the game's own title, menu and so on
+directives.yaml          directives of the game's own, made of the ones every game has
+glossary/*.md            words of the story that players can look up
 world/*.md               the lorebook: facts to keep consistent (never shipped)
 locales/<language>.json  the texts in another language, by beat
 assets/                  bg/ cg/ chars/ props/ masks/ audio/{bgm,bgs,se,voice}/ video/ fonts/ ui/ effects/
@@ -50,9 +52,9 @@ dialogue on it: [agent-tools.md](references/agent-tools.md) has the steps.
 
 | Work | Page |
 |---|---|
-| Writing or changing a script | [scene-script.md](references/scene-script.md) |
-| Characters and their clothes, props, pictures, sound, camera, placeholders | [staging.md](references/staging.md) |
-| Colors, fonts, the dialogue box, the gallery, the icon, effects of the game's own | [look.md](references/look.md) |
+| Writing or changing a script; parts that are called, chance, time limits, the glossary | [scene-script.md](references/scene-script.md) |
+| Characters, their clothes and faces, props, pictures, sound, voices, camera, placeholders, directives of the game's own | [staging.md](references/staging.md) |
+| Colors, fonts, the dialogue box and the face in it, the gallery, the icon, effects of the game's own | [look.md](references/look.md) |
 | Commands, their JSON, diagnostics | [commands.md](references/commands.md) |
 | Exports and their size, releases, updates, patches, extra content | [releasing.md](references/releasing.md) |
 | A screen or function of the game's own (`@call`), or its own title, dialogue, choices, menu or HUD | [custom-ui.md](references/custom-ui.md) |
@@ -61,8 +63,9 @@ dialogue on it: [agent-tools.md](references/agent-tools.md) has the steps.
 
 ## Rules
 
-- Scripts have no code. Logic is `@set`, `@if` and small expressions; what needs more is a `logic:` function.
+- Scripts have no code. Logic is `@set`, `@random`, `@if` and small expressions; what needs more is a `logic:` function.
+- Write what comes more than once as a label of its own and `@call` it.
 - Declare every variable in `kuroko.json` with its type before a script uses it.
 - Give a missing picture a description in quotes. It is the storyboard the player sees and the brief for the artist.
 - Never edit or reuse an `<!-- @id … -->` line: saves and translations hold on to it. Move it with its beat.
-- Every way through the story ends in `@ending`, a jump, or `@return`.
+- Every way through the story ends in `@ending`, a jump, or `@return`. In a label that is called, `@return` goes back.

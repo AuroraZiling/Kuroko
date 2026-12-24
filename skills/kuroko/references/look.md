@@ -8,9 +8,10 @@
   "tokens": { "accent": "#9a3412", "dialogue_bg": "rgba(250, 244, 230, 0.95)", "dialogue_text": "#292524",
               "nameplate_bg": "#9a3412", "radius_px": 6, "backdrop_blur_px": 0 },
   "typography": { "font_family": "assets/fonts/Lora.ttf", "title_font_family": "assets/fonts/Playfair.ttf",
-                  "dialogue_font_size": 22, "line_height": 1.6, "reader_fonts": ["sans", "assets/fonts/Lexend.ttf"] },
+                  "dialogue_font_size": 22, "line_height": 1.6, "reader_fonts": ["sans", "assets/fonts/Lexend.ttf"],
+                  "fonts": { "letter": "assets/fonts/Caveat.ttf" } },
   "menu": { "background": "#2b1d14", "card": "#382b22" },
-  "dialogue": { "position": "bottom", "width_px": 1160, "lines": 3 },
+  "dialogue": { "position": "bottom", "width_px": 1160, "lines": 3, "face": { "side": "left", "size_px": 132 } },
   "boxes": { "dialogue": { "image": "paper", "slice_px": 48, "edge_px": 24 }, "choice": { "image": "ribbon", "slice_px": 32 } },
   "hud": { "enabled": true, "position": "top-right", "items": [{ "label": "Rin", "expr": "affection.rin" }] },
   "sounds": { "press": "ui/press", "open": "ui/page" }
@@ -21,9 +22,9 @@
 |---|---|
 | `preset` | What the rest starts from: `glass-light`, `noir-suspense`, `paper-novel`, `cyber-neon` |
 | `tokens` | The accent of buttons, and the dialogue: its box, its text, the nameplate of somebody without a color, corners, the blur behind. `read_text` is the color of lines the player read before and of options they chose before; without it nothing is marked |
-| `typography` | `sans`, `serif`, `mono`, a family the player's computer has, or a font file. `title_font_family` is for the game's title and headings, `reader_fonts` are others the player may read in instead. `shadow`, `glow` and `outline` are below |
+| `typography` | `sans`, `serif`, `mono`, a family the player's computer has, or a font file. `title_font_family` is for the game's title and headings, `reader_fonts` are others the player may read in instead. `fonts` names those that `{font=letter}` sets single words in; a player who chose a font of their own reads all in that one. `shadow`, `glow` and `outline` are below |
 | `menu` | The pages for saves, settings and gallery: `background`, `foreground`, `card`, `muted`, `muted_foreground`, `border`. What is left out follows from `background` |
-| `dialogue` | `position` is `bottom`, `center` or `top`; `width_px` (240 to 2400) is the most it takes of a window 1280 wide; `lines` (1 to 12) is the room it always has |
+| `dialogue` | `position` is `bottom`, `center` or `top`; `width_px` (240 to 2400) is the most it takes of a window 1280 wide; `lines` (1 to 12) is the room it always has; `face` is where the face of who speaks stands, `left` or `right`, and how large (32 to 480), for characters whose card has one ([staging.md](staging.md)) |
 | `boxes` | Pictures in place of the drawn boxes: `dialogue`, `nameplate`, `choice` |
 | `hud` | Values in a corner: `top-left`, `top-right`, `bottom-left`, `bottom-right`. `expr` is an expression like those of `@if` |
 | `sounds` | Sounds of the interface, by the keys of `@se`: `move` (to a control), `press`, `open` and `close` (the menu or a question). Without them it is silent. Take short, soft ones, and leave `move` out if in doubt |

@@ -10,7 +10,7 @@ stdout. The same input prints the same output. Exit codes: 0 well, 1 the game ha
 | `kuroko check [dir]` | Finds problems in scripts, cards, theme, assets and `ui/` |
 | `kuroko graph [dir]` | Labels, the ways between them, their conditions, endings |
 | `kuroko playtest [dir] --sweep` | Tries every option; which endings are reached, and by which route |
-| `kuroko playtest [dir] --route 0,2,1` | Plays one way; the numbers are options of the menus in order, from 0 as written. `--returns` takes the results of its calls |
+| `kuroko playtest [dir] --route 0,2,1` | Plays one way; the numbers are options of the menus in order, from 0 as written. `--returns` takes the results of its calls, `--rolls` the numbers of its `@random` |
 | `kuroko render [dir] --scene ch01 --beat <place> --out frame.png` | Takes a picture of the stage at a beat |
 | `kuroko freeze-ids [dir]` | Writes an id over every beat that has none |
 | `kuroko i18n extract [dir]` | Writes the texts to translate into `locales/<language>.json`. `--lang ja,zh-CN` names languages |
@@ -35,14 +35,14 @@ stdout. The same input prints the same output. Exit codes: 0 well, 1 the game ha
 
 | Code | Means |
 |---|---|
-| `KRK-E001` | Cannot be read: syntax, an unknown directive or option, an effect that does not compile, a file that is not UTF-8 |
-| `KRK-E002` | A variable that is not declared, or of another type |
-| `KRK-E003` | A jump to a label or scene that does not exist |
-| `KRK-E004` | A character or `@call` target that does not exist |
-| `KRK-E005` | The story loops without asking the player (from `playtest`) |
-| `KRK-W001` | Art, sound, a font, an outfit's picture or a screen that does not exist yet |
+| `KRK-E001` | Cannot be read: syntax, an unknown directive or option, a mistake in `directives.yaml`, an effect that does not compile, a file that is not UTF-8 |
+| `KRK-E002` | A variable that is not declared, or of another type; a `local.` value that is not there on every way |
+| `KRK-E003` | A jump or a call to a label or scene that does not exist |
+| `KRK-E004` | A character, a `@call` target, an entry of the glossary or a font of the theme that does not exist |
+| `KRK-E005` | The story loops without asking the player, or calls itself without end (from `playtest`) |
+| `KRK-W001` | Art, sound, a font, an outfit's picture, a voice, what an entry of the glossary says, or a screen that does not exist yet |
 | `KRK-W002` | A label nothing leads to |
-| `KRK-W003` | A way that ends without an ending |
+| `KRK-W003` | A way that ends without an ending, or a call that never comes back |
 | `KRK-W004` | A very long line |
 | `KRK-W005` | A text that is not translated, or was translated from other words; a language file nobody can choose |
 | `TS…`, `nsh-…` | A problem in `ui/*.tsx` |
@@ -63,6 +63,10 @@ Calls return their `mock_return`. Where the story goes by the result, a sweep tr
 both values of a `bool`. An ending that needs one of those has `returns`, the results of the calls on its way in turn:
 replay it with `--route 0,1 --returns '[true, 3]'`. Calls after the last of them return their mocks. A `notices` entry
 that names `other_mock_returns` says that only the mock was there to try: what is unreached may be behind another result.
+
+Where the story goes by an `@random`, a sweep tries every number, or 100 of a longer range with both ends, and then says
+so in `notices`. An ending that needs a certain one has `rolls`, in turn: `--route 0 --rolls 6,2`. Rolls after the last of
+them give the lowest they can.
 
 ## `render`
 

@@ -29,6 +29,9 @@ A game is written in one language and can be read in many. The scripts stay as t
     "ch01_post_office_009": {
       "options": [{ "source": "Take the letter", "text": "手紙を受け取る" }]
     }
+  },
+  "glossary": {
+    "mill": { "source": "It has stood still since the flood.", "text": "洪水のあと、ずっと止まったままだ。" }
   }
 }
 ```
@@ -37,7 +40,10 @@ A game is written in one language and can be read in many. The scripts stay as t
   from the scripts and are written anew each time.
 - Use the tags of the source, where they belong in the new sentence. Keep every `{{variable}}`. Staging inside a line
   (`{do: …}`) happens in any case; put the tag where it should happen, or leave it out and it keeps its share of the line.
-- `voice` names a clip under `assets/audio/voice/`, as scripts do. Empty, the script's own is played.
+- `{term:mill|the mill}` keeps its key: `{term:mill|水車小屋}`. What the entries say is in `glossary`, their titles are in
+  `titles`.
+- `voice` names a clip under `assets/audio/voice/`, as scripts do. Empty, the script's own is played, or
+  the one that lines find by themselves, in this language first ([staging.md](staging.md)).
 - `was` appears when the script's line has changed since: it holds the old one. Look at the translation again, then delete
   `was`. Players get the old translation meanwhile.
 - `unused` keeps translations of lines the game no longer has. They come back with the line.

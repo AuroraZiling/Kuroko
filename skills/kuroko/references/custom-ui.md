@@ -92,9 +92,9 @@ A file with one of these names takes the place of a part. No manifest names it, 
 | File | In place of | Its props |
 |---|---|---|
 | `ui/TitleScreen.tsx` | The first screen | `TitleProps`: `title()`, `version`, `picture`, `actions()` |
-| `ui/DialogueBox.tsx` | The box with name, words and quick actions | `DialogueProps`: `speaker()`, `words(style)`, `text()`, `finished()`, `read()`, `opacity()`, `actions()` |
-| `ui/ChoiceList.tsx` | The options of a menu | `ChoiceProps`: `options`, each with `text`, `words(style)`, `enabled`, `hint`, `chosen`, `choose()` |
-| `ui/GameMenu.tsx` | The menu with saves, settings, backlog and gallery | `MenuProps`: `page()`, `pages()`, `content()`, `close()`, `toTitle()`, and what pages of its own need |
+| `ui/DialogueBox.tsx` | The box with name, words and quick actions | `DialogueProps`: `speaker()`, `face()`, `words(style)`, `text()`, `finished()`, `read()`, `opacity()`, `actions()` |
+| `ui/ChoiceList.tsx` | The options of a menu | `ChoiceProps`: `options`, each with `text`, `words(style)`, `enabled`, `hint`, `chosen`, `fallback`, `choose()`; `time()` |
+| `ui/GameMenu.tsx` | The menu with saves, settings, backlog, gallery and glossary | `MenuProps`: `page()`, `pages()`, `content()`, `close()`, `toTitle()`, and what pages of its own need |
 | `ui/HudOverlay.tsx` | The values in the corner | `HudProps` |
 
 All of them get `variables()`, `language()` and `room()` (`width`, `height`, `compact` on an upright phone). Every prop is
@@ -133,8 +133,11 @@ export default function DialogueBox(props: DialogueProps) {
 - `words()` have the size and the font the player reads in, up to twice the theme's: let the box grow, or scroll. Give
   the box the `opacity()` they set.
 - `content()` is the open page as the player draws it: put it in a frame of your own, or build the page from `saves()`,
-  `backlog()`, `gallery()` and `preferences()`. A page of saves shows each one's `note` and whether it is `locked`, and
+  `backlog()`, `gallery()`, `glossary()` and `preferences()`. A page of saves shows each one's `note` and whether it is `locked`, and
   changes them with `mark()`. `playMusic(key)` plays a piece of the gallery, `playMusic(null)` ends it.
+- `face()` is `null` or a function that draws the face of who speaks as a square: `{props.face()?.(120)}`.
+- `time()` is what is left of a choice with a limit, as `seconds` and as `part` from 1 to 0, else `null`. Show it, and
+  which option is the `fallback`. The player counts, and chooses it at the end.
 - Stay above the HUD and the dialogue by the `room()` there is, not by fixed numbers.
 - A part that throws gives way to the player's own, so that a mistake never ends a game. Look at the result: play it.
 - Studio's stage shows the player's own parts; the game's are in the window that Play opens.

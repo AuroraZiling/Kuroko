@@ -69,6 +69,12 @@ fn script_examples_are_read() {
         "references/custom-ui.md",
     ] {
         for block in blocks(page, "markdown") {
+            // An entry of the glossary is no script.
+            if block.starts_with("# ") {
+                let found = codes("glossary/mill.md", &block);
+                assert!(found.is_empty(), "{block}\n{found:#?}");
+                continue;
+            }
             let scene = match block.starts_with("---") {
                 true => block,
                 false => format!("## start\n\n{}", block.replace('…', "Words.")),
@@ -129,10 +135,81 @@ fn listed_directives_are_read() {
 
 \{ \* \@ \# \< \- \[ \\
 
-@return
+{b}f{/b} {i}g{/i} {font=letter}h{/font} {term:mill|the old mill}
+
+@local seen = 1
+@random mood = 1..3
+@call #part
+@call ch02_dusk#start(who="Rin", often=2) -> weather
+
+@choice timeout=5s default=2
+- One -> @call #part; @jump #part
+- Two -> @return
+
+## part
+
+@return "rain"
 "#;
     let errors = syntax_errors("scenes/example.scene.md", scene);
     assert!(errors.is_empty(), "{errors:#?}");
+}
+
+/// Not only is the example of a call read, it plays: both of its results come back.
+#[test]
+fn the_part_that_is_called_plays() {
+    let calls = blocks("references/scene-script.md", "markdown");
+    let part = calls.iter().find(|block| block.starts_with("@call #"));
+    let part = part.expect("the example of a call");
+    let dir = starter();
+    let game = dir.path().join("game");
+    let manifest = fs::read_to_string(game.join("kuroko.json")).expect("the manifest");
+    let mut manifest: serde_json::Value = serde_json::from_str(&manifest).expect("JSON");
+    manifest["variables"]["weather"] = serde_json::json!({ "type": "string", "default": "" });
+    fs::write(game.join("kuroko.json"), manifest.to_string()).expect("the manifest");
+    fs::remove_file(game.join("scenes/ch02_dusk.scene.md")).expect("the other scene");
+    let scene = format!(
+        "## start\n\n{part}\n## hall\n\n@if weather == \"rain\"\n@ending rain \"Rain\"\n@endif\n@ending sun \"Sun\"\n"
+    );
+    fs::write(game.join("scenes/ch01_post_office.scene.md"), &scene).expect("the scene");
+    let checked = kuroko(dir.path(), &["check", "game", "--json"]).json();
+    assert_eq!(checked["errors"], 0, "{scene}\n{checked:#}");
+    let codes = checked["diagnostics"].as_array().expect("a list").iter();
+    let codes: Vec<_> = codes.filter(|found| found["code"] != "KRK-W001").collect();
+    assert!(codes.is_empty(), "{scene}\n{codes:#?}");
+    // One of the endings needs a roll of 5 or 6, which the sweep finds and a route can replay.
+    let sweep = kuroko(dir.path(), &["playtest", "game", "--json"]).json();
+    assert_eq!(sweep["ok"], true, "{sweep:#}");
+    let endings = sweep["endings"].as_array().expect("a list");
+    let rain = endings.iter().find(|ending| ending["id"] == "rain");
+    assert_eq!(rain.expect("the ending")["rolls"], serde_json::json!([5]));
+    let told = kuroko(dir.path(), &["playtest", "game"]).stdout;
+    assert!(told.contains("reached by --route --rolls 5"), "{told}");
+    let route = ["playtest", "game", "--route", "--rolls", "6"];
+    let played = kuroko(dir.path(), &route).stdout;
+    assert!(played.contains("Rolled 6"), "{played}");
+    assert!(played.contains("Ending rain"), "{played}");
+    // They go with a route, too.
+    let alone = kuroko(dir.path(), &["playtest", "game", "--rolls", "6"]);
+    assert_eq!(alone.code, 2, "{}", alone.stdout);
+}
+
+#[test]
+fn the_directives_of_a_game_are_read() {
+    let own = &blocks("references/staging.md", "yaml")[0];
+    let found = codes("directives.yaml", own);
+    assert!(found.is_empty(), "{found:#?}");
+    let dir = starter();
+    let game = dir.path().join("game");
+    fs::write(game.join("directives.yaml"), own).expect("the directives");
+    let scene = game.join("scenes/ch01_post_office.scene.md");
+    let used = "## start\n\n@heartbeat strength=0.8\n\nOne. {do: @heartbeat}\n\n@heartbeat streng=1\n\n@jump ch02_dusk#start\n";
+    fs::write(scene, used).expect("the scene");
+    let found = kuroko(dir.path(), &["check", "game", "--json"]).json();
+    let found = found["diagnostics"].as_array().expect("a list");
+    let wrong: Vec<_> = found.iter().filter(|f| f["severity"] == "error").collect();
+    assert_eq!(wrong.len(), 1, "{wrong:#?}");
+    assert_eq!(wrong[0]["line"], 7);
+    assert_eq!(wrong[0]["help"], "did you mean `strength`?");
 }
 
 #[test]
@@ -176,10 +253,16 @@ fn the_settings_of_releases_are_read() {
 
 #[test]
 fn the_cards_and_the_calls_are_read() {
-    let [rin, haru] = &blocks("references/staging.md", "yaml")[..] else {
-        panic!("two cards")
+    let [_, rin, haru, cut, pictures] = &blocks("references/staging.md", "yaml")[..] else {
+        panic!("directives, two cards and two faces")
     };
-    for (file, card) in [("rin", rin), ("haru", haru)] {
+    let with = |face: &str| format!("{haru}{face}voiced: true\n");
+    for (file, card) in [
+        ("rin", rin),
+        ("haru", haru),
+        ("haru", &with(cut)),
+        ("haru", &with(pictures)),
+    ] {
         let found = codes(&format!("characters/{file}.yaml"), card);
         assert!(
             found.iter().all(|found| found.starts_with("KRK-W001")),

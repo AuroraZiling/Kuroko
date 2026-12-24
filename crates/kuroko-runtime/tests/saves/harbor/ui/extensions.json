@@ -1,0 +1,11 @@
+{
+  "calls": {
+    "ui:Fish": {
+      "kind": "ui",
+      "module": "./Fish.tsx",
+      "args_schema": { "tries": { "type": "int" } },
+      "returns_schema": { "type": "int" },
+      "mock_return": 2
+    }
+  }
+}

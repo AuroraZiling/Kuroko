@@ -3,8 +3,12 @@
 mod comfort;
 mod languages;
 #[cfg(not(target_arch = "wasm32"))]
+mod large;
+#[cfg(not(target_arch = "wasm32"))]
 mod packs;
 mod player;
+#[cfg(not(target_arch = "wasm32"))]
+mod releases;
 mod remote;
 
 use kuroko_project::{MemorySource, ProjectBundle};

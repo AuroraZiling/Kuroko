@@ -1,0 +1,1 @@
+{ "hud": { "enabled": true, "items": [{ "label": "Coins", "expr": "coins" }] } }

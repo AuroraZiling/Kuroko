@@ -1,0 +1,20 @@
+{
+  "schema_version": 1,
+  "id": "app.kuroko.saves",
+  "title": "The Harbor",
+  "version": "1.0.0",
+  "entry_scene": "quay",
+  "variables": {
+    "player.name": { "type": "string", "default": "Kai" },
+    "coins": { "type": "int", "default": 3 },
+    "warmth": { "type": "float", "default": 0.5 },
+    "umbrella": { "type": "bool", "default": false },
+    "bag": { "type": "list", "default": ["map"] },
+    "things": { "type": "int", "default": 0 },
+    "time": { "type": "string", "default": "dusk" }
+  },
+  "persistent_variables": {
+    "visits": { "type": "int", "default": 0 }
+  },
+  "locales": { "default": "en", "supported": ["en", "ja"] }
+}

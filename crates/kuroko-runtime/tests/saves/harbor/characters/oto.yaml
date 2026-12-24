@@ -1,0 +1,5 @@
+id: oto
+name: Oto
+theme_color: "#f59e0b"
+expressions:
+  normal: "assets/chars/oto/normal.png"

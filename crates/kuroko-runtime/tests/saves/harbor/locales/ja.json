@@ -1,0 +1,112 @@
+{
+  "schema_version": 1,
+  "language": "ja",
+  "names": {
+    "Mira": "ミラ",
+    "Oto": "オト",
+    "The Ferryman": "渡し守"
+  },
+  "titles": {
+    "And Back Again": "そして戻る",
+    "Low Tide": "干潮",
+    "The Crossing": "渡し",
+    "The Far Side": "向こう岸",
+    "The Harbor": "港",
+    "The Quay": "岸壁",
+    "Three Tries": "三度の挑戦",
+    "Up to the Lights": "灯りへ"
+  },
+  "hud": {
+    "Coins": "硬貨"
+  },
+  "hints": {
+    "In this weather?": "この天気で？"
+  },
+  "beats": {
+    "crossing_001": {
+      "speaker": "Mira",
+      "source": "Hold this. {speed=0.5}Do not let it go out.{/speed}",
+      "text": "これを持って。{speed=0.5}消さないでね。{/speed}"
+    },
+    "crossing_002": {
+      "source": "The water is black, and the lantern makes a small room in it.",
+      "text": "水は黒く、ランタンがそこに小さな部屋を作っている。"
+    },
+    "crossing_003": {
+      "source": "There are {{coins}} coins left, and {{things}} things in the bag.",
+      "text": "硬貨はあと{{coins}}枚、かばんの中には{{things}}つ。"
+    },
+    "crossing_004": {
+      "source": "Nobody speaks until the other side.",
+      "text": "向こう岸まで、誰も口をきかない。"
+    },
+    "crossing_005": {
+      "speaker": "Mira",
+      "source": "There. That was not so hard.",
+      "text": "ほら。大したことなかったでしょう。"
+    },
+    "crossing_006": {
+      "options": [
+        {
+          "source": "Go up to the lights",
+          "text": "灯りの方へ登る"
+        },
+        {
+          "source": "Go back with the boat",
+          "text": "舟で戻る"
+        }
+      ]
+    },
+    "crossing_007": {
+      "speaker": "Mira",
+      "source": "Then up.",
+      "text": "じゃあ、上へ。"
+    },
+    "crossing_008": {
+      "speaker": "Oto",
+      "source": "Once more, then.",
+      "text": "では、もう一度。"
+    },
+    "quay_001": {
+      "source": "The boats lie on the mud, leaning on one another like old men.",
+      "text": "舟は泥の上で、老人のように寄りかかり合っている。"
+    },
+    "quay_002": {
+      "speaker": "Mira",
+      "source": "You are late, {{player.name}}. {w=0.4}{do: @se gull}The {ruby:tide|water} will not wait.",
+      "text": "遅いよ、{{player.name}}。{w=0.4}{do: @se gull}{ruby:潮|しお}は待ってくれない。"
+    },
+    "quay_003": {
+      "speaker": "Oto",
+      "source": "Two coins for the crossing.",
+      "text": "渡し賃は二枚。",
+      "voice": ""
+    },
+    "quay_004": {
+      "options": [
+        {
+          "source": "Pay him",
+          "text": "払う"
+        },
+        {
+          "source": "Fish for it",
+          "text": "釣る"
+        },
+        {
+          "source": "Swim",
+          "text": "泳ぐ"
+        }
+      ]
+    },
+    "quay_006": {
+      "speaker": "Mira",
+      "source": "Look at them jump!",
+      "text": "見て、跳ねてる！"
+    },
+    "quay_007": {
+      "speaker": "Mira",
+      "source": "Not one. Not even a small one.",
+      "text": "一匹も。小さいのさえ。"
+    }
+  }
+}

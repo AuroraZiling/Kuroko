@@ -1,0 +1,8 @@
+id: mira
+name: Mira
+theme_color: "#38bdf8"
+outfits: [coat, dress]
+poses: [stand, lean]
+expressions:
+  normal: "assets/chars/mira/{outfit}/{pose}/normal.png"
+  smile: "assets/chars/mira/{outfit}/{pose}/smile.png"

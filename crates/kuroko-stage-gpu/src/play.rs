@@ -231,25 +231,30 @@ const ROUND: f64 = 4.0;
 const LIDS: f64 = 0.05;
 const CLOSED: f64 = 0.09;
 
-/// How far the eyes are closed at `alive`, among `steps` pictures: half closed
-/// first, closed last.
-pub(crate) fn blink(seed: u32, steps: usize, alive: f64) -> Until<Option<usize>> {
-    if steps == 0 {
-        return (None, None);
-    }
+/// When the eyes begin to close in the round that `alive` is in, once or
+/// twice, where it takes them `length` to be open again.
+fn blinks(seed: u32, length: f64, alive: f64) -> (f64, [Option<f64>; 2]) {
     let round = (alive / ROUND).floor().max(0.0);
     let salt = round as u32;
     // Never two in a row, and never as a clock ticks.
     let start = round * ROUND + 0.4 + chance(seed, salt * 2) * (ROUND - 1.2);
     // Now and then twice.
     let twice = chance(seed, salt * 2 + 1) < 0.18;
+    let again = twice.then_some(start + length + 0.12);
+    (round, [Some(start), again])
+}
+
+/// How far the eyes are closed at `alive`, among `steps` pictures: half closed
+/// first, closed last.
+pub(crate) fn blink(seed: u32, steps: usize, alive: f64) -> Until<Option<usize>> {
+    if steps == 0 {
+        return (None, None);
+    }
     let halves = (steps - 1) as f64;
     let half = halves * LIDS;
     let length = half * 2.0 + CLOSED;
-    for start in [Some(start), twice.then_some(start + length + 0.12)] {
-        let Some(start) = start else {
-            continue;
-        };
+    let (round, starts) = blinks(seed, length, alive);
+    for start in starts.into_iter().flatten() {
         if alive < start {
             return (None, Some(start));
         }
@@ -268,6 +273,19 @@ pub(crate) fn blink(seed: u32, steps: usize, alive: f64) -> Until<Option<usize>>
         }
     }
     (None, Some((round + 1.0) * ROUND))
+}
+
+/// How far the eyes of a model are closed at `alive`, from 0 to 1.
+pub(crate) fn lids(seed: u32, alive: f64) -> f64 {
+    let half = LIDS * 1.6;
+    let length = half * 2.0 + CLOSED;
+    let (_, starts) = blinks(seed, length, alive);
+    let closed = |start: f64| {
+        let time = alive - start;
+        let way = (time / half).min((length - time) / half).clamp(0.0, 1.0);
+        way * way * (3.0 - 2.0 * way)
+    };
+    starts.into_iter().flatten().map(closed).fold(0.0, f64::max)
 }
 
 /// How far a mouth is open where a voice is as loud as `level`, from 0 to 1.
@@ -290,9 +308,37 @@ pub(crate) fn talking(seed: u32, steps: usize, alive: f64) -> Until<Option<usize
     (mouth(steps, (level - 0.25) / 0.75), next)
 }
 
+/// How far the mouth of a model is open at `alive` while its line is being
+/// written, from 0 to 1.
+pub(crate) fn chatter(seed: u32, alive: f64) -> f64 {
+    let syllable = (alive / SYLLABLE).floor().max(0.0);
+    let level = |syllable: f64| {
+        let level = chance(seed, syllable as u32);
+        ((level - 0.25) / 0.75).max(0.0)
+    };
+    let way = (alive / SYLLABLE - syllable).clamp(0.0, 1.0);
+    let (last, now) = (level(syllable), level(syllable + 1.0));
+    last + (now - last) * way * way * (3.0 - 2.0 * way)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_eyes_of_a_model_close_and_open_again() {
+        let seed = seed("rin");
+        let steps = (0..4000).map(|step| f64::from(step) / 200.0);
+        let closed: Vec<_> = steps.map(|alive| lids(seed, alive)).collect();
+        let open = closed.iter().filter(|closed| **closed == 0.0).count();
+        assert!(open > 3600, "they are open most of the time: {open}");
+        assert!(closed.contains(&1.0));
+        let jump = closed.windows(2).map(|two| (two[1] - two[0]).abs());
+        assert!(jump.fold(0.0, f64::max) < 0.12, "they take their time");
+        let chatter = (0..400).map(|step| chatter(seed, f64::from(step) / 60.0));
+        let (least, most) = chatter.fold((1.0_f64, 0.0_f64), |(a, b), c| (a.min(c), b.max(c)));
+        assert!(least < 0.05 && most > 0.8, "{least} {most}");
+    }
 
     fn animation(name: &str, tracks: &str) -> AnimationSnapshot {
         let text = format!("loop: true\nease: linear\ntracks: {{ {tracks} }}");

@@ -6,6 +6,7 @@ use std::{
     time::Duration,
 };
 
+use kuroko_model::Readers;
 use kuroko_project::Particles;
 
 use nsh_core::{JsonValue, Rgba};
@@ -13,8 +14,8 @@ use nsh_gpu::{GpuContext, GpuFrame, GpuRenderer, wgpu};
 use serde::Deserialize;
 
 use crate::{
-    actor::DynamicActorFactory,
     alarm::Alarm,
+    models::readers,
     painter::{Moment, Painter, StageExtras},
     scene::{Clock, Scene, Speech, StageState},
 };
@@ -43,13 +44,14 @@ const PATIENCE: f64 = 1.5;
 ///
 /// Where nothing is, the view's own background shows. The event
 /// `drawn { turn }` says which state is on the screen, once its pictures are,
-/// and `loaded { files }` which of the files ahead are there or never will be.
+/// and `loaded { files, shapes }` which of the files ahead are there or never
+/// will be, with the width over the height of those that are models.
 #[derive(Default)]
 pub struct StageView {
     scene: Scene,
     painter: Option<Painter>,
     root: Option<PathBuf>,
-    factory: Option<Box<dyn DynamicActorFactory>>,
+    models: Readers,
     /// The states still to be shown, and since when the first one waits.
     states: VecDeque<Turn>,
     waits_since: Option<f64>,
@@ -83,7 +85,10 @@ struct Turn {
 impl StageView {
     /// A stage with nothing on it.
     pub fn new() -> Self {
-        Self::default()
+        Self {
+            models: readers(),
+            ..Self::default()
+        }
     }
 
     /// Reads files without an address of their own in `root`.
@@ -111,10 +116,11 @@ impl StageView {
         self
     }
 
-    /// Asks `factory` for a renderer of each character before their pictures
-    /// are used.
-    pub fn with_actors(mut self, factory: impl DynamicActorFactory) -> Self {
-        self.factory = Some(Box::new(factory));
+    /// Shows the characters that are models which one of `models` opens. The
+    /// others are drawn from their pictures. Without this, it has the
+    /// [`readers`] of this program.
+    pub fn with_models(mut self, models: Readers) -> Self {
+        self.models = models;
         self
     }
 
@@ -219,10 +225,8 @@ fn read_particles(value: Option<&JsonValue>) -> BTreeMap<String, Particles> {
 impl GpuRenderer for StageView {
     fn prepare(&mut self, cx: &GpuContext<'_>) {
         let (device, queue) = (cx.device().clone(), cx.queue().clone());
-        let mut painter = Painter::new(device, queue, self.root.clone(), cx.waker());
-        if let Some(factory) = self.factory.take() {
-            painter.set_factory(factory);
-        }
+        let (root, models) = (self.root.clone(), self.models.clone());
+        let mut painter = Painter::new(device, queue, root, cx.waker(), models);
         painter.set_extras(&self.extras);
         painter.fetch(&self.ahead);
         self.painter = Some(painter);
@@ -290,6 +294,10 @@ impl GpuRenderer for StageView {
         painter.begin(view, format);
         let there = |file: &String| painter.settled(file);
         let (loaded, ahead) = std::mem::take(&mut self.ahead).into_iter().partition(there);
+        let loaded: Vec<String> = loaded;
+        let shapes = loaded.iter();
+        let shapes = shapes.filter_map(|file| Some((file.clone(), painter.shape(file)?)));
+        let shapes: std::collections::BTreeMap<_, _> = shapes.collect();
         self.ahead = ahead;
         self.advance(now);
 
@@ -316,9 +324,9 @@ impl GpuRenderer for StageView {
         } else {
             painter.clear(frame.encoder(), (&target, format));
         }
-        let loaded: Vec<String> = loaded;
         if !loaded.is_empty() {
-            frame.emit("loaded", serde_json::json!({ "files": loaded }));
+            let told = serde_json::json!({ "files": loaded, "shapes": shapes });
+            frame.emit("loaded", told);
         }
         if let Some(turn) = self.untold.take() {
             frame.emit("drawn", serde_json::json!({ "turn": turn }));

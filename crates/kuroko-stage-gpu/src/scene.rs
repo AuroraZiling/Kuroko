@@ -145,6 +145,9 @@ struct Sprite {
     /// frames count from there.
     since: f64,
     since_before: f64,
+    /// Whether they had this face at once, as when a story is read back in:
+    /// what a model does as it begins is over then.
+    at_once: bool,
     effects: Effects,
     leaving: bool,
 }
@@ -184,6 +187,7 @@ impl Sprite {
             repeated,
             since: alive,
             since_before: alive,
+            at_once: false,
             effects,
             leaving: false,
         }
@@ -204,13 +208,14 @@ impl Sprite {
             // do again and again goes on.
             let mut repeated = std::mem::take(&mut self.repeated);
             repeated.change(next.animation.as_ref(), alive, true);
-            let since = match same_face(&self.character, &next) {
-                true => self.since,
-                false => alive,
+            let (since, at_once) = match same_face(&self.character, &next) {
+                true => (self.since, self.at_once),
+                false => (alive, true),
             };
             *self = Self {
                 repeated,
                 since,
+                at_once,
                 ..Self::new(next, alive)
             };
             return;
@@ -272,6 +277,7 @@ impl Sprite {
             }
             self.face = Tween::new(0.0, 1.0, now, Motion::Timing(FACE, Ease::Out));
             self.since = alive;
+            self.at_once = false;
         } else {
             self.character = next;
         }
@@ -401,7 +407,15 @@ impl Sprite {
             opacity: opacity.clamp(0.0, 1.0) as f32,
             light: std::array::from_fn(|i| (tint[i] * over[i] * light) as f32),
             effects: self.effects.at(now),
-            mouth: speech.level(&character.id),
+            acting: Acting {
+                since: self.since,
+                settled: self.at_once || !lively,
+                alive: lively.then_some(alive),
+                mouth: match lively {
+                    true => speech.level(&character.id, alive) as f32,
+                    false => 0.0,
+                },
+            },
         };
         (shot, next)
     }
@@ -441,7 +455,8 @@ fn same_face(a: &CharacterSnapshot, b: &CharacterSnapshot) -> bool {
         )
     };
     let pictures = (&a.layers, &a.offsets, &a.frames) == (&b.layers, &b.offsets, &b.frames);
-    pictures && (!a.layers.is_empty() || card(a) == card(b))
+    let models = a.model == b.model;
+    pictures && models && (!a.layers.is_empty() || a.model.is_some() || card(a) == card(b))
 }
 
 /// Left and right name the side they come from or go to, up and down the way
@@ -514,10 +529,13 @@ pub(crate) struct Speech {
 }
 
 impl Speech {
-    fn level(&self, id: &str) -> f32 {
-        let talks = self.talking.as_deref() == Some(id);
-        let level = self.mouths.get(id).copied();
-        level.unwrap_or(if talks { 0.6 } else { 0.0 }) as f32
+    /// How far the mouth of a model is open.
+    fn level(&self, id: &str, alive: f64) -> f64 {
+        match self.mouths.get(id) {
+            Some(level) => level.clamp(0.0, 1.0),
+            None if self.talking.as_deref() == Some(id) => play::chatter(play::seed(id), alive),
+            None => 0.0,
+        }
     }
 }
 
@@ -696,6 +714,7 @@ impl Scene {
                 continue;
             }
             let mut sprite = Sprite::new(character.clone(), alive);
+            sprite.at_once = how == How::AtOnce;
             if how != How::AtOnce {
                 let on = Some(character.id.as_str());
                 let effects = &mut sprite.effects;
@@ -898,7 +917,20 @@ pub(crate) struct SpriteShot<'a> {
     pub(crate) light: [f32; 3],
     /// The effects on them alone, by name.
     pub(crate) effects: Vec<(&'a str, f32)>,
-    /// How far their mouth is open, from 0 to 1.
+    pub(crate) acting: Acting,
+}
+
+/// What a model has to know of the moment.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Acting {
+    /// Since when they have this face.
+    pub(crate) since: f64,
+    /// Whether they had it at once: what it begins with is over.
+    pub(crate) settled: bool,
+    /// The clock that stands still under a menu; none where nothing moves by
+    /// itself.
+    pub(crate) alive: Option<f64>,
+    /// How far the mouth is open, from 0 to 1.
     pub(crate) mouth: f32,
 }
 

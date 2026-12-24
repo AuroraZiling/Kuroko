@@ -12,7 +12,8 @@ use std::{
     time::Duration,
 };
 
-use kuroko_project::{AssetKind, Offset, Particles, PieceShape, Project};
+use kuroko_model::Readers;
+use kuroko_project::{AssetKind, ModelKind, ModelState, Offset, Particles, PieceShape, Project};
 use kuroko_vm::{Backdrop, Blend, CharacterSnapshot, StageSnapshot};
 use nsh_core::{
     geometry::{Percentage, Points, Size},
@@ -21,8 +22,8 @@ use nsh_core::{
 use nsh_gpu::{GpuWaker, wgpu};
 
 use crate::{
-    actor::{ActorFrame, DynamicActorFactory, DynamicActorRenderer},
     card::{Card, FIGURE_ASPECT, THING_ASPECT},
+    figure::{Figure, MARGIN, Meshes},
     gpu::{BackdropParams, Draw, FilmParams, Gpu, ParticleParams, Program, Sources, SpriteParams},
     play::Look,
     scene::{Face, Passage, SPRITE_HEIGHT, Shot, SpriteShot, StageState},
@@ -64,13 +65,6 @@ pub(crate) struct Moment {
     pub(crate) time: Duration,
     /// The view's pixels for a point.
     pub(crate) scale: f32,
-}
-
-/// A model on stage, and the picture it is drawn into.
-struct Actor {
-    renderer: Box<dyn DynamicActorRenderer>,
-    character: CharacterSnapshot,
-    picture: Option<Arc<Texture>>,
 }
 
 /// Where the view shows what, in pixels.
@@ -175,8 +169,11 @@ struct Alone {
 pub(crate) struct Painter {
     gpu: Gpu,
     shelf: Shelf,
-    factory: Option<Box<dyn DynamicActorFactory>>,
-    actors: HashMap<String, Actor>,
+    models: Readers,
+    /// What draws models, once there is one.
+    meshes: Option<Meshes>,
+    /// Those on stage who are models, by their ids.
+    figures: HashMap<String, Figure>,
     /// What effects are drawn from, as large as the view, and what a transition
     /// of the game leaves, comes to and makes of it.
     rooms: [Option<Arc<Texture>>; 5],
@@ -205,6 +202,7 @@ impl Painter {
         queue: wgpu::Queue,
         root: Option<PathBuf>,
         waker: GpuWaker,
+        models: Readers,
     ) -> Self {
         let largest = device.limits().max_texture_dimension_2d;
         Self {
@@ -214,9 +212,10 @@ impl Painter {
                 #[cfg(target_arch = "wasm32")]
                 waker.clone(),
             ),
-            shelf: Shelf::new(root, largest, waker),
-            factory: None,
-            actors: HashMap::new(),
+            shelf: Shelf::new(root, largest, waker, models.clone()),
+            models,
+            meshes: None,
+            figures: HashMap::new(),
             rooms: Default::default(),
             alone: HashMap::new(),
             effects: HashMap::new(),
@@ -229,11 +228,6 @@ impl Painter {
             ground: wgpu::Color::TRANSPARENT,
             view: (0, 0),
         }
-    }
-
-    pub(crate) fn set_factory(&mut self, factory: Box<dyn DynamicActorFactory>) {
-        self.factory = Some(factory);
-        self.actors.clear();
     }
 
     /// Takes what the game brings itself. Without a program that works the
@@ -302,13 +296,47 @@ impl Painter {
     /// Asks for files the story will need.
     pub(crate) fn fetch(&mut self, files: &[String]) {
         for file in files {
-            self.shelf.get(&Art::File(file.clone()), (0, 0));
+            if !self.is_foreign(file) {
+                let art = self.art(file);
+                self.shelf.get(&art, (0, 0));
+            }
         }
     }
 
     /// Whether a file is there, or never will be.
     pub(crate) fn settled(&self, file: &str) -> bool {
-        self.shelf.settled(&Art::File(file.to_owned()))
+        self.is_foreign(file) || self.shelf.settled(&self.art(file))
+    }
+
+    /// Whether it is a model that nothing here opens.
+    fn is_foreign(&self, file: &str) -> bool {
+        !self.models.takes(file) && ModelKind::of(file).is_some()
+    }
+
+    fn art(&self, file: &str) -> Art {
+        match self.models.takes(file) {
+            true => Art::Model(file.to_owned()),
+            false => Art::File(file.to_owned()),
+        }
+    }
+
+    /// The width over the height of a model that is there.
+    pub(crate) fn shape(&self, file: &str) -> Option<f32> {
+        self.shelf.shape(&self.art(file))
+    }
+
+    /// The model of a character, where this can show it. The first call asks for
+    /// its file.
+    fn model<'a>(&mut self, character: &'a CharacterSnapshot) -> Option<&'a ModelState> {
+        let model = character.model.as_ref()?;
+        if !self.models.takes(&model.file) {
+            return None;
+        }
+        let art = Art::Model(model.file.clone());
+        self.shelf.get(&art, (0, 0));
+        // One that cannot be read gives way to the pictures.
+        let lost = self.shelf.settled(&art) && !self.shelf.has_model(&art);
+        (!lost).then_some(model)
     }
 
     /// Asks for everything `state` shows, and says whether it is there.
@@ -322,7 +350,8 @@ impl Painter {
         let mask = state.mask().map(|mask| Art::File(mask.to_owned()));
         arts.extend(mask.map(|art| (art, (0, 0))));
         for character in snapshot.sprites() {
-            if self.actors.contains_key(&character.id) {
+            if let Some(model) = self.model(character) {
+                arts.push((Art::Model(model.file.clone()), (0, 0)));
                 continue;
             }
             let size = card_size(stage, character, snapshot.camera.zoom);
@@ -351,10 +380,9 @@ impl Painter {
         shelf.wait(patience, |pixels| gpu.upload(pixels));
     }
 
-    /// Whether a model moves without a change of the stage.
+    /// Whether a model is on stage: it is never quite still.
     pub(crate) fn acting(&self) -> bool {
-        let mut actors = self.actors.values();
-        actors.any(|actor| actor.renderer.animating())
+        !self.figures.is_empty()
     }
 
     /// Clears the view.
@@ -377,10 +405,13 @@ impl Painter {
         let lens = Lens::new(self.view, shot);
         self.until = shot.until;
         self.next = None;
-        self.cast(encoder, shot, &lens, moment.time);
+        self.cast(encoder, shot, &lens);
         // Putting layers together is work of its own, to be done before the
         // first parameters of this picture are noted.
         for sprite in &shot.sprites {
+            if self.model(sprite.character).is_some() {
+                continue;
+            }
             let size = card_size(lens.stage, sprite.character, shot.snapshot.camera.zoom);
             for face in sprite.before.iter().chain([&sprite.face]) {
                 self.face(face, size);
@@ -803,12 +834,13 @@ impl Painter {
         }
         let character = sprite.character;
         let size = card_size(lens.stage, character, shot.snapshot.camera.zoom);
-        let acted = self
-            .actors
-            .get(&character.id)
-            .and_then(|a| a.picture.clone());
+        let figure = self.figures.get(&character.id);
+        let aspect = figure.map(Figure::aspect);
+        let acted = figure.and_then(Figure::picture);
         let (from, to, mix) = match acted {
             Some(picture) => (None, Some(picture), 1.0),
+            // It is on its way: nobody stands in for it.
+            None if self.model(character).is_some() => return None,
             None => {
                 let to = self.face(&sprite.face, size);
                 let from = sprite.before.as_ref();
@@ -823,7 +855,7 @@ impl Painter {
         };
         let to = to?;
         let height = lens.stage.1 * SPRITE_HEIGHT as f32 * sprite.scale;
-        let wide = |picture: &Texture| height * picture.aspect();
+        let wide = |picture: &Texture| height * aspect.unwrap_or(picture.aspect());
         let (from_width, to_width) = (from.as_deref().map_or(0.0, wide), wide(&to));
         let width = from_width.max(to_width);
         let anchor = (character.anchor_x as f32, character.anchor_y as f32);
@@ -838,7 +870,18 @@ impl Painter {
         // Turned about their feet, which the camera turns about the middle.
         let [left, top, ..] = lens.place(x, y, 0.0, 0.0);
         let pivot = lens.rolled([left, top]);
-        let mut place = lens.place(x - anchor.0 * width, y - anchor.1 * height, width, height);
+        // A model has room around it, to reach out of its place.
+        let around = if aspect.is_some() {
+            MARGIN * height
+        } else {
+            0.0
+        };
+        let mut place = lens.place(
+            x - anchor.0 * width - around,
+            y - anchor.1 * height - around,
+            width + around * 2.0,
+            height + around * 2.0,
+        );
         place[0] += pivot[0] - left;
         place[1] += pivot[1] - top;
         let params = self.gpu.note(&SpriteParams {
@@ -861,63 +904,27 @@ impl Painter {
     }
 
     /// Draws the models among the characters into pictures of their own.
-    fn cast(
-        &mut self,
-        encoder: &mut wgpu::CommandEncoder,
-        shot: &Shot<'_>,
-        lens: &Lens,
-        time: Duration,
-    ) {
-        let on_stage = |id: &String| shot.sprites.iter().any(|s| s.character.id == *id);
-        self.actors.retain(|id, _| on_stage(id));
-        let Some(factory) = &mut self.factory else {
-            return;
-        };
-        let Gpu { device, queue, .. } = &self.gpu;
+    fn cast(&mut self, encoder: &mut wgpu::CommandEncoder, shot: &Shot<'_>, lens: &Lens) {
+        let mut last = std::mem::take(&mut self.figures);
         for sprite in &shot.sprites {
-            let character = sprite.character;
-            if let Some(actor) = self.actors.get_mut(&character.id)
-                && actor.character != *character
-            {
-                actor.character = character.clone();
-                if !actor.renderer.show(character) {
-                    self.actors.remove(&character.id);
-                }
-            }
-            if !self.actors.contains_key(&character.id)
-                && let Some(renderer) = factory.make(device, queue, character)
-            {
-                let actor = Actor {
-                    renderer,
-                    character: character.clone(),
-                    picture: None,
-                };
-                self.actors.insert(character.id.clone(), actor);
-            }
-            let Some(actor) = self.actors.get_mut(&character.id) else {
+            let Some(state) = self.model(sprite.character) else {
                 continue;
             };
-            let height = lens.stage.1 * SPRITE_HEIGHT as f32 * sprite.scale * lens.zoom;
-            let height = height.clamp(1.0, 4096.0);
-            let width = (height * actor.renderer.aspect()).clamp(1.0, 4096.0);
-            let size = (width.ceil() as u32, height.ceil() as u32);
-            let fits = |p: &&Arc<Texture>| (p.width, p.height) == size;
-            let picture = match actor.picture.as_ref().filter(fits) {
-                Some(picture) => Arc::clone(picture),
-                None => Arc::new(self.gpu.canvas(size.0, size.1, crate::gpu::PICTURE)),
-            };
-            actor.renderer.render(&mut ActorFrame {
-                device,
-                queue,
-                encoder: &mut *encoder,
-                target: &picture.view,
-                format: crate::gpu::PICTURE,
-                width: size.0,
-                height: size.1,
-                time,
-                mouth: sprite.mouth,
+            let id = &sprite.character.id;
+            let known = last.remove(id).filter(|figure| figure.file() == state.file);
+            let figure = known.or_else(|| {
+                let model = self.shelf.model(&state.file)?;
+                Some(Figure::new(&self.gpu, id, &state.file, model))
             });
-            actor.picture = Some(picture);
+            // It is on its way.
+            let Some(mut figure) = figure else { continue };
+            let gpu = &self.gpu;
+            let meshes = self.meshes.get_or_insert_with(|| Meshes::new(&gpu.device));
+            let height = lens.stage.1 * SPRITE_HEIGHT as f32 * sprite.scale * lens.zoom;
+            if sprite.opacity > 0.0 {
+                figure.draw(gpu, meshes, encoder, state, &sprite.acting, height);
+            }
+            self.figures.insert(id.clone(), figure);
         }
     }
 

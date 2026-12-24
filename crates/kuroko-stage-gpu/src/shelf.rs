@@ -17,6 +17,7 @@ use image::{
     AnimationDecoder, DynamicImage, ImageFormat,
     codecs::{png::PngDecoder, webp::WebPDecoder},
 };
+use kuroko_model::Model;
 use kuroko_project::Offset;
 use nsh_gpu::{GpuWaker, wgpu};
 
@@ -37,6 +38,8 @@ const FILM: usize = 128 << 20;
 pub(crate) enum Art {
     /// A file.
     File(String),
+    /// The file of a model, with all the pictures it is cut out of.
+    Model(String),
     /// The card for one that does not exist.
     Card(Card),
     /// Files over each other, put together on the graphics card: each with the
@@ -89,12 +92,26 @@ pub(crate) struct Job {
 pub(crate) struct Done {
     pub(crate) art: Art,
     pub(crate) size: Size,
-    pub(crate) pixels: Result<Film<Pixels>, String>,
+    pub(crate) made: Result<Made, String>,
+}
+
+/// What a reader made of a file.
+pub(crate) struct Made {
+    /// One picture, those of one that moves, or all of a model.
+    pub(crate) film: Film<Pixels>,
+    pub(crate) model: Option<Box<dyn Model>>,
+}
+
+impl From<Film<Pixels>> for Made {
+    fn from(film: Film<Pixels>) -> Self {
+        Self { film, model: None }
+    }
 }
 
 struct Entry {
-    /// More than one of a file that moves.
+    /// More than one of a file that moves, and of a model.
     film: Film<Arc<Texture>>,
+    model: Option<Box<dyn Model>>,
     /// The size a card was asked for in. Files have one of their own.
     size: Size,
     coming: bool,
@@ -120,14 +137,23 @@ pub(crate) struct Shelf {
     turn: u64,
 }
 
+/// A model of somebody's own, and the pictures that everybody with this model
+/// shares.
+pub(crate) type Doll = (Box<dyn Model>, Vec<Arc<Texture>>);
+
 impl Shelf {
     /// Reads files that have no address of their own in `root`, none larger
     /// than `largest` on a side, and calls `waker` for each that is there.
-    pub(crate) fn new(root: Option<PathBuf>, largest: u32, waker: GpuWaker) -> Self {
+    pub(crate) fn new(
+        root: Option<PathBuf>,
+        largest: u32,
+        waker: GpuWaker,
+        models: kuroko_model::Readers,
+    ) -> Self {
         let (outbox, done) = channel();
         Self {
             entries: HashMap::new(),
-            readers: Readers::new(root, largest, waker, outbox),
+            readers: Readers::new(root, largest, waker, outbox, models),
             done,
             out: 0,
             turn: 0,
@@ -183,6 +209,7 @@ impl Shelf {
         self.out += 1;
         let entry = self.entries.entry(art.clone()).or_insert(Entry {
             film: Vec::new(),
+            model: None,
             size,
             coming: true,
             used: turn,
@@ -207,6 +234,26 @@ impl Shelf {
         (i, Some(rounds * length + film[i].1))
     }
 
+    /// The width over the height of a model that is there, at rest.
+    pub(crate) fn shape(&self, art: &Art) -> Option<f32> {
+        let model = self.entries.get(art)?.model.as_ref()?;
+        let bounds = model.about().bounds;
+        Some(bounds.width / bounds.height.max(1e-3))
+    }
+
+    /// Whether a model is there, or on its way.
+    pub(crate) fn has_model(&self, art: &Art) -> bool {
+        let entry = self.entries.get(art);
+        entry.is_some_and(|entry| entry.coming || entry.model.is_some())
+    }
+
+    /// A model that is there, with its pictures; another one each time.
+    pub(crate) fn model(&self, file: &str) -> Option<Doll> {
+        let entry = self.entries.get(&Art::Model(file.to_owned()))?;
+        let pictures = entry.film.iter().map(|(texture, _)| Arc::clone(texture));
+        Some((entry.model.as_ref()?.again(), pictures.collect()))
+    }
+
     /// One picture of a file that is there.
     pub(crate) fn picture(&self, art: &Art, i: usize) -> Option<Arc<Texture>> {
         let (texture, _) = self.entries.get(art)?.film.get(i)?;
@@ -224,6 +271,7 @@ impl Shelf {
         let texture = Arc::new(texture);
         let entry = Entry {
             film: vec![(Arc::clone(&texture), 0.0)],
+            model: None,
             size: (0, 0),
             coming: false,
             used: self.turn,
@@ -254,17 +302,18 @@ impl Shelf {
 
     fn shelve(&mut self, done: Done, upload: &mut impl FnMut(&Pixels) -> Texture) {
         self.out -= 1;
-        let Done { art, size, pixels } = done;
+        let Done { art, size, made } = done;
         let Some(entry) = self.entries.get_mut(&art) else {
             return;
         };
         entry.coming = false;
         entry.size = size;
-        match pixels {
-            Ok(film) => {
+        match made {
+            Ok(Made { film, model }) => {
                 let film = film.into_iter();
                 let film = film.map(|(pixels, end)| (Arc::new(upload(&pixels)), end));
                 entry.film = film.collect();
+                entry.model = model;
             }
             Err(problem) => log::warn!("a picture of the stage is missing: {problem}"),
         }
@@ -304,7 +353,30 @@ pub(crate) fn decode(bytes: &[u8], largest: u32) -> image::ImageResult<Film<Pixe
         _ => {}
     }
     let picture = image::load_from_memory(bytes)?;
-    Ok(vec![(pixels(picture, largest), 0.0)])
+    Ok(vec![(pixels(picture, largest, false), 0.0)])
+}
+
+/// One of the pictures that a model is cut out of.
+pub(crate) fn cut(texture: kuroko_model::Texture, largest: u32) -> Result<Pixels, String> {
+    let (picture, premultiplied) = match texture {
+        kuroko_model::Texture::File {
+            bytes,
+            premultiplied,
+        } => {
+            let picture = image::load_from_memory(&bytes);
+            (picture.map_err(|error| error.to_string())?, premultiplied)
+        }
+        kuroko_model::Texture::Pixels {
+            width,
+            height,
+            rgba,
+        } => {
+            let picture = image::RgbaImage::from_raw(width, height, rgba);
+            let picture = picture.ok_or("a picture has too few pixels")?;
+            (DynamicImage::ImageRgba8(picture), false)
+        }
+    };
+    Ok(pixels(picture, largest, premultiplied))
 }
 
 /// Every picture of a film, all of them smaller where they would take too much
@@ -323,7 +395,7 @@ fn film(frames: image::Frames<'_>, largest: u32) -> image::ImageResult<Film<Pixe
             Some((first, _)) => first.width.max(first.height).min(largest),
             None => largest,
         };
-        let pixels = pixels(picture, largest);
+        let pixels = pixels(picture, largest, false);
         taken += pixels.rgba.len();
         film.push((pixels, end));
         while taken > FILM {
@@ -348,13 +420,13 @@ fn halve(pixels: &mut Pixels) {
     pixels.rgba = small.into_raw();
 }
 
-fn pixels(mut picture: DynamicImage, largest: u32) -> Pixels {
+fn pixels(mut picture: DynamicImage, largest: u32, premultiplied: bool) -> Pixels {
     let drawn = (picture.width(), picture.height());
     if picture.width().max(picture.height()) > largest {
         picture = picture.thumbnail(largest, largest);
     }
     let mut picture = picture.into_rgba8();
-    for pixel in picture.pixels_mut() {
+    for pixel in picture.pixels_mut().filter(|_| !premultiplied) {
         let [red, green, blue, alpha] = pixel.0;
         let seen = |part: u8| ((u32::from(part) * u32::from(alpha) + 127) / 255) as u8;
         pixel.0 = [seen(red), seen(green), seen(blue), alpha];

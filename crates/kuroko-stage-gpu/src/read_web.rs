@@ -2,18 +2,20 @@
 
 use std::{path::PathBuf, sync::mpsc::Sender};
 
+use kuroko_model::{Files, Opened, Texture};
 use nsh_gpu::GpuWaker;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::{JsFuture, spawn_local};
 use web_sys::{Blob, ImageBitmap, ImageBitmapOptions, PremultiplyAlpha, Response};
 
-use crate::shelf::{Art, Done, Film, Job, Pixels, decode, drawn};
+use crate::shelf::{Art, Done, Film, Job, Made, Pixels, cut, decode, drawn};
 
 /// Whoever brings the pictures.
 pub(crate) struct Readers {
     largest: u32,
     waker: GpuWaker,
     outbox: Sender<Done>,
+    models: kuroko_model::Readers,
 }
 
 impl Readers {
@@ -24,27 +26,32 @@ impl Readers {
         largest: u32,
         waker: GpuWaker,
         outbox: Sender<Done>,
+        models: kuroko_model::Readers,
     ) -> Self {
         Self {
             largest,
             waker,
             outbox,
+            models,
         }
     }
 
     /// Whether somebody takes the job.
     pub(crate) fn ask(&self, Job { art, size }: Job) -> bool {
         let (largest, waker, outbox) = (self.largest, self.waker.clone(), self.outbox.clone());
+        let models = self.models.clone();
         spawn_local(async move {
-            let pixels = match &art {
+            let made = match &art {
                 Art::File(source) => {
                     let read = fetch(source, largest).await;
-                    read.map_err(|error| format!("{source}: {error:?}"))
+                    read.map(Made::from)
+                        .map_err(|error| format!("{source}: {error:?}"))
                 }
-                Art::Card(card) => Ok(vec![(drawn(card, size, largest), 0.0)]),
+                Art::Model(source) => open(source, largest, &models).await,
+                Art::Card(card) => Ok(vec![(drawn(card, size, largest), 0.0)].into()),
                 Art::Stack(_) => Err("a stack is put together by the painter".to_owned()),
             };
-            if outbox.send(Done { art, size, pixels }).is_ok() {
+            if outbox.send(Done { art, size, made }).is_ok() {
                 waker.wake();
             }
         });
@@ -52,7 +59,50 @@ impl Readers {
     }
 }
 
-async fn fetch(source: &str, largest: u32) -> Result<Film<Pixels>, JsValue> {
+/// Opens a model with every file it asks for.
+async fn open(source: &str, largest: u32, models: &kuroko_model::Readers) -> Result<Made, String> {
+    let mut files = Files::new();
+    let mut model = loop {
+        let opened = models.open(source, &files);
+        match opened.map_err(|error| error.to_string())? {
+            Opened::Model(model) => break model,
+            Opened::Needs(asked) => {
+                if asked.iter().all(|file| files.contains_key(file)) {
+                    return Err(format!("{source} asks for the same files again"));
+                }
+                for file in asked {
+                    let read = async { bytes(&download(&file).await?).await };
+                    let read = read.await.map_err(|error| format!("{file}: {error:?}"))?;
+                    files.insert(file, read.into());
+                }
+            }
+        }
+    };
+    let mut film = Vec::new();
+    for texture in model.take_textures() {
+        let pixels = match texture {
+            Texture::File {
+                bytes,
+                premultiplied: false,
+            } => {
+                let parts = js_sys::Array::of1(&js_sys::Uint8Array::from(&bytes[..]));
+                let read = async {
+                    let blob = Blob::new_with_u8_array_sequence(&parts)?;
+                    bitmap(&blob, largest).await
+                };
+                read.await.map_err(|error| format!("{source}: {error:?}"))?
+            }
+            texture => cut(texture, largest).map_err(|error| format!("{source}: {error}"))?,
+        };
+        film.push((pixels, 0.0));
+    }
+    Ok(Made {
+        film,
+        model: Some(model),
+    })
+}
+
+async fn download(source: &str) -> Result<Blob, JsValue> {
     let window = web_sys::window().ok_or("no window")?;
     let response: Response = JsFuture::from(window.fetch_with_str(source))
         .await?
@@ -60,20 +110,34 @@ async fn fetch(source: &str, largest: u32) -> Result<Film<Pixels>, JsValue> {
     if !response.ok() {
         return Err(response.status().into());
     }
-    let blob: Blob = JsFuture::from(response.blob()?).await?.dyn_into()?;
+    Ok(JsFuture::from(response.blob()?).await?.dyn_into()?)
+}
+
+async fn bytes(blob: &Blob) -> Result<Vec<u8>, JsValue> {
+    let bytes = JsFuture::from(blob.array_buffer()).await?;
+    Ok(js_sys::Uint8Array::new(&bytes).to_vec())
+}
+
+async fn fetch(source: &str, largest: u32) -> Result<Film<Pixels>, JsValue> {
+    let blob = download(source).await?;
     // The browser reads pictures beside the page, but only the first of one
     // that moves.
     let head = JsFuture::from(blob.slice_with_i32_and_i32(0, HEAD)?.array_buffer()).await?;
     if moves(&js_sys::Uint8Array::new(&head).to_vec()) {
-        let bytes = JsFuture::from(blob.array_buffer()).await?;
-        let bytes = js_sys::Uint8Array::new(&bytes).to_vec();
+        let bytes = bytes(&blob).await?;
         return decode(&bytes, largest).map_err(|error| error.to_string().into());
     }
+    Ok(vec![(bitmap(&blob, largest).await?, 0.0)])
+}
+
+/// A picture as the browser reads it.
+async fn bitmap(blob: &Blob, largest: u32) -> Result<Pixels, JsValue> {
+    let window = web_sys::window().ok_or("no window")?;
     let options = ImageBitmapOptions::new();
     options.set_premultiply_alpha(PremultiplyAlpha::Premultiply);
     let read = |options: &ImageBitmapOptions| {
         window
-            .create_image_bitmap_with_blob_and_image_bitmap_options(&blob, options)
+            .create_image_bitmap_with_blob_and_image_bitmap_options(blob, options)
             .map(JsFuture::from)
     };
     let mut bitmap: ImageBitmap = read(&options)?.await?.dyn_into()?;
@@ -86,14 +150,13 @@ async fn fetch(source: &str, largest: u32) -> Result<Film<Pixels>, JsValue> {
         options.set_resize_height(side(height));
         bitmap = read(&options)?.await?.dyn_into()?;
     }
-    let pixels = Pixels {
+    Ok(Pixels {
         width: bitmap.width(),
         height: bitmap.height(),
         drawn: (width, height),
         rgba: Vec::new(),
         bitmap: Some(bitmap),
-    };
-    Ok(vec![(pixels, 0.0)])
+    })
 }
 
 /// What tells whether a picture moves is within so many bytes.

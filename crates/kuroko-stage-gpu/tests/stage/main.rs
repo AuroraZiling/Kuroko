@@ -2,7 +2,7 @@
 //! draws: a graphics card, or the system's software renderer.
 #![allow(missing_docs)]
 
-mod actors;
+mod models;
 mod motion;
 mod pictures;
 mod stills;

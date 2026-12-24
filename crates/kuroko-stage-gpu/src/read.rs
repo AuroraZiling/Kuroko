@@ -12,7 +12,7 @@ use std::{
 use kuroko_files::Archive;
 use nsh_gpu::GpuWaker;
 
-use crate::shelf::{Art, Done, Film, Job, Pixels, Size, decode, drawn};
+use crate::shelf::{Art, Done, Job, Made, Size, cut, decode, drawn};
 
 /// Threads that read pictures.
 const READERS: usize = 2;
@@ -28,19 +28,20 @@ impl Readers {
         largest: u32,
         waker: GpuWaker,
         outbox: Sender<Done>,
+        models: kuroko_model::Readers,
     ) -> Self {
         let (jobs, inbox) = channel::<Job>();
         let inbox = Arc::new(Mutex::new(inbox));
         for _ in 0..READERS {
             let (inbox, outbox) = (Arc::clone(&inbox), outbox.clone());
-            let (root, waker) = (root.clone(), waker.clone());
+            let (root, waker, models) = (root.clone(), waker.clone(), models.clone());
             let read = move || {
                 let mut archives = Vec::new();
                 loop {
                     let job = inbox.lock().unwrap_or_else(PoisonError::into_inner).recv();
                     let Ok(Job { art, size }) = job else { return };
-                    let pixels = make(&art, size, root.as_deref(), largest, &mut archives);
-                    if outbox.send(Done { art, size, pixels }).is_err() {
+                    let made = make(&art, size, root.as_deref(), largest, &mut archives, &models);
+                    if outbox.send(Done { art, size, made }).is_err() {
                         return;
                     }
                     waker.wake();
@@ -66,16 +67,33 @@ fn make(
     root: Option<&Path>,
     largest: u32,
     archives: &mut Vec<Archive>,
-) -> Result<Film<Pixels>, String> {
+    models: &kuroko_model::Readers,
+) -> Result<Made, String> {
     match art {
         Art::File(source) => {
             let bytes = kuroko_files::read(source, root, archives);
             let read = bytes
                 .map_err(Into::into)
                 .and_then(|bytes| decode(&bytes, largest));
-            read.map_err(|error| format!("{source}: {error}"))
+            read.map(Made::from)
+                .map_err(|error| format!("{source}: {error}"))
         }
-        Art::Card(card) => Ok(vec![(drawn(card, size, largest), 0.0)]),
+        Art::Model(source) => {
+            let read = |file: &str| {
+                let bytes = kuroko_files::read(file, root, archives);
+                bytes.map_err(|error| error.to_string())
+            };
+            let model = models.read(source, read);
+            let mut model = model.map_err(|error| error.to_string())?;
+            let textures = model.take_textures().into_iter();
+            let film = textures.map(|texture| Ok((cut(texture, largest)?, 0.0)));
+            let film: Result<_, String> = film.collect();
+            Ok(Made {
+                film: film.map_err(|error| format!("{source}: {error}"))?,
+                model: Some(model),
+            })
+        }
+        Art::Card(card) => Ok(vec![(drawn(card, size, largest), 0.0)].into()),
         Art::Stack(_) => Err("a stack is put together by the painter".to_owned()),
     }
 }
@@ -96,8 +114,10 @@ mod tests {
         let mut archives = Vec::new();
         for (source, there) in [("a.png", true), (&packed, true), ("b.png", false)] {
             let art = Art::File(source.to_owned());
-            let made = make(&art, (0, 0), Some(folder.path()), 4096, &mut archives);
-            assert_eq!(made.ok().map(|made| made[0].0.width), there.then_some(3));
+            let root = Some(folder.path());
+            let made = make(&art, (0, 0), root, 4096, &mut archives, &Default::default());
+            let width = made.ok().map(|made| made.film[0].0.width);
+            assert_eq!(width, there.then_some(3));
         }
         assert_eq!(archives.len(), 1);
     }

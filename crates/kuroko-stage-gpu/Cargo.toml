@@ -10,10 +10,23 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+# Studio, every player and `kuroko render` built from here have what is named in
+# `default`.
+default = []
+# Characters that are Live2D models, for developers who have Live2D's library
+# and the licence it needs: see `crates/kuroko-live2d/src/lib.rs`.
+live2d = ["dep:kuroko-live2d"]
+# Characters that are Spine models, for developers who have a Spine Editor
+# licence: see `crates/kuroko-spine/src/lib.rs`.
+spine = ["dep:kuroko-spine", "kuroko-spine/runtime"]
+
 [dependencies]
 bytemuck.workspace = true
 image.workspace = true
+kuroko-model.workspace = true
 kuroko-project.workspace = true
+kuroko-spine = { workspace = true, optional = true }
 kuroko-vm.workspace = true
 log.workspace = true
 nsh-core = { workspace = true, features = ["shader"] }
@@ -26,6 +39,7 @@ tiny-skia.workspace = true
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 cosmic-text.workspace = true
 kuroko-files.workspace = true
+kuroko-live2d = { workspace = true, optional = true }
 pollster.workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
@@ -50,6 +64,7 @@ features = [
 ]
 
 [dev-dependencies]
+kuroko-model = { workspace = true, features = ["sample"] }
 tempfile.workspace = true
 
 [[test]]

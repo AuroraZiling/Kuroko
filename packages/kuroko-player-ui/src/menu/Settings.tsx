@@ -7,6 +7,7 @@ import { isFree, type KeyEntry, keyName, keyOf, KEYS, shares, withKey } from "..
 import type { Player } from "../player";
 import type { Preferences } from "../runtime/protocol";
 import { HAS_WINDOWS } from "../system";
+import { canUpdate, checkForUpdates } from "../updates";
 import { Button, Choice, FrameContext, KeyField, Slider, Switch } from "../ui";
 import { Sample } from "./Sample";
 
@@ -119,6 +120,30 @@ function Keys(props: { player: Player }) {
       >
         {t("settings.keysReset")}
       </Button>
+    </Section>
+  );
+}
+
+/** Which version of the game this is, and what lies beside it. */
+function About(props: { player: Player }) {
+  const { player } = props;
+  const { version, packs } = player.game();
+  return (
+    <Section title={t("settings.about")}>
+      <View class="min-h-11 flex-row items-center justify-between gap-4">
+        <Text class="shrink text-base text-foreground">{t("settings.version", { version })}</Text>
+        {canUpdate(player) && (
+          <Button variant="secondary" onPress={() => void checkForUpdates(player)}>
+            {t("settings.checkForUpdates")}
+          </Button>
+        )}
+      </View>
+      {packs.map(({ title, version, problem }) => (
+        <View class="gap-0.5 border-t border-border py-2.5">
+          <Text class="text-base text-foreground">{version === null ? title : t("settings.pack", { title, version })}</Text>
+          <Text class="text-sm text-muted-foreground">{t(problem === null ? "settings.packUsed" : `settings.pack.${problem.kind}`)}</Text>
+        </View>
+      ))}
     </Section>
   );
 }
@@ -268,6 +293,7 @@ export function Settings(props: { player: Player; ownWindow: boolean }) {
           {text}
           {reading}
           {props.ownWindow && HAS_WINDOWS && <Display player={player} />}
+          {props.ownWindow && (canUpdate(player) || player.game().packs.length > 0) && <About player={player} />}
         </View>
         <View class={frame().compact ? "gap-6" : "flex-1 gap-6"}>
           {sound}

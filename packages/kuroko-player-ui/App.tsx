@@ -6,6 +6,7 @@ import { openGame } from "./src/boot";
 import { follow } from "./src/follow";
 import type { Player } from "./src/player";
 import { PlayerView } from "./src/PlayerView";
+import { checkForUpdates } from "./src/updates";
 
 const title = signal("Kuroko");
 const opened = signal(false);
@@ -38,6 +39,7 @@ function App() {
     player = await openGame();
     title.set(player.game().title);
     opened.set(true);
+    void checkForUpdates(player, true);
     return player;
   });
   return (

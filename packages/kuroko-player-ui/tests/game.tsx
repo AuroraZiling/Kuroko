@@ -7,6 +7,7 @@ import { Application, Window } from "nsh/desktop";
 import { KurokoSession } from "kuroko/runtime";
 
 import { ownParts } from "./parts";
+import type { PackState } from "../src/runtime/protocol";
 import { collector, DEVICE_LANGUAGES, gameTheme, Player, PlayerView, type Session, type Sound, speak, STAND_INS } from "../src/index";
 
 const {
@@ -21,6 +22,9 @@ const {
   parts = false,
   broken = false,
   listening = false,
+  packs = [],
+  updates = false,
+  full = false,
 } = host.params as {
   scene?: string;
   files?: Record<string, string>;
@@ -38,6 +42,12 @@ const {
   broken?: boolean;
   /** The music and the interface's sounds that are played stand in a text, `id:heard`. */
   listening?: boolean;
+  /** What lies beside the game, as if it were in a folder. */
+  packs?: PackState[];
+  /** It says where newer versions of it are. */
+  updates?: boolean;
+  /** Whether there is no room for anything. */
+  full?: boolean;
 };
 
 const files = whole ?? {
@@ -99,7 +109,15 @@ const silent: Sound = {
   voiceEnd: () => Promise.resolve(),
   dispose() {},
 };
-const session = new KurokoSession(JSON.stringify({ format: 1, files, assets })) as unknown as Session;
+const alone = new KurokoSession(JSON.stringify({ format: 1, files, assets })) as unknown as Session;
+const session = new Proxy(alone, {
+  get(session, key: keyof Session) {
+    if (key === "game") return { ...session.game, packs, updates };
+    if (key === "keepPacks" && full) return () => Promise.reject(new Error("the disk is full"));
+    const value = session[key];
+    return typeof value === "function" ? value.bind(session) : value;
+  },
+});
 setTheme(gameTheme(session.game.theme));
 const player = new Player({
   session,

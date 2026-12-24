@@ -162,5 +162,17 @@
   "keys.quickSave": "快速存档",
   "keys.quickLoad": "快速读档",
   "keys.backlog": "回顾",
-  "keys.settings": "设置"
+  "keys.settings": "设置",
+  "notice.notUpdated": "没有更新，否则会丢失追加内容：%{reason}",
+  "notice.pack": "没有使用“%{title}”，原因见设置。",
+  "settings.about": "关于本游戏",
+  "settings.version": "版本 %{version}",
+  "settings.checkForUpdates": "检查更新…",
+  "settings.pack": "%{title}（%{version}）",
+  "settings.packUsed": "已加入游戏",
+  "settings.pack.stranger": "没有使用：它不是本游戏的作者制作的。",
+  "settings.pack.other_game": "没有使用：它属于另一个游戏。",
+  "settings.pack.other_version": "没有使用：它适用于本游戏的其他版本。",
+  "settings.pack.newer": "没有使用：它需要更新版本的游戏。",
+  "settings.pack.broken": "没有使用：文件已损坏，请重新获取。"
 }

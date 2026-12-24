@@ -162,5 +162,17 @@
   "keys.quickSave": "クイックセーブ",
   "keys.quickLoad": "クイックロード",
   "keys.backlog": "バックログ",
-  "keys.settings": "設定"
+  "keys.settings": "設定",
+  "notice.notUpdated": "追加コンテンツが失われるため、更新していません：%{reason}",
+  "notice.pack": "「%{title}」は使われていません。理由は設定にあります。",
+  "settings.about": "このゲーム",
+  "settings.version": "バージョン %{version}",
+  "settings.checkForUpdates": "アップデートを確認…",
+  "settings.pack": "%{title}（%{version}）",
+  "settings.packUsed": "ゲームに含まれています",
+  "settings.pack.stranger": "使われていません：このゲームの制作者のものではありません。",
+  "settings.pack.other_game": "使われていません：別のゲームのものです。",
+  "settings.pack.other_version": "使われていません：このゲームの別のバージョン用です。",
+  "settings.pack.newer": "使われていません：このゲームの新しいバージョンが必要です。",
+  "settings.pack.broken": "使われていません：壊れています。もう一度入手してください。"
 }

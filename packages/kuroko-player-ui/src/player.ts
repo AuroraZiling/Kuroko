@@ -219,6 +219,16 @@ export class Player {
   get preferences(): Accessor<Preferences> {
     return this.#preferences;
   }
+  /** Copies what the player put beside the game to where an update leaves it. False when that did not go well. */
+  async keepPacks(): Promise<boolean> {
+    try {
+      await this.#session.keepPacks();
+      return true;
+    } catch (error) {
+      this.#say(t("notice.notUpdated", { reason: message(error) }));
+      return false;
+    }
+  }
   /** The latest short message to the player. */
   get notice(): Accessor<{ id: number; text: string } | null> {
     return this.#notice;
@@ -278,6 +288,8 @@ export class Player {
     this.#sound.configure(this.#session.audioConfig());
     await this.#loadSaves();
     if (this.#step === null) this.toTitle();
+    const refused = this.#game().packs.find(({ problem }) => problem !== null);
+    if (refused !== undefined) this.#say(t("notice.pack", { title: refused.title }));
     if (!whole) this.#say(t("notice.damaged"));
   }
 

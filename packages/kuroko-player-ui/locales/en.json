@@ -162,5 +162,17 @@
   "keys.quickSave": "Quick save",
   "keys.quickLoad": "Quick load",
   "keys.backlog": "Backlog",
-  "keys.settings": "Settings"
+  "keys.settings": "Settings",
+  "notice.notUpdated": "Not updated, or extra content would be lost: %{reason}",
+  "notice.pack": "“%{title}” is not used. The settings say why.",
+  "settings.about": "This game",
+  "settings.version": "Version %{version}",
+  "settings.checkForUpdates": "Check for updates…",
+  "settings.pack": "%{title} (%{version})",
+  "settings.packUsed": "Part of the game",
+  "settings.pack.stranger": "Not used: it is not from the makers of this game.",
+  "settings.pack.other_game": "Not used: it is for another game.",
+  "settings.pack.other_version": "Not used: it is for another version of this game.",
+  "settings.pack.newer": "Not used: it needs a newer version of this game.",
+  "settings.pack.broken": "Not used: it is damaged. Get it again."
 }

@@ -2001,6 +2001,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "kuroko-spine"
+version = "0.1.0"
+dependencies = [
+ "kuroko-model",
+ "rusty_spine",
+]
+
+[[package]]
 name = "kuroko-stage-gpu"
 version = "0.1.0"
 dependencies = [
@@ -3529,6 +3537,15 @@ name = "rustversion"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
+
+[[package]]
+name = "rusty_spine"
+version = "0.8.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5e4cbd4b95cd48d91f36f7384b1361a12c668275cf004cc20c3014042b73cf70"
+dependencies = [
+ "mint",
+]
 
 [[package]]
 name = "same-file"

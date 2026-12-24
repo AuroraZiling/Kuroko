@@ -20,6 +20,7 @@ kuroko-project = { path = "crates/kuroko-project" }
 kuroko-runtime = { path = "crates/kuroko-runtime" }
 kuroko-script = { path = "crates/kuroko-script" }
 kuroko-speech = { path = "crates/kuroko-speech" }
+kuroko-spine = { path = "crates/kuroko-spine" }
 kuroko-stage-gpu = { path = "crates/kuroko-stage-gpu" }
 kuroko-tools = { path = "crates/kuroko-tools" }
 kuroko-vm = { path = "crates/kuroko-vm" }
@@ -97,6 +98,7 @@ tts = { version = "0.26.3", default-features = false }
 
 # Exports: pictures as WebP, and the signatures of packs, updates and players
 ed25519-dalek = "3"
+rusty_spine = "0.8"
 semver = { version = "1", features = ["serde"] }
 sha2 = "0.11"
 webp = { version = "0.3", default-features = false }

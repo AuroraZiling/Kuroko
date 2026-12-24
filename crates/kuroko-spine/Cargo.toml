@@ -1,0 +1,20 @@
+[package]
+name = "kuroko-spine"
+description = "Spine models for Kuroko, for developers who have a Spine Editor licence."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Builds the Spine Runtimes in. Turn it on only with a Spine Editor licence of
+# your own: see `src/lib.rs`.
+runtime = ["dep:kuroko-model", "dep:rusty_spine"]
+
+[dependencies]
+kuroko-model = { workspace = true, optional = true }
+rusty_spine = { workspace = true, optional = true }

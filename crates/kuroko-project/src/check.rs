@@ -6,7 +6,7 @@ use kuroko_script::{
     Code, Diagnostic, Expr, Span, Value, ValueType,
     ast::{
         Action, AssignOp, Block, BlockKind, CallDirective, Dialogue, Directive, EFFECTS, Inline,
-        InlineKind, JumpTarget, LabelCall,
+        InlineKind, JumpTarget, LabelCall, Subject, TRANSITIONS,
     },
     diagnostic::did_you_mean,
     expr::{BinaryOp, ExprError, evaluate, infer_type},
@@ -15,10 +15,11 @@ use kuroko_script::{
 use serde::Serialize;
 
 use crate::{
-    assets::{AssetKind, AssetUse, UnresolvedAsset},
+    assets::{AssetKind, AssetUse, PROP_FOLDER, PROP_SUFFIX, UnresolvedAsset},
     character::Character,
     glossary::each,
     graph::{NodeId, StoryGraph},
+    keyframes::ANIMATIONS,
     locals::{Env, Gives, Locals, Step},
     manifest::{LOCAL_PREFIX, PERSISTENT_PREFIX, TITLE_KEY, is_picture},
     project::{LoadedProject, Project, Scene},
@@ -120,8 +121,11 @@ fn missing(project: &Project, asset: &UnresolvedAsset) -> Diagnostic {
         AssetKind::Ui => "box picture",
         kind => kind.as_str(),
     };
+    let steps = ["/mouth", "/blink"].iter().any(|end| key.ends_with(end));
     let instead = match asset.kind {
-        AssetKind::Mask => "a dissolve",
+        AssetKind::Mask | AssetKind::Transition => "a dissolve",
+        AssetKind::Effect | AssetKind::Particle => "nothing",
+        AssetKind::Sprite if steps => "a still face",
         AssetKind::Font => "the system's",
         AssetKind::Ui => "the preset's box",
         _ => "a placeholder",
@@ -139,6 +143,7 @@ fn missing(project: &Project, asset: &UnresolvedAsset) -> Diagnostic {
                 .flatten()
                 .chain(project.data.characters.values())
                 .chain(project.data.translations.values())
+                .chain(project.data.cards.values())
                 .find(|data| data.path == *file)
                 .unwrap_or(&project.data.manifest);
             data.diagnostic(Code::UnresolvedAsset, data.span_at(*line, *col), &message)
@@ -153,9 +158,21 @@ fn missing(project: &Project, asset: &UnresolvedAsset) -> Diagnostic {
     );
     if !asset.expected.is_empty() {
         let add = format!("add {}", asset.expected.join(", "));
-        let own = project.effects().map(|(name, _)| name);
+        let own = |names: Vec<&str>| did_you_mean(&asset.key, names).map(str::to_owned);
         let meant = match asset.kind {
-            AssetKind::Effect => did_you_mean(&asset.key, EFFECTS.into_iter().chain(own)),
+            AssetKind::Effect => {
+                let programs = project.effects().map(|(name, _)| name);
+                let particles = project.particles.keys().map(String::as_str);
+                own(EFFECTS
+                    .into_iter()
+                    .chain(programs)
+                    .chain(particles)
+                    .collect())
+            }
+            AssetKind::Transition => {
+                let programs = project.transitions.keys().map(String::as_str);
+                own(TRANSITIONS.into_iter().chain(programs).collect())
+            }
             _ => None,
         };
         diagnostic.help = Some(match meant {
@@ -336,7 +353,40 @@ impl Checker<'_> {
                 self.uses(kind, file);
             }
         }
-        for kind in [AssetKind::Font, AssetKind::Effect] {
+        for name in project.particles.keys() {
+            let file = &project.data.cards[&Project::expected_path(AssetKind::Particle, name)];
+            if project.effects.contains_key(name) {
+                let message =
+                    format!("`{name}` is an effect, too: one of the two needs another name");
+                let found = file.diagnostic(Code::Syntax, Span::default(), message);
+                self.diagnostics.push(found);
+            }
+            for picture in &project.particles[name].pictures {
+                if project.files.contains(picture) {
+                    self.uses(AssetKind::Particle, picture);
+                    continue;
+                }
+                let (line, col) = file.line_col(file.find_key("pictures"));
+                let at = AssetUse {
+                    file: file.path.clone(),
+                    line,
+                    col,
+                };
+                self.missing_asset(
+                    AssetKind::Particle,
+                    picture,
+                    None,
+                    vec![picture.clone()],
+                    at,
+                );
+            }
+        }
+        for kind in [
+            AssetKind::Font,
+            AssetKind::Effect,
+            AssetKind::Transition,
+            AssetKind::Particle,
+        ] {
             for file in project.asset_files() {
                 let format = file.rsplit_once('.').map(|(_, format)| format);
                 if file.starts_with(kind.directories()[0])
@@ -486,6 +536,24 @@ impl Checker<'_> {
                 };
                 self.sprite(&character.id, expression, at.clone());
                 self.face(character, expression, at);
+            }
+            for (what, apart, files) in character.steps() {
+                let (there, missing): (Vec<_>, Vec<_>) = files
+                    .into_iter()
+                    .partition(|path| project.files.contains(path));
+                for file in &there {
+                    self.uses(AssetKind::Sprite, file);
+                }
+                if !missing.is_empty() && (!apart || there.is_empty()) {
+                    let (line, col) = file.line_col(file.find_key(what));
+                    let at = AssetUse {
+                        file: file.path.clone(),
+                        line,
+                        col,
+                    };
+                    let key = format!("{}/{what}", character.id);
+                    self.missing_asset(AssetKind::Sprite, &key, None, missing, at);
+                }
             }
         }
     }
@@ -651,9 +719,14 @@ impl Checker<'_> {
             self.asset(scene, kind, key, description.clone(), span);
         };
         if let Directive::Bg { transition, .. } | Directive::Cg { transition, .. } = directive
-            && let Some(mask) = transition.as_ref().and_then(|t| t.mask.as_ref())
+            && let Some(transition) = transition
         {
-            asset(AssetKind::Mask, AssetKind::Mask.key(mask), &None);
+            if let Some(mask) = &transition.mask {
+                asset(AssetKind::Mask, AssetKind::Mask.key(mask), &None);
+            }
+            if !TRANSITIONS.contains(&transition.name.as_str()) {
+                asset(AssetKind::Transition, &transition.name, &None);
+            }
         }
         match directive {
             Directive::Bg {
@@ -663,7 +736,12 @@ impl Checker<'_> {
                 key, description, ..
             } => asset(AssetKind::Cg, key, description),
             Directive::Video { key, .. } => asset(AssetKind::Video, key, &None),
-            Directive::Bgm { key, .. } => asset(AssetKind::Bgm, key, &None),
+            Directive::Bgm { key, next, .. } => {
+                asset(AssetKind::Bgm, key, &None);
+                if let Some(next) = next {
+                    asset(AssetKind::Bgm, next, &None);
+                }
+            }
             Directive::Bgs { key, .. } => asset(AssetKind::Bgs, key, &None),
             Directive::Se { key, .. } => asset(AssetKind::Se, key, &None),
             Directive::Voice { key, character } => {
@@ -730,9 +808,29 @@ impl Checker<'_> {
             Directive::CallLabel(call) => self.call_label(scene, call, span),
             Directive::Return { value: Some(value) } => _ = self.typed(scene, value),
             Directive::Call(call) => self.call(scene, call, span),
-            Directive::Fx { effect, .. } => {
-                if !EFFECTS.contains(&effect.as_str()) {
-                    self.asset(scene, AssetKind::Effect, effect, None, span);
+            Directive::Animate { on, animation, .. } => {
+                self.subject(scene, on, span);
+                if let Some(name) = animation {
+                    self.animation(scene, on, name, span);
+                }
+            }
+            Directive::Fx { effect, on, .. } => {
+                if let Some(on) = on {
+                    self.subject(scene, on, span);
+                    if self.project.is_particles(effect) {
+                        let message = format!("`{effect}` falls over the whole stage, not `{on}`");
+                        self.report(scene, Code::UnknownReference, span, message);
+                    }
+                }
+                let own = &self.project;
+                let known = EFFECTS.contains(&effect.as_str())
+                    || own.is_particles(effect)
+                    || own.effects.contains_key(effect);
+                if !known {
+                    let expected = [AssetKind::Effect, AssetKind::Particle];
+                    let expected = expected.map(|kind| Project::expected_path(kind, effect));
+                    let at = use_at(scene, span);
+                    self.missing_asset(AssetKind::Effect, effect, None, expected.into(), at);
                 }
             }
             Directive::Hide {
@@ -748,6 +846,41 @@ impl Checker<'_> {
             | Directive::Return { value: None } => {}
             // What it stands for comes by itself.
             Directive::Custom(_) => {}
+        }
+    }
+
+    /// What an animation or an effect is on.
+    fn subject(&mut self, scene: &Scene, on: &Subject, span: Span) {
+        match on {
+            Subject::Character(name) => _ = self.character(scene, name, span),
+            Subject::Prop(key) => self.name(scene, key, span),
+            Subject::Camera => {}
+        }
+    }
+
+    /// An animation of the project's, and whether what it is on can follow it.
+    fn animation(&mut self, scene: &Scene, on: &Subject, name: &str, span: Span) {
+        let Some(animation) = self.project.animations.get(name) else {
+            let known = self.project.animations.keys().map(String::as_str);
+            let what = "there is no animation";
+            self.unknown(scene, Code::UnknownReference, span, what, name, known);
+            if let Some(diagnostic) = self.diagnostics.last_mut()
+                && diagnostic.help.is_none()
+            {
+                diagnostic.help = Some(format!("add {ANIMATIONS}{name}.yaml"));
+            }
+            return;
+        };
+        if *on == Subject::Camera {
+            let tracks = [
+                ("rotate", animation.rotate.is_empty()),
+                ("opacity", animation.opacity.is_empty()),
+                ("tint", animation.tint.is_empty()),
+            ];
+            for (track, _) in tracks.into_iter().filter(|(_, empty)| !empty) {
+                let message = format!("the camera does not follow the `{track}` of `{name}`");
+                self.report(scene, Code::UnknownReference, span, message);
+            }
         }
     }
 
@@ -1137,9 +1270,24 @@ impl Checker<'_> {
             Some(_) => !choices.is_empty(),
             None => self.project.asset(kind, key).is_some(),
         };
+        let project = self.project;
         for key in &choices {
-            if let Some(file) = self.project.asset(kind, key) {
+            if let Some(file) = project.asset(kind, key) {
                 self.uses(kind, file);
+            }
+            if kind == AssetKind::Prop
+                && let Some(frames) = project.props.get(key)
+            {
+                self.uses(kind, &format!("{PROP_FOLDER}{key}{PROP_SUFFIX}"));
+                let there = |file: &&String| project.files.contains(*file);
+                let (there, missing): (Vec<_>, Vec<_>) = frames.files.iter().partition(there);
+                there.iter().for_each(|file| self.uses(kind, file));
+                if !missing.is_empty() {
+                    let missing = missing.into_iter().cloned().collect();
+                    let at = use_at(scene, span);
+                    self.missing_asset(kind, key, description, missing, at);
+                    return;
+                }
             }
         }
         if matches!(kind, AssetKind::Cg | AssetKind::Bgm) {

@@ -608,7 +608,8 @@ fn w001_effects() {
     assert_eq!(report.unresolved.len(), 2);
     assert_eq!(
         help("vignete"),
-        "did you mean `vignette`? Otherwise add assets/effects/vignete.wgsl"
+        "did you mean `vignette`? Otherwise add assets/effects/vignete.wgsl, \
+         assets/particles/vignete.yaml"
     );
     assert!(help("rippel").starts_with("did you mean `ripple`?"));
 
@@ -621,6 +622,47 @@ fn w001_effects() {
         Project::load(&bundle).unwrap().project.effect_programs(),
         programs
     );
+}
+
+#[test]
+fn what_a_game_stages_itself_is_looked_at() {
+    let source = source(
+        "## start\n@bg a transition=ink\n@bg b transition=disolve(1s)\n@fx leaves\n\
+         @fx leaves on=rin\n@animate rin nod\n@animate camera nod\n@animate rin nood\n\
+         @animate prop:lamp stop\n@ending done\n",
+    )
+    .with(
+        "assets/transitions/ink.wgsl",
+        "fn shade(uv: vec2f) -> vec4f {}",
+    )
+    .with("assets/particles/leaves.yaml", "pictures: [leaf.png]")
+    .with(
+        "animations/nod.yaml",
+        "tracks: { y: [{ at: 1s, value: 0.1 }], rotate: [{ at: 1s, value: 5 }] }",
+    );
+    let found = findings(&source).join("\n");
+    for says in [
+        "3:1 no file for the transition `disolve`; a dissolve stands in",
+        "5:1 `leaves` falls over the whole stage, not `rin`",
+        "7:1 the camera does not follow the `rotate` of `nod`",
+        "8:1 there is no animation `nood`",
+        "no file for the particle `assets/particles/leaf.png`",
+    ] {
+        assert!(found.contains(says), "{says}\n{found}");
+    }
+    assert!(!found.contains("ink") && !found.contains(":6:"), "{found}");
+    let report = report(&source);
+    let meant = report.diagnostics.iter().filter_map(|d| d.help.as_deref());
+    assert!(
+        meant
+            .into_iter()
+            .any(|help| help.contains("did you mean `dissolve`?"))
+    );
+    // The web has all of it in its bundle.
+    let bundle = ProjectBundle::new(&source).unwrap();
+    let project = Project::load(&bundle).unwrap().project;
+    assert!(project.transitions().contains_key("ink"));
+    assert!(project.animations().contains_key("nod") && project.is_particles("leaves"));
 }
 
 #[test]

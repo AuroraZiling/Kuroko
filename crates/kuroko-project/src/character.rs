@@ -5,7 +5,15 @@ use std::collections::BTreeMap;
 use kuroko_script::{Code, Diagnostic};
 use serde::{Deserialize, Serialize};
 
-use crate::data::DataFile;
+use crate::{
+    assets::{RATE_IS, is_rate},
+    data::DataFile,
+};
+
+/// How many frames there are in a second where a card does not say.
+pub(crate) const RATE: f64 = 12.0;
+/// How many pictures a mouth or a blink has at most.
+const STEPS: usize = 4;
 
 /// Which way a sprite looks as drawn.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -58,6 +66,15 @@ pub struct Character {
     /// The expressions, by key.
     #[serde(default)]
     pub expressions: BTreeMap<String, ExpressionSource>,
+    /// What lies over the sprite while they speak: their mouth hardly open
+    /// first, wide open last. `{expression}` stands for the expression where
+    /// the pictures differ by it; one without a picture stays still.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub mouth: Vec<String>,
+    /// What lies over the sprite as they blink: their eyes half closed first,
+    /// closed last.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub blink: Vec<String>,
     /// The face beside what they say; none is shown without it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub face: Option<FaceSource>,
@@ -118,6 +135,17 @@ pub enum ExpressionSource {
         /// Project-relative paths.
         layers: Vec<String>,
     },
+    /// Images that follow one another.
+    Frames {
+        /// Project-relative paths, in order.
+        frames: Vec<String>,
+        /// How many there are in a second; 12 without it.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        rate: Option<f64>,
+        /// Whether the last one stays, rather than the first coming again.
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        once: bool,
+    },
     /// Art still to be made.
     Placeholder {
         /// What it should show.
@@ -126,11 +154,13 @@ pub enum ExpressionSource {
 }
 
 impl ExpressionSource {
-    /// The paths as the card has them, from bottom to top.
+    /// The paths as the card has them: from bottom to top, or one after the
+    /// other.
     pub fn paths(&self) -> &[String] {
         match self {
             ExpressionSource::Image(path) => std::slice::from_ref(path),
             ExpressionSource::Layers { layers } => layers,
+            ExpressionSource::Frames { frames, .. } => frames,
             ExpressionSource::Placeholder { .. } => &[],
         }
     }
@@ -180,8 +210,14 @@ impl Character {
             .replace(POSE, dress.pose.unwrap_or_default())
     }
 
-    /// The file a face at `path` is with this expression, in this dress.
-    pub(crate) fn face_picture(&self, path: &str, expression: &str, dress: Dress<'_>) -> String {
+    /// The file a face, a mouth or a blink at `path` is with this expression, in
+    /// this dress.
+    pub(crate) fn expression_picture(
+        &self,
+        path: &str,
+        expression: &str,
+        dress: Dress<'_>,
+    ) -> String {
         self.picture(path, dress).replace(EXPRESSION, expression)
     }
 
@@ -293,14 +329,62 @@ impl Character {
                     report(path, problem.to_owned());
                 }
             }
-            if matches!(expression, ExpressionSource::Layers { layers } if layers.is_empty()) {
-                report(key, format!("`{key}` has no layers"));
+            match expression {
+                ExpressionSource::Layers { layers } if layers.is_empty() => {
+                    report(key, format!("`{key}` has no layers"));
+                }
+                ExpressionSource::Frames { frames, .. } if frames.is_empty() => {
+                    report(key, format!("`{key}` has no frames"));
+                }
+                ExpressionSource::Frames { rate, .. } if !rate.is_none_or(is_rate) => {
+                    report("rate", RATE_IS.to_owned());
+                }
+                _ => {}
+            }
+        }
+        for (what, paths) in [("mouth", &self.mouth), ("blink", &self.blink)] {
+            if paths.len() > STEPS {
+                report(what, format!("a `{what}` has at most {STEPS} pictures"));
+            }
+            for path in paths {
+                if let Some(problem) = self.wrong_path(&path.replace(EXPRESSION, "")) {
+                    let problem = problem.replace("`{pose}`", "`{pose}`, `{expression}`");
+                    report(what, problem);
+                }
             }
         }
     }
 }
 
 impl Character {
+    /// The pictures of the mouth and of the blink for every expression and
+    /// dress, each with its name, whether they are there or not. The ones of
+    /// one path are together: it is enough for some of those to be there where
+    /// they differ by the expression.
+    pub(crate) fn steps(&self) -> Vec<(&'static str, bool, Vec<String>)> {
+        let mut steps = Vec::new();
+        for (what, paths) in [("mouth", &self.mouth), ("blink", &self.blink)] {
+            for path in paths {
+                let apart = path.contains(EXPRESSION);
+                let mut files = Vec::new();
+                for (key, source) in &self.expressions {
+                    // Frames and what is still to be drawn have neither.
+                    let still = matches!(
+                        source,
+                        ExpressionSource::Frames { .. } | ExpressionSource::Placeholder { .. }
+                    );
+                    for dress in self.dresses().filter(|_| !still) {
+                        files.push(self.expression_picture(path, key, dress));
+                    }
+                }
+                files.sort();
+                files.dedup();
+                steps.push((what, apart, files));
+            }
+        }
+        steps
+    }
+
     /// What is wrong with what stands for something else in the path of a
     /// picture.
     fn wrong_path(&self, path: &str) -> Option<&'static str> {

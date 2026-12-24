@@ -1,10 +1,11 @@
 //! From asset keys to files, and the ledger of what is still missing.
 
-use kuroko_script::name_fits;
+use kuroko_script::{Code, Diagnostic, name_fits};
 use serde::{Deserialize, Serialize};
 
 use crate::{
-    character::{Dress, ExpressionSource, FaceCut, FaceSource},
+    character::{Dress, ExpressionSource, FaceCut, FaceSource, RATE},
+    data::DataFile,
     project::Project,
 };
 
@@ -40,6 +41,10 @@ pub enum AssetKind {
     Ui,
     /// The program of a screen effect.
     Effect,
+    /// The program of a transition between two backdrops.
+    Transition,
+    /// What falls and floats over the stage, and its pictures.
+    Particle,
     /// The TSX or TypeScript module of an `@call` target.
     Module,
 }
@@ -48,6 +53,8 @@ const IMAGES: &[&str] = &["png", "webp", "jpg", "jpeg"];
 const SOUNDS: &[&str] = &["ogg", "mp3", "wav", "flac"];
 const VIDEOS: &[&str] = &["mp4", "webm", "mov"];
 const FONTS: &[&str] = &["ttf", "otf", "woff2", "woff"];
+pub(crate) const PROP_FOLDER: &str = "assets/props/";
+pub(crate) const PROP_SUFFIX: &str = ".yaml";
 
 impl AssetKind {
     /// The name used in reports.
@@ -67,6 +74,8 @@ impl AssetKind {
             AssetKind::Font => "font",
             AssetKind::Ui => "ui",
             AssetKind::Effect => "effect",
+            AssetKind::Transition => "transition",
+            AssetKind::Particle => "particle",
             AssetKind::Module => "module",
         }
     }
@@ -75,7 +84,8 @@ impl AssetKind {
     pub fn named(name: &str) -> Option<Self> {
         use AssetKind::*;
         let kinds = [
-            Bg, Cg, Sprite, Face, Prop, Bgm, Bgs, Se, Voice, Video, Mask, Font, Ui, Effect, Module,
+            Bg, Cg, Sprite, Face, Prop, Bgm, Bgs, Se, Voice, Video, Mask, Font, Ui, Effect,
+            Transition, Particle, Module,
         ];
         kinds.into_iter().find(|kind| kind.as_str() == name)
     }
@@ -86,7 +96,7 @@ impl AssetKind {
             AssetKind::Bg => &["assets/bg/"],
             AssetKind::Cg => &["assets/cg/", "assets/bg/"],
             AssetKind::Sprite | AssetKind::Face => &["assets/chars/"],
-            AssetKind::Prop => &["assets/props/"],
+            AssetKind::Prop => &[PROP_FOLDER],
             AssetKind::Bgm => &["assets/audio/bgm/"],
             AssetKind::Bgs => &["assets/audio/bgs/"],
             AssetKind::Se => &["assets/audio/se/"],
@@ -96,6 +106,8 @@ impl AssetKind {
             AssetKind::Font => &["assets/fonts/"],
             AssetKind::Ui => &["assets/ui/"],
             AssetKind::Effect => &["assets/effects/"],
+            AssetKind::Transition => &["assets/transitions/"],
+            AssetKind::Particle => &["assets/particles/"],
             AssetKind::Module => &["ui/"],
         }
     }
@@ -125,7 +137,8 @@ impl AssetKind {
             AssetKind::Bgm | AssetKind::Bgs | AssetKind::Se | AssetKind::Voice => SOUNDS,
             AssetKind::Video => VIDEOS,
             AssetKind::Font => FONTS,
-            AssetKind::Effect => &["wgsl"],
+            AssetKind::Effect | AssetKind::Transition => &["wgsl"],
+            AssetKind::Particle => &["yaml"],
             AssetKind::Module => &["tsx", "ts"],
         }
     }
@@ -141,7 +154,80 @@ pub struct Sprite {
     pub missing: Vec<String>,
     /// What the placeholder should show.
     pub description: Option<String>,
+    /// The pictures that follow one another, `layers` being the first of them.
+    pub frames: Option<Frames>,
+    /// What lies over the layers as they speak: the mouth hardly open first,
+    /// wide open last.
+    pub mouth: Vec<String>,
+    /// What lies over the layers as they blink: the eyes half closed first,
+    /// closed last.
+    pub blink: Vec<String>,
 }
+
+/// Pictures that follow one another.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Frames {
+    /// Project-relative paths, in order.
+    pub files: Vec<String>,
+    /// How many there are in a second.
+    pub rate: f64,
+    /// Whether the last one stays, rather than the first coming again.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub once: bool,
+}
+
+/// `assets/props/<key>.yaml`: a prop whose pictures follow one another.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PropCard {
+    /// In `assets/props/`, or project-relative.
+    frames: Vec<String>,
+    #[serde(default = "rate")]
+    rate: f64,
+    #[serde(default)]
+    once: bool,
+}
+
+fn rate() -> f64 {
+    RATE
+}
+
+/// How fast frames may follow one another.
+pub(crate) fn is_rate(rate: f64) -> bool {
+    (0.1..=60.0).contains(&rate)
+}
+
+/// Reads the card of a prop.
+pub(crate) fn read_prop(file: &DataFile, diagnostics: &mut Vec<Diagnostic>) -> Option<Frames> {
+    let card: PropCard = match file.yaml() {
+        Ok(card) => card,
+        Err(diagnostic) => {
+            diagnostics.push(diagnostic);
+            return None;
+        }
+    };
+    let mut report = |key: &str, message: &str| {
+        diagnostics.push(file.at_key(Code::Syntax, key, message));
+    };
+    if card.frames.is_empty() {
+        report("frames", "a prop has at least one of its `frames`");
+    }
+    if !is_rate(card.rate) {
+        report("rate", RATE_IS);
+    }
+    let folder = |frame: String| match frame.starts_with("assets/") {
+        true => frame,
+        false => format!("{PROP_FOLDER}{frame}"),
+    };
+    Some(Frames {
+        files: card.frames.into_iter().map(folder).collect(),
+        rate: card.rate.clamp(0.1, 60.0),
+        once: card.once,
+    })
+}
+
+/// What is wrong with a `rate` that is none.
+pub(crate) const RATE_IS: &str = "`rate` is between 0.1 and 60 frames a second";
 
 /// The face beside what a character says.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -185,9 +271,16 @@ impl Project {
     /// The file an asset key names: a file of the kind's directory with any
     /// of its formats, or a project-relative path. Names are case-sensitive
     /// on every system, as they are on the web.
+    ///
+    /// A prop whose pictures follow one another is the first of them.
     pub fn asset(&self, kind: AssetKind, key: &str) -> Option<&str> {
         let find = |path: &str| self.files.get(path).map(String::as_str);
         let key = kind.key(key);
+        if kind == AssetKind::Prop
+            && let Some(frames) = self.props.get(key)
+        {
+            return frames.files.iter().find_map(|file| find(file));
+        }
         find(key)
             .filter(|_| key.starts_with("assets/"))
             .or_else(|| {
@@ -204,6 +297,25 @@ impl Project {
                         .find_map(|extension| find(&format!("{path}.{extension}")))
                 })
             })
+    }
+
+    /// The pictures of the prop `key` that follow one another, those that are
+    /// there.
+    pub fn prop_frames(&self, key: &str) -> Option<Frames> {
+        self.there(self.props.get(key)?)
+    }
+
+    /// `frames` without the files that do not exist, if any do.
+    fn there(&self, frames: &Frames) -> Option<Frames> {
+        let files = frames.files.iter();
+        let files: Vec<_> = files
+            .filter(|file| self.files.contains(*file))
+            .cloned()
+            .collect();
+        (!files.is_empty()).then(|| Frames {
+            files,
+            ..frames.clone()
+        })
     }
 
     /// Where a missing asset is looked for first.
@@ -230,6 +342,30 @@ impl Project {
                 ..Sprite::default()
             });
         }
+        if let ExpressionSource::Frames { frames, rate, once } = source {
+            let files = frames.iter().map(|path| card.picture(path, dress));
+            let all = Frames {
+                files: files.collect(),
+                rate: rate.unwrap_or(RATE).clamp(0.1, 60.0),
+                once: *once,
+            };
+            let missing = all.files.iter().filter(|path| !self.files.contains(*path));
+            let missing = missing.cloned().collect();
+            let frames = self.there(&all);
+            let first = frames.as_ref().map(|frames| frames.files[..1].to_vec());
+            return Some(Sprite {
+                layers: first.unwrap_or_default(),
+                missing,
+                frames,
+                ..Sprite::default()
+            });
+        }
+        // What this expression has no picture for stays still.
+        let over = |paths: &[String]| {
+            let paths = paths.iter();
+            let paths = paths.map(|path| card.expression_picture(path, expression, dress));
+            paths.filter(|path| self.files.contains(path)).collect()
+        };
         let declared = source.paths().iter().map(|path| card.picture(path, dress));
         let declared: Vec<_> = declared.collect();
         let (mut layers, missing): (Vec<_>, Vec<_>) = declared
@@ -240,10 +376,16 @@ impl Project {
         if declared.first().is_some_and(|base| missing.contains(base)) {
             layers.clear();
         }
+        let (mouth, blink) = match layers.is_empty() {
+            true => (Vec::new(), Vec::new()),
+            false => (over(&card.mouth), over(&card.blink)),
+        };
         Some(Sprite {
             layers,
             missing,
-            description: None,
+            mouth,
+            blink,
+            ..Sprite::default()
         })
     }
 
@@ -261,7 +403,7 @@ impl Project {
                 }
             }
             FaceSource::Picture(path) => {
-                let path = card.face_picture(path, expression, dress);
+                let path = card.expression_picture(path, expression, dress);
                 let there = self.files.contains(&path);
                 let (layers, missing) = match there {
                     true => (vec![path], Vec::new()),
@@ -304,6 +446,11 @@ impl Project {
                 fits.then(|| key.to_owned())
             });
             let mut keys: Vec<_> = keys.collect();
+            if kind == AssetKind::Prop {
+                let cards = self.props.keys().filter(|key| name_fits(name, key));
+                keys.extend(cards.cloned());
+                keys.sort();
+            }
             keys.dedup();
             keys
         });
@@ -315,7 +462,8 @@ impl Project {
 
     /// The keys that name the files of a kind.
     pub fn asset_keys(&self, kind: AssetKind) -> impl Iterator<Item = String> + '_ {
-        self.files.iter().filter_map(move |file| {
+        let cards = self.props.keys().filter(move |_| kind == AssetKind::Prop);
+        let named = self.files.iter().filter_map(move |file| {
             let directory = kind
                 .directories()
                 .iter()
@@ -324,7 +472,8 @@ impl Project {
             kind.extensions()
                 .contains(&extension)
                 .then(|| key.to_owned())
-        })
+        });
+        named.chain(cards.cloned())
     }
 
     /// The project's asset files.

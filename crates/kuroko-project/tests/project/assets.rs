@@ -93,10 +93,59 @@ fn sprites_resolve_to_what_can_be_drawn() {
         Some(Sprite {
             layers: layers(&["assets/chars/body.png"]),
             missing: layers(&["assets/chars/blush.png"]),
-            description: None
+            ..Sprite::default()
         })
     );
     // Without the base layer nothing is drawn.
     assert_eq!(sprite("lost").unwrap().layers, Vec::<String>::new());
     assert_eq!(sprite("angry"), None);
+}
+
+#[test]
+fn frames_a_mouth_and_a_blink_are_pictures_too() {
+    let card = format!(
+        "{RIN}  wave:\n    frames: [\"assets/chars/wave_1.png\", \"assets/chars/wave_2.png\"]\n    \
+         rate: 8\n  gone:\n    frames: [\"assets/chars/gone.png\"]\n\
+         mouth: [\"assets/chars/{{expression}}_half.png\", \"assets/chars/{{expression}}_open.png\"]\n\
+         blink: [\"assets/chars/closed.png\"]\n"
+    );
+    let source = source("## start\n@prop flame\n@ending done\n")
+        .with("characters/rin.yaml", card)
+        .with(
+            "assets/props/flame.yaml",
+            "frames: [flame/1.png, flame/2.png]\nonce: true\n",
+        )
+        .with_asset("assets/props/flame/1.png")
+        .with_asset("assets/props/flame/2.png")
+        .with_asset("assets/chars/wave_1.png")
+        .with_asset("assets/chars/wave_2.png")
+        .with_asset("assets/chars/normal_open.png");
+    let loaded = load(&source);
+    let sprite = |expression| loaded.project.sprite("rin", expression, Dress::default());
+    let wave = sprite("wave").unwrap();
+    assert_eq!(wave.layers, ["assets/chars/wave_1.png"]);
+    let frames = wave.frames.unwrap();
+    assert_eq!(
+        (frames.files.len(), frames.rate, frames.once),
+        (2, 8.0, false)
+    );
+    assert_eq!(sprite("gone").unwrap().frames, None);
+    let normal = sprite("normal").unwrap();
+    assert_eq!(normal.mouth, ["assets/chars/normal_open.png"]);
+    assert_eq!(normal.blink, Vec::<String>::new());
+
+    let project = &loaded.project;
+    let flame = project.asset(AssetKind::Prop, "flame");
+    assert_eq!(flame, Some("assets/props/flame/1.png"));
+    assert!(project.prop_frames("flame").unwrap().once);
+
+    let report = kuroko_project::check(&loaded);
+    let missing = report.unresolved.iter().map(|asset| asset.key.as_str());
+    // Of a mouth that differs by the expression some pictures are enough.
+    assert_eq!(
+        missing.collect::<Vec<_>>(),
+        ["rin/blink", "rin/gone", "rin/mouth"]
+    );
+    assert!(report.files.contains_key("assets/props/flame/2.png"));
+    assert!(report.files.contains_key("assets/props/flame.yaml"));
 }

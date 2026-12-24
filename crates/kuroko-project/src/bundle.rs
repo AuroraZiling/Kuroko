@@ -6,10 +6,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::{
+    assets::{PROP_FOLDER, PROP_SUFFIX},
     directives::DIRECTIVES_FILE,
     glossary::GLOSSARY,
+    keyframes::{ANIMATION_SUFFIX, ANIMATIONS},
+    particles::{PARTICLE_FOLDER, PARTICLE_SUFFIX},
     project::{
         EFFECT_FOLDER, EFFECT_SUFFIX, EXTENSIONS_FILE, MANIFEST_FILE, SCENE_SUFFIX, THEME_FILE,
+        TRANSITION_FOLDER,
     },
     source::{ProjectSource, SourceError},
     translation::TRANSLATIONS,
@@ -34,6 +38,19 @@ pub struct ProjectBundle {
     pub stored: BTreeMap<String, String>,
 }
 
+/// Where a player reads text files, and how those are called.
+const TEXTS: [(&str, &str); 9] = [
+    (GLOSSARY, ".md"),
+    (TRANSLATIONS, ".json"),
+    (EFFECT_FOLDER, EFFECT_SUFFIX),
+    (TRANSITION_FOLDER, EFFECT_SUFFIX),
+    (PARTICLE_FOLDER, PARTICLE_SUFFIX),
+    (PROP_FOLDER, PROP_SUFFIX),
+    (ANIMATIONS, ANIMATION_SUFFIX),
+    ("characters/", ".yaml"),
+    ("scenes/", SCENE_SUFFIX),
+];
+
 impl ProjectBundle {
     /// Bundles `source`. The lorebook stays out: it is for writers. So does what is
     /// not UTF-8 text, which [`Project::load`](crate::Project::load) reports.
@@ -46,12 +63,9 @@ impl ProjectBundle {
         };
         for path in source.files() {
             let own = [MANIFEST_FILE, THEME_FILE, EXTENSIONS_FILE, DIRECTIVES_FILE];
+            let mut texts = TEXTS.iter();
             let text = own.contains(&path.as_str())
-                || (path.starts_with(GLOSSARY) && path.ends_with(".md"))
-                || (path.starts_with(TRANSLATIONS) && path.ends_with(".json"))
-                || (path.starts_with(EFFECT_FOLDER) && path.ends_with(EFFECT_SUFFIX))
-                || (path.starts_with("characters/") && path.ends_with(".yaml"))
-                || (path.starts_with("scenes/") && path.ends_with(SCENE_SUFFIX));
+                || texts.any(|(folder, end)| path.starts_with(folder) && path.ends_with(end));
             if text {
                 match source.read_text(&path) {
                     Ok(content) => _ = bundle.files.insert(path, content),

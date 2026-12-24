@@ -1,7 +1,7 @@
 //! The Kuroko project model.
 //!
 //! A project is a plain directory: `kuroko.json`, `theme.json`,
-//! `characters/*.yaml`, `scenes/*.scene.md`, `world/*.md`,
+//! `characters/*.yaml`, `scenes/*.scene.md`, `animations/*.yaml`, `world/*.md`,
 //! `glossary/*.md`, `directives.yaml`, `ui/extensions.json`, `locales/*.json` and
 //! `assets/`. This crate loads one from any
 //! [`ProjectSource`] (a directory, memory, or an exported [`ProjectBundle`]),
@@ -23,11 +23,13 @@ mod extensions;
 mod freeze;
 mod glossary;
 mod graph;
+mod keyframes;
 mod layout;
 mod locals;
 mod lore;
 mod manifest;
 mod menu;
+mod particles;
 mod project;
 mod revisit;
 mod shipping;
@@ -36,7 +38,7 @@ mod theme;
 mod translation;
 
 pub use crate::{
-    assets::{AssetKind, AssetUse, Face, Sprite, UnresolvedAsset},
+    assets::{AssetKind, AssetUse, Face, Frames, Sprite, UnresolvedAsset},
     beats::{AnchorMatch, BeatAnchor, BeatInfo, BeatKind, LabelBeats, MatchLevel},
     bundle::{BUNDLE_FORMAT, ProjectBundle},
     character::{Cast, Character, Dress, ExpressionSource, FaceCut, FaceSource, Facing},
@@ -46,6 +48,7 @@ pub use crate::{
     freeze::{FrozenScene, freeze_ids},
     glossary::GlossaryEntry,
     graph::{Edge, EdgeKind, EndingRef, Node, NodeId, Scenery, StoryGraph},
+    keyframes::{ANIMATIONS, Key, Keyframes, Rest, Tint},
     layout::{Layout, Spacing},
     lore::LoreEntry,
     manifest::{
@@ -53,6 +56,7 @@ pub use crate::{
         MusicInfo, PERSISTENT_PREFIX, SCHEMA_VERSION, StageSettings, TITLE_KEY, VariableDecl,
     },
     menu::{MENU_LANGUAGES, MenuText, MenuWords, menu_words, menus_speak},
+    particles::{Particles, PieceShape},
     project::{
         EFFECT_UNIFORMS, LoadError, LoadedProject, MANIFEST_FILE, Project, Scene, THEME_FILE,
     },

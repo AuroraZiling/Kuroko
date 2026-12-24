@@ -10,14 +10,17 @@ use kuroko_script::{
 use thiserror::Error;
 
 use crate::{
+    assets::{Frames, PROP_FOLDER, PROP_SUFFIX, read_prop},
     beats::{LabelBeats, label_beats},
     character::{Cast, Character},
     data::DataFile,
     directives::{DIRECTIVES_FILE, read_directives},
     extensions::{Extensions, UI_PARTS, UiPart},
     glossary::{GLOSSARY, GlossaryEntry},
+    keyframes::{ANIMATION_SUFFIX, ANIMATIONS, Keyframes},
     lore::{LoreEntry, parse_lore},
     manifest::Manifest,
+    particles::{PARTICLE_FOLDER, PARTICLE_SUFFIX, Particles},
     source::{ProjectSource, SourceError},
     theme::Theme,
     translation::{TRANSLATIONS, Translation},
@@ -31,6 +34,7 @@ pub(crate) const EXTENSIONS_FILE: &str = "ui/extensions.json";
 pub(crate) const SCENE_SUFFIX: &str = ".scene.md";
 pub(crate) const EFFECT_FOLDER: &str = "assets/effects/";
 pub(crate) const EFFECT_SUFFIX: &str = ".wgsl";
+pub(crate) const TRANSITION_FOLDER: &str = "assets/transitions/";
 /// What stands before the source of an effect, on its first line: how strong
 /// it is, from 0 to 1. A block of uniforms takes a multiple of 16 bytes on
 /// some graphics cards.
@@ -159,6 +163,14 @@ pub struct Project {
     pub(crate) translations: BTreeMap<String, Translation>,
     /// `assets/effects/*.wgsl`, by name.
     pub(crate) effects: BTreeMap<String, String>,
+    /// `assets/transitions/*.wgsl`, by name.
+    pub(crate) transitions: BTreeMap<String, String>,
+    /// `assets/particles/*.yaml`, by name.
+    pub(crate) particles: BTreeMap<String, Particles>,
+    /// `assets/props/*.yaml`, by key.
+    pub(crate) props: BTreeMap<String, Frames>,
+    /// `animations/*.yaml`, by name.
+    pub(crate) animations: BTreeMap<String, Keyframes>,
     pub(crate) files: BTreeSet<String>,
     pub(crate) data: DataFiles,
 }
@@ -175,6 +187,8 @@ pub(crate) struct DataFiles {
     pub(crate) characters: BTreeMap<String, DataFile>,
     /// By language.
     pub(crate) translations: BTreeMap<String, DataFile>,
+    /// The files of particles and of props with frames, by path.
+    pub(crate) cards: BTreeMap<String, DataFile>,
 }
 
 /// A project with what was wrong in the single files.
@@ -294,11 +308,43 @@ impl Project {
             translations.insert(language, translation);
         }
 
-        let mut effects = BTreeMap::new();
-        for path in matching(&files, EFFECT_FOLDER, EFFECT_SUFFIX) {
-            let name = &path[EFFECT_FOLDER.len()..path.len() - EFFECT_SUFFIX.len()];
-            if let Some(text) = text(path, &mut diagnostics) {
-                effects.insert(name.to_owned(), text);
+        let mut programs = |folder: &str| {
+            let mut programs = BTreeMap::new();
+            for path in matching(&files, folder, EFFECT_SUFFIX) {
+                if let Some(text) = text(path, &mut diagnostics) {
+                    programs.insert(name_of(path, folder, EFFECT_SUFFIX), text);
+                }
+            }
+            programs
+        };
+        let effects = programs(EFFECT_FOLDER);
+        let transitions = programs(TRANSITION_FOLDER);
+
+        let mut animations = BTreeMap::new();
+        for path in matching(&files, ANIMATIONS, ANIMATION_SUFFIX) {
+            if let Some(file) = read(path, &mut diagnostics)
+                && let Some(animation) = Keyframes::read(&file, &mut diagnostics)
+            {
+                animations.insert(name_of(path, ANIMATIONS, ANIMATION_SUFFIX), animation);
+            }
+        }
+        let mut cards = BTreeMap::new();
+        let mut particles = BTreeMap::new();
+        for path in matching(&files, PARTICLE_FOLDER, PARTICLE_SUFFIX) {
+            if let Some(file) = read(path, &mut diagnostics)
+                && let Some(read) = Particles::read(&file, &mut diagnostics)
+            {
+                particles.insert(name_of(path, PARTICLE_FOLDER, PARTICLE_SUFFIX), read);
+                cards.insert(path.to_owned(), file);
+            }
+        }
+        let mut props = BTreeMap::new();
+        for path in matching(&files, PROP_FOLDER, PROP_SUFFIX) {
+            if let Some(file) = read(path, &mut diagnostics)
+                && let Some(frames) = read_prop(&file, &mut diagnostics)
+            {
+                props.insert(name_of(path, PROP_FOLDER, PROP_SUFFIX), frames);
+                cards.insert(path.to_owned(), file);
             }
         }
 
@@ -326,6 +372,7 @@ impl Project {
             glossary: glossary_files,
             characters,
             translations: translation_files,
+            cards,
         };
         let project = Self {
             manifest,
@@ -338,6 +385,10 @@ impl Project {
             scenes,
             translations,
             effects,
+            transitions,
+            particles,
+            props,
+            animations,
             files,
             data,
         };
@@ -378,6 +429,37 @@ impl Project {
         self.effects().map(program).collect()
     }
 
+    /// The transitions the project brings itself, by name: programs that mix
+    /// `sample_from(uv)` and `sample_to(uv)` by `nsh.progress`.
+    pub fn transitions(&self) -> &BTreeMap<String, String> {
+        &self.transitions
+    }
+
+    /// What falls and floats over the stage, by name: what every game has, and
+    /// what the project brings itself. Pictures that do not exist are left out.
+    pub fn particles(&self) -> BTreeMap<String, Particles> {
+        let presets = Particles::PRESETS.iter().filter_map(|name| {
+            let preset = Particles::preset(name)?;
+            Some(((*name).to_owned(), preset))
+        });
+        let own = self.particles.iter().map(|(name, own)| {
+            let mut own = own.clone();
+            own.pictures.retain(|picture| self.files.contains(picture));
+            (name.clone(), own)
+        });
+        presets.chain(own).collect()
+    }
+
+    /// Whether `name` falls and floats over the stage.
+    pub fn is_particles(&self, name: &str) -> bool {
+        Particles::PRESETS.contains(&name) || self.particles.contains_key(name)
+    }
+
+    /// The project's animations, by name.
+    pub fn animations(&self) -> &BTreeMap<String, Keyframes> {
+        &self.animations
+    }
+
     /// The parts of the player the project brings itself.
     pub fn ui_parts(&self) -> impl Iterator<Item = &'static UiPart> + '_ {
         UI_PARTS
@@ -396,6 +478,11 @@ impl Project {
             file.starts_with("ui/") && (file.ends_with(".tsx") || file.ends_with(".ts"))
         })
     }
+}
+
+/// What the file `path` of a folder is called without its ending.
+fn name_of(path: &str, folder: &str, suffix: &str) -> String {
+    path[folder.len()..path.len() - suffix.len()].to_owned()
 }
 
 fn matching<'a>(

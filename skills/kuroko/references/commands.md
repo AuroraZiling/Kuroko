@@ -15,6 +15,9 @@ stdout. The same input prints the same output. Exit codes: 0 well, 1 the game ha
 | `kuroko freeze-ids [dir]` | Writes an id over every beat that has none |
 | `kuroko i18n extract [dir]` | Writes the texts to translate into `locales/<language>.json`. `--lang ja,zh-CN` names languages |
 | `kuroko export [dir] --target web --out <dir>` | A folder to give to players. Also `windows`, `macos`, `linux` |
+| `kuroko export [dir] --patch-from <export> --key <file> --out <dir>` | A pack with what changed since an export: a patch, or with `--extra <id>` extra content |
+| `kuroko release [dir] --target windows,web --out <dir>` | The archives of a version, and with `--key <file>` what tells installed games of it |
+| `kuroko keys <path>` | Makes the pair of keys that signs updates and packs: for the author to run and keep |
 
 ## `check --json`
 
@@ -89,8 +92,5 @@ exits 1 and leaves the file alone when beats have no id (`unfrozen` lists the fi
 
 ## Exporting
 
-A web export is a folder of static files for any web host. Browsers do not load it from disk; to try it, serve it
-(`npx serve dist`, `python -m http.server -d dist`). A desktop export is a folder with a program. Neither needs a
-compiler; only a game with TSX of its own needs the `nsh` command. The `icon` of `kuroko.json` is on the program, its
-window and the page's tab ([look.md](look.md)). An export replaces an earlier export in the same
-folder and refuses any other folder with files in it. A macOS app must be signed again on a Mac before it is given away.
+`export`, `release` and `keys`, the settings `export` and `updates` of `kuroko.json`, and packs:
+[releasing.md](releasing.md).

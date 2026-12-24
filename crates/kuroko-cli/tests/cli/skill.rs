@@ -13,8 +13,9 @@ fn blocks(page: &str, language: &str) -> Vec<String> {
     let mut blocks = Vec::new();
     let mut lines = text.lines();
     while let Some(line) = lines.next() {
-        if line == format!("```{language}") {
-            let block: Vec<_> = lines.by_ref().take_while(|line| *line != "```").collect();
+        if line.trim() == format!("```{language}") {
+            let block = lines.by_ref().take_while(|line| line.trim() != "```");
+            let block: Vec<_> = block.collect();
             blocks.push(block.join("\n") + "\n");
         }
     }
@@ -40,6 +41,18 @@ fn codes(file: &str, text: &str) -> Vec<String> {
             )
         })
         .collect()
+}
+
+/// What `kuroko check` says of `kuroko.json` with these fields in it.
+fn manifest_codes(more: &str) -> Vec<String> {
+    let dir = starter();
+    let manifest = fs::read_to_string(dir.path().join("game/kuroko.json")).expect("a manifest");
+    let mut manifest: serde_json::Value = serde_json::from_str(&manifest).expect("JSON");
+    let more: serde_json::Value = serde_json::from_str(more).expect("JSON");
+    for (key, value) in more.as_object().expect("an object") {
+        manifest[key] = value.clone();
+    }
+    codes("kuroko.json", &manifest.to_string())
 }
 
 fn syntax_errors(file: &str, text: &str) -> Vec<String> {
@@ -134,14 +147,7 @@ fn the_theme_and_the_effect_are_read() {
             "{found:#?}"
         );
     }
-    let dir = starter();
-    let manifest = fs::read_to_string(dir.path().join("game/kuroko.json")).expect("a manifest");
-    let mut manifest: serde_json::Value = serde_json::from_str(&manifest).expect("JSON");
-    let more: serde_json::Value = serde_json::from_str(gallery).expect("JSON");
-    for (key, value) in more.as_object().expect("an object") {
-        manifest[key] = value.clone();
-    }
-    let found = codes("kuroko.json", &manifest.to_string());
+    let found = manifest_codes(gallery);
     // The starter has none of these pictures and pieces.
     assert_eq!(found.len(), 5, "{found:#?}");
     assert!(
@@ -153,6 +159,19 @@ fn the_theme_and_the_effect_are_read() {
     };
     let found = codes("assets/effects/ripple.wgsl", effect);
     assert!(found.is_empty(), "{found:#?}");
+}
+
+#[test]
+fn the_settings_of_releases_are_read() {
+    let settings = blocks("references/releasing.md", "json");
+    assert_eq!(settings.len(), 3);
+    for settings in settings {
+        let key = format!("{}=", "A".repeat(43));
+        let found = manifest_codes(&format!("{{ {} }}", settings.replace('…', &key)));
+        // The starter has no such picture to keep.
+        let sound = found.iter().all(|found| found.starts_with("KRK-W001"));
+        assert!(sound, "{settings}\n{found:#?}");
+    }
 }
 
 #[test]

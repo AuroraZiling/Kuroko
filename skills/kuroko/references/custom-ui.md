@@ -143,3 +143,6 @@ export default function DialogueBox(props: DialogueProps) {
 
 `kuroko check` type-checks `ui/` with the `nsh` command and reports its findings with the others, in place. What it
 generates is in `.kuroko/`, which does not belong in version control.
+
+A release of Kuroko brings the `nsh` that fits it, with its type checker, so nothing has to be installed. `KUROKO_NSH`
+names another one.

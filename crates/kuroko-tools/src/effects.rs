@@ -1,13 +1,89 @@
-//! Checks the screen effects a game brings itself, `assets/effects/*.wgsl`.
+//! Checks the programs a game brings to its stage itself:
+//! `assets/effects/*.wgsl` and `assets/transitions/*.wgsl`.
 
 use kuroko_project::{AssetKind, CheckReport, EFFECT_UNIFORMS, LoadedProject, Project};
-use kuroko_script::{Code, Diagnostic, LineIndex, Span, ast::EFFECTS};
+use kuroko_script::{
+    Code, Diagnostic, LineIndex, Span,
+    ast::{EFFECTS, TRANSITIONS},
+};
 use nsh_core::shader::{Shader, ShaderError, ShaderInput};
 
-const HELP: &str = "an effect defines `fn shade(uv: vec2f) -> vec4f`; it reads the stage with \
-    `sample_content(uv)`, and `uniforms.amount` says how strong it is";
+/// What one of them is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Use {
+    Effect,
+    Transition,
+}
 
-/// Everything wrong with a game, what its effects say included. The core
+impl Use {
+    fn name(self) -> &'static str {
+        match self {
+            Use::Effect => "effect",
+            Use::Transition => "transition",
+        }
+    }
+
+    fn kind(self) -> AssetKind {
+        match self {
+            Use::Effect => AssetKind::Effect,
+            Use::Transition => AssetKind::Transition,
+        }
+    }
+
+    fn help(self) -> &'static str {
+        match self {
+            Use::Effect => {
+                "an effect defines `fn shade(uv: vec2f) -> vec4f`; it reads the stage with \
+                `sample_content(uv)`, and `uniforms.amount` says how strong it is"
+            }
+            Use::Transition => {
+                "a transition defines `fn shade(uv: vec2f) -> vec4f`; it reads the pictures with \
+                `sample_from(uv)` and `sample_to(uv)`, and `nsh.progress` goes from 0 to 1"
+            }
+        }
+    }
+
+    /// What stands before the first line of its file.
+    fn uniforms(self) -> &'static str {
+        match self {
+            Use::Effect => EFFECT_UNIFORMS,
+            Use::Transition => "",
+        }
+    }
+
+    fn reads(self, input: ShaderInput) -> bool {
+        match self {
+            Use::Effect => input == ShaderInput::Content,
+            Use::Transition => matches!(input, ShaderInput::From | ShaderInput::To),
+        }
+    }
+
+    /// Those every game has.
+    fn known(self) -> &'static [&'static str] {
+        match self {
+            Use::Effect => &EFFECTS,
+            Use::Transition => &TRANSITIONS,
+        }
+    }
+
+    /// Compiles one for the graphics card and for the web.
+    fn compile(self, source: &str) -> Result<(), ShaderError> {
+        let shader = Shader::compile(&format!("{}{source}", self.uniforms()))?;
+        let mut inputs = shader.inputs().iter();
+        if let Some(other) = inputs.find(|input| !self.reads(*input)) {
+            let mut error = ShaderError::default();
+            let (function, name) = (other.function(), self.name());
+            error.message = format!("`{function}` has nothing to read in an {name}");
+            if self == Use::Transition {
+                error.message = format!("`{function}` has nothing to read in a {name}");
+            }
+            return Err(error);
+        }
+        shader.glsl_es().map(|_| ())
+    }
+}
+
+/// Everything wrong with a game, what its programs say included. The core
 /// checks the rest without knowing how anything is drawn.
 pub fn check(loaded: &LoadedProject) -> CheckReport {
     let mut report = kuroko_project::check(loaded);
@@ -17,50 +93,41 @@ pub fn check(loaded: &LoadedProject) -> CheckReport {
 
 fn problems(project: &Project) -> Vec<Diagnostic> {
     let mut problems = Vec::new();
-    for (name, source) in project.effects() {
-        let file = Project::expected_path(AssetKind::Effect, name);
+    let transitions = project.transitions().iter();
+    let transitions = transitions.map(|(name, source)| (name.as_str(), source.as_str()));
+    let programs = project.effects().map(|program| (Use::Effect, program));
+    let programs = programs.chain(transitions.map(|program| (Use::Transition, program)));
+    for (of, (name, source)) in programs {
+        let file = Project::expected_path(of.kind(), name);
         let mut report = |span: Span, message: String| {
             let index = LineIndex::new(source);
             let problem = Diagnostic::new(Code::Syntax, &file, source, &index, span, message);
-            problems.push(problem.with_help(HELP));
+            problems.push(problem.with_help(of.help()));
         };
-        if EFFECTS.contains(&name) {
-            let message = format!("every game has an effect `{name}`; give this one another name");
+        if of.known().contains(&name) {
+            let what = match of {
+                Use::Effect => "an effect",
+                Use::Transition => "a transition",
+            };
+            let message = format!("every game has {what} `{name}`; give this one another name");
             report(Span::new(0, 0), message);
         }
-        if let Err(error) = compile(source) {
-            report(place(source, &error), error.message);
+        if let Err(error) = of.compile(source) {
+            report(place(source, &error, of.uniforms().len()), error.message);
         }
     }
     problems
 }
 
-/// Compiles an effect for the graphics card and for the web.
-fn compile(source: &str) -> Result<(), ShaderError> {
-    let shader = Shader::compile(&format!("{EFFECT_UNIFORMS}{source}"))?;
-    let mut inputs = shader.inputs().iter();
-    if let Some(other) = inputs.find(|input| *input != ShaderInput::Content) {
-        let mut error = ShaderError::default();
-        error.message = format!("`{}` has nothing to read in an effect", other.function());
-        return Err(error);
-    }
-    shader.glsl_es().map(|_| ())
-}
-
-/// Where in `source` the error is.
-fn place(source: &str, error: &ShaderError) -> Span {
+/// Where in `source` the error is, `uniforms` being how much stands before it.
+fn place(source: &str, error: &ShaderError, uniforms: usize) -> Span {
     let Some(before) = error.line.checked_sub(1) else {
         return Span::new(0, 0);
     };
     let mut lines = source.split_inclusive('\n');
     let start: usize = lines.by_ref().take(before as usize).map(str::len).sum();
     let line = lines.next().unwrap_or_default().trim_end();
-    // The uniforms stand before the first line.
-    let ahead = if before == 0 {
-        EFFECT_UNIFORMS.len()
-    } else {
-        0
-    };
+    let ahead = if before == 0 { uniforms } else { 0 };
     let column = (error.column as usize).saturating_sub(1 + ahead);
     let column = line.floor_char_boundary(column.min(line.len()));
     Span::new(start + column, start + line.len())
@@ -78,6 +145,10 @@ mod tests {
         return sample_content(uv + (uv - 0.5) * wave);\n}\n";
 
     fn found(name: &str, source: &str) -> Vec<String> {
+        found_in("effects", name, source)
+    }
+
+    fn found_in(folder: &str, name: &str, source: &str) -> Vec<String> {
         let game = MemorySource::new()
             .with(
                 "kuroko.json",
@@ -85,7 +156,7 @@ mod tests {
                     "version": "0.1.0", "entry_scene": "main" }"#,
             )
             .with("scenes/main.scene.md", "## start\n@ending done\n")
-            .with(format!("assets/effects/{name}.wgsl"), source);
+            .with(format!("assets/{folder}/{name}.wgsl"), source);
         let report = check(&Project::load(&game).unwrap());
         report.diagnostics.iter().map(ToString::to_string).collect()
     }
@@ -130,5 +201,26 @@ mod tests {
             found[0].contains("every game has an effect `rain`"),
             "{found:?}"
         );
+    }
+
+    #[test]
+    fn a_transition_is_compiled() {
+        let curtain = "fn shade(uv: vec2f) -> vec4f {\n  \
+            return mix(sample_from(uv), sample_to(uv), step(uv.x, nsh.progress));\n}\n";
+        assert_eq!(found_in("transitions", "curtain", curtain), [""; 0]);
+        let broken = curtain.replace("nsh.progress", "progress");
+        let found = found_in("transitions", "curtain", &broken);
+        let [problem] = &found[..] else {
+            panic!("{found:#?}")
+        };
+        assert!(
+            problem.contains("assets/transitions/curtain.wgsl:2:"),
+            "{problem}"
+        );
+        let reads = curtain.replace("sample_from", "sample_content");
+        let found = found_in("transitions", "curtain", &reads);
+        assert!(found[0].contains("`sample_content` has nothing to read in a transition"));
+        let found = found_in("transitions", "blinds", curtain);
+        assert!(found[0].contains("every game has a transition `blinds`"));
     }
 }

@@ -1,14 +1,14 @@
 //! Changing single values of characters, the manifest and the theme, and the
 //! texts new files start with.
 
-use kuroko_project::{Character, Manifest, Theme};
+use kuroko_project::{Character, Keyframes, Manifest, Theme};
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
 use crate::{json_edit, yaml_edit};
 
 /// The keys of a character's card, in the order they are written.
-const CARD: [&str; 15] = [
+const CARD: [&str; 17] = [
     "id",
     "name",
     "aliases",
@@ -21,6 +21,8 @@ const CARD: [&str; 15] = [
     "outfits",
     "poses",
     "face",
+    "mouth",
+    "blink",
     "bubble_anchor",
     "voiced",
     "expressions",
@@ -146,10 +148,50 @@ pub fn new_entry(title: &str) -> String {
     format!("# {title}\n")
 }
 
+/// A new animation: a small nod, to be made into something else.
+pub const NEW_ANIMATION: &str = "\
+duration: 0.6s
+tracks:
+  y:
+    - { at: 0.2s, value: 0.03 }
+    - { at: 0.6s, value: 0 }
+";
+
+/// The file of an animation that is `wanted` now. What the file `text` says
+/// before its first key stays, if that is comments.
+pub fn animation(text: &str, wanted: &Keyframes) -> Result<String, String> {
+    let head = text
+        .split_inclusive('\n')
+        .take_while(|line| line.trim().is_empty() || line.starts_with('#'));
+    let written = head.collect::<String>() + &wanted.write();
+    match Keyframes::parse("", &written) {
+        Ok(_) => Ok(written),
+        Err(found) => Err(found
+            .into_iter()
+            .map(|found| found.message)
+            .collect::<Vec<_>>()
+            .join("; ")),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[test]
+    fn an_animation_keeps_what_is_said_about_it() {
+        let text = format!("# Yes, please.\n\n{NEW_ANIMATION}");
+        let mut nod = Keyframes::parse("", &text).unwrap();
+        assert_eq!(animation(&text, &nod), Ok(text.clone()));
+        nod.looped = true;
+        nod.y[1].value = -0.05;
+        let changed = animation(&text, &nod).unwrap();
+        assert!(changed.starts_with("# Yes, please.\n\nloop: true\n"));
+        assert!(changed.contains("{ at: 0.2s, value: -0.05 }"), "{changed}");
+        nod.y[1].value = 9.0;
+        assert!(animation(&text, &nod).unwrap_err().contains("between"));
+    }
 
     #[test]
     fn a_card_keeps_its_comments() {

@@ -17,10 +17,11 @@ pub(crate) fn run(
     dir: &Path,
     route: Option<Vec<usize>>,
     returns: Option<&str>,
+    rolls: &[i64],
 ) -> anyhow::Result<Outcome> {
     let returns: Vec<Value> = serde_json::from_str(returns.unwrap_or("[]"))
         .context("`--returns` takes a JSON list, such as `[true, 3]`")?;
-    let report = Playtest::run(Game::open(dir)?, route, &returns);
+    let report = Playtest::run(Game::open(dir)?, route, &returns, rolls);
     output.result(&report, |report| match report {
         Playtest::Unplayable { diagnostics, .. } => output::findings(diagnostics),
         Playtest::Route(route) => describe_route(&route.report),
@@ -52,6 +53,9 @@ fn describe_route(report: &RouteReport) -> String {
             text.push_str(&format!("  {mark} {index} {option}\n"));
         }
     }
+    if !report.rolls.is_empty() {
+        text.push_str(&format!("Rolled {}\n", list(&report.rolls)));
+    }
     problems(&mut text, &report.notices, &report.diagnostics);
     match (&report.ending, &report.stopped) {
         (Some(ending), _) => {
@@ -64,6 +68,11 @@ fn describe_route(report: &RouteReport) -> String {
     text
 }
 
+fn list<T: ToString>(numbers: &[T]) -> String {
+    let numbers: Vec<_> = numbers.iter().map(T::to_string).collect();
+    numbers.join(",")
+}
+
 fn describe_sweep(sweep: &Sweep) -> String {
     let report = &sweep.report;
     let mut text = String::new();
@@ -71,7 +80,6 @@ fn describe_sweep(sweep: &Sweep) -> String {
         let title = ending.ending.title.as_deref().unwrap_or("untitled");
         let how = match (&ending.route, ending.playthrough) {
             (Some(route), playthrough) => {
-                let route: Vec<_> = route.iter().map(ToString::to_string).collect();
                 let again = match playthrough {
                     Some(n) if n > 1 => format!(" in playthrough {n}"),
                     _ => String::new(),
@@ -82,9 +90,13 @@ fn describe_sweep(sweep: &Sweep) -> String {
                 };
                 let options = match route.is_empty() {
                     true => String::new(),
-                    false => format!(" {}", route.join(",")),
+                    false => format!(" {}", list(route)),
                 };
-                format!("reached by --route{options}{returns}{again}")
+                let rolls = match ending.rolls.is_empty() {
+                    true => String::new(),
+                    false => format!(" --rolls {}", list(&ending.rolls)),
+                };
+                format!("reached by --route{options}{returns}{rolls}{again}")
             }
             (None, _) => "not reached".to_owned(),
         };
@@ -102,7 +114,9 @@ fn describe_sweep(sweep: &Sweep) -> String {
     }
     problems(&mut text, &report.notices, &report.diagnostics);
     if !report.complete {
-        text.push_str("The story is too large to try everything: what was not reached may still be reachable\n");
+        text.push_str(
+            "There is more than was tried: what was not reached may still be reachable\n",
+        );
     }
     text.push_str(&format!(
         "{} of {} endings, {} of {} beats",

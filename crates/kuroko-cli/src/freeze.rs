@@ -55,7 +55,7 @@ pub(crate) fn run(output: &Output, dir: &Path) -> anyhow::Result<Outcome> {
         .collect();
     let mut changed = Vec::new();
     for scene in project.scenes() {
-        let frozen = freeze_ids(&scene.id, &scene.source, &taken);
+        let frozen = freeze_ids(&scene.id, &scene.source, &taken, &project.shorthands);
         if frozen.added.is_empty() {
             continue;
         }

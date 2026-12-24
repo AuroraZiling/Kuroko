@@ -83,6 +83,17 @@ enum Command {
             conflicts_with = "sweep"
         )]
         returns: Option<String>,
+        /// What `@random` gives on the route, in turn, such as `6,1`; those
+        /// after it give the lowest they can
+        #[arg(
+            long,
+            value_name = "NUMBERS",
+            value_delimiter = ',',
+            allow_negative_numbers = true,
+            requires = "route",
+            conflicts_with = "sweep"
+        )]
+        rolls: Vec<i64>,
         /// Try every option and see which endings can be reached (the default)
         #[arg(long)]
         sweep: bool,
@@ -214,8 +225,9 @@ fn main() -> ExitCode {
             dir,
             route,
             returns,
+            rolls,
             sweep: _,
-        } => playtest::run(&output, &dir, route, returns.as_deref()),
+        } => playtest::run(&output, &dir, route, returns.as_deref(), &rolls),
         Command::Render {
             dir,
             scene,

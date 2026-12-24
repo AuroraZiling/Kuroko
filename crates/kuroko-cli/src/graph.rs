@@ -32,7 +32,9 @@ fn describe(graph: &StoryGraph) -> String {
         ));
         for edge in graph.edges.iter().filter(|edge| edge.from == node.id) {
             let how = match (&edge.option, edge.kind) {
+                (Some(option), EdgeKind::Call) => format!(" and back by \"{option}\""),
                 (Some(option), _) => format!(" by \"{option}\""),
+                (None, EdgeKind::Call) => " and back".to_owned(),
                 (None, EdgeKind::Fallthrough) => " by reading on".to_owned(),
                 (None, _) => String::new(),
             };

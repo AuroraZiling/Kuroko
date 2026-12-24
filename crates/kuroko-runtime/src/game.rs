@@ -6,9 +6,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use kuroko_project::{
-    AssetKind, BUNDLE_FORMAT, LoadError, Project, ProjectBundle, ProjectSource, language_name,
+    AssetKind, BUNDLE_FORMAT, LoadError, Project, ProjectBundle, ProjectSource, TITLE_KEY,
+    language_name,
 };
-use kuroko_vm::Story;
+use kuroko_vm::{MusicPiece, Story};
 use serde::Serialize;
 use thiserror::Error;
 
@@ -16,8 +17,6 @@ use thiserror::Error;
 pub const BUNDLE_FILE: &str = "game.json";
 /// The environment variable naming the folder of the game to play.
 pub const GAME_VARIABLE: &str = "KUROKO_GAME";
-/// The key of the background and the music of the title screen.
-const TITLE_KEY: &str = "title";
 
 /// Why a game cannot be played.
 #[derive(Debug, Error)]
@@ -89,7 +88,7 @@ pub struct GameInfo {
     pub cast: Vec<CastInfo>,
     /// Whether there are voice files.
     pub voiced: bool,
-    /// Whether the story shows CGs or has endings, for the gallery.
+    /// Whether there is anything for the gallery: CGs, endings or music.
     pub gallery: bool,
     /// The `file:` URL of the folder with the assets, ending in a slash.
     /// `None` on the web, where they lie next to the page.
@@ -251,9 +250,33 @@ impl Game {
             voiced: project
                 .asset_files()
                 .any(|path| path.starts_with("assets/audio/voice/")),
-            gallery: !self.story.gallery().is_empty() || !self.story.endings().is_empty(),
+            gallery: !self.story.gallery().is_empty()
+                || !self.story.endings().is_empty()
+                || self.music().next().is_some(),
             root_url: self.root_url(),
         }
+    }
+
+    /// The music for the music room: the title screen's, then the story's, each
+    /// in its place.
+    pub(crate) fn music(&self) -> impl Iterator<Item = MusicPiece> {
+        let title = self.title_asset(AssetKind::Bgm).map(|path| MusicPiece {
+            key: TITLE_KEY.to_owned(),
+            path: Some(path),
+            loop_start: None,
+            loop_end: None,
+        });
+        let told = &self.story.project().manifest.music;
+        let story = self.story.music().iter().cloned();
+        let mut pieces: Vec<_> = title
+            .into_iter()
+            .chain(story.filter(|piece| piece.key != TITLE_KEY))
+            .filter(|piece| told.get(&piece.key).is_none_or(|told| !told.hidden))
+            .collect();
+        let place = |piece: &MusicPiece| told.get(&piece.key).and_then(|told| told.order);
+        // Those without a place come last, as they are.
+        pieces.sort_by_key(|piece| (place(piece).is_none(), place(piece)));
+        pieces.into_iter()
     }
 
     /// The file of the title screen's background or music.
@@ -280,6 +303,7 @@ fn fonts(project: &Project) -> Vec<String> {
     let named = [look.font_family, look.title_font_family];
     let mut fonts: Vec<String> = named
         .into_iter()
+        .chain(look.reader_fonts)
         .filter(|family| project.asset(AssetKind::Font, family).is_some())
         .collect();
     let folder = AssetKind::Font.directories()[0];

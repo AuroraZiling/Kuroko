@@ -27,9 +27,12 @@ pub use crate::{
         BUNDLE_FILE, CastInfo, GAME_VARIABLE, Game, GameError, GameInfo, LanguageInfo, StageInfo,
     },
     link::{KurokoLink, STUDIO_VARIABLE},
-    player::{Click, EndingEntry, Frame, Gallery, GalleryEntry, Player, RemoteError, Step},
+    player::{
+        Click, EndingEntry, Frame, Gallery, GalleryEntry, GalleryGroup, InterfaceSound, MusicEntry,
+        Player, RemoteError, Step,
+    },
     remote::{COMMAND_EVENT, REPORT_EVENT, RemoteCommand, RemoteEvent},
-    save::{SaveInfo, StoredSave},
+    save::{Import, Mark, SaveError, SaveInfo, StoredSave},
     session::KurokoSession,
 };
 

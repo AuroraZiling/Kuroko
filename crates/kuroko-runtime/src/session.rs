@@ -1,11 +1,16 @@
 //! The class TSX plays a game with.
 
-use std::time::Duration;
+use std::{collections::BTreeMap, time::Duration};
 
-use nsh_core::{JsonValue, prelude::*, storage::Storage, time::unix_ms};
+use kuroko_vm::VmError;
+use nsh_core::{JsonValue, element::Later, prelude::*, storage::Storage, time::unix_ms};
 use serde::{Serialize, de::DeserializeOwned};
 
-use crate::{game::Game, player::Player, save::StoredSave};
+use crate::{
+    game::Game,
+    player::Player,
+    save::{self, Import, Keys, StoredSave},
+};
 
 /// How often the end of a voice line is looked for.
 const VOICE_POLL: Duration = Duration::from_millis(50);
@@ -14,13 +19,18 @@ const VOICE_POLL: Duration = Duration::from_millis(50);
 #[class]
 pub struct KurokoSession {
     player: Player,
+    /// The slot the game saved in by itself last.
+    auto_slot: Option<&'static str>,
 }
 
 /// For Rust: a session over a player the caller made.
 impl KurokoSession {
     /// A session with this player.
     pub fn of(player: Player) -> Self {
-        Self { player }
+        Self {
+            player,
+            auto_slot: None,
+        }
     }
 
     /// The player.
@@ -35,9 +45,7 @@ impl KurokoSession {
     /// sound.
     pub fn new(bundle: String) -> Result<Self, String> {
         let game = Game::from_bundle(&bundle).map_err(message)?;
-        Ok(Self {
-            player: Player::new(game),
-        })
+        Ok(Self::of(Player::new(game)))
     }
 
     /// Opens the game in `folder`, or the one that came with this player, and
@@ -100,6 +108,21 @@ impl KurokoSession {
         result(self.player.rollback(steps as usize))
     }
 
+    /// Goes on to the next menu, call, ending or unread line, which is shown
+    /// at once.
+    pub fn next_choice(&mut self) -> Result<JsonValue, String> {
+        result(self.player.next_choice())
+    }
+
+    /// Goes back to the last menu, or `null` when it is too far back or there
+    /// is none. Then `choiceSave` may have it.
+    pub fn previous_choice(&mut self) -> Result<JsonValue, String> {
+        match self.player.previous_choice() {
+            Err(VmError::NoEarlierChoice) => Ok(JsonValue::Null),
+            step => result(step),
+        }
+    }
+
     /// Does what Studio asks; `null` when nothing on stage changes.
     pub fn remote(&mut self, command: JsonValue) -> Result<JsonValue, String> {
         let command = parse(command)?;
@@ -149,6 +172,19 @@ impl KurokoSession {
         Ok(json(&self.player.replay_voice(voice)))
     }
 
+    /// Plays a piece the gallery lists in the place of the usual music, or
+    /// gives that back without a `key`; what the host has to play.
+    pub fn play_music(&mut self, key: Option<String>) -> JsonValue {
+        json(&self.player.play_music(key.as_deref()))
+    }
+
+    /// Makes the interface's sound for `"move"`, `"press"`, `"open"` or
+    /// `"close"`, if the theme has one; what the host has to play.
+    pub fn interface_sound(&mut self, of: String) -> Result<JsonValue, String> {
+        let of = parse(JsonValue::String(of))?;
+        Ok(json(&self.player.interface_sound(of)))
+    }
+
     /// The settings of the audio layer, for a host that plays the sound.
     pub fn audio_config(&self) -> JsonValue {
         json(&self.player.audio_config())
@@ -178,7 +214,8 @@ impl KurokoSession {
         json(&self.player.backlog())
     }
 
-    /// The CGs and endings, and which of them the player has found.
+    /// The CGs, the endings and the music, and which of them the player has
+    /// found.
     pub fn gallery(&self) -> JsonValue {
         json(&self.player.gallery())
     }
@@ -243,27 +280,122 @@ impl KurokoSession {
 
     /// Saves the current beat in `slot`; what the slot then shows, or `null`
     /// when the device has no room for it. The slot then keeps what it had.
+    /// Throws when the save there is locked.
     pub async fn save(this: Instance<Self>, slot: String) -> Result<JsonValue, String> {
-        let (key, stored) = this.with(|session| {
+        let (keys, stored) = this.with(|session| {
             let stored = session.player.save(unix_ms() as u64);
-            (session.player.keys().save(&slot), stored)
+            (session.player.keys().clone(), stored)
         });
         let stored = stored.map_err(message)?;
-        let text = stored.write().map_err(message)?;
-        if let Err(error) = Storage::set_item(key, text) {
-            log::warn!("slot {slot}: {error}");
+        unlocked(&keys, &slot)?;
+        if !keep(&keys, &slot, &stored)? {
             return Ok(JsonValue::Null);
         }
-        Ok(json(
-            &this.with(|session| session.player.save_info(&slot, stored)),
-        ))
+        Ok(this.with_mut(|session| {
+            session.player.keep(&stored);
+            json(&session.player.save_info(&slot, stored))
+        }))
+    }
+
+    /// Has the game save by itself, in the slots `auto-1` to `auto-3` in turn;
+    /// what the slot then shows, or `null` when there is nothing new to save or
+    /// the player does not want it. Rejects when the device has no room. What
+    /// is saved is the moment of the call: the player may be leaving it.
+    pub fn autosave(this: Instance<Self>) -> Later<JsonValue> {
+        let taken = this.with_mut(|session| {
+            let stored = session.player.autosave(unix_ms() as u64)?;
+            session.player.keep(&stored);
+            Some((session.player.keys().clone(), stored))
+        });
+        Later::new(async move {
+            let Some((keys, stored)) = taken else {
+                return Ok(JsonValue::Null);
+            };
+            let slot = match this.with(|session| session.auto_slot) {
+                Some(last) => save::next_auto_slot(last),
+                None => save::oldest_auto_slot(|slot| {
+                    let held = held(&keys, slot);
+                    held.map(|held| held.save.timestamp_ms)
+                }),
+            };
+            if !keep(&keys, slot, &stored)? {
+                this.with_mut(|session| session.player.forget_kept());
+                return Err("the device has no room for the save".to_owned());
+            }
+            Ok(this.with_mut(|session| {
+                session.auto_slot = Some(slot);
+                json(&session.player.save_info(slot, stored))
+            }))
+        })
+    }
+
+    /// The slot the game saved in by itself at the last menu the player chose
+    /// at, or `null`. For `null` of `previousChoice`.
+    pub async fn choice_save(this: Instance<Self>) -> Option<String> {
+        let keys = this.with(|session| session.player.keys().clone());
+        let made_there = |slot: &&str| {
+            let held = held(&keys, slot);
+            held.is_some_and(|held| this.with(|session| session.player.is_last_choice(&held)))
+        };
+        save::auto_slots().find(made_there).map(str::to_owned)
+    }
+
+    /// Changes the `note` or whether the save in `slot` is `locked`; what the
+    /// slot then shows. Throws for the slots the game itself writes over.
+    pub async fn mark_save(
+        this: Instance<Self>,
+        slot: String,
+        mark: JsonValue,
+    ) -> Result<JsonValue, String> {
+        let keys = this.with(|session| session.player.keys().clone());
+        if save::is_transient(&slot) {
+            return Err("the game itself writes over this slot".to_owned());
+        }
+        let mut stored = held(&keys, &slot).ok_or("the slot is empty")?;
+        stored.mark(parse(mark)?);
+        if !keep(&keys, &slot, &stored)? {
+            return Err("the device has no room for the save".to_owned());
+        }
+        Ok(this.with(|session| json(&session.player.save_info(&slot, stored))))
+    }
+
+    /// Every save of this game as the text of one file, or `null` without any.
+    pub async fn export_saves(this: Instance<Self>) -> Option<String> {
+        let keys = this.with(|session| session.player.keys().clone());
+        let saves: BTreeMap<_, _> = Storage::get_all_keys()
+            .iter()
+            .filter_map(|key| {
+                let text = Storage::get_item(key)?;
+                let slot = keys.slot(key)?;
+                // A damaged one would have the whole file refused.
+                StoredSave::read(&text).ok()?;
+                Some((slot.to_owned(), text))
+            })
+            .collect();
+        let game = this.with(|session| session.player.info());
+        (!saves.is_empty()).then(|| save::write_file(&game.id, &game.title, saves))
+    }
+
+    /// Takes the saves of such a file into slots that are empty: the one each
+    /// had, or the first of `slots` that is free. What came of it; unless all
+    /// of it is good, nothing changes.
+    pub async fn import_saves(
+        this: Instance<Self>,
+        text: String,
+        slots: Vec<String>,
+    ) -> Result<JsonValue, String> {
+        let (keys, game) = this.with(|session| {
+            let id = session.player.info().id;
+            (session.player.keys().clone(), id)
+        });
+        Ok(json(&import(&keys, &game, &text, &slots)?))
     }
 
     /// Goes on from the save in `slot`.
     pub async fn load(this: Instance<Self>, slot: String) -> Result<JsonValue, String> {
         let key = this.with(|session| session.player.keys().save(&slot));
         let text = Storage::get_item(&key).ok_or("the slot is empty")?;
-        let stored = StoredSave::read(&text)?;
+        let stored = StoredSave::read(&text).map_err(message)?;
         result(this.with_mut(|session| session.player.load(&stored)))
     }
 
@@ -284,11 +416,70 @@ impl KurokoSession {
         json(&saves)
     }
 
-    /// Empties `slot`.
-    pub async fn delete_save(this: Instance<Self>, slot: String) {
-        let key = this.with(|session| session.player.keys().save(&slot));
-        Storage::remove_item(&key);
+    /// Empties `slot`. Throws when the save there is locked.
+    pub async fn delete_save(this: Instance<Self>, slot: String) -> Result<(), String> {
+        let keys = this.with_mut(|session| {
+            // The game goes on with the slot that is empty.
+            session.auto_slot = None;
+            session.player.keys().clone()
+        });
+        unlocked(&keys, &slot)?;
+        Storage::remove_item(&keys.save(&slot));
+        Ok(())
     }
+}
+
+/// The save in `slot`, if there is one that can be read.
+fn held(keys: &Keys, slot: &str) -> Option<StoredSave> {
+    StoredSave::read(&Storage::get_item(&keys.save(slot))?).ok()
+}
+
+/// Refuses a slot whose save the player locked.
+fn unlocked(keys: &Keys, slot: &str) -> Result<(), String> {
+    match held(keys, slot).is_some_and(|held| held.locked) {
+        true => Err("the save is locked".to_owned()),
+        false => Ok(()),
+    }
+}
+
+/// Writes a save, and says whether the device had room for it.
+fn keep(keys: &Keys, slot: &str, stored: &StoredSave) -> Result<bool, String> {
+    let text = stored.write().map_err(message)?;
+    let kept = Storage::set_item(keys.save(slot), text);
+    if let Err(error) = &kept {
+        log::warn!("slot {slot}: {error}");
+    }
+    Ok(kept.is_ok())
+}
+
+fn import(keys: &Keys, game: &str, text: &str, slots: &[String]) -> Result<Import, String> {
+    let incoming = match save::read_file(text, game) {
+        Ok(incoming) => incoming,
+        Err(refused) => return Ok(refused),
+    };
+    let stored = Storage::get_all_keys();
+    let taken = stored.iter().filter_map(|key| keys.slot(key));
+    let taken = taken.map(str::to_owned).collect();
+    let saves = stored.iter().filter_map(|key| {
+        let slot = keys.slot(key)?;
+        Some((slot.to_owned(), held(keys, slot)?))
+    });
+    let (new, known) = match save::place(incoming, &saves.collect(), &taken, slots) {
+        Ok(placed) => placed,
+        Err(refused) => return Ok(refused),
+    };
+    for (at, (slot, stored)) in new.iter().enumerate() {
+        if !keep(keys, slot, stored)? {
+            for (slot, _) in &new[..at] {
+                Storage::remove_item(&keys.save(slot));
+            }
+            return Ok(Import::Full);
+        }
+    }
+    Ok(Import::Added {
+        added: new.len(),
+        known,
+    })
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -301,7 +492,7 @@ fn open(folder: Option<String>) -> Result<KurokoSession, String> {
     let folder = folder.map_or_else(Game::folder, Into::into);
     let mut player = Player::new(Game::from_folder(&folder).map_err(message)?);
     player.play_sound();
-    Ok(KurokoSession { player })
+    Ok(KurokoSession::of(player))
 }
 
 #[cfg(target_arch = "wasm32")]

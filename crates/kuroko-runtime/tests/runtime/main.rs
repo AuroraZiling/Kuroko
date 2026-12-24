@@ -1,5 +1,6 @@
 //! The player as TSX drives it, without NSH.
 
+mod comfort;
 mod languages;
 mod player;
 mod remote;

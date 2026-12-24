@@ -10,6 +10,7 @@ import "kuroko/runtime";
 
 import { type Player, type StageExtras, StageRenderer, type StageState, StageView } from "../src/index";
 import body from "./stage/body.png?url";
+import doll from "./stage/doll.inp?url";
 import face from "./stage/face.png?url";
 import night from "./stage/night.png?url";
 import sea from "./stage/sea.png?url";
@@ -29,9 +30,10 @@ const page = "document" in globalThis;
 const held = new Map<string, string>();
 if (page) {
   const hold = async ([name, file]: [string, string]) => {
-    held.set(name, URL.createObjectURL(await (await fetch(file)).blob()));
+    // What a file is, is known by the end of its address.
+    held.set(name, `${URL.createObjectURL(await (await fetch(file)).blob())}#${name}`);
   };
-  await Promise.all(Object.entries({ "body.png": body, "face.png": face, "night.png": night, "sea.png": sea, "wipe.png": wipe }).map(hold));
+  await Promise.all(Object.entries({ "body.png": body, "doll.inp": doll, "face.png": face, "night.png": night, "sea.png": sea, "wipe.png": wipe }).map(hold));
 }
 const url = (path: string) => held.get(path) ?? root + path;
 

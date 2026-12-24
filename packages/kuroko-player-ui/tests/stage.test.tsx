@@ -278,3 +278,27 @@ test("a mask leads the change to another place", async () => {
   // The mask is dark on the left.
   expect([isNight(0.03), isNight(0.97)]).toEqual([false, true]);
 }, 60_000);
+
+test("a model is there instead of the pictures", async () => {
+  const model = { file: "doll.inp", parameters: { Blush: 1 } };
+  const doll = person("rin", { model });
+  const lost = person("haru", { model: { file: "lost.inp" } });
+  const { app, draws } = await show([stage({ characters: [doll] }), stage({ characters: [lost] })]);
+  if (!draws) return;
+  await app.wait(700);
+  const { width, channels, data } = await pixels(await app.screenshot(".nsh/shots/stage-model.png"));
+  /** The color in the middle of a stage, so far down. */
+  const middle = (stage: 0 | 1, y: number) => {
+    const at = (Math.round(width * (0.25 + stage / 2)) + Math.round((width / 2) * (HEIGHT / WIDTH) * y) * width) * channels;
+    return [...data.subarray(at, at + 3)];
+  };
+  // The views have the pictures, and the card the blue of the doll's clothes.
+  const [r, g, b] = middle(1, 0.8) as [number, number, number];
+  expect(b > r + 60 && b > g + 30).toBe(true);
+  expect(middle(0, 0.8)).not.toEqual([r, g, b]);
+  // One that cannot be opened leaves the pictures there.
+  await app.press("label:Next");
+  await app.wait(1500);
+  const far = await apart(await app.screenshot(".nsh/shots/stage-model-lost.png"));
+  expect(far.visible < 0.01).toBe(true);
+}, 60_000);

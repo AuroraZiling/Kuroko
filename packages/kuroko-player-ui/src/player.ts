@@ -10,6 +10,7 @@ import type { PageName, TimeLeft } from "./runtime/game-ui";
 import type {
   Beat,
   CallBeat,
+  CharacterSnapshot,
   ChoiceBeat,
   Frame,
   GameInfo,
@@ -32,6 +33,7 @@ import type {
 } from "./runtime/protocol";
 import { spritesOf } from "./runtime/protocol";
 import type { Sound } from "./runtime/sound";
+import { filesOf } from "./stage/models";
 import { SILENCE, type Speech } from "./stage/Sprite";
 import type { StageState } from "./stage/StageRenderer";
 import { graphemes, plain } from "./text";
@@ -136,6 +138,7 @@ const QUIET_MS = 150;
 /** Of what happens at once, the later here is heard. */
 const SOUNDS: readonly InterfaceSound[] = ["move", "press", "close", "open"];
 const IMAGE = /\.(png|jpe?g|webp|avif|gif|svg)$/i;
+const MODEL = /\.(in[px]|model3\.json|skel|json)$/i;
 
 const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 const message = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -1426,7 +1429,8 @@ export class Player {
 
   /** The pictures the snapshot needs that were never loaded, or `null`. */
   #pictures(snapshot: StageSnapshot): Promise<unknown> | null {
-    const paths = [snapshot.backdrop?.path, ...spritesOf(snapshot).flatMap((sprite) => sprite.layers)];
+    const files = this.#ahead === null ? ({ layers }: CharacterSnapshot) => layers : filesOf;
+    const paths = [snapshot.backdrop?.path, ...spritesOf(snapshot).flatMap(files)];
     const missing = paths.filter((path): path is string => path != null && !this.#loaded.has(path));
     if (missing.length === 0) return null;
     return Promise.race([Promise.all(missing.map((path) => this.#picture(path))), sleep(PICTURES_MS)]);
@@ -1444,7 +1448,9 @@ export class Player {
   #preload(): void {
     const paths = this.#session.upcoming();
     this.#sound.preload(paths.filter((path) => path.startsWith("assets/audio/")));
-    for (const path of paths) if (IMAGE.test(path) && !this.#loaded.has(path)) void this.#picture(path);
+    // Only the graphics card opens models.
+    const loads = (path: string) => IMAGE.test(path) || (this.#ahead !== null && MODEL.test(path));
+    for (const path of paths) if (loads(path) && !this.#loaded.has(path)) void this.#picture(path);
   }
 
   #say(text: string): void {

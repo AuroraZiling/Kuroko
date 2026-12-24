@@ -20,6 +20,7 @@ import {
 import { OwnPart, partProps } from "../parts";
 import type { Player } from "../player";
 import type { Speaker, StageCue } from "../runtime/protocol";
+import { shapeOf } from "../stage/models";
 import { FIGURE_ASPECT } from "../stage/Placeholder";
 import { FOCUS_MS, GLIDE_MS } from "../stage/Sprite";
 import { CAMERA_MS, type Rect, stageRect, type StageState } from "../stage/StageRenderer";
@@ -63,7 +64,13 @@ const aspects = new Map<string, number>();
 function useAspect(player: Player, who: () => string | null) {
   const aspect = signal(FIGURE_ASPECT);
   effect(() => {
-    const layer = player.stage()?.snapshot.characters.find(({ id }) => id === who())?.layers[0];
+    const character = player.stage()?.snapshot.characters.find(({ id }) => id === who());
+    const shape = character?.model && shapeOf(player.file(character.model.file));
+    if (shape != null) {
+      aspect.set(shape);
+      return;
+    }
+    const layer = character?.layers[0];
     if (layer === undefined) return;
     const known = aspects.get(layer);
     if (known !== undefined) {

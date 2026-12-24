@@ -192,6 +192,26 @@ export interface Backdrop {
   path: string | null;
 }
 
+/** A model, and what it does for the look that somebody has. */
+export interface ModelSnapshot {
+  file: string;
+  /** The motion it goes on with. */
+  idle?: string;
+  /** What it does over that. One comes back from it unless it says otherwise. */
+  motions?: { name: string; end?: "rest" | "stay" | "repeat" }[];
+  parameters?: Record<string, number>;
+  skin?: string;
+  /** What opens its mouth and closes its eyes, where the card says. */
+  mouth?: ModelSlide[];
+  blink?: ModelSlide[];
+}
+
+export interface ModelSlide {
+  parameter: string;
+  from?: number;
+  to?: number;
+}
+
 export interface CharacterSnapshot {
   /** The character's id, or `prop:` and the key. */
   id: string;
@@ -203,6 +223,8 @@ export interface CharacterSnapshot {
   /** What they wear and how they stand, when their card has more than one way. */
   outfit?: string;
   pose?: string;
+  /** The model they are, on a stage that can show it. */
+  model?: ModelSnapshot;
   /** From bottom to top; none means a placeholder. */
   layers: string[];
   /** Where the left and the top of each are on the lowest one, in pixels of that; `null` for one over the whole. */
@@ -352,6 +374,8 @@ export interface FaceView {
   /** The character's id. */
   character: string;
   expression: string;
+  /** The model they are, on a stage that can show it. */
+  model?: ModelSnapshot;
   /** From bottom to top; none means a placeholder. */
   layers: string[];
   /** Where the left and the top of each are on the lowest one, in pixels of that; `null` for one over the whole. */

@@ -6,6 +6,7 @@ import type { Player } from "../player";
 import type { CharacterSnapshot, StageCue, StageSnapshot } from "../runtime/protocol";
 import { CameraState } from "./Camera";
 import { filterOf, Strengths } from "./Effects";
+import { isDrawn, learnShapes } from "./models";
 import { Pulse } from "./pulse";
 import type { Speech } from "./Sprite";
 import { StageRenderer, stageRect, type StageState } from "./StageRenderer";
@@ -35,11 +36,11 @@ export function StageView(props: StageViewProps): JSX.Element {
 const stateOf = (props: StageViewProps) => props.state ?? props.player.stage();
 
 /** The stage made of views, for as long as there is one. */
-function Views(props: StageViewProps & { over?: boolean }) {
+function Views(props: StageViewProps & { over?: boolean; /** The card is getting ready. */ early?: boolean }) {
   return (
     <If when={stateOf(props) !== null}>
       <StageRenderer
-        state={stateOf(props)}
+        state={props.early ? withoutModels(stateOf(props)) : stateOf(props)}
         url={props.player.url}
         width={props.width}
         height={props.height}
@@ -52,7 +53,8 @@ function Views(props: StageViewProps & { over?: boolean }) {
   );
 }
 
-const GpuStage = gpuView<
+/** The view that `crates/kuroko-stage-gpu` draws. */
+export const GpuStage = gpuView<
   {
     stage: object;
     ahead: readonly string[];
@@ -64,7 +66,7 @@ const GpuStage = gpuView<
     particles: object;
     speech: Speech;
   },
-  { drawn: { turn: number }; loaded: { files: readonly string[] } }
+  { drawn: { turn: number }; loaded: { files: readonly string[]; shapes?: Readonly<Record<string, number>> } }
 >("kuroko.stage", {
   props: ["stage", "ahead", "paused", "calm", "background", "effects", "transitions", "particles", "speech"],
   events: ["drawn", "loaded"],
@@ -77,6 +79,9 @@ function Drawn(props: StageViewProps) {
   const { player } = props;
   /** Views stand in: until the graphics card has shown that it draws, and when it falls behind. */
   const standIn = signal(true);
+  /** It has had no time yet to show anything. */
+  const early = signal(true);
+  const ready = setTimeout(() => early.set(false), LATE_MS);
   const stage = signal<{ turn: number; state: StageState | null }>({ turn: 0, state: null });
   let late: number | undefined;
   /** The video under the stage. It leaves once what comes after it is drawn. */
@@ -109,13 +114,18 @@ function Drawn(props: StageViewProps) {
     const now = untracked(stage);
     if (turn !== now.turn) return;
     clearTimeout(late);
+    clearTimeout(ready);
+    early.set(false);
     standIn.set(false);
     if ((stateOf(props)?.snapshot.video?.path ?? null) === null) beneath.set(null);
   };
   const first = untracked(() => stateOf(props));
   if (first !== null) show(first);
   follow(() => stateOf(props), show);
-  cleanup(() => clearTimeout(late));
+  cleanup(() => {
+    clearTimeout(late);
+    clearTimeout(ready);
+  });
 
   const pictures = new Pictures();
   effect(() => player.loadWith(standIn() ? null : pictures.load));
@@ -155,7 +165,7 @@ function Drawn(props: StageViewProps) {
         onLoaded={pictures.loaded}
       />
       <If when={standIn()}>
-        <Views {...props} over />
+        <Views {...props} over early={early()} />
       </If>
     </View>
   );
@@ -212,6 +222,9 @@ function Beneath(props: StageViewProps & { src: string; onPlaying: () => void })
   );
 }
 
+/** Hears how wide the models are that were opened. */
+export const learned = ({ shapes }: { shapes?: Readonly<Record<string, number>> }): void => learnShapes(shapes);
+
 /** Pictures the graphics card is asked to load ahead. */
 class Pictures {
   readonly #waiting = new Map<string, { there: Promise<void>; tell: () => void }>();
@@ -240,7 +253,8 @@ class Pictures {
     return there;
   };
 
-  readonly loaded = ({ files }: { files: readonly string[] }): void => {
+  readonly loaded = ({ files, shapes }: { files: readonly string[]; shapes?: Readonly<Record<string, number>> }): void => {
+    learnShapes(shapes);
     for (const file of files) {
       this.#waiting.get(file)?.tell();
       this.#waiting.delete(file);
@@ -248,14 +262,22 @@ class Pictures {
   };
 }
 
+/** The state without those the graphics card is about to show: nobody stands in for them for a moment. */
+function withoutModels(state: StageState | null): StageState | null {
+  if (state === null || !state.snapshot.characters.some(isDrawn)) return state;
+  const characters = state.snapshot.characters.filter((character) => !isDrawn(character));
+  return { ...state, snapshot: { ...state.snapshot, characters } };
+}
+
 /** The state with the addresses of its files. */
-function located({ snapshot, cues, instant }: StageState, address: (path: string) => string): StageState {
+export function located({ snapshot, cues, instant }: StageState, address: (path: string) => string): StageState {
   const file = <T extends { path: string | null }>(image: T | null): T | null =>
     image && image.path !== null ? { ...image, path: address(image.path) } : image;
   const person = (character: CharacterSnapshot): CharacterSnapshot => {
-    const { layers, frames, mouth, blink } = character;
+    const { model, layers, frames, mouth, blink } = character;
     return {
       ...character,
+      model: model && { ...model, file: address(model.file) },
       layers: layers.map(address),
       frames: frames && { ...frames, files: frames.files.map(address) },
       mouth: mouth?.map(address),

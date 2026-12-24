@@ -59,6 +59,8 @@ export * from "./runtime/protocol";
 export { nativeSound, type Sound, webSound } from "./runtime/sound";
 export { type Rect, type StageExtras, StageRenderer, type StageRendererProps, stageRect, type StageState } from "./stage/StageRenderer";
 export { Lens } from "./stage/lens";
+export { shapeOf } from "./stage/models";
+export { ModelView, type ModelViewProps } from "./stage/ModelView";
 export { StageView, type StageViewProps } from "./stage/StageView";
 export { poseAt, type Pose, rgb, type Rgb } from "./stage/play";
 export type { Retouch } from "./story/Dialogue";

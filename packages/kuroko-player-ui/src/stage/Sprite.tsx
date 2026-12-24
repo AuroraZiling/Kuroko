@@ -4,6 +4,7 @@ import { follow } from "../follow";
 import type { CharacterSnapshot, StageCue } from "../runtime/protocol";
 import { Dial } from "./Camera";
 import { type EffectPrograms, Effects, filterOf, type How, Strengths } from "./Effects";
+import { Layers, layered } from "./Layers";
 import { FIGURE_ASPECT, lookOf, SpritePlaceholder, THING_ASPECT } from "./Placeholder";
 import {
   blinkAt,
@@ -48,8 +49,8 @@ export const SILENCE: Speech = { mouths: {}, talking: null };
 
 /** What two states of a character that are drawn from the same pictures have in common. */
 const faceKey = (character: CharacterSnapshot): string => {
-  const { layers, frames, mouth, blink } = character;
-  return layers.length > 0 ? JSON.stringify([layers, frames, mouth, blink]) : `:${lookOf(character)}`;
+  const { layers, offsets, frames, mouth, blink } = character;
+  return layers.length > 0 ? JSON.stringify([layers, offsets, frames, mouth, blink]) : `:${lookOf(character)}`;
 };
 
 /** One character or prop on stage, from its entrance to the end of its exit. */
@@ -350,7 +351,7 @@ interface PicturesProps {
 /** The pictures of a face from the bottom up: its layers, its eyes and its mouth. */
 function Pictures(props: PicturesProps) {
   const { face } = props;
-  const { layers, frames, blink = [], mouth = [] } = face.character;
+  const { layers, offsets, frames, blink = [], mouth = [] } = face.character;
   const picture = (file: string, shown: () => boolean) => (
     <Image
       src={props.url(file)}
@@ -362,11 +363,14 @@ function Pictures(props: PicturesProps) {
   );
   // Every one is there from the start, so that none is waited for when its time comes.
   const one = (files: readonly string[], at: () => number | null) => files.map((file, i) => picture(file, () => at() === i));
-  const [first, ...rest] = layers;
+  const rest = layers.slice(1).map((file) => picture(file, () => true));
   return (
     <>
-      {frames === undefined ? picture(first!, () => true) : one(frames.files, () => face.look().frame)}
-      {rest.map((file) => picture(file, () => true))}
+      {frames === undefined ? (
+        <Layers layers={layered(layers, offsets, props.url)} tint={props.tint} onSize={props.onSize} />
+      ) : (
+        [...one(frames.files, () => face.look().frame), ...rest]
+      )}
       {one(blink, () => face.look().blink)}
       {one(mouth, () => face.look().mouth)}
     </>

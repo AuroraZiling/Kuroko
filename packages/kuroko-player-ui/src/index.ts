@@ -60,6 +60,7 @@ export { type Rect, type StageExtras, StageRenderer, type StageRendererProps, st
 export { StageView, type StageViewProps } from "./stage/StageView";
 export { poseAt, type Pose, rgb, type Rgb } from "./stage/play";
 export type { Retouch } from "./story/Dialogue";
+export { type Layer, layered, layerKey, Layers, type LayersProps, sizeOf } from "./stage/Layers";
 export { FacePicture, type FacePictureProps } from "./story/Face";
 export { RichText, type RichTextProps } from "./story/RichText";
 export { Story, type StoryProps, storyRect } from "./story/Story";

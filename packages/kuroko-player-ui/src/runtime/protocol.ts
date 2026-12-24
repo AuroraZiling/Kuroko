@@ -176,6 +176,8 @@ export interface CharacterSnapshot {
   pose?: string;
   /** From bottom to top; none means a placeholder. */
   layers: string[];
+  /** Where the left and the top of each are on the lowest one, in pixels of that; `null` for one over the whole. */
+  offsets?: ([number, number] | null)[];
   placeholder: string | null;
   facing: "left" | "right";
   /** Where the anchor is on stage, from 0 to 1. */
@@ -323,6 +325,8 @@ export interface FaceView {
   expression: string;
   /** From bottom to top; none means a placeholder. */
   layers: string[];
+  /** Where the left and the top of each are on the lowest one, in pixels of that; `null` for one over the whole. */
+  offsets?: ([number, number] | null)[];
   /** The square of them that is the face; all of it without one. */
   cut?: {
     /** Its middle, from 0 to 1 of the picture. */

@@ -100,6 +100,16 @@ fn listed_directives_are_read() {
 @prop key clear exit=fade(300ms) wait
 @prop all clear
 @move rin at=(0.3, 1) scale=1.2 duration=600ms ease=spring wait
+@show rin/shy rotate=8 opacity=0.5 tint=#8fa8d8 blend=normal
+@prop key rotate=-4 opacity=0.5 tint=none blend=add
+@move rin rotate=0 opacity=1 tint=none duration=600ms
+@animate rin nod wait
+@animate prop:key nod
+@animate camera nod
+@animate rin stop
+@fx blur on=rin intensity=0.6 duration=1s
+@fx glitch on=prop:key
+@fx blur on=rin clear
 @camera zoom=1.2 pan=(-0.05, 0) shake=0.6(400ms) duration=300ms wait
 @camera reset
 @fx rain intensity=0.6 duration=1s
@@ -111,8 +121,12 @@ fn listed_directives_are_read() {
 @video key skippable=false
 @video key loop=true
 @bgm key fade=1s volume=0.8 loop_start=12.5 loop_end=73.2
-@bgs air key fade=1s volume=0.3
-@se key volume=0.5 rate=1.2
+@bgm key next=other pan=-0.5 lowpass=800
+@bgs air key fade=1s volume=0.3 pan=1 lowpass=800
+@se key volume=0.5 rate=1.2 pan=1 lowpass=800
+@se key loop fade=1s
+@stop se:key
+@stop se fade=1s
 @voice key char=rin
 @stop bgm fade=1s
 @stop bgs
@@ -195,7 +209,7 @@ fn the_part_that_is_called_plays() {
 
 #[test]
 fn the_directives_of_a_game_are_read() {
-    let own = &blocks("references/staging.md", "yaml")[0];
+    let own = &blocks("references/staging.md", "yaml")[1];
     let found = codes("directives.yaml", own);
     assert!(found.is_empty(), "{found:#?}");
     let dir = starter();
@@ -239,11 +253,20 @@ fn the_theme_and_the_effect_are_read() {
     let found = manifest_codes(&format!("{{ {replays} }}"));
     let sound = found.iter().all(|found| found.starts_with("KRK-W001"));
     assert!(sound, "{found:#?}");
-    let [effect] = &blocks("references/look.md", "wgsl")[..] else {
-        panic!("one effect")
+    let [effect, transition] = &blocks("references/look.md", "wgsl")[..] else {
+        panic!("an effect and a transition")
     };
-    let found = codes("assets/effects/ripple.wgsl", effect);
-    assert!(found.is_empty(), "{found:#?}");
+    let [particles] = &blocks("references/look.md", "yaml")[..] else {
+        panic!("one weather")
+    };
+    for (file, text) in [
+        ("assets/effects/ripple.wgsl", effect),
+        ("assets/transitions/ink.wgsl", transition),
+        ("assets/particles/embers.yaml", particles),
+    ] {
+        let found = codes(file, text);
+        assert!(found.is_empty(), "{file}: {found:#?}");
+    }
 }
 
 #[test]
@@ -261,15 +284,21 @@ fn the_settings_of_releases_are_read() {
 
 #[test]
 fn the_cards_and_the_calls_are_read() {
-    let [_, rin, haru, cut, pictures] = &blocks("references/staging.md", "yaml")[..] else {
-        panic!("directives, two cards and two faces")
+    let blocks_of = blocks("references/staging.md", "yaml");
+    let [nod, _, rin, haru, cut, pictures, moving] = &blocks_of[..] else {
+        panic!("a movement, directives, two cards, two faces and pictures that move")
     };
+    let found = codes("animations/nod.yaml", nod);
+    assert!(found.is_empty(), "{found:#?}");
     let with = |face: &str| format!("{haru}{face}voiced: true\n");
+    // It has expressions of its own.
+    let moving = format!("id: haru\nname: Haru\n{moving}");
     for (file, card) in [
         ("rin", rin),
         ("haru", haru),
         ("haru", &with(cut)),
         ("haru", &with(pictures)),
+        ("haru", &moving),
     ] {
         let found = codes(&format!("characters/{file}.yaml"), card);
         assert!(

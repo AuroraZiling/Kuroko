@@ -122,10 +122,56 @@ fn shade(uv: vec2f) -> vec4f {
   finished picture with its characters and Kuroko's effects, `nsh.time` counts seconds, `nsh.size` is the stage's size.
 - `uniforms.amount` is the `intensity`. It rises from 0 and falls back to 0, over the `duration` where there is one: at 0
   the stage has to look untouched.
-- An effect covers the stage, not the dialogue. Of several, each works on the result of the one before, by name.
+- An effect covers the stage, not the dialogue. Of several, each works on the result of the one before, by name. With
+  `on=rin` it has only her: `uv` goes over her picture, and what is outside of her has an alpha of 0.
 - `kuroko check` compiles it, for the web as well, and reports a mistake with its line. An effect cannot be called like
   one of Kuroko's. `kuroko render` draws the stage with it.
+- Over a video it has the characters and all else, but not the video. In a web export the stage it gets has nothing that
+  is turned, mirrored or blended: look at such a place in the browser.
 - Keep it quiet: words are read over it, and flicker makes people ill.
+
+## Transitions of the game's own
+
+`assets/transitions/ink.wgsl` is `@bg roof transition=ink(1s)`, and `@cg` takes it as well:
+
+```wgsl
+// The new picture comes in from the left with a soft edge.
+fn shade(uv: vec2f) -> vec4f {
+  let edge = smoothstep(uv.x - 0.1, uv.x + 0.1, nsh.progress * 1.2 - 0.1);
+  return mix(sample_from(uv), sample_to(uv), edge);
+}
+```
+
+- `sample_from` is the picture before and `sample_to` the one after; `nsh.progress` goes evenly from 0 to 1. At 0 all of it
+  has to be the first, and at 1 the second.
+- It changes the background, with the characters standing before it.
+- `kuroko check` compiles it. One with a mistake, or without a file, is a dissolve of the same length.
+
+## Weather of the game's own
+
+`assets/particles/embers.yaml` is `@fx embers intensity=0.7`. It can start from `rain`, `snow`, `sakura` or `dust` and say
+what is different:
+
+```yaml
+like: dust
+amount: 160                      # at full intensity, up to 2000
+move: [0.02, -0.12]              # heights of the stage in a second, to the right and down
+color: ["#ff9a3c", "#ffd27a"]    # one, or two that they are between
+glow: true                       # they light what is behind them
+```
+
+| Key | What it is |
+|---|---|
+| `shape` | `streak` (a line along its way), `flake`, `petal` or `mote`, for pieces without a picture |
+| `pictures` | Up to three in `assets/particles/`, of which the pieces have one each, in place of `shape` |
+| `amount`, `size`, `opacity` | How many, how high in heights of the stage, how clear. A pair is the range they are in |
+| `move`, `speed` | Where they go, and the factors on it that make some slower |
+| `sway`, `sway_time` | How far they swing to both sides, and how long that takes, such as `6s` |
+| `spin`, `tumble` | How fast they turn, in degrees a second; whether they show their edges |
+| `depth` | From -3, far behind, over 0, where the characters stand, to 0.9, right at the reader. The camera moves near ones more |
+| `glint`, `glow` | How much they twinkle, 0 to 1; whether they add their light |
+
+Studio shows each change to the file at once.
 
 ## The icon
 

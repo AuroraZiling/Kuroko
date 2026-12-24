@@ -83,7 +83,8 @@ line of the scene's file, and the first beat when it is left out; `--width` is t
 ```
 
 `exact` is false when no way through the story leads to the beat: variables and the stage are then a guess. Missing
-pictures are drawn as the same storyboard cards the player shows, and a card stands in for a video.
+pictures are drawn as the same storyboard cards the player shows, and a card stands in for a video. Movements that play
+once are at their end; what repeats, and pictures that move, are as they start.
 
 ## Freezing
 

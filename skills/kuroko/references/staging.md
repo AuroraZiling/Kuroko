@@ -13,26 +13,27 @@ Staging directives run together, at once, up to the next beat. Add `wait` to one
 |---|---|
 | `@bg key "description"` | `transition=name(duration)`, `wait` |
 | `@cg key "description"` | The same, and `unlock=false` to keep it out of the gallery. Hides the characters until the next `@bg` |
-| `@show rin/shy` | `outfit=uniform`, `pose=lean`, `at=`, `scale=1.1`, `flip=true`, `z=2`, `enter=name(duration)`, `wait` |
-| `@move rin` | `at=`, `scale=`, `duration=600ms`, `ease=`, `wait` |
+| `@show rin/shy` | `outfit=uniform`, `pose=lean`, `at=`, `scale=1.1`, `flip=true`, `z=2`, `enter=name(duration)`, `wait`, and a [look](#turned-colored-blended) |
+| `@move rin` | `at=`, `scale=`, `rotate=`, `opacity=`, `tint=`, `duration=600ms`, `ease=`, `wait` |
 | `@hide rin`, `@hide all` | `exit=name(duration)`, `wait` |
-| `@prop key "description"` | A thing on the stage: `at=`, `size=0.3` (of the stage's height), `flip=true`, `z=2`, `enter=name(duration)`, `wait`. Written again it changes, over `duration=` with `ease=` |
+| `@prop key "description"` | A thing on the stage: `at=`, `size=0.3` (of the stage's height), `flip=true`, `z=2`, `enter=name(duration)`, `wait`, and a look. Written again it changes, over `duration=` with `ease=` |
 | `@prop key clear`, `@prop all clear` | `exit=name(duration)`, `wait` |
 | `@camera` | `zoom=1.2`, `pan=(-0.05, 0)`, `shake=0.6(400ms)`, `duration=`, `reset`, `wait` |
-| `@fx name` | `intensity=0.6`, `duration=`, `clear`. Without a duration or with one it lasts until `clear`; `flash` is over by itself |
+| `@animate rin nod` | Moves somebody, a prop (`prop:lamp`) or the `camera` as `animations/nod.yaml` says: [Movements](#movements). `wait`. `@animate rin stop` ends one that repeats |
+| `@fx name` | `on=rin` or `on=prop:lamp` for one alone, `intensity=0.6`, `duration=`, `clear`. Without a duration or with one it lasts until `clear`; `flash` is over by itself |
 | `@video key` | `skippable=false`, `loop=true` (behind the characters, muted) |
 
 - **Places** (`at=`): `far_left`, `left`, `center_left`, `center`, `center_right`, `right`, `far_right`, or `(x, y)`
   from 0 to 1, which is where their feet are. Without `at`, characters share the stage evenly and make room for each
   other. For a prop `(x, y)` is its middle, and a named place is that far across, a little above the middle.
 - **Transitions**: `none`, `dissolve`, `fade_black`, `fade_white`, `wipe_left`, `blinds`, and `rule("clock", 0.8s)`,
-  which follows a picture: see below
+  which follows a picture: see below. A game can bring more: [look.md](look.md)
 - **Entrances and exits**: `none`, `fade`, `slide_left`, `slide_right`, `slide_up`, `slide_down`, `pop`. Left and
   right name the side they come from or go to.
 - **Easing**: `linear`, `ease`, `ease_in`, `ease_out`, `ease_in_out`, `spring`
 - **Effects**: `sepia`, `blur`, `vignette`, `flash`, `glitch`, and weather: `rain`, `snow`, `sakura` (petals), `dust`
-  (motes in the light). More `intensity` is more drops, flakes, petals or motes. A game can bring more:
-  [look.md](look.md)
+  (motes in the light). More `intensity` is more drops, flakes, petals or motes. On one
+  character or prop go all but `vignette` and weather. A game can bring more of both: [look.md](look.md)
 
 A `rule` transition follows a mask, a grayscale picture: the new background comes first where the mask is black and last
 where it is white. A round gradient opens from the middle, a gradient around a point sweeps like the hand of a clock,
@@ -42,13 +43,53 @@ stripes make blinds. The mask is an asset like any other, and may be written wit
 @bg platform transition=rule("masks/clock.png", 0.8s)
 ```
 
-Without the file, and in a web export, it is a dissolve of the same length. Weather in a web export is simpler.
+Without the file it is a dissolve of the same length.
 
 A new `@bg` leaves characters and props where they are: when the place changes, write `@hide all` and `@prop all clear`
 with it. An event picture hides both until the next `@bg`.
 
 Whoever speaks is lit, the others dim. A dialogue line with an expression changes the sprite by itself, so `@show` is
 only for coming in, moving or a silent change.
+
+### Turned, colored, blended
+
+`@show` and `@prop` take these, `@move` the first three, which then change over its duration. They stay until something
+else is said, or until who has them leaves:
+
+| Option | What it does |
+|---|---|
+| `rotate=8` | Turned by degrees, clockwise, around the feet or the middle of a prop |
+| `opacity=0.5` | Half to be seen: a ghost, a memory |
+| `tint=#8fa8d8` | The colors are multiplied by this one: night, firelight. `none` takes it off. White changes nothing |
+| `blend=add` | How it lies over what is behind it: `add` for light, `multiply` for shadow, `screen` for smoke and glass, `normal` |
+
+### Movements
+
+What nods, jumps, trembles or sways has a file in `animations/`, and its name is what `@animate` calls it:
+
+```yaml
+# animations/nod.yaml
+duration: 0.6s
+tracks:
+  y:                                  # down, in heights of the stage
+    - { at: 0.2s, value: 0.03 }
+    - { at: 0.6s, value: 0 }
+  rotate:
+    - { at: 0.3s, value: 4, ease: ease_out }
+    - { at: 0.6s, value: 0 }
+```
+
+- **Tracks**: `x` and `y` (added to the place, in widths and heights of the stage), `scale` (a factor), `rotate` (added,
+  in degrees), `opacity` (a factor), `tint` (a color over it). The camera has the first three.
+- A track starts with what changes nothing unless it has a key at `0s`, and stays as its last key has it. So a movement
+  that ends elsewhere has moved who it was for: end with `value: 0` for one that comes back.
+- `ease` of a key is the pace up to it, and `ease` of the file goes for keys that have none: any but `spring`.
+  `ease_in_out` without either.
+- `loop: true` repeats until `@animate … stop`, until another repeats in its place, or until who it is on leaves. It is
+  laid over where they stand, so `@move` and movements that play once go on beside it. Let the last key be as the first.
+- A click that skips the staging shows the end at once. With less motion on, a movement is at its end at once and what
+  repeats stands still: nothing the story needs may be told by it alone.
+- Studio draws the same file as a timeline, below the stage.
 
 ## Names from variables
 
@@ -69,11 +110,15 @@ finds a variable that does not exist and a name nothing can fit; a value without
 
 | Directive | Options |
 |---|---|
-| `@bgm key` | `fade=1s`, `volume=0.8`, `loop_start=12.5`, `loop_end=73.2` (seconds). The same key again plays on |
-| `@bgs id key` | Ambience; several at once, each with an id. `fade=`, `volume=` |
-| `@se key` | `volume=`, `rate=` |
+| `@bgm key` | `next=key` (this one once, then that one around and around), `fade=1s`, `volume=0.8`, `pan=`, `lowpass=`, `loop_start=12.5`, `loop_end=73.2` (seconds). The same key again plays on |
+| `@bgs id key` | Ambience; several at once, each with an id. `fade=`, `volume=`, `pan=`, `lowpass=` |
+| `@se key` | `volume=`, `rate=`, `pan=`, `lowpass=`, and `loop` with `fade=` for one that goes on until `@stop se:key` |
 | `@voice key` | `char=rin`; usually written on the line instead, or found by itself: see below |
-| `@stop bgm`, `@stop bgs`, `@stop bgs:id`, `@stop voice`, `@stop all` | `fade=` |
+| `@stop bgm`, `@stop bgs`, `@stop bgs:id`, `@stop se`, `@stop se:key`, `@stop voice`, `@stop all` | `fade=` |
+
+`pan` goes from -1, left, to 1, right. `lowpass=800` takes away what is above so many hertz: music from the next room, a
+voice on the telephone line. The same key written again with another `volume`, `pan` or `lowpass` glides there, over its
+`fade`. What repeats and what is still to come are part of a save.
 
 ### Voices by the names of lines
 
@@ -111,7 +156,8 @@ A key is a file name without its ending.
 | `@cg kiss` | `assets/cg/kiss.png` | the same |
 | `rule("clock")` | `assets/masks/clock.png`, grayscale, 16:9 like the stage | the same |
 | `rin/shy` | what the card says, else `assets/chars/rin_shy.png` | the same |
-| `@prop lantern` | `assets/props/lantern.png`, cut out, on nothing | the same |
+| `@prop lantern` | `assets/props/lantern.png`, cut out, on nothing | the same, or yaml: see [Pictures that move](#pictures-that-move) |
+| `@animate rin nod` | `animations/nod.yaml` | yaml |
 | `@bgm`, `@bgs`, `@se`, voices | `assets/audio/bgm/`, `bgs/`, `se/`, `voice/` | ogg, mp3, wav, flac |
 | `@video opening` | `assets/video/opening.mp4` | mp4, webm |
 | The title screen | `assets/bg/title.*` and `assets/audio/bgm/title.*` | |
@@ -178,6 +224,30 @@ Where it stands and how large it is, is said in the theme ([look.md](look.md)). 
 In `@mode bubble` a bubble points at the mouth: a little under the middle of a face that is cut out, else where the head
 of somebody who stands usually is. `bubble_anchor: [0.48, 0.2]` on the card names another place on the picture, from its
 top left corner (0 to 1).
+
+## Pictures that move
+
+Everything here is for games that have the pictures. A card without it looks as before.
+
+```yaml
+expressions:
+  wave: { frames: ["assets/chars/rin/wave_1.png", "assets/chars/rin/wave_2.png"], rate: 8 }
+  gasp: { frames: ["assets/chars/rin/gasp_1.png", "assets/chars/rin/gasp_2.png"], rate: 12, once: true }
+mouth: ["assets/chars/rin/{expression}_half.png", "assets/chars/rin/{expression}_open.png"]
+blink: ["assets/chars/rin/{expression}_half_shut.png", "assets/chars/rin/{expression}_shut.png"]
+```
+
+- **`mouth`** lies over the picture while they speak: hardly open first, wide open last, one to four pictures as large as
+  the sprite with nothing but the mouth on them. It follows how loud the voice is at that moment, and shuts when the voice
+  ends or is cut off. Without a voice it moves while the line is written.
+- **`blink`** is the same for the eyes, half shut first and shut last. They blink every few seconds, each in their own time.
+- `{expression}`, `{outfit}` and `{pose}` stand for what they show now. An expression without such a file stays still, and
+  `kuroko check` names the ones that are missing.
+- **`frames`** follow one another, `rate` of them in a second (12 without it), around and around, or `once` and the last
+  one stays. A prop has them in `assets/props/lantern.yaml` in place of a picture: `frames: [lantern_1.png, lantern_2.png]`.
+  An animated WebP or PNG in place of a picture moves by itself.
+- Pictures taken of the stage (`kuroko render`, saves), skipping and less motion show the first frame, or the last one of
+  `once`, eyes open and mouth shut. Each frame takes as much memory as a picture: keep them few, and no larger than needed.
 
 ## Working without art
 

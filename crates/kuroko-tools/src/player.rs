@@ -6,11 +6,12 @@
 //! Kuroko packages the player when it is needed, and keeps it in
 //! `target/kuroko-players/`.
 
+use std::cell::Cell;
 use std::fs::{File, TryLockError};
 use std::ops::Deref;
 use std::path::{Path, PathBuf};
-use std::time::SystemTime;
-use std::{env, fs};
+use std::time::{Duration, SystemTime};
+use std::{env, fs, thread};
 
 use anyhow::Context as _;
 use serde::{Deserialize, Serialize};
@@ -19,6 +20,9 @@ use crate::{Progress, beside, fetch};
 
 /// Names the folder with the players, for those kept elsewhere.
 const PLAYERS_VARIABLE: &str = "KUROKO_PLAYERS";
+
+/// How long until somebody who waits for a player looks again.
+const AGAIN: Duration = Duration::from_millis(20);
 
 /// Crates and packages whose changes leave the player as it is.
 const NOT_IN_THE_PLAYER: &[&str] = &[
@@ -220,23 +224,37 @@ fn one_at_a_time(
         .read(true)
         .write(true)
         .open(players.join(format!("{}.lock", target.name())))?;
-    match lock.try_lock_shared() {
-        Ok(()) => {}
+    let waits = Cell::new(false);
+    let free = |tried: Result<(), TryLockError>| match tried {
+        Ok(()) => Ok(true),
         Err(TryLockError::WouldBlock) => {
-            progress("Waiting for another Kuroko that gets the player ready");
+            if !waits.replace(true) {
+                progress("Waiting for another Kuroko that gets the player ready");
+            }
+            Ok(false)
+        }
+        Err(TryLockError::Error(error)) => Err(error),
+    };
+    loop {
+        if !free(lock.try_lock_shared())? {
             lock.lock_shared()?;
         }
-        Err(TryLockError::Error(error)) => return Err(error.into()),
-    }
-    if !(folder.is_dir() && fresh()) {
-        lock.unlock()?;
-        lock.lock()?;
-        // Another one that waited as well may have been first.
-        if !(folder.is_dir() && fresh()) {
-            package(&folder)?;
+        if folder.is_dir() && fresh() {
+            break;
         }
         lock.unlock()?;
-        lock.lock_shared()?;
+        if free(lock.try_lock())? {
+            // Another one that waited as well may have been first.
+            if !(folder.is_dir() && fresh()) {
+                package(&folder)?;
+            }
+            lock.unlock()?;
+            lock.lock_shared()?;
+            break;
+        }
+        // Either somebody uses the old one, or somebody else was quicker. Who
+        // waited here for the lock would wait until nobody uses the new one.
+        thread::sleep(AGAIN);
     }
     Ok(Prebuilt {
         folder,
@@ -391,8 +409,10 @@ mod tests {
         };
         thread::scope(|scope| {
             let asked: Vec<_> = (0..4).map(|_| scope.spawn(ask)).collect();
-            for one in asked {
-                let player = one.join().expect("it ends").expect("a player");
+            let asked = asked.into_iter().map(|one| one.join().expect("it ends"));
+            // Whoever has it keeps it: nobody waits until it is put away.
+            let players: Vec<_> = asked.map(|one| one.expect("a player")).collect();
+            for player in &players {
                 let app = fs::read_to_string(player.join("app")).expect("the app");
                 assert_eq!(app, "whole");
             }

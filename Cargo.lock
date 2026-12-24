@@ -1945,6 +1945,7 @@ dependencies = [
  "kuroko-files",
  "kuroko-input",
  "kuroko-project",
+ "kuroko-script",
  "kuroko-speech",
  "kuroko-stage-gpu",
  "kuroko-vm",

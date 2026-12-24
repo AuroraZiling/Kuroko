@@ -568,7 +568,8 @@ export type RemoteCommand =
   | { op: "choose"; index: number }
   | { op: "rollback"; steps: number }
   | { op: "jump"; anchor: Json }
-  | { op: "reload"; bundle: Json };
+  | { op: "reload"; bundle: Json }
+  | { op: "set"; name: string; value: Json };
 
 /** The host event Studio sends its commands as. */
 export const COMMAND_EVENT = "kuroko.command";

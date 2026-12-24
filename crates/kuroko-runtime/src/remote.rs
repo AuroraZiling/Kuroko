@@ -6,6 +6,7 @@
 //! [`KurokoLink`](crate::KurokoLink).
 
 use kuroko_project::{BeatAnchor, ProjectBundle};
+use kuroko_script::Value;
 use serde::{Deserialize, Serialize};
 
 /// The host event that carries a [`RemoteCommand`].
@@ -41,6 +42,13 @@ pub enum RemoteCommand {
         /// The project.
         bundle: ProjectBundle,
     },
+    /// Gives a variable another value at the current beat.
+    Set {
+        /// The variable, as scripts write it.
+        name: String,
+        /// Its value.
+        value: Value,
+    },
 }
 
 /// What a player reports.
@@ -55,5 +63,9 @@ pub enum RemoteEvent {
         /// it may have been forced, with variables at their defaults, and
         /// after an edit the story may no longer lead there.
         exact: bool,
+        /// Whether a variable was set on the way there with
+        /// [`Set`](RemoteCommand::Set).
+        #[serde(default)]
+        by_hand: bool,
     },
 }

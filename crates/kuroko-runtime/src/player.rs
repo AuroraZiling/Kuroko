@@ -473,6 +473,10 @@ impl Player {
             RemoteCommand::Reload { bundle } => {
                 return Ok(self.reload(Game::from_source(&bundle)?)?);
             }
+            RemoteCommand::Set { name, value } => {
+                let transition = self.vm.set_variable(&name, value)?;
+                self.arrive(transition)
+            }
         };
         step.autosave = false;
         // Nor does it when they close it there.
@@ -963,6 +967,7 @@ impl Player {
         RemoteEvent::Beat {
             anchor: self.vm.anchor(),
             exact: self.exact,
+            by_hand: self.vm.is_by_hand(),
         }
     }
 }

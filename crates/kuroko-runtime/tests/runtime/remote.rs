@@ -13,7 +13,7 @@ fn studio_jumps_to_a_beat_and_hears_where_it_is() {
     let mut player = player();
     player.remote(command(json!({ "op": "start" }))).unwrap();
     player.remote(command(json!({ "op": "advance" }))).unwrap();
-    let RemoteEvent::Beat { anchor, exact } = player.report();
+    let RemoteEvent::Beat { anchor, exact, .. } = player.report();
     let anchor = anchor.unwrap();
     assert!(exact);
 

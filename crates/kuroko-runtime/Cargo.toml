@@ -15,6 +15,7 @@ base64.workspace = true
 kuroko-audio.workspace = true
 kuroko-input.workspace = true
 kuroko-project.workspace = true
+kuroko-script.workspace = true
 kuroko-stage-gpu.workspace = true
 kuroko-vm.workspace = true
 log.workspace = true

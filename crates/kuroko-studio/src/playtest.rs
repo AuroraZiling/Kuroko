@@ -213,6 +213,7 @@ mod tests {
             Said::Event(RemoteEvent::Beat {
                 anchor: None,
                 exact,
+                by_hand: false,
             })
         };
         assert_eq!(said.recv_timeout(WAIT).expect("a beat"), beat(true));

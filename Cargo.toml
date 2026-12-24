@@ -12,6 +12,7 @@ publish = false
 [workspace.dependencies]
 # Kuroko crates
 kuroko-audio = { path = "crates/kuroko-audio" }
+kuroko-files = { path = "crates/kuroko-files" }
 kuroko-project = { path = "crates/kuroko-project" }
 kuroko-runtime = { path = "crates/kuroko-runtime" }
 kuroko-script = { path = "crates/kuroko-script" }
@@ -56,6 +57,11 @@ serde-saphyr = { version = "3.1", default-features = false, features = ["deseria
 
 # Audio: OGG, MP3, WAV and FLAC through Symphonia
 kira = { version = "0.12", default-features = false, features = ["cpal", "mp3", "ogg", "vorbis", "flac", "wav", "pcm"] }
+
+# The signatures of packs, updates and players
+ed25519-dalek = "3"
+semver = { version = "1", features = ["serde"] }
+sha2 = "0.11"
 
 # Logging
 log = "0.4"

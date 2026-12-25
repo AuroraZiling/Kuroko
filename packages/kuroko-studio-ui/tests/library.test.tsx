@@ -1,10 +1,11 @@
-import { lstat, mkdir, readFile, writeFile } from "fs/promises";
+import { lstat, mkdir, readdir, readFile, writeFile } from "fs/promises";
 import { afterEach, beforeEach, expect, test } from "nsh/test";
 
 import { openBible, type Opened, openStudio, picture, PICTURES, said, STARTER, until } from "./game";
 
 const FILE = "scenes/ch01_post_office.scene.md";
 const HILL = `file:///${STARTER}/assets/bg/hill.png`;
+const OTHER = `${PICTURES}/night.png`;
 
 let studio: Opened;
 beforeEach(async () => {
@@ -336,4 +337,85 @@ test("the script moves on when something is held at its edge", async () => {
   await app.keyboard.press("Escape");
   await app.drop();
   expect(said(app)).toContain("The post office on Lantern Hill");
+});
+
+test("a picture is taken in for the one that is looked at, whichever was looked at before", async () => {
+  await studio.end();
+  const asked: string[] = [];
+  let answer: string | null = null;
+  const dialogs = { "StudioDialogs.asset": (kind: string) => (asked.push(kind), answer) };
+  studio = await openStudio({ reducedMotion: true, modules: { "kuroko/studio": dialogs } });
+  const { app, folder } = studio;
+  /** What is in every folder of pictures, by the size of each file. */
+  const files = async () => {
+    const sizes: Record<string, number> = {};
+    for (const kind of ["bg", "cg"]) {
+      const names = await readdir(`${folder}/assets/${kind}`).catch(() => []);
+      for (const name of names) sizes[`${kind}/${name}`] = (await lstat(`${folder}/assets/${kind}/${name}`)).size;
+    }
+    return sizes;
+  };
+  const [before, scripts] = [await files(), await studio.read(FILE)];
+  const [hill, other] = [before["bg/hill.png"]!, (await lstat(OTHER)).size];
+  await openBible(app, "Pictures");
+
+  // From a background to an event picture with no file yet. Looking and thinking better of it write nothing.
+  await app.press("label:hill");
+  await app.waitFor("assets/bg/hill.png");
+  await app.press("label:/^last train/");
+  await app.waitFor("Event pictures >> nth=1");
+  await app.press("Import its file…");
+  await app.wait(100);
+  expect(asked).toEqual(["cg"]);
+  expect(await files()).toEqual(before);
+  await app.dropFiles("text:/^The last carriage/ >> nth=1", [HILL]);
+  await until(app, async () => (await files())["cg/last_train.png"] === hill);
+  await app.waitFor("assets/cg/last_train.png");
+  expect(await files()).toEqual({ ...before, "cg/last_train.png": hill });
+
+  // And back to a background: another file in the place of the one that is there.
+  await app.press("label:hill");
+  await app.waitFor("assets/bg/hill.png");
+  [answer, asked.length] = [OTHER, 0];
+  await app.press("Put another file in its place…");
+  await until(app, async () => (await files())["bg/hill.png"] === other);
+  expect(asked).toEqual(["bg"]);
+  expect(await files()).toEqual({ ...before, "bg/hill.png": other, "cg/last_train.png": hill });
+
+  // One of the same name in the other kind is another picture.
+  await app.dropFiles("text:Event pictures", [HILL]);
+  await app.press("label:hill >> nth=1");
+  await app.waitFor("assets/cg/hill.png");
+  await app.press("Put another file in its place…");
+  await until(app, async () => (await files())["cg/hill.png"] === other);
+  answer = HILL.slice("file:///".length);
+  expect(asked).toEqual(["bg", "cg"]);
+  expect(await files()).toEqual({ ...before, "bg/hill.png": other, "cg/hill.png": other, "cg/last_train.png": hill });
+
+  // It is there when the page is opened again.
+  await app.press("Close");
+  await app.press("Sound");
+  await app.press("Pictures");
+  await app.press("label:last train");
+  await app.waitFor("assets/cg/last_train.png");
+  expect(await studio.read(FILE)).toBe(scripts);
+});
+
+test("what is behind everyone is taken in as what it is at that line", async () => {
+  await studio.end();
+  const asked: string[] = [];
+  const dialogs = { "StudioDialogs.asset": (kind: string) => (asked.push(kind), null) };
+  studio = await openStudio({ reducedMotion: true, modules: { "kuroko/studio": dialogs } });
+  const { app } = studio;
+  await app.press("label:Dusk on Lantern Hill, 17 lines");
+  for (const [line, kind, key] of [
+    ["text:/^Outside, the wind/", "bg", "hill"],
+    ["text:/^The lamp burns/", "cg", "lamp_window"],
+  ] as const) {
+    await app.press(line);
+    await app.waitFor(`label:Import a file for ${key}`);
+    await app.press(`label:Import a file for ${key}`);
+    await app.wait(100);
+    expect(asked.at(-1)).toBe(kind);
+  }
 });

@@ -621,13 +621,15 @@ export interface AssetSelectProps {
 
 /** A picture or a sound of the game, or a new one that is still to be made. */
 export function AssetSelect(props: AssetSelectProps): JSX.Element {
-  const { studio, kind } = props;
+  const { studio } = props;
   const bring = async () => {
+    // What is behind everyone is a background at one line, and an event picture at the next.
+    const { kind, value } = props;
     const file = await pickAsset(kind);
     if (file === null) return;
-    const placed = studio.importAsset(kind, props.value, file);
+    const placed = studio.importAsset(kind, value, file);
     // One that had no name yet is called by its file.
-    const made = props.value === null && studio.snapshot().assets.find((asset) => asset.kind === kind && asset.file === placed);
+    const made = value === null && studio.snapshot().assets.find((asset) => asset.kind === kind && asset.file === placed);
     if (made) props.onChange(made.key);
   };
   return (
@@ -635,7 +637,7 @@ export function AssetSelect(props: AssetSelectProps): JSX.Element {
       <Suggest
         class="flex-1"
         label={props.label}
-        options={assetOptions(studio.snapshot(), kind)}
+        options={assetOptions(studio.snapshot(), props.kind)}
         value={props.value ?? ""}
         placeholder={props.placeholder}
         onChange={props.onChange}

@@ -54,8 +54,8 @@ export function Pictures(props: { studio: Studio }): JSX.Element {
 /** One picture as large as there is room, where it is, and what can be done with it. */
 function Closely(props: { studio: Studio; entry: Entry; onClose: () => void }): JSX.Element {
   const { studio } = props;
+  // It stays while another one is looked at, which may be of another kind.
   const item = (): Item => ({ kind: props.entry.kind, key: props.entry.key });
-  const { kind } = props.entry;
   const missing = () => props.entry.missing;
   return (
     <View class="w-80 border-l border-border bg-background" role="group" accessibilityLabel={spaced(props.entry.key)}>
@@ -68,19 +68,19 @@ function Closely(props: { studio: Studio; entry: Entry; onClose: () => void }): 
           <FileDrop
             class="overflow-hidden rounded-(--radius-card)"
             over="outline-3 outline-accent"
-            onFiles={(files) => files[0] && studio.importAsset(kind, props.entry.key, files[0])}
+            onFiles={(files) => files[0] && studio.importAsset(props.entry.kind, props.entry.key, files[0])}
           >
             <Lift studio={studio} item={item()}>
               <Face studio={studio} entry={props.entry} whole class="rounded-(--radius-card)" />
             </Lift>
           </FileDrop>
           <View class="gap-0.5">
-            <Text class="text-note text-muted-foreground">{t(FILES[kind].title)}</Text>
+            <Text class="text-note text-muted-foreground">{t(FILES[props.entry.kind].title)}</Text>
             <Text class="font-mono text-note text-faint">{props.entry.file ?? missing()?.expected[0] ?? ""}</Text>
           </View>
           <Destination studio={studio} item={item()} />
           <View class="items-start gap-1.5">
-            <Button size="sm" icon="export" onPress={() => void bring(studio, kind, props.entry.key)}>
+            <Button size="sm" icon="export" onPress={() => void bring(studio, props.entry.kind, props.entry.key)}>
               {missing() ? t("Import its file…") : t("Put another file in its place…")}
             </Button>
             <If when={missing()?.file}>
@@ -272,14 +272,14 @@ export function Tile(props: TileProps): JSX.Element {
 
 /** The picture itself, or what is to be on it once it is made. */
 function Face(props: { studio: Studio; entry: Entry; whole?: boolean; class: string }): JSX.Element {
-  const { icon } = FILES[props.entry.kind];
+  const icon = () => FILES[props.entry.kind].icon;
   return (
     <If
       when={props.entry.missing}
       else={
         <Picture
           layers={lookOf(props.studio, { kind: props.entry.kind, key: props.entry.key }).layers}
-          icon={icon}
+          icon={icon()}
           whole={props.whole}
           class={`aspect-video w-full ${props.class}`}
         />
@@ -287,7 +287,7 @@ function Face(props: { studio: Studio; entry: Entry; whole?: boolean; class: str
     >
       {(asset) => (
         <View class={`aspect-video w-full items-center justify-center border border-dashed border-input px-1.5 ${props.class}`}>
-          <If when={asset().description} else={<Icon name={icon} class="tint-faint" />}>
+          <If when={asset().description} else={<Icon name={icon()} class="tint-faint" />}>
             {(words) => <Text class="line-clamp-3 text-center text-note text-muted-foreground">{words()}</Text>}
           </If>
         </View>

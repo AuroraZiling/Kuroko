@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "nsh/test";
 
-import { type Opened, openBand, picture, windowed } from "./game";
+import { type Opened, openBand, openStudio, picture, windowed } from "./game";
 
 let studio: Opened;
 afterEach(() => studio.end());
@@ -96,4 +96,51 @@ test("the form beside the script stays in a small window", async () => {
   await app.keyboard.press("mod+shift+b");
   await app.waitFor("id:stage");
   expect(app.count("label:Leads to")).toBe(1);
+});
+
+test("each distance of a part goes back by itself, and looking writes nothing", async () => {
+  studio = await openStudio({ reducedMotion: true });
+  const { app, read } = studio;
+  const before = await read("theme.json");
+  await app.press("Look");
+  await app.press("Arrangement");
+  await app.waitFor("label:In a wide window");
+  await app.waitFor("Wide, larger");
+  const width = () => app.layout("label:In a wide window")!.width;
+  const both = width();
+  await app.press("Wide, larger");
+  await app.waitUntil(() => app.count("label:In an upright window") === 0);
+  expect(width()).toBeGreaterThan(both);
+  // By itself it is as large as it can be: there is nothing to say.
+  expect(app.shows("Wide, larger")).toBe(false);
+  await app.press("role:tab[Both]");
+  await app.press("Upright, larger");
+  await app.waitUntil(() => app.count("label:In a wide window") === 0);
+  await app.press("role:tab[Both]");
+  await app.press("role:tab[Actual size]");
+  await app.press("role:tab[Fit]");
+  await app.press("label:Only what players see");
+  await app.press("label:Only what players see");
+  await app.keyboard.press("mod+s");
+  await app.wait(100);
+  expect(await read("theme.json")).toBe(before);
+
+  const layout = async () => {
+    await app.keyboard.press("mod+s");
+    await app.wait(100);
+    return JSON.parse(await read("theme.json")).layout?.title;
+  };
+  await app.clear("label:From the left");
+  await app.type("label:From the left", "100");
+  await app.keyboard.press("Enter");
+  await app.clear("label:From the top");
+  await app.type("label:From the top", "40");
+  await app.keyboard.press("Enter");
+  expect(await layout()).toEqual({ anchor: "top-left", offset: [100, 40] });
+  await app.press("label:From the left: as it would be");
+  expect(await layout()).toEqual({ anchor: "top-left", offset: [72, 40] });
+  // With the last of them there is nothing left that the game has of its own.
+  await app.press("label:From the top: as it would be");
+  expect(await layout()).toBeUndefined();
+  expect(app.count("label:The title: as the player has it")).toBeLessThan(2);
 });

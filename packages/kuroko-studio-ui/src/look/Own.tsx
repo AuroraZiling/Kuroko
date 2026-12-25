@@ -21,7 +21,7 @@ export function Own(props: OwnProps): JSX.Element {
       <View class="flex-row items-center gap-1">
         <View class="min-w-0 flex-1">{props.children}</View>
         {/* Its place stays free: the controls keep their width. */}
-        <View class={`self-start pt-0.5 ${props.own ? "" : "invisible"}`}>
+        <View class={`self-start pt-1 ${props.own ? "" : "invisible"}`}>
           <IconButton size="sm" icon="restart" label={props.undo} disabled={!props.own} onPress={props.onReset} />
         </View>
       </View>

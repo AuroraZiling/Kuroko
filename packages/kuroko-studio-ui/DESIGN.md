@@ -246,6 +246,8 @@ Controls stand at the left, and the rest of the window shows what they change, a
   pictures, the wide window and an upright one side by side, or one of them with all the room. They fit the pane, or are as
   large as players have them. A part has a frame once it is chosen or the pointer is on it, outside of what it frames; it is
   dragged, and its sides are pulled for its width. Both windows follow in the same frame.
+- **The pictures are as large as they fit.** Where both beside each other leave room above and below, each has the way to
+  itself alone under it, "Wide, larger". Nothing is ever cut or stretched, and no way of looking writes anything.
 - **Either window moves it.** They share one arrangement: what is moved in the upright one is kept in the measure of the wide
   one, and a direction it was not moved in stays as it was. The box and the width of the choices are the player's there. Such
   a part is chosen there like any other; its frame is dashed, and the line below says why it stays.
@@ -256,9 +258,10 @@ Controls stand at the left, and the rest of the window shows what they change, a
 - **It holds on** to the middle of the window and to the sides and middles of the other parts, with a line where it does. The
   magnet turns that off. The arrow keys are never caught.
 - **Only what players see** is a switch: no frame, no handle, nothing to move.
-- **A form reads from the outside in**: place, width, letters, color, and what is behind it. A value of this game's own has a
-  dot at its name, which is darker, and the way back at its end; one without them is the player's or the preset's. Place and
-  width are let go of one by one.
+- **A form reads from the outside in**: place with its two distances, width, letters, color, and what is behind it, with a
+  line between them. All names stand in one column, all values in the next, and the ways back in the last. A value of this
+  game's own has a dot at its name, which is darker, and the way back at its end; one without them is the player's or the
+  preset's. Each is let go of by itself, and with a place its distances.
 - **What belongs to the part is with it**: its colors, its pictures and its size of letters, so that nobody has to look for
   them on another page.
 - **All screens at once** are finished arrangements to begin with. The menu is a drawing, since a window has one theme, and

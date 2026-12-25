@@ -33,6 +33,8 @@ const anchorName = (anchor: Anchor): string =>
 const [WIDE, TALL, ACTUAL] = [16 / 9, 9 / 16, WINDOW.height];
 /** The room between them, and around them. */
 const [BETWEEN, AROUND] = [12, 16];
+/** What the way to one of them by itself takes below it. */
+const BELOW = 40;
 
 /** The screens of the game as they are arranged, in a wide window and in an upright one. Parts are dragged on them. */
 export function ScreensPreview(props: { studio: Studio; arranging: Arranging }): JSX.Element {
@@ -60,6 +62,13 @@ export function ScreensPreview(props: { studio: Studio; arranging: Arranging }):
     const across = shape() === "both" ? (width - BETWEEN) / (WIDE + TALL) : width / (shape() === "wide" ? WIDE : TALL);
     return Math.max(0, Math.min(across, height));
   };
+  /** Both are only as large as they fit beside each other, and the room above and below is free: one by itself is larger. */
+  const small = () => zoom() === "fit" && shape() === "both" && room().height - high() > 2 * BELOW;
+  const larger = (one: "wide" | "upright", label: string) => (
+    <If when={small()}>
+      <Button size="sm" variant="ghost" icon="expand" onPress={() => shape.set(one)}>{label}</Button>
+    </If>
+  );
   /** What can be done on the picture. */
   const hint = () => {
     if (own() !== undefined) return t("The game draws its own with %{file}. This is the player's.", { file: own()! });
@@ -102,10 +111,16 @@ export function ScreensPreview(props: { studio: Studio; arranging: Arranging }):
         <Scroll class="flex-1" contentClass="grow justify-center" scrollable={zoom() === "actual"}>
           <Scroll horizontal scrollable={zoom() === "actual"} contentClass="grow flex-row items-start justify-center gap-3 px-4">
             <If when={room().width > 0 && shape() !== "upright"}>
-              <Shot studio={studio} player={player} arranging={arranging} screen={screen()} width={high() * WIDE} height={high()} />
+              <View class="items-center gap-2">
+                <Shot studio={studio} player={player} arranging={arranging} screen={screen()} width={high() * WIDE} height={high()} />
+                {larger("wide", t("Wide, larger"))}
+              </View>
             </If>
             <If when={room().width > 0 && shape() !== "wide"}>
-              <Shot studio={studio} player={player} arranging={arranging} screen={screen()} width={high() * TALL} height={high()} narrow />
+              <View class="items-center gap-2">
+                <Shot studio={studio} player={player} arranging={arranging} screen={screen()} width={high() * TALL} height={high()} narrow />
+                {larger("upright", t("Upright, larger"))}
+              </View>
             </If>
           </Scroll>
         </Scroll>
@@ -179,19 +194,30 @@ function PartForm(props: { studio: Studio; arranging: Arranging; part: PartName 
     const { width } = given() ?? {};
     arranging.set(part, { anchor, ...(width === undefined ? {} : { width }) });
   };
+  /** What each distance is as long as the theme has none of its own. */
+  const usual = () => wholePart({ ...arranging.look(), layout: { [part]: { anchor: now().anchor } } }, part).offset;
   const shift = (at: 0 | 1, value: number | null) => {
     if (value === null) return;
     const [x, y] = now().offset;
-    arranging.change(part, { anchor: now().anchor, offset: at === 0 ? [Math.round(value), y] : [x, Math.round(value)] });
+    const offset: [number, number] = at === 0 ? [Math.round(value), y] : [x, Math.round(value)];
+    const plain = wholePart({ ...arranging.look(), layout: {} }, part).anchor === now().anchor;
+    // As it would be, nothing of it is written.
+    if (offset.every((points, axis) => points === usual()[axis])) arranging.forget(part, plain ? ["anchor", "offset"] : ["offset"]);
+    else arranging.change(part, { anchor: now().anchor, offset });
   };
   const undo = t("%{part}: as the player has it", { part: partName(part) });
-  const across = () => ({ start: t("From the left"), center: t("Right of the middle"), end: t("From the right") })[keeps().x];
-  const down = () => ({ start: t("From the top"), center: t("Below the middle"), end: t("From the bottom") })[keeps().y];
+  const across = () => ({ start: t("From the left"), center: t("Right of center"), end: t("From the right") })[keeps().x];
+  const down = () => ({ start: t("From the top"), center: t("Below center"), end: t("From the bottom") })[keeps().y];
+  const distance = (at: 0 | 1, label: () => string) => (
+    <Own label={label()} own={now().offset[at] !== usual()[at]} undo={t("%{what}: as it would be", { what: label() })} onReset={() => shift(at, usual()[at])}>
+      <NumberInput label={label()} value={now().offset[at]} onChange={(value) => shift(at, value)} />
+    </Own>
+  );
   return (
-    <View class="gap-2.5">
+    <View class="gap-4">
       <If when={part !== "menu"} else={<Rail arranging={arranging} undo={undo} />}>
-        <Own label={t("Place")} own={given()?.anchor !== undefined || given()?.offset !== undefined} undo={undo} onReset={() => arranging.forget(part, ["anchor", "offset"])}>
-          <View class="flex-row flex-wrap items-center gap-x-5 gap-y-2">
+        <Group ruled={false}>
+          <Own label={t("Place")} own={given()?.anchor !== undefined || given()?.offset !== undefined} undo={undo} onReset={() => arranging.forget(part, ["anchor", "offset"])}>
             <Choose label={t("What it keeps to")} class="grid w-27 grid-cols-3 gap-1">
               <Each of={places} key={(anchor) => anchor}>
                 {(anchor) => (
@@ -204,30 +230,30 @@ function PartForm(props: { studio: Studio; arranging: Arranging; part: PartName 
                 )}
               </Each>
             </Choose>
-            <View class="gap-1.5">
-              <Offset label={across()} value={now().offset[0]} onChange={(value) => shift(0, value)} />
-              <Offset label={part === "nameplate" ? t("Below the edge") : down()} value={now().offset[1]} onChange={(value) => shift(1, value)} />
-            </View>
-          </View>
-        </Own>
-        <If when={part !== "nameplate"}>
-          <Own
-            label={t("Width")}
-            hint={t("Where the window has room for it.")}
-            own={given()?.width !== undefined}
-            undo={t("%{part}: as wide as the player has it", { part: partName(part) })}
-            onReset={() => arranging.forget(part, ["width"])}
-          >
-            <Slider
-              label={t("Width")}
-              min={WIDTHS[0]}
-              max={WIDTHS[1]}
-              step={10}
-              format={(value) => `${value} pt`}
-              value={now().width}
-              onChange={(width) => arranging.change(part, { width })}
-            />
           </Own>
+          {distance(0, across)}
+          {distance(1, () => (part === "nameplate" ? t("Below the edge") : down()))}
+        </Group>
+        <If when={part !== "nameplate"}>
+          <Group>
+            <Own
+              label={t("Width")}
+              hint={t("Where the window has room for it.")}
+              own={given()?.width !== undefined}
+              undo={t("%{part}: as wide as the player has it", { part: partName(part) })}
+              onReset={() => arranging.forget(part, ["width"])}
+            >
+              <Slider
+                label={t("Width")}
+                min={WIDTHS[0]}
+                max={WIDTHS[1]}
+                step={10}
+                format={(value) => `${value} pt`}
+                value={now().width}
+                onChange={(width) => arranging.change(part, { width })}
+              />
+            </Own>
+          </Group>
         </If>
       </If>
       <Drawn studio={studio} part={part} />
@@ -238,13 +264,9 @@ function PartForm(props: { studio: Studio; arranging: Arranging; part: PartName 
 const SPOT = { start: "items-start", center: "items-center", end: "items-end" } as const;
 const STAND = { start: "justify-start", center: "justify-center", end: "justify-end" } as const;
 
-function Offset(props: { label: string; value: number; onChange: (value: number | null) => void }): JSX.Element {
-  return (
-    <View class="flex-row items-center gap-2.5">
-      <Text class="w-38 text-note text-muted-foreground">{props.label}</Text>
-      <NumberInput label={props.label} class="w-24" value={props.value} onChange={props.onChange} />
-    </View>
-  );
+/** What belongs together of a part. The first is where it is; a line parts the others from what is above them. */
+function Group(props: { ruled?: boolean; children: JSX.Element }): JSX.Element {
+  return <View class={`gap-2.5 ${props.ruled === false ? "" : "border-t border-border pt-4"}`}>{props.children}</View>;
 }
 
 /** Where the list of pages is. It reaches from edge to edge. */
@@ -253,7 +275,7 @@ function Rail(props: { arranging: Arranging; undo: string }): JSX.Element {
   const now = () => wholePart(arranging.look(), "menu");
   const given = () => arranging.given("menu");
   return (
-    <>
+    <Group ruled={false}>
       <Own label={t("Place")} own={given()?.anchor !== undefined} undo={props.undo} onReset={() => arranging.forget("menu", ["anchor", "offset"])}>
         <View class="flex-row">
           <Tabs
@@ -286,7 +308,7 @@ function Rail(props: { arranging: Arranging; undo: string }): JSX.Element {
           />
         </Own>
       </If>
-    </>
+    </Group>
   );
 }
 
@@ -327,42 +349,50 @@ function Drawn(props: { studio: Studio; part: PartName }): JSX.Element {
       return (
         <>
           <If when={look().boxes.logo === undefined}>
-            {number(t("Text size"), ["typography", "title_font_size"], () => look().title_font_size ?? 60, { min: 24, max: 160 }, points)}
-            {color(t("Color of the text"), "title_text", () => "#f5f5f7")}
+            <Group>
+              {number(t("Text size"), ["typography", "title_font_size"], () => look().title_font_size ?? 60, { min: 24, max: 160 }, points)}
+              {color(t("Color of the text"), "title_text", () => "#f5f5f7")}
+            </Group>
           </If>
-          {picture(t("Logo"), ["boxes", "logo"], () => look().boxes.logo, t("The title as text"), t("A picture in the place of the title, as wide as the part."))}
+          <Group>{picture(t("Logo"), ["boxes", "logo"], () => look().boxes.logo, t("The title as text"), t("A picture in the place of the title, as wide as the part."))}</Group>
         </>
       );
     case "title_menu":
-      return <Box studio={studio} name="button" title={t("Picture under each button")} />;
+      return <Group><Box studio={studio} name="button" title={t("Picture under each button")} /></Group>;
     case "dialogue":
       return (
         <>
-          {number(t("Lines"), ["dialogue", "lines"], () => look().dialogue_lines, { min: 1, max: 8 }, String)}
-          {number(t("Text size"), ["typography", "dialogue_font_size"], () => look().dialogue_font_size, { min: 14, max: 40 }, points)}
-          {number(t("Line height"), ["typography", "line_height"], () => look().line_height, { min: 1, max: 2.4, step: 0.05 }, (value) => `×${value.toFixed(2)}`)}
-          {color(t("Color of the text"), "dialogue_text", () => look().dialogue_text)}
-          {color(t("Color behind it"), "dialogue_bg", () => look().dialogue_bg, true)}
-          <Box studio={studio} name="dialogue" title={t("Picture of the box")} />
+          <Group>
+            {number(t("Lines"), ["dialogue", "lines"], () => look().dialogue_lines, { min: 1, max: 8 }, String)}
+            {number(t("Text size"), ["typography", "dialogue_font_size"], () => look().dialogue_font_size, { min: 14, max: 40 }, points)}
+            {number(t("Line height"), ["typography", "line_height"], () => look().line_height, { min: 1, max: 2.4, step: 0.05 }, (value) => `×${value.toFixed(2)}`)}
+          </Group>
+          <Group>
+            {color(t("Color of the text"), "dialogue_text", () => look().dialogue_text)}
+            {color(t("Color behind it"), "dialogue_bg", () => look().dialogue_bg, true)}
+          </Group>
+          <Group><Box studio={studio} name="dialogue" title={t("Picture of the box")} /></Group>
         </>
       );
     case "nameplate":
       return (
         <>
-          {color(t("Color behind it"), "nameplate_bg", () => look().nameplate_bg)}
-          <Box studio={studio} name="nameplate" title={t("Picture of the nameplate")} />
+          <Group>{color(t("Color behind it"), "nameplate_bg", () => look().nameplate_bg)}</Group>
+          <Group><Box studio={studio} name="nameplate" title={t("Picture of the nameplate")} /></Group>
         </>
       );
     case "choices":
       return (
         <>
-          {color(t("Color of the text"), "choice_text", () => look().dialogue_text)}
-          {color(t("Color behind it"), "choice_bg", () => look().dialogue_bg, true)}
-          <Box studio={studio} name="choice" title={t("Picture under each option")} />
+          <Group>
+            {color(t("Color of the text"), "choice_text", () => look().dialogue_text)}
+            {color(t("Color behind it"), "choice_bg", () => look().dialogue_bg, true)}
+          </Group>
+          <Group><Box studio={studio} name="choice" title={t("Picture under each option")} /></Group>
         </>
       );
     case "menu":
-      return picture(t("Picture"), ["menu", "picture"], () => look().menu.picture, t("The plain color"), t("Behind the pages, over the whole window."));
+      return <Group>{picture(t("Picture"), ["menu", "picture"], () => look().menu.picture, t("The plain color"), t("Behind the pages, over the whole window."))}</Group>;
   }
 }
 

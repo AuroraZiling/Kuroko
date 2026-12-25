@@ -16,7 +16,7 @@ const SIZES: { [name in Name]: { size: number; min: number; max?: number } } = {
   parts: { size: 188, min: 160, max: 280 },
   list: { size: 264, min: 208, max: 420 },
   page: { size: 704, min: 320 },
-  controls: { size: 520, min: 400, max: 760 },
+  controls: { size: 440, min: 400, max: 760 },
   stage: { size: 558, min: 360 },
   script: { size: 440, min: 320 },
   theater: { size: 822, min: 420 },

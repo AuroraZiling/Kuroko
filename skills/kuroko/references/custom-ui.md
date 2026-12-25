@@ -120,7 +120,7 @@ A file with one of these names takes the place of a part. No manifest names it, 
 | `ui/TitleScreen.tsx` | The first screen | `TitleProps`: `title()`, `version`, `picture`, `actions()` |
 | `ui/DialogueBox.tsx` | The box with name, words and quick actions | `DialogueProps`: `speaker()`, `face()`, `words(style)`, `text()`, `finished()`, `read()`, `opacity()`, `actions()` |
 | `ui/ChoiceList.tsx` | The options of a menu | `ChoiceProps`: `options`, each with `text`, `words(style)`, `enabled`, `hint`, `chosen`, `fallback`, `choose()`; `time()` |
-| `ui/GameMenu.tsx` | The menu with saves, settings, backlog, gallery and glossary | `MenuProps`: `page()`, `pages()`, `content()`, `close()`, `toTitle()`, and what pages of its own need |
+| `ui/GameMenu.tsx` | The menu with saves, settings, backlog, gallery, map and glossary | `MenuProps`: `page()`, `pages()`, `content()`, `inStory()`, `close()`, `toTitle()`, and what pages of its own need |
 | `ui/HudOverlay.tsx` | The values in the corner | `HudProps` |
 | `ui/SpeechBubble.tsx` | A bubble of `@mode bubble`, which the player puts beside who speaks | `BubbleProps`: as `DialogueProps`, without `face()` and `actions()`; `tail()` says where its tail goes |
 | `ui/ChatScreen.tsx` | The conversation of `@mode chat` | `ChatProps`: `messages()`, each with `speaker`, `own`, `words(style)`; `others()`, `finished()`, `opacity()` |
@@ -161,8 +161,10 @@ export default function DialogueBox(props: DialogueProps) {
 - `words()` have the size and the font the player reads in, up to twice the theme's: let the box grow, or scroll. Give
   the box the `opacity()` they set.
 - `content()` is the open page as the player draws it: put it in a frame of your own, or build the page from `saves()`,
-  `backlog()`, `gallery()`, `map()`, `glossary()` and `preferences()`. A page of saves shows each one's `note` and whether it is `locked`, and
-  changes them with `mark()`. `playMusic(key)` plays a piece of the gallery, `playMusic(null)` ends it.
+  `backlog()`, `gallery()`, `map()`, `glossary()` and `preferences()`. A page of saves shows each one's `note` and whether
+  it is `locked`, changes them with `mark()`, and has `save()`, `load()` and `remove()`. `replay(index)` plays a scene
+  of the gallery again, `revisit(id)` goes to a part of the map, `playMusic(key)` plays a piece and `playMusic(null)`
+  ends it. `setPreferences()` changes settings at once.
 - `face()` is `null` or a function that draws the face of who speaks as a square: `{props.face()?.(120)}`.
 - `time()` is what is left of a choice with a limit, as `seconds` and as `part` from 1 to 0, else `null`. Show it, and
   which option is the `fallback`. The player counts, and chooses it at the end.

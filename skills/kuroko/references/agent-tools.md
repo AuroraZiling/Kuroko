@@ -19,11 +19,11 @@ tools: the server changes nothing but assets, translations, the cards of charact
 | `scene_read` | A script with the line, speaker and frozen id of each beat |
 | `scene_validate` | Checks a scene, a version of it you have not written yet, or the whole game |
 | `playtest_run` | One route as the player reads it, with the `returns` of its calls and the `rolls` of its `@random`, or every way: `kuroko playtest`. `set` starts it with other values: `{ "affection.rin": 5 }` |
-| `asset_register` | Copies a picture, sound, font or effect into the game under its key, and a sprite or a model into the character's card |
+| `asset_register` | Copies a file into the game under its key: a `bg`, `cg`, `mask`, `prop`, `bgm`, `bgs`, `se`, `voice`, `video`, `font`, `ui` picture or `effect`; a `sprite`, `face` or `model` goes into the character's card as well |
 | `character_from_psd` | Makes a character of the layers of a PSD file, or reads it again: [staging.md](staging.md) |
 | `character_model` | What is in the model of a character, after taking one in for them: [models.md](models.md) |
 | `story_stats` | How much there is to read, by scene, speaker and language, and how far voices and translations are |
-| `translation_read` | The texts of a language with their `key` and `state`: ask for `missing` or `outdated` ones |
+| `translation_read` | The texts of a language with their `key` and `state`: ask for `missing` or `outdated` ones, or those of one scene. It gives 100 at a time |
 | `translation_write` | Gives texts their translation by those keys, and says which variable or tag it lost |
 | `voice_lines` | What each character has to say, the file its recording belongs in, and whether it is there |
 | `voice_import` | Copies a folder of recordings, each called after the id of its line, into the game |
@@ -36,7 +36,7 @@ While Kuroko Studio has the game open there are four more, and the client is tol
 |---|---|
 | `studio_get_focus` | What the person at Studio has in front of them: the part of the game (`view`), scene, line, beat, selection, unsaved files, whether they are `playing` |
 | `studio_jump_to` | Opens a scene at a `line`, a `beat` or a `label`, and plays the stage there |
-| `studio_capture_stage` | A picture of the stage as it is now. `show` is `stage` (the default), `words` or `window` |
+| `studio_capture_stage` | A picture of the stage as it is now. `show` is `stage` (the default, 1280 pixels wide or as `width` says), `words` or `window` |
 | `studio_reload` | Makes Studio read the files at once, and says which had changed |
 
 Text says what a line does; only a picture says whether it works. After changing how a moment looks:

@@ -144,8 +144,8 @@ heartbeat:
     - "@se {sound}"
 ```
 
-Then `@heartbeat strength=0.8` is a directive as any other, on a line, in `{do: …}` and as an action of an option as far
-as its parts may stand there. A parameter with nothing after the colon has to be given. It stands for the directives that
+Then `@heartbeat strength=0.8` is a directive as any other, on a line, and in `{do: …}` or as an action of an option where
+all its parts may stand there. A parameter with nothing after the colon has to be given. It stands for the directives that
 every game has, not for others of the game's own; there is no code in it. `kuroko check` reports a mistake where it is
 defined and where it is used.
 
@@ -159,15 +159,15 @@ A key is a file name without its ending.
 | `@cg kiss` | `assets/cg/kiss.png` | the same |
 | `rule("clock")` | `assets/masks/clock.png`, grayscale, 16:9 like the stage | the same |
 | `rin/shy` | what the card says, else `assets/chars/rin_shy.png` | the same |
-| Rin as a model | `assets/models/rin.inp`, named in the card: [models.md](models.md) | inp, inx, model3.json, skel |
+| Rin as a model | `assets/models/rin.inp`, named in the card: [models.md](models.md) | inp, inx, model3.json, skel, json |
 | `@prop lantern` | `assets/props/lantern.png`, cut out, on nothing | the same, or yaml: see [Pictures that move](#pictures-that-move) |
 | `@animate rin nod` | `animations/nod.yaml` | yaml |
 | `@bgm`, `@bgs`, `@se`, voices | `assets/audio/bgm/`, `bgs/`, `se/`, `voice/` | ogg, mp3, wav, flac |
-| `@video opening` | `assets/video/opening.mp4` | mp4, webm |
+| `@video opening` | `assets/video/opening.mp4` | mp4, webm, mov |
 | The title screen | `assets/bg/title.*` and `assets/audio/bgm/title.*` | |
 
-The stage is 1920 × 1080. Draw characters 972 points tall (nine tenths of the stage) with their feet or their cut at the
-lower edge; `default_scale` in the card corrects the rest.
+The stage is 1920 × 1080 unless `kuroko.json` says otherwise ([project.md](project.md)). Draw characters 972 points tall
+(nine tenths of the stage) with their feet or their cut at the lower edge; `default_scale` in the card corrects the rest.
 
 ## Character cards
 
@@ -187,6 +187,13 @@ expressions:
   angry:
     layers: ["assets/chars/rin/body.png", "assets/chars/rin/face_angry.png"]
 ```
+
+- `id` is the name of the file. `theme_color` is `#rrggbb`. `profile` is for whoever writes, and players never see it.
+- They come on as `normal`, or as the first expression by name where there is none.
+- `facing` says which way the pictures look, `left` or `right`, for whoever stages them; `flip=true` turns one around.
+- `voice_gain: 1.4` makes somebody's recordings louder, from 0 to 4. `default_scale` is 0.01 to 10.
+- `anchor: [0.5, 1.0]` is the point of the picture that stands at their place, from its top left corner: the middle of
+  the lower edge without it.
 
 ### Outfits and poses
 

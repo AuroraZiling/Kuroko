@@ -50,7 +50,7 @@ stdout. The same input prints the same output. Exit codes: 0 well, 1 the game ha
 | `KRK-W001` | Art, sound, a font, an outfit's picture, a voice, what an entry of the glossary says, or a screen that does not exist yet |
 | `KRK-W002` | A label nothing leads to |
 | `KRK-W003` | A way that ends without an ending, or a call that never comes back |
-| `KRK-W004` | A very long line |
+| `KRK-W004` | A line longer than its box holds: 256 columns, 192 where a scene begins in `bubble`, 512 in `nvl`. A Chinese, Japanese or Korean letter counts as two |
 | `KRK-W005` | A text that is not translated, or was translated from other words; a language file nobody can choose |
 | `KRK-W006` | What a card says of its model that the model does not have, or a model that cannot be shown: [models.md](models.md) |
 | `TS…`, `nsh-…` | A problem in `ui/*.tsx` |
@@ -58,14 +58,22 @@ stdout. The same input prints the same output. Exit codes: 0 well, 1 the game ha
 `ui.status` is `none` without screens, and `skipped` with a `reason` where the `nsh` command is not installed: say so
 rather than calling the screens checked.
 
+## `graph --json`
+
+`entry` is where the story begins. Each of `nodes` is a label with its `scene`, `label`, `title`, `file` and `line`, how
+many `beats` it has, its `endings`, and whether it is `reachable`, a `dead_end`, or `returns` to a call. Each of `edges`
+leads `from` one `to` another, and `kind` says how: `jump`, `choice` with the `option`, `call`, or `fallthrough` where a
+label goes on into the next. `conditions` are those on the way, the outermost first.
+
 ## `playtest --json`
 
 A sweep has `endings` (each with `reached`, a `route` to replay it, and `playthrough`: more than 1 when it needs what an
 earlier playthrough left in `persistent.`), `unreached` labels, `silent_ends`, and `complete`: false when the story was
 too large to try everything. Then what was not reached is no proof of a mistake: check it with a `--route`. A sweep
 stops once every ending is reached: `beats_reached` below `beats` can be a line that only a later playthrough shows. A
-route has its `steps`, line by line with the options that were open, and the `vars` at the end: read it to judge pacing
-and continuity.
+route has its `steps`, line by line with the options that were open, the `ending`, and the `vars` at the end: read it to
+judge pacing and continuity. One that is too short exits 1 and says in `stopped` that it ends at a menu; the options there
+are its last step, so a route can be found one menu at a time.
 
 Calls return their `mock_return`. Where the story goes by the result, a sweep tries the `other_mock_returns` as well, and
 both values of a `bool`. An ending that needs one of those has `returns`, the results of the calls on its way in turn:
@@ -98,7 +106,18 @@ once are at their end; what repeats, and pictures that move, are as they start.
 
 `unit` says what `count` counts: `words`, or `characters` in Chinese and Japanese. `total`, each of `scenes`, `speakers`
 (without a `name` it is the narrator) and `languages` have a `count`, their lines and the `minutes` it takes to read
-them. Tags and variables are not counted. All routes are in it, so one playthrough has less.
+them. Tags and variables are not counted. All routes are in it, so one playthrough has less. `to_voice` is how many lines
+are to have a voice, by the scripts and the cards, and `voiced` how many have a recording.
+
+## `psd`, `model` and `voice import --json`
+
+- `psd`: `files` that changed, the `expressions`, `outfits` and `poses` it has, names that are `gone` from the drawing and
+  stay on the card, and `left_out`: read that one ([staging.md](staging.md)).
+- `model`: `kind`, whether players `everywhere` can show it, and `has`: its `motions` with their `seconds`,
+  `expressions`, `skins`, `parameters` with `least`, `usual` and `most`, and what moves the `mouth` and the `blink`.
+  `problem` says why one cannot be shown.
+- `voice import`: `taken`, the `earlier` takes it passed over, the `unknown` files that belong to no line, and how many
+  lines are still `missing`.
 
 ## Freezing
 

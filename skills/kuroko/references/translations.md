@@ -76,8 +76,8 @@ under Languages.
    before it, the expression, and what they say. `--lang ja` takes the translation, `--speaker rin` one of them, `--missing`
    only what has no recording.
 2. Recordings are called after the id of their line: `ch01_003.ogg`, or `ch01_003_take2.wav` for a later take.
-3. `kuroko voice import <dir> --from takes/` copies the last take of each into the game, where the line finds it by itself.
-   It says which files belong to no line.
+3. `kuroko voice import <dir> --from takes/` copies the last take of each into the game, where the line finds it by itself:
+   it turns `auto_voice` on for that. It says which files belong to no line.
 
 ## In the game
 

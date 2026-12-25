@@ -21,9 +21,9 @@
 
 | Part | Says |
 |---|---|
-| `preset` | What the rest starts from: `glass-light`, `noir-suspense`, `paper-novel`, `cyber-neon` |
+| `preset` | What the rest starts from: `glass-light` (without it), `noir-suspense`, `paper-novel`, `cyber-neon` |
 | `tokens` | The accent of buttons, and the dialogue: its box, its text, the nameplate of somebody without a color, corners, the blur behind. `read_text` is the color of lines the player read before and of options they chose before; without it nothing is marked. `title_text` colors the game's name on the title screen, `choice_bg` and `choice_text` the options of a menu |
-| `typography` | `sans`, `serif`, `mono`, a family the player's computer has, or a font file. `title_font_family` is for the game's title and headings, `reader_fonts` are others the player may read in instead. `fonts` names those that `{font=letter}` sets single words in; a player who chose a font of their own reads all in that one. `title_font_size` (12 to 200) is for the name on the title screen. `shadow`, `glow` and `outline` are below |
+| `typography` | `sans`, `serif`, `mono`, a family the player's computer has, or a font file. `title_font_family` is for the game's title and headings, `reader_fonts` are others the player may read in instead. `fonts` names those that `{font=letter}` sets single words in; a player who chose a font of their own reads all in that one. `dialogue_font_size` is 8 to 96, `line_height` 0.8 to 4, and `title_font_size` (12 to 200) is for the name on the title screen. `shadow`, `glow` and `outline` are below |
 | `menu` | The pages for saves, settings and gallery: `background`, `foreground`, `card`, `muted`, `muted_foreground`, `border`. What is left out follows from `background`. `picture` lies behind these pages |
 | `dialogue` | `position` is `bottom`, `center` or `top`; `width_px` (240 to 2400) is the most it takes of a window 1280 wide; `lines` (1 to 12) is the room it always has; `face` is where the face of who speaks stands, `left` or `right`, and how large (32 to 480), for characters whose card has one ([staging.md](staging.md)) |
 | `boxes` | Pictures in place of the drawn boxes: `dialogue`, `nameplate`, `choice`, `button` (what the title screen offers). `logo` is a picture in place of the game's name there |
@@ -107,6 +107,7 @@ say more:
 - `music` is by the keys of `@bgm`: a title in place of the key, who made it, its place in the list. `hidden` keeps out
   what is no piece of music. The music of the title screen is `title`.
 - `kuroko check` reports a key that no script uses. Titles are texts of the game: `i18n extract` finds them.
+- In Studio, Look > Reading again has the groups and the music, beside the map and the scenes to play again.
 
 ### Scenes to play again
 

@@ -25,6 +25,10 @@ The wind turns a page of the notebook between you.
 
 A **beat** is what the player stops for: one line, one menu, one call. A blank line ends it.
 
+What is between the `---` can be left out. `id` is the name of the file without it, `title` is what the player's saves
+say, `default_mode` is how the scene begins ([Pace and presentation](#pace-and-presentation)), and `chapter` is a note for
+you.
+
 ## Structure
 
 | Write | For |
@@ -87,15 +91,16 @@ A paragraph may go over several lines; its line breaks are kept.
 | `{font=letter}…{/font}` | A font that the theme names, for a letter or a sign ([look.md](look.md)) |
 | `{ruby:base\|reading}` | An annotation over a word |
 | `{term:mill\|the old mill}` | Words that players can press to read `glossary/mill.md` |
-| `{do: @se slap; @show rin/shocked}` | Staging at this very character |
+| `{do: @se slap; @show rin/shocked}` | Staging at this very character: pictures, sound and `@hud`, not `@video`, `@wait`, `@mode` or logic |
 | `{{player.name}}` | A variable's value; in the names of [staging](staging.md) as well |
 | `\{ \* \@ \# \< \- \[ \\` | The character itself |
 
 ## Menus
 
-`- Label [if: expr] [disabled_if: expr, hint: "why"] -> action; action`. Actions are `@set`, `@jump` and `@call`. The
-arrow is required. An option whose `if` is false is hidden; one whose `disabled_if` is true shows its hint. A menu
-without any open option is passed over. The line before the menu stays on screen as its question.
+`- Label [if: expr] [disabled_if: expr, hint: "why"] -> action; action`. Actions are `@jump`, `@call`, `@return`, `@set`,
+`@local` and `@random`: what an option stages stands in the label it leads to. The arrow is required, and without a
+`@jump` the story goes on after the menu. An option whose `if` is false is hidden; one whose `disabled_if` is true shows
+its hint. A menu without any open option is passed over. The line before the menu stays on screen as its question.
 
 `@choice timeout=5s default=2` gives the player five seconds, then takes the second option. Options are counted from 1 as
 they are written, hidden ones too; for one that is hidden or closed, the first open one is taken. Players can ask for
@@ -118,7 +123,7 @@ depend on being quick.
 
 Types are `bool`, `int`, `float`, `string` and `list`. Operators: `+ - * / %`, `== != < <= > >=`, `&& || !`, and
 `contains(list, value)`, `len(x)`, `min`, `max`, `clamp`. `=`, `+=`, `-=` and `*=` assign; lists take `+=` and `-=`.
-Dividing two `int` gives an `int`.
+Dividing two `int` gives an `int`. Each variable is declared in `kuroko.json` first: [project.md](project.md).
 
 Variables go back when the player does. `persistent.` ones never do: they last across playthroughs, for a second route
 or a changed line. One that grows out of its own value, as `clears` does above, still counts once in a playthrough,

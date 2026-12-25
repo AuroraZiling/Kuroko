@@ -1,7 +1,7 @@
 import { lstat, mkdir, readdir, readFile, writeFile } from "fs/promises";
 import { afterEach, beforeEach, expect, type App, test } from "nsh/test";
 
-import { clear, GAMES, openApp, openBible, openStudio, picture } from "./game";
+import { clear, GAMES, openApp, openBible, openStudio, picture, STARTER, until } from "./game";
 
 let place: string;
 let app: App;
@@ -30,19 +30,99 @@ async function game(name: string, title: string): Promise<string> {
   return folder;
 }
 
-test("the first time there are three ways to a game", async () => {
+/** Every file in `folder`, with when it was written. */
+async function tree(folder: string, inside = ""): Promise<string[]> {
+  const files: string[] = [];
+  for (const name of (await readdir(`${folder}/${inside}`)).sort()) {
+    const at = await lstat(`${folder}/${inside}${name}`);
+    if (at.isDirectory()) files.push(...(await tree(folder, `${inside}${name}/`)));
+    else files.push(`${inside}${name} ${at.mtimeMs}`);
+  }
+  return files;
+}
+
+test("the first time the example is there to be played, or to begin with", async () => {
   await start([]);
   await picture(app, "start-first");
   expect(app.shows("Recent games")).toBe(false);
   await app.waitFor("Open a folder");
+  await app.waitFor("text:The Last Lamp on Lantern Hill");
   // The example comes with its own title, which goes when the story is to be an empty one.
-  await app.press("Get the example");
+  await app.press("Create from example");
   await app.waitUntil(() => app.value("role:dialog >> label:Title") === "The Last Lamp on Lantern Hill");
   await app.press("label:/^An empty story/");
   await app.waitUntil(() => !app.value("role:dialog >> label:Title"));
   expect(app.accessibility("role:button[Create]")!.disabled).toBe(true);
   await app.press("Cancel");
   await app.waitUntil(() => !app.shows("role:dialog"));
+});
+
+test("the example is played before any game is made, and leads to a game that begins with it", async () => {
+  await start([]);
+  const before = await tree(STARTER);
+  await app.press("Play sample");
+  await app.waitFor("id:player");
+  await app.waitFor("text:The example, just to be played. No game is made");
+  await app.press("id:player >> New game");
+  await app.waitFor("id:player >> label:Q.Save");
+  // It asks for no place, and leaves nothing behind that is a game.
+  expect(app.shows("role:dialog")).toBe(false);
+  await app.keyboard.press("shift+f5");
+  await app.waitUntil(() => !app.shows("id:player"));
+  expect(recents()).toEqual([]);
+  expect(await readdir(place)).toEqual([]);
+
+  // The keyboard is back where it was, and plays it again.
+  await app.wait(100);
+  await app.keyboard.press("Enter");
+  await app.waitFor("id:player");
+  // From within it as well: a copy that is the writer's own.
+  await app.press("Create from example");
+  await app.waitUntil(() => app.value("role:dialog >> label:Title") === "The Last Lamp on Lantern Hill");
+  expect(app.shows("id:player")).toBe(false);
+  await app.press("Cancel");
+  expect(await tree(STARTER)).toEqual(before);
+});
+
+test("an empty game says what to do first, until it was done or sent away", async () => {
+  await start([{ folder: await game("before", "Before"), title: "Before" }]);
+  const make = async (title: string) => {
+    await app.press("New game");
+    await app.type("role:dialog >> label:Title", title);
+    await app.waitUntil(() => !app.accessibility("role:button[Create]")!.disabled);
+    await app.press("Create");
+    await app.waitFor("text:Something happens here.");
+  };
+  await make("Tide Tables");
+  await app.waitFor("label:First steps");
+  // The first leads into the line that is there.
+  await app.press("label:Write a line");
+  await app.type("label:Scene", "The tide is out. ");
+  await app.waitFor("label:Write a line, done");
+  expect(app.shows("label:Add a picture, done")).toBe(false);
+  // Playing is no step that waits for the others.
+  await app.press("label:First steps >> label:Play from here");
+  await app.waitFor("id:player");
+  await app.press("Back to Studio");
+  await app.waitUntil(() => !app.shows("id:player"));
+  await app.waitFor("label:Play from here, done");
+  // With a picture there is nothing left to say.
+  await app.keyboard.press("mod+s");
+  await mkdir(`${place}/tide-tables/assets/bg`, { recursive: true });
+  await writeFile(`${place}/tide-tables/assets/bg/pier.png`, await readFile(`${STARTER}/assets/bg/hill.png`));
+  await until(app, () => !app.shows("label:First steps"));
+  await until(app, () => JSON.parse(app.storage()["studio"]!).first === null);
+
+  await app.press("Tide Tables");
+  await app.press("Close the game");
+  await make("Snow Line");
+  await app.press("label:Dismiss the first steps");
+  await app.waitUntil(() => !app.shows("label:First steps"));
+  await app.press("Snow Line");
+  await app.press("Close the game");
+  await app.press("label:Open Snow Line");
+  await app.waitFor("label:Scene");
+  expect(app.shows("label:First steps")).toBe(false);
 });
 
 test("a new game is empty unless it is to be the example", async () => {
@@ -75,7 +155,7 @@ test("a new game is empty unless it is to be the example", async () => {
   await app.press("HUD");
   await app.press("Make a variable first");
   await app.waitFor("New variable");
-  await app.press("Share");
+  await app.press("Export");
   await app.waitFor("Nothing is wrong, and every file is there");
   await app.keyboard.press("Escape");
   await app.press("Tide Tables");
@@ -88,6 +168,16 @@ test("a new game is empty unless it is to be the example", async () => {
   await app.press("Create");
   await app.waitFor("text:/^The post office on Lantern Hill/");
   expect((await readdir(`${place}/the-last-lamp-on-lantern-hill/scenes`)).length > 1).toBe(true);
+  // It knows what to do already, and is the writer's own: what is written stays.
+  expect(app.shows("label:First steps")).toBe(false);
+  await app.press("text:/^The post office on Lantern Hill/");
+  await app.type("label:Scene", "At last. ");
+  await app.keyboard.press("mod+s");
+  await app.press("The Last Lamp on Lantern Hill");
+  await app.press("Close the game");
+  await app.waitFor("Recent games");
+  await app.press("label:Open The Last Lamp on Lantern Hill");
+  await app.waitFor("text:/At last\\. /");
   await app.press("The Last Lamp on Lantern Hill");
   await app.press("Close the game");
   await app.waitFor("Recent games");
@@ -119,7 +209,7 @@ test("a game has its new title on the list after it is closed", async () => {
   const studio = await openStudio({ reducedMotion: true });
   app = studio.app;
   try {
-    await app.press("Share");
+    await app.press("Export");
     await app.waitFor("label:Title of the game");
     await app.clear("label:Title of the game");
     await app.type("label:Title of the game", "The First Lamp");

@@ -6,7 +6,7 @@ import { TRANSLATIONS } from "kuroko-player-ui";
 import { StudioProject } from "kuroko/studio";
 
 import { pickFolder } from "./src/files";
-import { loadSettings, rememberGame, settings } from "./src/settings";
+import { loadSettings, remember, rememberGame, settings } from "./src/settings";
 import { Shell } from "./src/shell/Shell";
 import { Welcome } from "./src/shell/Welcome";
 import { Studio } from "./src/studio";
@@ -41,6 +41,8 @@ function create(folder: string, title: string, starter: boolean): void {
     return;
   }
   open(folder);
+  const place = studio()?.snapshot().folder;
+  if (!starter && place !== undefined) remember({ first: { folder: place, played: false } });
 }
 
 function leave(): void {

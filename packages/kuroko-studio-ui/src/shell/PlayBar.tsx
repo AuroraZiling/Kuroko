@@ -7,6 +7,8 @@ import { t } from "../words";
 export interface PlayBarProps {
   /** The game's. */
   title: string;
+  /** What is to be known of this way to play it. */
+  about: string;
   onStop: () => void;
   /** What else can be done with it, at the end. */
   children?: JSX.Element;
@@ -25,7 +27,10 @@ export function PlayBar(props: PlayBarProps): JSX.Element {
         </Button>
         <Text class="text-note text-faint">{keymap.label("shift+f5")}</Text>
       </View>
-      <Text class="max-w-120 truncate text-body font-semibold text-popover-foreground">{props.title}</Text>
+      <View class="max-w-120 items-center">
+        <Text class="max-w-full truncate text-body font-semibold text-popover-foreground">{props.title}</Text>
+        <Text class="max-w-full truncate text-note text-faint">{props.about}</Text>
+      </View>
       <View class="flex-1 flex-row items-center justify-end pr-3">{props.children}</View>
     </TitleBar>
   );

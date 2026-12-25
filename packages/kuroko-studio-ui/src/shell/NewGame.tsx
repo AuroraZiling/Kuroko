@@ -2,11 +2,10 @@ import { type JSX, resource, signal, Text, View } from "nsh";
 import { follow } from "kuroko-player-ui";
 
 import { pickFolder, taken, usualPlace } from "../files";
-import { Button, Choice, Choose, Dialog, Field, TextInput } from "../ui";
+import { Button, Choice, ChoiceTitle, Choose, Dialog, Field, TextInput } from "../ui";
+import { pair } from "../wording";
 import { t } from "../words";
-
-/** What the finished story is called. */
-const EXAMPLE = "The Last Lamp on Lantern Hill";
+import { EXAMPLE } from "./example";
 
 /** A folder's name after a title: letters of every language stay. */
 export function folderName(title: string): string {
@@ -95,8 +94,8 @@ export function NewGame(props: NewGameProps): JSX.Element {
 
 function Beginning(props: { title: string; hint: string; chosen: boolean; onChoose: () => void }): JSX.Element {
   return (
-    <Choice label={`${props.title}: ${props.hint}`} chosen={props.chosen} onChoose={props.onChoose} class="flex-1 gap-0.5 px-3.5 py-3">
-      <Text class="text-body font-semibold text-foreground">{props.title}</Text>
+    <Choice label={pair(props.title, props.hint)} chosen={props.chosen} onChoose={props.onChoose} class="flex-1 gap-0.5 px-3.5 py-3">
+      <ChoiceTitle chosen={props.chosen} class="text-body">{props.title}</ChoiceTitle>
       <Text class="text-note text-muted-foreground">{props.hint}</Text>
     </Choice>
   );

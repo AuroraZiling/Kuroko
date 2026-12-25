@@ -9,6 +9,8 @@ export interface PlayButtonProps {
   playtest: Playtest;
   /** Plays the game in this window; with `here`, from the line at the caret. */
   onPlay: (here?: boolean) => void;
+  /** What the line at the caret is called: where that starts. */
+  here: () => string | null;
 }
 
 const FACE = "bg-accent hover:bg-accent/90 active:bg-accent/80";
@@ -19,11 +21,13 @@ export function PlayButton(props: PlayButtonProps): JSX.Element {
   const running = () => playtest.state() === "running";
   const busy = () => !running() && playtest.state() !== "off";
   const commands = (): Commands => [
-    { label: t("Play from the title"), icon: "play", keys: "f5", run: () => props.onPlay() },
-    { label: t("Play from this line"), icon: "next", keys: "shift+f5", run: () => props.onPlay(true) },
+    { caption: t("Instant Play"), about: t("Here in Studio, right away. Screens of your own code are replaced by stand-ins") },
+    { label: t("From the title"), says: t("Instant Play, from the title"), icon: "play", keys: "f5", run: () => props.onPlay() },
+    { label: t("From this line"), says: t("Instant Play, from this line"), about: props.here() ?? undefined, icon: "next", keys: "shift+f5", run: () => props.onPlay(true) },
     null,
-    { label: t("In a window of its own, from the title"), icon: "screen", disabled: busy(), run: () => void playtest.start() },
-    { label: t("In a window of its own, from this line"), disabled: busy(), run: () => void playtest.start(true) },
+    { caption: t("In a window of its own"), about: t("The game as players get it, with the screens of your own code. Takes longer to open") },
+    { label: t("From the title"), says: t("In a window of its own, from the title"), icon: "screen", disabled: busy(), run: () => void playtest.start() },
+    { label: t("From this line"), says: t("In a window of its own, from this line"), about: props.here() ?? undefined, icon: "next", disabled: busy(), run: () => void playtest.start(true) },
     { label: t("Close the game's window"), icon: "stop", disabled: !running(), run: () => void playtest.stop() },
   ];
   return (
@@ -35,7 +39,7 @@ export function PlayButton(props: PlayButtonProps): JSX.Element {
       >
         <Icon name="play" size="sm" class="tint-accent-foreground" />
         <Text class="text-body font-semibold text-accent-foreground">{t("Play")}</Text>
-        <Tooltip label={t("Play the game here, from its title")} keys="f5" />
+        <Tooltip label={t("Instant Play, from the title")} keys="f5" />
       </Base>
       <Menu
         align="end"

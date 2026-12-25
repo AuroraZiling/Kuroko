@@ -1,5 +1,6 @@
 # Local planning & design docs (ignored by design)
 /docs/
+/CHANGELOG.md
 
 # Rust / Cargo
 target/

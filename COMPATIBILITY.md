@@ -16,7 +16,7 @@ describes: scenes, character cards, `kuroko.json`, `theme.json`, translations, a
 - A new version can say more in `kuroko check`: warnings, not errors.
 
 Two things can look different: a fault that was against the documentation gets mended, and pictures may be drawn more
-finely. [CHANGELOG.md](CHANGELOG.md) lists the first kind under "Mended", with what to do about it.
+finely. The notes of a release list the first kind under "Mended", with what to do about it.
 
 ## Saves
 

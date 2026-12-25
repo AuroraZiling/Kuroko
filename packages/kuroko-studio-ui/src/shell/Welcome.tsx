@@ -75,12 +75,13 @@ export function Welcome(props: WelcomeProps): JSX.Element {
           <View class="w-full max-w-280 gap-9 self-center px-10 pt-10 pb-12">
             <View class="flex-row items-end gap-8">
               <View class="flex-1 gap-2">
-                <View accessibilityElementsHidden class="mb-3 h-1.5 w-24 flex-row overflow-hidden rounded-full">
-                  <View class="flex-1 bg-foreground" />
-                  <View class="flex-1 bg-success" />
-                  <View class="flex-1 bg-accent" />
+                <View>
+                  {/* The mark that is beside the line on the stage, in the margin of the page as it is there. */}
+                  <View class="pointer-events-none absolute inset-y-0 -left-8 justify-center">
+                    <Icon name="playhead" size="lg" class="tint-accent" />
+                  </View>
+                  <Text role="header" class="text-title font-semibold text-foreground">Kuroko Studio</Text>
                 </View>
-                <Text role="header" class="text-title font-semibold text-foreground">Kuroko Studio</Text>
                 <Text class="text-lead text-muted-foreground">{t("Write, stage and rehearse visual novels.")}</Text>
               </View>
               <View class="flex-row gap-3">

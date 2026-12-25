@@ -304,6 +304,8 @@ for whom.
 
 ## The start screen
 
+- **The name** has the triangle of the script beside it, large and in the accent, out in the margin as it is on the page. It
+  is the one place where Studio shows itself: everywhere else the game does.
 - **A cover** is the game's title picture, else its first background, else its title on its theme's stage color with a line
   in its accent. Under it are the title, when it was open last, and the name of its folder; the whole path is in a tooltip.
 - **A game whose folder is gone** is a dashed frame that says so. It can be taken off the list. That never deletes a file.

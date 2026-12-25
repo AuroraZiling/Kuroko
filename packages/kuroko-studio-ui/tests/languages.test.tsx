@@ -12,6 +12,8 @@ async function openLanguages(): Promise<void> {
   await studio.app.waitFor("label:Add a language");
 }
 
+/** How many stops back the words are from the button that fills the screen with the stage. In a window a disabled button is none. */
+const WORDS_FROM_FULL = { headless: 7, window: 6 };
 /** The first line of the example, and its translation. */
 const FIRST = { file: "scenes/night1.scene.md", key: "night1_001" };
 
@@ -364,4 +366,64 @@ test("from one workspace to the next, each edit is in its own file and the caret
   await app.press("Write");
   await app.waitFor("label:Scene");
   expect(place()).toBe(caret);
+});
+
+test("a line pressed on a stage that fills the screen opens its translation", async () => {
+  const { scene, line } = await openChinese();
+  const { app, read } = studio;
+  const translate = "id:stage >> label:Translate this line";
+  const place = () => app.texts().find((text) => / · Beat \d+$/.test(text));
+  const file = () => read("locales/zh-CN.json");
+  const [before, beat] = [await file(), place()];
+  const fill = async () => {
+    await app.press("label:Full screen");
+    await app.waitFor("label:Leave the full screen");
+    expect(app.shows("label:Workspace")).toBe(false);
+  };
+  /** The form is there, with the keyboard in it. */
+  const opened = async () => {
+    await app.waitFor("label:Workspace");
+    await app.waitUntil(() => app.value("label:In 简体中文") === line);
+    await app.wait(300);
+    expect(app.shows("label:Full screen")).toBe(true);
+    await app.keyboard.press("end");
+    await app.keyboard.press("x");
+    expect(app.value("label:In 简体中文")).toBe(`${line}x`);
+    // What was not kept is gone, and nothing of it was written.
+    await app.keyboard.press("escape");
+    await app.waitUntil(() => app.value("label:In 简体中文") === line);
+    expect(place()).toBe(beat);
+    expect(await file()).toBe(before);
+  };
+  await fill();
+  await app.press(translate);
+  await opened();
+  // The keys lead there as well: back over what is below the stage.
+  await fill();
+  const stops = WORDS_FROM_FULL[(await picture(app, "full")) ? "window" : "headless"];
+  for (let tab = 0; tab < stops; tab++) await app.keyboard.press("shift+tab");
+  await app.keyboard.press("enter");
+  await opened();
+
+  // One that the list leaves out is told of, and what is looked for stays.
+  await app.type("label:Find a text", "harbor");
+  await app.waitFor("text:/^\\d+ in the list$/");
+  await fill();
+  await app.press(translate);
+  await app.waitFor("The list leaves this line out");
+  expect(app.shows("label:Workspace")).toBe(true);
+  expect(app.value("label:Find a text")).toBe("harbor");
+  expect(place()).toBe(beat);
+
+  // The voices are only listened to: nothing on that stage opens anything.
+  await app.press("Voices");
+  await app.waitFor("label:Lines to record in 简体中文");
+  await fill();
+  expect(app.count(translate)).toBe(0);
+  await app.press("label:Leave the full screen");
+  await app.waitFor("label:Workspace");
+  await app.keyboard.press("mod+s");
+  await app.wait(300);
+  expect(await file()).toBe(before);
+  expect(await read(FIRST.file)).toBe(scene);
 });

@@ -117,6 +117,7 @@ export class Rehearsal {
   hushed: () => boolean = () => false;
   /** It fills the screen, and nothing is beside it. */
   readonly full: Signal<boolean> = signal(false);
+  #handed = false;
   /** Whether the stage is on the screen. */
   inView(): boolean {
     return this.studio.staged();
@@ -388,8 +389,21 @@ export class Rehearsal {
   press(): void {
     this.#stop();
     this.studio.settle();
-    const anchor = this.#anchor();
-    if (anchor !== null) this.aside()?.press(this.studio.project.textKey(anchor));
+    const [anchor, aside] = [this.#anchor(), this.aside()];
+    if (anchor === null || aside === null) return;
+    // What has them is beside the stage, and takes the keyboard there.
+    if (this.full()) {
+      this.#handed = true;
+      this.full.set(false);
+    }
+    aside.press(this.studio.project.textKey(anchor));
+  }
+
+  /** Whether the full screen was just left for something that has the keyboard now. Asked once, as it is left. */
+  handed(): boolean {
+    const handed = this.#handed;
+    this.#handed = false;
+    return handed;
   }
 
   /** Opens the script at the beat on the stage, where it can be changed. */

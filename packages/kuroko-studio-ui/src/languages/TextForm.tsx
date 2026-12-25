@@ -11,11 +11,16 @@ import { who } from "./Texts";
 export function TextForm(props: { studio: Studio; queue: Texts; tag: string; name: string }): JSX.Element {
   const { studio, queue } = props;
   const { row, rows, astray } = queue;
+  /** Another form for another text, and for each time one is opened. */
+  const forms = () => {
+    const now = row();
+    return now === null ? [] : [{ key: now.key, form: `${props.tag} ${queue.opened()} ${now.key}` }];
+  };
   return (
     <>
-      <Each of={row() === null ? [] : [row()!.key]} key={(key) => `${props.tag} ${key}`}>
-        {(key) => (
-          <If when={row()?.key === key() ? row() : null}>
+      <Each of={forms()} key={({ form }) => form}>
+        {(shown) => (
+          <If when={row()?.key === shown().key ? row() : null}>
             {(now) => <Editor studio={studio} tag={props.tag} name={props.name} row={now()} />}
           </If>
         )}

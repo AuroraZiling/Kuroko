@@ -128,7 +128,7 @@ export function Shell(props: ShellProps): JSX.Element {
   follow(full, (on) => {
     window.setMode(on ? "fullScreen" : "normal");
     // What had the keyboard is under the rest again, or gone.
-    if (!on) requestAnimationFrame(arrive);
+    if (!on && !rehearsal.handed()) requestAnimationFrame(arrive);
   });
   effect(() => {
     if (full()) cleanup(keymap.bind({ escape: () => full.set(false) }, { scope: "window" }));

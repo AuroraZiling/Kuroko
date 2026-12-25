@@ -49,6 +49,8 @@ export class Texts implements Queue {
   table: DataTableRef | null = null;
   readonly #studio: Studio;
   readonly #chosen = signal<string | null>(null);
+  /** How often a text was opened to be written: each time its field is a new one, which takes the keyboard. */
+  readonly opened = signal(0);
   /** What stays in the list although it no longer belongs there: what was just written. */
   readonly #kept = signal<string | null>(null);
 
@@ -95,7 +97,7 @@ export class Texts implements Queue {
   /** Writes the text of a row, wherever the keyboard was. */
   open(index: number, from: "list" | "stage" = "list"): void {
     focusNext();
-    this.#chosen.set(null);
+    this.opened.update((times) => times + 1);
     this.choose(index, from);
   }
 

@@ -1,9 +1,12 @@
-import { cleanup, computed, effect, type JSX, keymap, signal, Text, View } from "nsh";
+import { cleanup, computed, effect, type InputRef, type JSX, keymap, signal, Text, View } from "nsh";
+import { follow } from "kuroko-player-ui";
 
 import type { Flow } from "../native/types";
 import type { Caret, Studio } from "../studio";
-import { Button, counted, Empty, IconButton, say } from "../ui";
+import { Button, Empty, IconButton, say } from "../ui";
 import { t } from "../words";
+import { Finder } from "./Finder";
+import { foundIn, type Kind } from "./finding";
 import { Graph, type GraphRef } from "./Graph";
 
 const NEARER = 1.25;
@@ -23,16 +26,54 @@ function None(props: { studio: Studio }): JSX.Element {
 export function Board(props: { studio: Studio; onPlay: (from: Caret) => void }): JSX.Element {
   const { studio } = props;
   const shown = () => studio.view() === "map";
+  /** The files of the scenes that are one card each. */
+  const folded = signal<ReadonlySet<string>>(new Set());
   // It is laid out only for somebody who looks at it.
   let last: Flow | undefined;
   const flow = computed((): Flow => {
     const looking = shown();
-    if (looking || last === undefined) last = studio.flow();
+    if (looking || last === undefined) last = studio.flow([...folded()]);
     return last;
   });
   const graph = signal<GraphRef | null>(null);
-  const scenes = () => new Set(flow().parts.map((part) => part.file)).size;
-  const endings = () => new Set(flow().parts.flatMap((part) => part.endings)).size;
+  const files = () => new Set(flow().parts.map((part) => part.file));
+  const allFolded = () => flow().parts.every((part) => part.folds > 0);
+  const fold = (file: string) => {
+    folded.update((files) => new Set(files.has(file) ? [...files].filter((other) => other !== file) : [...files, file]));
+    // What it stands for now is where the writer was.
+    const part = flow().parts.find((part) => part.file === file);
+    if (part) queueMicrotask(() => graph()?.go(part.id));
+  };
+  const foldAll = () => {
+    folded.set(allFolded() ? new Set() : files());
+    queueMicrotask(() => graph()?.fit());
+  };
+
+  // What is looked for. The map goes there, and the caret of the script stays where it is.
+  let field: InputRef | undefined;
+  const kind = signal<Kind>("all");
+  const query = signal("");
+  const at = signal<string | null>(null);
+  const found = computed(() => foundIn(flow(), kind(), query()));
+  const place = () => {
+    const index = found()?.indexOf(at() ?? "") ?? -1;
+    return index < 0 ? null : index;
+  };
+  const step = (by: number) => {
+    const all = found() ?? [];
+    if (all.length === 0) return;
+    const now = place();
+    const next = all[now === null ? (by > 0 ? 0 : all.length - 1) : (now + by + all.length) % all.length]!;
+    at.set(next);
+    graph()?.go(next);
+  };
+  follow(
+    () => `${kind()} ${query()}`,
+    () => {
+      at.set(null);
+      graph()?.reveal(found() ?? []);
+    },
+  );
   const arranged = () => Object.keys(flow().moved).length > 0;
   const arrange = () => {
     const { moved } = flow();
@@ -44,16 +85,36 @@ export function Board(props: { studio: Studio; onPlay: (from: Caret) => void }):
   const fit = () => graph()?.fit();
   effect(() => {
     if (!shown()) return;
-    cleanup(keymap.bind({ plus: nearer, "=": nearer, "-": farther, "0": fit }, { scope: "window", when: "notEditing" }));
+    const keys = { plus: nearer, "=": nearer, "-": farther, "0": fit, c: () => graph()?.center() };
+    cleanup(keymap.bind(keys, { scope: "window", when: "notEditing" }));
+    cleanup(keymap.bind({ "mod+f": () => field?.focus() }, { scope: "window" }));
   });
   return (
     <View class="flex-1 bg-panel">
       <If when={flow().parts.length > 0} else={<None studio={studio} />}>
-        <Graph studio={studio} flow={flow()} shown={shown()} onPlay={props.onPlay} ref={graph.set} />
-        <View class={`${FLOAT} pointer-events-none top-3 left-3 h-9 gap-3 px-3.5`} role="group" accessibilityLabel={t("The story in numbers")}>
-          <Text class="text-note font-medium text-foreground tabular-nums">{counted(flow().parts.length, "part")}</Text>
-          <Text class="text-note text-muted-foreground tabular-nums">{counted(scenes(), "scene")}</Text>
-          <Text class="text-note text-muted-foreground tabular-nums">{counted(endings(), "ending")}</Text>
+        <Graph
+          studio={studio}
+          flow={flow()}
+          shown={shown()}
+          found={found() === null ? null : new Set(found())}
+          onFold={fold}
+          onPlay={props.onPlay}
+          ref={graph.set}
+        />
+        <View class={`${FLOAT} top-3 left-3 h-11 px-1.5`}>
+          <Finder
+            flow={flow()}
+            kind={kind()}
+            query={query()}
+            found={found()?.length ?? null}
+            at={place()}
+            onKind={kind.set}
+            onQuery={query.set}
+            onStep={step}
+            ref={(ref) => {
+              field = ref;
+            }}
+          />
         </View>
         <View class={`${FLOAT} right-3 bottom-3 h-10 gap-0.5 px-1`} role="toolbar" accessibilityLabel={t("Story Map")}>
           <IconButton icon="minus" label={t("Zoom out")} keys="-" placement="top" onPress={farther} />
@@ -61,6 +122,14 @@ export function Board(props: { studio: Studio; onPlay: (from: Caret) => void }):
           <IconButton icon="plus" label={t("Zoom in")} keys="plus" placement="top" onPress={nearer} />
           <View class="mx-1 h-4 w-px bg-border" />
           <IconButton icon="fit" label={t("Show the whole story")} keys="0" placement="top" onPress={fit} />
+          <IconButton icon="locate" label={t("Show where the caret is")} keys="c" placement="top" onPress={() => graph()?.center()} />
+          <IconButton
+            icon="layers"
+            label={allFolded() ? t("Show every part") : t("Show each scene as one card")}
+            placement="top"
+            pressed={allFolded()}
+            onPress={foldAll}
+          />
           <IconButton icon="arrange" label={t("Arrange again")} placement="top" disabled={!arranged()} onPress={arrange} />
         </View>
       </If>

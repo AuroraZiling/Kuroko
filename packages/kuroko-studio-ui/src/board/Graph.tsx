@@ -3,11 +3,15 @@ import {
   type AnimatedValue,
   Canvas,
   type CanvasRenderingContext2D,
+  cleanup,
   computed,
   createAnimatedValue,
   Easing,
+  effect,
+  inputModality,
   type JSX,
   type KeyEvent,
+  keymap,
   Path2D,
   reduceMotion,
   signal,
@@ -36,10 +40,13 @@ import {
 } from "kuroko-player-ui";
 
 import type { Flow, Part, Way } from "../native/types";
+import { whenWords } from "../script/conditions";
 import type { Caret, Studio } from "../studio";
 import { Icon, RING, Tooltip } from "../ui";
+import { phrases } from "../wording";
 import { t } from "../words";
 import { Card, missingFrom } from "./Card";
+import { Badge, Route } from "./Route";
 
 type Link = Joined<Part, Way>;
 
@@ -52,27 +59,41 @@ const FAR = 0.7;
 /** The zoom at which the large title can still be read. */
 const READABLE = 0.45;
 const NUDGE = 8;
+/** What the way of a part takes of the right side, with the room around it. */
+const ROUTE = 304 + 12;
+/** How long a second press may take to come, in milliseconds. */
+const SECOND_PRESS = 240;
+/** As long as a card needs to hear that it has the keyboard. */
+const RETURN = 120;
+/** What the bars over the map take of its upper and its lower side. */
+const BARS = { top: 40, right: 0, bottom: 36 };
+const ONE = createAnimatedValue(1);
 
 /** What a way says: the words of its option, else what has to be true. */
 function wordsOf(way: Way): string | null {
   if (way.option !== null) return way.option;
-  const condition = way.conditions.length > 0 ? t("if %{condition}", { condition: way.conditions.join(t(" and ")) }) : null;
-  return way.kind === "call" ? [t("and back"), condition].filter(Boolean).join(", ") : condition;
+  const condition = way.conditions.length > 0 ? conditionsOf(way) : null;
+  return way.kind === "call" ? phrases([t("and back"), condition]) : condition;
 }
+
+const conditionsOf = (way: Way) => phrases(way.conditions.map(whenWords));
 
 /** What else is to know about a way than its words. */
 function moreOf(way: Way): string {
-  const condition = way.conditions.join(t(" and "));
   const known = way.option !== null;
-  return [known && way.kind === "call" && t("and back"), known && condition && t("if %{condition}", { condition })].filter(Boolean).join(", ");
+  return phrases([known && way.kind === "call" && t("and back"), known && conditionsOf(way)]);
 }
 
 export interface GraphRef {
   zoomBy: (factor: number) => void;
   /** Shows the whole story. */
   fit: () => void;
-  /** Chooses a part and goes there. */
-  choose: (id: string) => void;
+  /** Shows a part that is looked for with its way. The keyboard stays where it is. */
+  go: (id: string) => void;
+  /** Moves as far as it takes to see all of these parts, or the first of them. */
+  reveal: (ids: readonly string[]) => void;
+  /** Brings the part into the middle where the caret is in the script. */
+  center: () => void;
   level: () => number;
 }
 
@@ -81,6 +102,10 @@ export interface GraphProps {
   flow: Flow;
   /** Somebody looks at it. */
   shown: boolean;
+  /** The parts that are looked for, by `Part.id`; `null` while nothing is. */
+  found: ReadonlySet<string> | null;
+  /** Makes one card of the scene in a file, or shows its parts again. */
+  onFold: (file: string) => void;
   /** Plays the game from a line. */
   onPlay: (from: Caret) => void;
   ref: (graph: GraphRef) => void;
@@ -90,6 +115,7 @@ export interface GraphProps {
 export function Graph(props: GraphProps): JSX.Element {
   const { studio } = props;
   const camera = new Camera();
+  camera.covered = BARS;
   const far = computed(() => camera.level() < FAR);
   const links = computed(() => linksOf(props.flow, (part) => part.id));
   const lines = computed(() => new Map(links().map((link) => [link.key, lineOf(link, props.flow.card)])));
@@ -106,6 +132,11 @@ export function Graph(props: GraphProps): JSX.Element {
   /** The part, or the line, that was pressed last. */
   const chosen = signal<string | null>(null);
   const hovered = signal<string | null>(null);
+  /** The part whose way is told beside the map. Only who chooses one asks for it: the caret does not. */
+  const picked = signal<string | null>(null);
+  const route = (): Part | null => props.flow.parts.find((part) => part.id === picked()) ?? null;
+  /** The lines out of that part, in the order of the script. */
+  const out = computed(() => links().filter((link) => link.from.id === picked()));
 
   /** It was shown to somebody. */
   let looked = false;
@@ -160,10 +191,72 @@ export function Graph(props: GraphProps): JSX.Element {
     const line = caret?.at.line ?? 0;
     return parts.filter((part) => part.line <= line).at(-1) ?? parts[0];
   };
+  /** Marks a part, and shows it. */
   const choose = (part: Part) => {
     chosen.set(part.id);
     camera.reveal(boxOf(part));
   };
+  /** Brings parts into view: all of them if there is room, or else the first and what fits beside it. */
+  const bring = (parts: readonly Part[]) => {
+    const boxes = parts.map(boxOf);
+    if (boxes.length === 0) return;
+    const [x, y] = [Math.min(...boxes.map((box) => box.x)), Math.min(...boxes.map((box) => box.y))];
+    const all: Box = {
+      x,
+      y,
+      width: Math.max(...boxes.map((box) => box.x + box.width)) - x,
+      height: Math.max(...boxes.map((box) => box.y + box.height)) - y,
+    };
+    camera.reveal(all);
+    if (!camera.holds(all)) camera.reveal(boxes[0]!);
+  };
+  let settling: ReturnType<typeof setTimeout> | undefined;
+  /** Somebody chose a part: its way is told, and what it leads to comes into view with it. */
+  const pick = (part: Part) => {
+    clearTimeout(settling);
+    picked.set(part.id);
+    chosen.set(part.id);
+    camera.covered = { ...BARS, right: ROUTE };
+    bring([part, ...out().map(({ to }) => to)]);
+  };
+  /** The pointer chose a part, or a line of it. A second press opens it, so nothing moves before there can be none. */
+  const press = (part: Part, key = part.id) => {
+    // A menu that closes gives the keyboard back to a card that may be gone by then.
+    if (!props.flow.parts.some(({ id }) => id === part.id)) return;
+    clearTimeout(settling);
+    chosen.set(key);
+    settling = setTimeout(() => {
+      const still = props.flow.parts.find(({ id }) => id === part.id);
+      if (!still) return;
+      pick(still);
+      chosen.set(key);
+    }, SECOND_PRESS);
+  };
+  cleanup(() => clearTimeout(settling));
+  const leave = () => {
+    clearTimeout(settling);
+    picked.set(null);
+    camera.covered = BARS;
+  };
+  /** The keyboard comes back to a card whose way was just closed: that asks for nothing. */
+  let returning = false;
+  const back = (id: string) => {
+    returning = true;
+    cards.get(id)?.focus();
+    setTimeout(() => {
+      returning = false;
+    }, RETURN);
+  };
+  /** The part whose way is told, and those at the other ends of its lines. */
+  const beside = computed(() => {
+    const ends = links().filter((link) => link.from.id === picked() || link.to.id === picked());
+    return new Set(ends.flatMap(({ from, to }) => [from.id, to.id]));
+  });
+  const faded = (part: Part) => props.found !== null && !props.found.has(part.id) && !beside().has(part.id);
+  // It is gone from the story, or its scene is one card now.
+  follow(route, () => {
+    if (picked() !== null && route() === null) leave();
+  });
   const look = () => {
     if (!props.shown || camera.view.width === 0) return;
     const part = here();
@@ -178,10 +271,17 @@ export function Graph(props: GraphProps): JSX.Element {
   props.ref({
     zoomBy: (factor) => camera.zoomBy(factor),
     fit: () => camera.show(bounds()),
-    choose: (id) => {
+    go: (id) => {
       const part = props.flow.parts.find((part) => part.id === id);
-      if (part) choose(part);
-      cards.get(id)?.focus();
+      if (part) pick(part);
+    },
+    reveal: (ids) => bring(ids.flatMap((id) => props.flow.parts.find((part) => part.id === id) ?? [])),
+    center: () => {
+      const part = here();
+      if (!part) return;
+      leave();
+      chosen.set(part.id);
+      camera.center(boxOf(part));
     },
     level: camera.level,
   });
@@ -204,6 +304,18 @@ export function Graph(props: GraphProps): JSX.Element {
     const next = nearest(props.flow.parts, part, ...way);
     if (next) cards.get(next.id)?.focus();
   };
+
+  /** Somebody chose a line: the way it leaves from is told. */
+  const onWay = (link: Link) => press(link.from, link.key);
+  effect(() => {
+    if (!props.shown || picked() === null) return;
+    const close = () => {
+      const id = untracked(picked)!;
+      leave();
+      back(id);
+    };
+    cleanup(keymap.bind({ escape: close }, { scope: "window", when: "notEditing" }));
+  });
 
   // The lines
 
@@ -244,6 +356,7 @@ export function Graph(props: GraphProps): JSX.Element {
       const line = lines().get(link.key)!;
       const [first, last] = [shift(link.from.id), shift(link.to.id)];
       const color = token(near(link) ? "accent" : "faint");
+      cx.globalAlpha = near(link) || !(faded(link.from) || faded(link.to)) ? 1 : 0.3;
       cx.strokeStyle = color;
       cx.fillStyle = color;
       cx.lineWidth = near(link) ? 2 : 1.25;
@@ -257,6 +370,7 @@ export function Graph(props: GraphProps): JSX.Element {
       head(cx, line, last);
       cx.fill();
     }
+    cx.globalAlpha = 1;
     cx.restore();
     cx.lineWidth = REACH;
   };
@@ -267,8 +381,13 @@ export function Graph(props: GraphProps): JSX.Element {
       onLayout={({ bounds }) => {
         // While the script is in front it has no size.
         if (bounds.size.width === 0) return;
-        camera.view = { width: bounds.size.width, height: bounds.size.height };
+        const { width, height } = bounds.size;
+        const changed = width !== camera.view.width || height !== camera.view.height;
+        camera.view = { width, height };
+        const part = route();
         if (!looked) look();
+        else if (changed && part) pick(part);
+        else if (changed && props.found) bring(props.flow.parts.filter(({ id }) => props.found!.has(id)));
       }}
       onWheel={(event) => camera.wheel(event)}
       onPinch={({ delta, position }) => camera.zoomBy(1 + delta, position, false)}
@@ -282,7 +401,11 @@ export function Graph(props: GraphProps): JSX.Element {
         onMouseLeave={() => hovered.set(null)}
         onPress={({ position, clickCount }) => {
           const link = lineAt(position);
-          chosen.set(link?.key ?? null);
+          if (link) onWay(link);
+          else {
+            chosen.set(null);
+            leave();
+          }
           if (link && clickCount > 1) open(link.from.file, link.ways[0]!.line);
         }}
         draw={draw}
@@ -309,7 +432,8 @@ export function Graph(props: GraphProps): JSX.Element {
               origin={bounds()}
               shifts={[shift(link().from.id), shift(link().to.id)]}
               chosen={chosen() === link().key}
-              onChoose={() => chosen.set(link().key)}
+              dim={faded(link().from) || faded(link().to)}
+              onChoose={() => onWay(link())}
               onOpen={(way) => open(link().from.file, way.line)}
             />
           )}
@@ -324,6 +448,7 @@ export function Graph(props: GraphProps): JSX.Element {
               origin={bounds()}
               far={far()}
               chosen={chosen() === part().id}
+              dim={faded(part())}
               held={held() === part().id}
               shift={shift(part().id)}
               drag={{ x: dragX, y: dragY }}
@@ -340,12 +465,17 @@ export function Graph(props: GraphProps): JSX.Element {
                 place(part(), part().x + by.x / zoom, part().y + by.y / zoom);
                 held.set(null);
               }}
-              onChoose={() => choose(part())}
+              onChoose={() => {
+                if (returning) chosen.set(part().id);
+                else if (inputModality() === "pointer") press(part());
+                else pick(part());
+              }}
               // Not every system gives a pressed button the keys.
               onPress={() => {
                 cards.get(part().id)?.focus();
-                choose(part());
+                press(part());
               }}
+              onFold={() => props.onFold(part().file)}
               onOpen={() => open(part().file, part().line)}
               onPlay={() => props.onPlay({ file: part().file, at: { line: part().line, column: 0 } })}
               onGo={(id) => cards.get(id)?.focus()}
@@ -353,7 +483,48 @@ export function Graph(props: GraphProps): JSX.Element {
             />
           )}
         </Each>
+        {/* From afar the lines have no words. Those of the chosen part have a number, as large as ever, and the way beside
+            the map says what it is. */}
+        <Each of={far() && out().length > 1 ? out() : []} key={(link) => link.key}>
+          {(link, index) => {
+            const at = () => wordsAt(lines().get(link().key)!);
+            return (
+              <View
+                accessibilityElementsHidden
+                class="absolute size-5"
+                style={{ pointerEvents: "none", left: at().x - bounds().x - 10, top: at().y - bounds().y - 10, transform: [{ scale: ONE.div(camera.zoom) }] }}
+              >
+                <Badge number={index() + 1} />
+              </View>
+            );
+          }}
+        </Each>
       </View>
+      <If when={route()}>
+        {(part) => (
+          <View class="absolute top-3 right-3 bottom-16" style={{ pointerEvents: "box-none" }}>
+            <Route
+              flow={props.flow}
+              part={part()}
+              numbered={(way) => (far() && out().length > 1 && way.to !== null ? out().findIndex(({ ways }) => ways.includes(way)) + 1 : null)}
+              onPoint={(way) => hovered.set((way && links().find(({ ways }) => ways.includes(way))?.key) ?? null)}
+              onGo={(to) => {
+                cards.get(to.id)?.focus();
+                pick(to);
+              }}
+              onWay={(way) => open(part().file, way.line)}
+              onOpen={() => open(part().file, part().line)}
+              onPlay={() => props.onPlay({ file: part().file, at: { line: part().line, column: 0 } })}
+              onFold={() => props.onFold(part().file)}
+              onClose={() => {
+                const { id } = part();
+                leave();
+                back(id);
+              }}
+            />
+          </View>
+        )}
+      </If>
     </View>
   );
 }
@@ -365,6 +536,7 @@ interface WordsProps {
   /** How the cards at its two ends move. */
   shifts: [Shift | undefined, Shift | undefined];
   chosen: boolean;
+  dim: boolean;
   onChoose: () => void;
   onOpen: (way: Way) => void;
 }
@@ -397,28 +569,27 @@ function Words(props: WordsProps): JSX.Element {
         translate: [along("x"), along("y")],
       }}
     >
-      <View class={`max-w-full overflow-hidden rounded-(--radius-control) border bg-panel transition-colors duration-120 ${props.chosen ? "border-accent" : "border-border"}`}>
+      <View class={`max-w-full overflow-hidden rounded-(--radius-control) border bg-panel transition-[border-color,opacity] duration-120 ${props.dim ? "opacity-40" : ""} ${props.chosen ? "border-accent" : "border-border"}`}>
         <Each of={rows()} key={(way) => `${way.line} ${wordsOf(way)}`}>
           {(way) => {
-            const conditions = () => way().conditions.join(t(" and "));
             return (
               <View
                 focusable
                 role="button"
-                accessibilityLabel={[wordsOf(way()), moreOf(way()), t("leads to %{title}", { title: props.link.to.title })].filter(Boolean).join(", ")}
+                accessibilityLabel={phrases([wordsOf(way()), moreOf(way()), t("leads to %{title}", { title: props.link.to.title })])}
                 accessibilityHint={t("Enter opens its line in the script")}
                 onFocus={props.onChoose}
                 onPress={({ clickCount }) => (clickCount === 1 ? props.onChoose() : props.onOpen(way()))}
                 class={`flex-row items-center gap-1 px-2 py-0.5 transition-colors duration-120 hover:bg-hover ${RING}`}
               >
-                <If when={conditions() !== ""}>
-                  <Icon name="variable" size="sm" class="tint-accent" />
+                <If when={way().conditions.length > 0}>
+                  <Icon name="branch" size="sm" class="tint-accent" />
                 </If>
                 <If when={way().kind === "call"}>
                   <Icon name="restart" size="sm" class="tint-faint" />
                 </If>
                 <Text class="line-clamp-2 shrink text-note text-muted-foreground">{wordsOf(way())}</Text>
-                <Tooltip label={[wordsOf(way()), moreOf(way())].filter(Boolean).join(", ")} />
+                <Tooltip label={phrases([wordsOf(way()), moreOf(way())])} />
               </View>
             );
           }}

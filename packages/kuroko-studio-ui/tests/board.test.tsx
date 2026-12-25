@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from "fs/promises";
 import { type App, afterEach, expect, test } from "nsh/test";
 
-import { type Opened, openStudio, picture, STARTER, twice, until, windowed } from "./game";
+import { type Opened, openBand, openStudio, picture, STARTER, twice, until, windowed } from "./game";
 
 let studio: Opened;
 afterEach(() => studio.end());
@@ -67,7 +67,7 @@ const count = (app: App, text: string) => app.texts().filter((shown) => shown ==
 
 test("a part is shown with its background and how it begins", async () => {
   const app = await openBoard();
-  await app.waitFor("2 endings");
+  await app.waitFor("Endings 2");
   // Still to be drawn: what it will show. Two parts begin with what the part before left there.
   await app.waitUntil(() => count(app, POST_OFFICE) === 3);
   expect(app.shows("Country railway platform at night, a single carriage with its windows lit, light rain")).toBe(true);
@@ -109,7 +109,7 @@ test("from afar, a part is told by its picture and its title", async () => {
 
 test("the story map shows how the story branches", async () => {
   const app = await openBoard({ letters: true });
-  await app.waitFor("3 endings");
+  await app.waitFor("Endings 3");
   await app.wait(200);
   await picture(app, "board-letters");
   await app.press("label:Zoom in");
@@ -138,7 +138,8 @@ async function put(): Promise<[number, number] | null> {
 test("a part is opened where it is written", async () => {
   const app = await openBoard({ letters: true });
   await app.press(card("Until It Goes Out"));
-  // Chosen, and nothing else.
+  // Chosen: its way is told, and the script stays behind.
+  await app.waitFor("id:route");
   expect(app.count("label:Scene")).toBe(0);
   // So long that the next press is not the second of a double click.
   await app.wait(600);
@@ -214,7 +215,92 @@ test("what the reader chooses leads to its line", async () => {
   // So long that the next press is not the second of a double click.
   await app.wait(600);
   await picture(app, "board-dark");
-  await twice(app, "label:/^Open the one with your name/");
+  await twice(app, "label:/^Open the one with your name/ >> nth=0");
   await app.waitFor("label:Scene");
   await app.waitUntil(() => app.texts().includes("Morning."));
+});
+
+test("a choice is found and followed from afar, and the script stays where it is", async () => {
+  studio = await openBand({ reducedMotion: true });
+  const { app } = studio;
+  await app.setViewport(1480, 920);
+  const caret = () => app.texts().find((text) => text.startsWith("night1 ·"));
+  await app.waitUntil(() => caret() !== undefined);
+  const before = caret();
+  await app.press("Story Map");
+  await app.waitFor("45%");
+  // The part the caret is in is marked, and nothing is told of it.
+  expect(app.shows("id:route")).toBe(false);
+  await app.type("label:Find a part", "ship channel");
+  await app.waitFor("1 part");
+  await app.keyboard.press("Enter");
+  await app.waitFor("1 of 1");
+  const told = (text: string) => `id:route >> ${/^(text|label):/.test(text) ? text : `text:${text}`}`;
+  await app.waitFor(told("One Night Left"));
+  for (const words of [
+    "Climb the mast with Sena, and see the eleven harbors",
+    "if trust.sena is at least 3",
+    "Keep the ship channel open until the last boat is in",
+    "route: iwao",
+    "Go past the end of the dial, and stay there",
+    "if pages is not 0",
+    "Go home early. It is over anyway",
+    "Dead Air",
+  ]) {
+    await app.waitFor(told(words));
+  }
+  // No line has its words yet, and none came nearer.
+  expect(app.shows("45%")).toBe(true);
+  await picture(app, "board-route");
+  // On to where it ends.
+  await app.press(told("label:/^4, Go home early/"));
+  await app.waitFor(told("Ending: Dead Air"));
+  await app.press(told("label:/^from One Night Left, /"));
+  await app.waitFor(told("Go home early. It is over anyway"));
+  await app.press("label:Close");
+  await app.waitUntil(() => !app.shows("id:route"));
+  await app.press("Write");
+  await app.waitFor("label:Scene");
+  expect(caret()).toBe(before);
+});
+
+test("parts of a kind are gone through", async () => {
+  const app = await openBoard({ letters: true });
+  await app.press("text:/^Broken 1/");
+  await app.waitFor("1 part");
+  await app.press("label:The next one");
+  await app.waitFor("id:route >> #somewhere is missing");
+  await app.press("text:/^Not reached/");
+  await app.waitFor("text:/^\\d part/");
+  await app.press("text:/^Endings 3/");
+  await app.waitFor("3 parts");
+  await app.press("label:The one before");
+  await app.waitFor("3 of 3");
+  await app.press("label:The next one");
+  await app.waitFor("1 of 3");
+  await picture(app, "board-endings");
+  await app.type("label:Find a part", "nowhere at all");
+  await app.waitFor("none");
+  await app.clear("label:Find a part");
+  await app.press("text:/^All/");
+  await app.waitUntil(() => !app.shows("label:The next one"));
+});
+
+test("a scene is one card, and its parts are back where they were", async () => {
+  const app = await openBoard();
+  await app.drag(card("Closing Time"), { x: 40, y: -60 });
+  await until(app, async () => (await put()) !== null);
+  const kept = await studio.read(KEPT);
+  await app.rightClick(card("Closing Time"));
+  await app.press("text:Show this scene as one card");
+  await app.waitUntil(() => !app.shows(card("Closing Time")));
+  const scene = card("The Last Day of the Post Office");
+  await app.waitFor(scene);
+  await app.waitFor("id:route");
+  await picture(app, "board-folded");
+  await app.press("label:Show each scene as one card");
+  await app.waitFor("All 2");
+  await app.press("label:Show every part");
+  await app.waitFor(card("Closing Time"));
+  expect(await studio.read(KEPT)).toBe(kept);
 });

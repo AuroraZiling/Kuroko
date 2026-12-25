@@ -4,6 +4,7 @@ import type { Point, Shift } from "kuroko-player-ui";
 import type { Flow, Opening, Part, Picture } from "../native/types";
 import type { Studio } from "../studio";
 import { type Commands, ContextMenu, counted, Icon, type IconName, RING, Tooltip } from "../ui";
+import { listed, phrases } from "../wording";
 import { t } from "../words";
 
 /** What is wrong with a part, or how the story ends there. */
@@ -22,7 +23,7 @@ export function missingFrom(flow: Flow, part: number): string[] {
   return gone.map(({ target }) => (target.startsWith(`${scene}#`) ? target.slice(scene!.length) : target));
 }
 
-const TONES = {
+export const TONES = {
   start: { icon: "play", tint: "tint-accent", text: "text-foreground", border: "border-border" },
   bad: { icon: "warning", tint: "tint-destructive", text: "text-destructive", border: "border-destructive/60" },
   odd: { icon: "warning", tint: "tint-warning", text: "text-warning", border: "border-warning/60" },
@@ -38,6 +39,8 @@ export interface CardProps {
   /** So far away that small text cannot be read. */
   far: boolean;
   chosen: boolean;
+  /** It is not among those that are looked for. */
+  dim: boolean;
   held: boolean;
   shift: Shift | undefined;
   drag: { x: AnimatedValue; y: AnimatedValue };
@@ -49,6 +52,8 @@ export interface CardProps {
   onOpen: () => void;
   onPlay: () => void;
   onGo: (part: string) => void;
+  /** Makes one card of its scene, or shows the parts of it again. */
+  onFold: () => void;
   onKey: (event: KeyEvent) => void;
 }
 
@@ -62,24 +67,24 @@ export function Card(props: CardProps): JSX.Element {
   };
   const label = () => {
     const { part } = props;
-    return [
+    return phrases([
       part.title,
-      part.scene,
+      part.folds > 0 ? counted(part.folds, "part") : part.scene,
       counted(part.beats, "line"),
       part.entry && t("The story starts here"),
       mark()?.words,
-      next().length > 0 && t("leads to %{next}", { next: next().map((part) => part.title).join(", ") }),
+      next().length > 0 && t("leads to %{next}", { next: listed(next().map((part) => part.title)) }),
       part.said && t("begins: %{words}", { words: [part.said.name, part.said.words].filter(Boolean).join(": ") }),
-    ]
-      .filter(Boolean)
-      .join(", ");
+    ]);
   };
   const commands = (): Commands => [
     { label: t("Open in the script"), icon: "speech", keys: "Enter", run: props.onOpen },
-    { label: t("Play from here"), icon: "play", disabled: props.part.beats === 0, run: props.onPlay },
+    { label: t("Play from here||the game"), icon: "play", disabled: props.part.beats === 0, run: props.onPlay },
+    { label: props.part.folds > 0 ? t("Show the parts of this scene") : t("Show this scene as one card"), icon: "layers", run: props.onFold },
     ...(next().length > 0 ? [null] : []),
     ...next().map((part) => ({ label: t("Go on to %{title}", { title: part.title }), icon: "jump" as const, run: () => props.onGo(part.id) })),
   ];
+  const faded = () => `transition-opacity duration-120 ${props.dim ? "opacity-30" : ""}`;
   const by = (shift: Shift | undefined, axis: "x" | "y"): AnimatedNode | number => shift?.[axis] ?? 0;
   return (
     <View
@@ -92,6 +97,13 @@ export function Card(props: CardProps): JSX.Element {
         translate: [by(props.shift, "x"), by(props.shift, "y")],
       }}
     >
+      {/* The ground does not show through one that fades. */}
+      <View class="absolute inset-0 rounded-(--radius-card) bg-panel" />
+      {/* A scene that is one card is a pile of them. */}
+      <If when={props.part.folds > 0}>
+        <View class={`absolute inset-x-4 -bottom-3 h-6 rounded-(--radius-card) border border-border bg-muted ${faded()}`} />
+        <View class={`absolute inset-x-2 -bottom-1.5 h-6 rounded-(--radius-card) border border-border bg-card ${faded()}`} />
+      </If>
       <ContextMenu commands={commands()} class="flex-1">
         <View
           focusable
@@ -105,7 +117,7 @@ export function Card(props: CardProps): JSX.Element {
           onFocus={props.onChoose}
           onPress={({ clickCount }) => (clickCount === 1 ? props.onPress() : props.onOpen())}
           onKeyDown={props.onKey}
-          class={`flex-1 overflow-hidden rounded-(--radius-card) border bg-card transition-[background-color,border-color,box-shadow] duration-120 hover:bg-muted ${
+          class={`flex-1 overflow-hidden rounded-(--radius-card) border bg-card transition-[background-color,border-color,box-shadow,opacity] duration-120 hover:bg-muted ${props.dim ? "opacity-30" : ""} ${
             props.chosen ? "border-accent outline-1 outline-accent" : TONES[mark()?.tone ?? "end"].border
           } ${props.held ? "cursor-grabbing shadow-lg" : "cursor-pointer shadow-xs"} ${props.part.reachable ? "" : "border-dashed"} ${RING}`}
         >
@@ -160,7 +172,7 @@ function Told(props: { part: Part }): JSX.Element {
         {(said) => <First said={said()} />}
       </If>
       <View class="flex-row items-center gap-2">
-        <Text class="flex-1 truncate text-note text-faint">{props.part.scene}</Text>
+        <Text class="flex-1 truncate text-note text-faint">{props.part.folds > 0 ? counted(props.part.folds, "part") : props.part.scene}</Text>
         <Text class="text-note text-faint tabular-nums">{counted(props.part.beats, "line")}</Text>
       </View>
     </View>

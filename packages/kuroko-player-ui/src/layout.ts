@@ -81,7 +81,7 @@ export function spotOf(theme: ThemeInfo, name: PartName, frame: Pick<Frame, "com
   const keeps = keepsOf(anchor);
   const mirrored = rightToLeft() && (name === "title" || name === "title_menu");
   // Beside a box there is no room in a narrow window: the options are in its middle.
-  if (frame.compact && name === "choices") return { x: "center", y: keeps.y, dx: 0, dy: keeps.y === "center" ? 0 : offset[1], width: Math.min(Math.max(wanted, 480), room.width - 4 * EDGE) };
+  if (frame.compact && name === "choices") return { x: "center", y: keeps.y, dx: 0, dy: keeps.y === "center" ? 0 : offset[1], width: Math.max(0, Math.min(Math.max(wanted, 480), room.width - 4 * EDGE)) };
   const x: Side = mirrored && keeps.x !== "center" ? (keeps.x === "start" ? "end" : "start") : keeps.x;
   let [dx, dy] = offset;
   if (mirrored && x === "center") dx = -dx;

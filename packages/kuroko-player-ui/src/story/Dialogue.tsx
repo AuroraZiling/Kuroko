@@ -217,7 +217,7 @@ export const wordPresses = (player: Player, drawn: boolean | undefined) => (play
 /** What the box keeps to. In an upright window that is always the foot; one in the middle makes way for a menu. */
 export function boxSpot(player: Player, frame: Frame): Spot {
   const spot = spotOf(player.game().theme, "dialogue", frame, frame);
-  if (frame.compact) return { x: "center", y: "end", dx: 0, dy: APART, width: frame.width - 24 };
+  if (frame.compact) return { x: "center", y: "end", dx: 0, dy: APART, width: Math.max(0, frame.width - 24) };
   if (spot.y !== "center" || player.view()?.beat.type !== "choice") return spot;
   // Beside the options it can stay.
   const options = spanOf(spotOf(player.game().theme, "choices", frame, frame), frame.width);

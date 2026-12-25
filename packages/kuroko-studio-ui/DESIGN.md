@@ -420,7 +420,9 @@ Screens are composed from these only: `Button`, `IconButton`, `ButtonFace`, `Tex
 `Choice` (cards, one of which is taken by how it looks), `Tabs`, `Fold` (a row that opens what is seldom needed), `Menu`, `ContextMenu`, `Popover`, `Dialog`, `Tooltip`,
 `Toaster`, and for panels `Heading`, `Section`, `Sheet`, `Field`, `Row`, `Empty`, and `Table` for what goes on for hundreds of
 lines. A command of a menu can have commands of its own, one level deep. Each wraps its counterpart in `nsh/base`.
-Icons are one family, drawn on 24 points with a stroke of 1.8 and round ends.
+Icons are one family, drawn on 24 points with a stroke of 1.8 and round ends. Two that stand near each other differ by their
+outline and not only inside it: the drawer is a window with its left side filled, the stage one with a picture at the top
+right, and the arrangement has no window at all, only a line that is pushed both ways.
 
 `Tabs` have three looks, by what they change. A *line* under the open one is for places: the workspaces, the drawer, the
 pages of Look. A *segment* on a track is for two or three ways to see the same thing: Visual and Source, texts and voices.

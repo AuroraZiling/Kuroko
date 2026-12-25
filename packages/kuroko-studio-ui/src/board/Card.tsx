@@ -119,7 +119,7 @@ export function Card(props: CardProps): JSX.Element {
           onPress={({ clickCount }) => (clickCount === 1 ? props.onPress() : props.onOpen())}
           onKeyDown={props.onKey}
           class={`flex-1 overflow-hidden rounded-(--radius-card) border bg-card transition-[background-color,border-color,box-shadow,opacity] duration-120 hover:bg-muted ${props.dim ? "opacity-30" : ""} ${
-            props.chosen ? "border-accent outline-1 outline-accent" : TONES[mark()?.tone ?? "end"].border
+            !props.chosen ? TONES[mark()?.tone ?? "end"].border : props.far ? "border-accent outline-4 outline-accent" : "border-accent outline-1 outline-accent"
           } ${props.held ? "cursor-grabbing shadow-lg" : "cursor-pointer shadow-xs"} ${props.part.reachable ? "" : "border-dashed"} ${RING}`}
         >
           <View class="aspect-video w-full">

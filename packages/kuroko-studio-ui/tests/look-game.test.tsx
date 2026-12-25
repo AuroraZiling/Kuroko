@@ -169,3 +169,50 @@ test("a field that is not typed in shows what changes elsewhere", async () => {
   await app.submit(title);
   await until(app, async () => JSON.parse(await read("kuroko.json")).title === "The Third Lamp");
 });
+
+test("pictures share a place in the gallery, and the music has its names", async () => {
+  const { app } = studio;
+  const manifest = async () => JSON.parse(await studio.read("kuroko.json"));
+  const type = async (field: string, words: string) => {
+    await app.clear(`label:${field}`);
+    if (words !== "") await app.type(`label:${field}`, words);
+    await app.submit(`label:${field}`);
+    await app.wait(300);
+  };
+  const pick = async (opens: string, what: string) => {
+    await app.press(`label:${opens}`);
+    await app.press(what);
+    await app.wait(300);
+  };
+  await app.press("Reading again");
+
+  // A group starts with the first picture that is in none.
+  await app.press("Add a group");
+  await app.wait(300);
+  expect((await manifest()).gallery).toEqual({ groups: [{ cgs: ["lamp_window"] }] });
+  await pick("Put a picture into group 1", "last train");
+  await type("Name of group 1", " The last evening ");
+  expect((await manifest()).gallery).toEqual({ groups: [{ title: "The last evening", cgs: ["lamp_window", "last_train"] }] });
+  // Every picture is in one now.
+  expect(app.accessibility("role:button[Add a group]")!.disabled).toBe(true);
+  await pick("last train, 2 of 2", "Show it earlier");
+  expect((await manifest()).gallery.groups[0].cgs).toEqual(["last_train", "lamp_window"]);
+
+  await type("Title of evening", "Before the bell");
+  await type("Who made evening", "Mio");
+  expect((await manifest()).music).toEqual({ evening: { title: "Before the bell", composer: "Mio" } });
+  await pick("What to do with parting", "Move up");
+  expect((await manifest()).music).toEqual({ evening: { title: "Before the bell", composer: "Mio", order: 2 }, parting: { order: 1 } });
+  await picture(app, "gallery");
+  await pick("What to do with parting", "Leave it out");
+  expect((await manifest()).music.parting).toEqual({ order: 1, hidden: true });
+  expect(app.shows("label:Title of parting")).toBe(false);
+  await app.press("Show it again");
+  await app.wait(300);
+  expect((await manifest()).music.parting).toEqual({ order: 1 });
+
+  // Without its last picture a group is none, and what says nothing leaves the file.
+  await pick("last train, 1 of 2", "Take it out of the group");
+  await pick("lamp window, 1 of 1", "Take it out of the group");
+  expect((await manifest()).gallery).toBe(undefined);
+});

@@ -4,6 +4,7 @@ import type { Flowchart, FlowchartView, Replay, SceneInfo } from "../native/type
 import type { Studio } from "../studio";
 import { Button, Choice, Choose, Field, IconButton, type Option, Section, Select, Sheet, TextInput } from "../ui";
 import { t, told, w } from "../words";
+import { Gallery } from "./Gallery";
 
 const VIEWS: { value: FlowchartView; title: string; about: string }[] = [
   { value: "off", title: w("No map"), about: w("The menu has no such page.") },
@@ -11,7 +12,7 @@ const VIEWS: { value: FlowchartView; title: string; about: string }[] = [
   { value: "full", title: w("The whole story"), about: w("What was not read yet is there, without its name.") },
 ];
 
-/** What players can go back to: the map of the story in their menu, and the scenes their gallery plays again. */
+/** What players can go back to: the map of the story in their menu, and what is in their gallery. */
 export function Again(props: { studio: Studio }): JSX.Element {
   const { studio } = props;
   const scenes = () => studio.snapshot().scenes;
@@ -23,6 +24,7 @@ export function Again(props: { studio: Studio }): JSX.Element {
     <Sheet>
       <MapForm studio={studio} places={places()} />
       <Replays studio={studio} scenes={scenes()} places={places()} />
+      <Gallery studio={studio} />
     </Sheet>
   );
 }

@@ -77,8 +77,26 @@ export interface Manifest {
   flowchart?: FlowchartView | Flowchart;
   /** The scenes that the gallery plays again. */
   replays?: Replay[];
+  /** How the gallery shows its pictures. */
+  gallery?: { groups?: CgGroup[] };
+  /** What the music room says about the music, by key. */
+  music?: { [key: string]: MusicInfo };
   /** What an export makes of the files. */
   export?: { keep?: string[]; webp?: boolean; pack?: boolean };
+}
+
+/** Event pictures that share a place in the gallery, by key, in the order they are looked at. */
+export interface CgGroup {
+  title?: string;
+  cgs: string[];
+}
+
+export interface MusicInfo {
+  title?: string;
+  composer?: string;
+  /** Smaller numbers come first, and pieces without one last. */
+  order?: number;
+  hidden?: boolean;
 }
 
 export type FlowchartView = "off" | "visited" | "full";

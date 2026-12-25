@@ -171,9 +171,11 @@ It has four pages, and each shows what it changes as players see it.
 - **A part of the game's own** (`ui/TitleScreen.tsx`, `ui/DialogueBox.tsx`) is named where its look would be set: what is
   shown here is the player's.
 - **Values on screen** take their corner on a small stage, where they will stand.
-- **Reading again** is what players can go back to: how much the map in their menu shows and what it leaves out, and the
-  scenes their gallery plays again. A scene to play again is a name, where it begins and where it ends; the end offers only
-  the parts of the scene it begins in.
+- **Reading again** is what players can go back to: how much the map in their menu shows and what it leaves out, and what
+  is in their gallery. A scene to play again is a name, where it begins and where it ends; the end offers only the parts of
+  the scene it begins in. Pictures that share a place are a row of small pictures with a name over them; pressing one opens
+  what can be done with it. The music room is a list in the order players see, each piece to be listened to where it is
+  named. What it leaves out stands below, with the way back.
 
 ## The arrangement
 

@@ -2,6 +2,7 @@ import { type JSX, Scroll, signal, Text, View } from "nsh";
 import { Button as Base } from "nsh/base";
 
 import { Lift } from "../library/Lift";
+import { Puttable } from "../library/Putting";
 import type { Json } from "../native/types";
 import type { Playtest } from "../stage/playtest";
 import type { Rehearsal } from "../stage/rehearsal";
@@ -86,8 +87,8 @@ export interface EntryProps {
   rehearsal: Rehearsal;
   playtest: Playtest;
   variable: Variable;
-  /** What a press does. */
-  onPress: () => void;
+  /** What a press does. Without it, it tries another value, and can be put in at this line. */
+  onPress?: () => void;
   /** Opens what it is. */
   onOpen: () => void;
 }
@@ -97,6 +98,7 @@ export function Entry(props: EntryProps): JSX.Element {
   const { studio, rehearsal, playtest } = props;
   const { hand } = studio;
   const path = () => props.variable.path;
+  const item = () => ({ kind: "variable" as const, key: path() });
   const value = () => rehearsal.values()[path()] ?? props.variable.value;
   const places = (): SetValueProps["places"] => [
     { label: t("Set"), set: (value) => rehearsal.set(path(), value) },
@@ -122,16 +124,18 @@ export function Entry(props: EntryProps): JSX.Element {
       ]}
     >
       <View class="flex-row items-center gap-1">
-        <Lift studio={studio} item={{ kind: "variable", key: path() }} class="min-w-0 flex-1">
-          <Base
-            accessibilityLabel={t("%{path}, %{detail}, now %{now}", { path: path(), detail: detail(), now: now() })}
-            onPress={props.onPress}
-            class={`rounded-(--radius-card) px-2 py-1.5 transition-colors duration-120 hover:bg-hover active:bg-press ${RING}`}
-          >
-            <Text class="truncate text-body font-medium text-foreground">{path().replace(/^persistent\./, "")}</Text>
-            <Text class="truncate text-note text-faint">{detail()}</Text>
-          </Base>
-        </Lift>
+        <Puttable off={props.onPress !== undefined} studio={studio} item={item()} class="min-w-0 flex-1" buttonClass="top-2.75 right-1">
+          <Lift enters={props.onPress === undefined} studio={studio} item={item()}>
+            <Base
+              accessibilityLabel={t("%{path}, %{detail}, now %{now}", { path: path(), detail: detail(), now: now() })}
+              onPress={() => (props.onPress ? props.onPress() : setting.set(true))}
+              class={`rounded-(--radius-card) px-2 py-1.5 transition-colors duration-120 hover:bg-hover active:bg-press ${RING}`}
+            >
+              <Text class="truncate text-body font-medium text-foreground">{path().replace(/^persistent\./, "")}</Text>
+              <Text class="truncate text-note text-faint">{detail()}</Text>
+            </Base>
+          </Lift>
+        </Puttable>
         <Popover
           label={t("Try another value")}
           placement="right"

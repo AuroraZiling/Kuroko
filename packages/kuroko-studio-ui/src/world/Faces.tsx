@@ -1,12 +1,16 @@
 import { type JSX, Scroll, signal, Text, View } from "nsh";
 import { Button as Base } from "nsh/base";
 
+import { Closeup } from "../library/Closeup";
 import { layersOf, usualFace } from "../library/faces";
 import { spaced } from "../library/items";
-import { Lift, Picture } from "../library/Lift";
+import { Stack } from "../library/Stack";
+import { Lift } from "../library/Lift";
+import { beyondOf, Peek, Puttable } from "../library/Putting";
 import type { CharacterCard } from "../native/types";
 import type { Studio } from "../studio";
 import { Button, ContextMenu, Icon, IconButton, RING, Tooltip } from "../ui";
+import { pair } from "../wording";
 import { t } from "../words";
 
 /** Everybody's faces beside the script: pressed or dragged, one is in it. */
@@ -45,6 +49,9 @@ export function Faces(props: { studio: Studio }): JSX.Element {
   );
 }
 
+/** From how many points on the faces stand four in a row. */
+const FOUR = 330;
+
 interface MemberProps {
   studio: Studio;
   character: CharacterCard;
@@ -57,13 +64,15 @@ function Member(props: MemberProps): JSX.Element {
   const { studio } = props;
   const name = () => props.character.name;
   const faces = () => Object.keys(props.character.expressions);
+  const width = signal(0);
+  const columns = () => (width() < FOUR ? 3 : 4);
   return (
     <View>
       <View class="flex-row items-center rounded-(--radius-card) pr-1 transition-colors duration-120 hover:bg-hover">
         <ContextMenu
           class="min-w-0 flex-1"
           commands={[
-            { label: t("Put in at this line"), icon: "enter", run: () => studio.hand.put({ kind: "character", key: props.character.id }) },
+            { label: t("Insert at this line"), icon: "plus", run: () => studio.hand.put({ kind: "character", key: props.character.id }) },
             { label: t("Open %{name}'s card", { name: name() }), icon: "person", run: () => studio.openPerson(props.character.id) },
           ]}
         >
@@ -89,10 +98,10 @@ function Member(props: MemberProps): JSX.Element {
         />
       </View>
       <If when={props.open && faces().length > 0}>
-        <View class="@container">
-          <View class="grid grid-cols-3 gap-1 px-1 pt-1 pb-2 @min-[330px]:grid-cols-4">
+        <View class="px-1 pt-1 pb-2" onLayout={({ bounds }) => width.set(bounds.size.width)}>
+          <View class={`grid gap-1 ${columns() === 3 ? "grid-cols-3" : "grid-cols-4"}`}>
             <Each of={faces()} key={(face) => face}>
-              {(face) => <Face studio={studio} character={props.character} face={face()} />}
+              {(face, index) => <Face studio={studio} character={props.character} face={face()} beyond={beyondOf(index(), columns(), width())} />}
             </Each>
           </View>
         </View>
@@ -107,34 +116,41 @@ export function Portrait(props: { studio: Studio; character: CharacterCard; size
   return (
     <View class={`items-center justify-center overflow-hidden rounded-full border-2 bg-muted ${props.size === "sm" ? "size-8" : "size-10"}`} style={{ borderColor: props.character.theme_color }}>
       <If when={layers().length > 0} else={<Text class="text-body font-semibold text-muted-foreground">{[...props.character.name][0] ?? "?"}</Text>}>
-        <Picture layers={layers()} icon="person" face class={`absolute -top-1 ${props.size === "sm" ? "-left-4 h-24 w-15" : "-left-5 h-30 w-20"}`} />
+        <Closeup character={props.character} layers={layers()} />
       </If>
     </View>
   );
 }
 
-function Face(props: { studio: Studio; character: CharacterCard; face: string }): JSX.Element {
+function Face(props: { studio: Studio; character: CharacterCard; face: string; beyond: number }): JSX.Element {
   const { studio } = props;
   const item = () => ({ kind: "character" as const, key: props.character.id, expression: props.face });
   const layers = () => layersOf(studio, props.character, props.face);
   const drawn = () => layers().length > 0;
+  const described = () => props.character.sprites[props.face]?.description;
   return (
-    <Lift studio={studio} item={item()} class="min-w-0">
-      <Base
-        accessibilityLabel={`${props.character.name}: ${spaced(props.face)}${drawn() ? "" : t(", still to be drawn")}`}
-        accessibilityHint={t("Puts it in at this line")}
-        onPress={() => studio.hand.put(item())}
-        class={`gap-0.5 rounded-(--radius-control) p-1 transition-colors duration-120 hover:bg-hover active:bg-press ${RING}`}
+    <Puttable studio={studio} item={item()} class="min-w-0" buttonClass="inset-x-1 bottom-0.5">
+    <Lift studio={studio} item={item()}>
+      <Peek
+        beyond={props.beyond}
+        studio={studio}
+        item={item()}
+        title={pair(props.character.name, spaced(props.face))}
+        detail={drawn() ? t("Expression") : (described() ?? t("Still to be drawn"))}
+        label={`${pair(props.character.name, spaced(props.face))}${drawn() ? "" : t(", still to be drawn")}`}
+        hint={t("Shows it large. Enter puts it in at this line")}
+        class="gap-0.5 rounded-(--radius-control) p-1 transition-colors duration-120 hover:bg-hover active:bg-press"
+        picture={<If when={drawn()}><View class="h-80 overflow-hidden rounded-(--radius-control) bg-muted"><Stack layers={layers()} fit="contain" at="bottom" /></View></If>}
       >
-        <Picture
-          face
-          layers={layers()}
-          icon="person"
-          class={`h-15 rounded-(--radius-control) border ${drawn() ? "border-border" : "border-dashed border-input"}`}
-        />
+        <View class={`h-15 items-center justify-center overflow-hidden rounded-(--radius-control) border ${drawn() ? "border-border bg-muted" : "border-dashed border-input"}`}>
+          <If when={drawn()} else={<Icon name="person" class="tint-faint" />}>
+            <Closeup character={props.character} layers={layers()} />
+          </If>
+        </View>
         <Text class={`truncate text-center text-note ${drawn() ? "text-muted-foreground" : "text-faint"}`}>{spaced(props.face)}</Text>
-        <Tooltip label={drawn() ? spaced(props.face) : (props.character.sprites[props.face]?.description ?? t("Still to be drawn"))} />
-      </Base>
+        <Tooltip label={drawn() ? spaced(props.face) : (described() ?? t("Still to be drawn"))} />
+      </Peek>
     </Lift>
+    </Puttable>
   );
 }

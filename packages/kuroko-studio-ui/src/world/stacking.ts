@@ -5,6 +5,7 @@ import type { Layer } from "kuroko-player-ui";
 import type { Dress } from "../library/faces";
 import { spaced } from "../library/items";
 import type { CardLayer, CharacterCard, Naming } from "../native/types";
+import { listed } from "../wording";
 import { t } from "../words";
 
 export const NAMINGS = ["expression", "outfit", "pose"] as const satisfies readonly Naming[];
@@ -16,11 +17,11 @@ export interface Opened {
   when: { readonly [what in Naming]: readonly string[] };
 }
 
-const listed = (names: string | readonly string[] = []) => (typeof names === "string" ? [names] : names);
+const each = (names: string | readonly string[] = []) => (typeof names === "string" ? [names] : names);
 
 export function opened(layer: CardLayer): Opened {
   const { image, offset = null, when = {} } = typeof layer === "string" ? { image: layer } : layer;
-  return { image, offset, when: { expression: listed(when.expression), outfit: listed(when.outfit), pose: listed(when.pose) } };
+  return { image, offset, when: { expression: each(when.expression), outfit: each(when.outfit), pose: each(when.pose) } };
 }
 
 /** As short as the card can have it. */
@@ -67,7 +68,7 @@ export const namesOf = (card: CharacterCard, what: Naming): readonly string[] =>
 /** When a layer is there and what it has pictures for, in a line; `null` for one that is always the same. */
 export function wordsAbout(layer: Opened): string | null {
   const own = NAMINGS.filter((what) => varies(layer, what)).map((what) => t("one for each %{what}", { what: wordFor(what) }));
-  const only = NAMINGS.filter((what) => layer.when[what].length > 0).map((what) => t("only with %{names}", { names: layer.when[what].map(spaced).join(", ") }));
+  const only = NAMINGS.filter((what) => layer.when[what].length > 0).map((what) => t("only with %{names}", { names: listed(layer.when[what].map(spaced)) }));
   const words = [...own, ...only];
   return words.length > 0 ? words.join(" · ") : null;
 }

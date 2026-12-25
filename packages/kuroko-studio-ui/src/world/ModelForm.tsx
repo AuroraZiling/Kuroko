@@ -6,6 +6,7 @@ import { spaced } from "../library/items";
 import type { CharacterCard, Described, Json, ModelContent, ModelLook, ModelSlide, MotionEnd } from "../native/types";
 import type { Studio } from "../studio";
 import { Button, Field, Icon, IconButton, type Option, Section, Select, Slider, Tabs } from "../ui";
+import { listed } from "../wording";
 import { t, told, w } from "../words";
 import type { Looking } from "./looking";
 
@@ -280,7 +281,7 @@ function Moved(props: MovedProps): JSX.Element {
   const said = () => (props.slides ?? []).map(nameOf);
   const simple = () => props.slides?.length === 1 && typeof props.slides[0] === "string";
   const options = () => [
-    ...(said().length > 0 && !simple() ? [{ value: AS_WRITTEN, title: said().join(", ") }] : []),
+    ...(said().length > 0 && !simple() ? [{ value: AS_WRITTEN, title: listed(said()) }] : []),
     ...optionsOf(props.has.parameters.map((one) => one.name)),
   ];
   return (
@@ -289,7 +290,7 @@ function Moved(props: MovedProps): JSX.Element {
         label={props.label}
         options={options()}
         value={said().length === 0 ? null : simple() ? said()[0]! : AS_WRITTEN}
-        placeholder={props.found.length > 0 ? t("%{name}, found by itself", { name: props.found.join(", ") }) : t("It does not move")}
+        placeholder={props.found.length > 0 ? t("%{name}, found by itself", { name: listed(props.found) }) : t("It does not move")}
         searchable
         clearable
         onChange={(parameter) => parameter !== AS_WRITTEN && props.onChange(parameter === null ? null : [parameter])}

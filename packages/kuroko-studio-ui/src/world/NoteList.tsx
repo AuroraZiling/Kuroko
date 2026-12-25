@@ -5,7 +5,8 @@ import { pickText } from "../files";
 import { FileDrop } from "../library/Files";
 import type { GlossaryPage, LorePage } from "../native/types";
 import type { Studio } from "../studio";
-import { ContextMenu, Heading, IconButton, RING, TextInput } from "../ui";
+import { ContextMenu, Heading, IconButton, OPEN, RING, SHUT, TextInput } from "../ui";
+import { phrases } from "../wording";
 import { t } from "../words";
 
 const QUIET = "px-2 text-note text-pretty text-faint";
@@ -78,10 +79,10 @@ function Entry(props: { studio: Studio; page: LorePage | GlossaryPage }): JSX.El
       ]}
     >
       <Base
-        accessibilityLabel={[props.page.title, unsaved() && "unsaved"].filter(Boolean).join(", ")}
+        accessibilityLabel={phrases([props.page.title, unsaved() && t("unsaved")])}
         accessibilityState={{ selected: chosen() }}
         onPress={open}
-        class={`gap-0.5 rounded-(--radius-card) px-3 py-2 transition-colors duration-120 ${RING} ${chosen() ? "bg-selected" : "hover:bg-hover active:bg-press"}`}
+        class={`gap-0.5 rounded-(--radius-card) px-3 py-2 transition-colors duration-120 ${RING} ${chosen() ? OPEN : SHUT}`}
       >
         <View class="flex-row items-center gap-2">
           <Text class={`min-w-0 flex-1 truncate text-body text-foreground ${chosen() ? "font-semibold" : "font-medium"}`}>{props.page.title}</Text>

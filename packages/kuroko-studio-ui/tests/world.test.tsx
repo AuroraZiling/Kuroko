@@ -61,6 +61,30 @@ test("an expression has a picture for each outfit", async () => {
   await picture(app, "outfits");
 });
 
+test("many expressions are searched, and one goes into the script from there", async () => {
+  const { app } = studio;
+  await app.press("Rin");
+  // A few can be seen at a glance.
+  expect(app.shows("label:Find an expression")).toBe(false);
+  const card = await studio.read("characters/rin.yaml");
+  const more = Array.from({ length: 12 }, (_, i) => `  mood_${i}:\n    placeholder: "Mood ${i}"\n`).join("");
+  await studio.write("characters/rin.yaml", card.replace(/^expressions:\n/m, (line) => line + more));
+  await app.waitFor("label:Find an expression");
+  await app.type("label:Find an expression", "mood 11");
+  await app.waitUntil(() => app.count("label:/still to be drawn$/") === 1);
+  // To look at one changes nothing.
+  const script = await studio.read("scenes/ch01_post_office.scene.md");
+  await app.press("label:mood_11, still to be drawn");
+  await app.waitFor("label:What to do with mood_11");
+  expect(await studio.read("scenes/ch01_post_office.scene.md")).toBe(script);
+  await app.hover("label:mood_11, still to be drawn");
+  await app.press("label:/^Insert\\. /");
+  await app.waitFor("label:Scene");
+  await app.keyboard.press("mod+s");
+  await app.wait(300);
+  expect((await studio.read("scenes/ch01_post_office.scene.md")).split("rin/mood_11").length).toBe(2);
+});
+
 test("the menu of an expression takes it away", async () => {
   const { app } = studio;
   await app.press("Rin");

@@ -10,7 +10,8 @@ import { Picture } from "../library/Lift";
 import { fitted, Stack } from "../library/Stack";
 import type { CharacterCard, Drawn, Naming } from "../native/types";
 import type { Studio } from "../studio";
-import { Button, ButtonFace, type Commands, ContextMenu, Field, Icon, IconButton, Menu, MoreButton, NumberInput, RING, say, Section, Select, Switch } from "../ui";
+import { Button, ButtonFace, type Commands, ContextMenu, Field, Icon, IconButton, Menu, MoreButton, NumberInput, OPEN, RING, say, Section, Select, Switch } from "../ui";
+import { listed, phrases } from "../wording";
 import { t, tn } from "../words";
 import { closed, type Look, NAMINGS, namesOf, type Opened, opened, pictureOf, reordered, shows, titleOf, varies, wordFor, wordsAbout } from "./stacking";
 import type { Looking } from "./looking";
@@ -33,8 +34,8 @@ export function takeDrawing(studio: Studio, id: string | null, from: string): st
   ];
   const detail = [
     has.filter(Boolean).join(" · "),
-    ...(gone.length > 0 ? [t("No longer in the file: %{names}", { names: gone.join(", ") })] : []),
-    ...(left.length > 0 ? [t("Left out: %{names}", { names: left.join(", ") })] : []),
+    ...(gone.length > 0 ? [t("No longer in the file: %{names}", { names: listed(gone) })] : []),
+    ...(left.length > 0 ? [t("Left out: %{names}", { names: listed(left) })] : []),
   ];
   const name = studio.character(character)?.name ?? character;
   say({ kind: "done", title: t("%{name} is drawn from %{file}", { name, file: split(from).name }), detail: detail.join("\n"), lasting: left.length > 0 });
@@ -258,10 +259,10 @@ function LayerRow(props: LayerRowProps): JSX.Element {
           line.set(null);
           props.onTake(value as number, y < height / 2);
         }}
-        class={`flex-row items-center rounded-(--radius-control) pr-1 transition-colors duration-120 data-dragging:opacity-40 ${props.chosen ? "bg-selected" : "hover:bg-hover"}`}
+        class={`flex-row items-center rounded-(--radius-control) pr-1 transition-colors duration-120 data-dragging:opacity-40 ${props.chosen ? OPEN : "border border-transparent hover:bg-hover"}`}
       >
         <Base
-          accessibilityLabel={[title(), about(), props.picture === null && t("still to be drawn")].filter(Boolean).join(", ")}
+          accessibilityLabel={phrases([title(), about(), props.picture === null && t("still to be drawn")])}
           accessibilityState={{ selected: props.chosen }}
           onPress={props.onChoose}
           class={`h-12 min-w-0 flex-1 flex-row items-center gap-2.5 rounded-(--radius-control) pl-1.5 active:bg-press ${RING} ${props.shown ? "" : "opacity-55"}`}
@@ -346,7 +347,7 @@ function LayerForm(props: LayerFormProps): JSX.Element {
                   trigger={
                     <View role="button" accessibilityLabel={t("The %{what} it is there with", { what: wordFor(what()) })} class={`rounded-(--radius-control) ${RING}`}>
                       <ButtonFace size="sm">
-                        {props.layer.when[what()].length === 0 ? t("Always there") : t("Only with %{names}", { names: props.layer.when[what()].map(spaced).join(", ") })}
+                        {props.layer.when[what()].length === 0 ? t("Always there") : t("Only with %{names}", { names: listed(props.layer.when[what()].map(spaced)) })}
                       </ButtonFace>
                     </View>
                   }

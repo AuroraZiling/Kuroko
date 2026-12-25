@@ -21,6 +21,14 @@ export interface Landing {
   drawn?: boolean;
 }
 
+/** What putting something in at the line on the stage would do. */
+export interface Aim {
+  /** `replace`: it takes the place of another of its kind. `nothing`: it is there already. */
+  does: "insert" | "replace" | "nothing";
+  /** Where, or in whose place, in a few words. */
+  says: string;
+}
+
 /** Somewhere things can be put. */
 export interface Place {
   /** What would happen at a point, shown there too; `null` when the point is somewhere else. */
@@ -43,6 +51,8 @@ export class Hand {
   #at: Place | null = null;
   /** Puts something in at the line on the stage, without carrying it. */
   put: (item: Item) => void = () => {};
+  /** What `put` would do now. */
+  aim: (item: Item) => Aim = () => ({ does: "insert", says: "" });
   /** The picture that is on the stage. */
   scenery: () => Backdrop | null = () => null;
 

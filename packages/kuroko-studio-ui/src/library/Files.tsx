@@ -38,7 +38,7 @@ export async function bring(studio: Studio, kind: FileKind, key: string | null):
 
 /** What can be done with a file of a list. */
 export function commandsFor(studio: Studio, { kind, key, missing }: Entry): Commands {
-  const put = { label: t("Put in at this line"), icon: "plus" as const, run: () => studio.hand.put({ kind, key }) };
+  const put = { label: t("Insert at this line"), icon: "plus" as const, run: () => studio.hand.put({ kind, key }) };
   if (missing === null) {
     return [put, null, { label: t("Put another file in its place…"), icon: "export", run: () => void bring(studio, kind, key) }];
   }

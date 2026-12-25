@@ -3,10 +3,12 @@ import { Button as Base } from "nsh/base";
 
 import type { Studio } from "../studio";
 import { Button, type Commands, ContextMenu, Icon, IconButton, RING, Row, Tooltip } from "../ui";
+import { phrases } from "../wording";
 import { t } from "../words";
 import { bring, commandsFor, type Entry, FileDrop, filesOf, Shelf } from "./Files";
 import { type FileKind, FILES, type Item, lookOf, type PictureKind, PICTURES, PROGRAMS, spaced } from "./items";
 import { Lift, Picture } from "./Lift";
+import { Destination, Peek, Puttable } from "./Putting";
 
 /** The kinds of pictures there are in every game, and those of what a game writes itself once it has any. */
 export const pictureKinds = (studio: Studio): readonly FileKind[] => [
@@ -76,8 +78,8 @@ function Closely(props: { studio: Studio; entry: Entry; onClose: () => void }): 
             <Text class="text-note text-muted-foreground">{t(FILES[kind].title)}</Text>
             <Text class="font-mono text-note text-faint">{props.entry.file ?? missing()?.expected[0] ?? ""}</Text>
           </View>
+          <Destination studio={studio} item={item()} />
           <View class="items-start gap-1.5">
-            <Button variant="primary" size="sm" icon="plus" onPress={() => studio.hand.put(item())}>{t("Put in at this line")}</Button>
             <Button size="sm" icon="export" onPress={() => void bring(studio, kind, props.entry.key)}>
               {missing() ? t("Import its file…") : t("Put another file in its place…")}
             </Button>
@@ -99,7 +101,8 @@ export interface WrittenProps {
   studio: Studio;
   entries: Entry[];
   chosen?: (entry: Entry) => boolean;
-  onPress: (entry: Entry) => void;
+  /** What a press does. Without it, it shows where one would go in. */
+  onPress?: (entry: Entry) => void;
 }
 
 /** What a game brings that is written and not drawn: effects, weather, transitions. */
@@ -113,7 +116,7 @@ export function Written(props: WrittenProps): JSX.Element {
             item={{ kind: entry().kind, key: entry().key }}
             commands={commandsFor(props.studio, entry())}
             selected={props.chosen?.(entry())}
-            onPress={() => props.onPress(entry())}
+            onPress={props.onPress && (() => props.onPress!(entry()))}
           />
         )}
       </Each>
@@ -127,7 +130,7 @@ function Movements(props: { studio: Studio; query: string }): JSX.Element {
   const words = () => props.query.trim().toLowerCase();
   const names = () => Object.keys(studio.snapshot().animations).filter((name) => `${name} ${spaced(name)}`.toLowerCase().includes(words()));
   const commands = (key: string): Commands => [
-    { label: t("Put in at this line"), icon: "plus", run: () => studio.hand.put({ kind: "animation", key }) },
+    { label: t("Insert at this line"), icon: "plus", run: () => studio.hand.put({ kind: "animation", key }) },
     { label: t("Change it…"), icon: "move", run: () => studio.motion.open(key) },
     null,
     { label: t("Remove it"), icon: "trash", run: () => studio.remove(`animations/${key}.yaml`, `“${spaced(key)}”`) },
@@ -153,15 +156,35 @@ function Movements(props: { studio: Studio; query: string }): JSX.Element {
 }
 
 /** Something without a picture. */
-export function Line(props: { studio: Studio; item: Item; commands: Commands; selected?: boolean; onPress: () => void }): JSX.Element {
-  const look = () => lookOf(props.studio, props.item);
-  const open = () => props.selected || (props.item.kind === "animation" && props.studio.motion.opened()?.name === props.item.key);
+export function Line(props: { studio: Studio; item: Item; commands: Commands; selected?: boolean; onPress?: () => void }): JSX.Element {
+  const { studio } = props;
+  const look = () => lookOf(studio, props.item);
+  const open = () => props.selected || (props.item.kind === "animation" && studio.motion.opened()?.name === props.item.key);
   return (
-    <ContextMenu commands={props.commands}>
-      <Lift studio={props.studio} item={props.item}>
-        <Row title={look().name} icon={look().icon} selected={open()} onPress={props.onPress} />
-      </Lift>
-    </ContextMenu>
+    <Puttable studio={studio} item={props.item} buttonClass="top-1 right-1">
+      <ContextMenu commands={props.commands}>
+        <Lift enters={props.onPress !== undefined} studio={studio} item={props.item}>
+          <If
+            when={props.onPress}
+            else={
+              <Peek
+                studio={studio}
+                item={props.item}
+                title={look().name}
+                detail={props.item.kind in FILES ? t(FILES[props.item.kind as FileKind].title) : ""}
+                label={look().name}
+                class="h-9 flex-row items-center gap-2.5 rounded-(--radius-control) px-2.5 transition-colors duration-120 hover:bg-hover active:bg-press"
+              >
+                <Icon name={look().icon} size="sm" class="tint-faint" />
+                <Text class="min-w-0 flex-1 truncate text-body text-foreground">{look().name}</Text>
+              </Peek>
+            }
+          >
+            {(press) => <Row title={look().name} icon={look().icon} selected={open()} onPress={press()} />}
+          </If>
+        </Lift>
+      </ContextMenu>
+    </Puttable>
   );
 }
 
@@ -172,9 +195,10 @@ export interface TileProps {
   marked: boolean;
   /** What the mark says to who cannot see it. */
   mark?: string;
-  /** What a press does. */
-  hint?: string;
-  onPress: () => void;
+  /** What a press does. Without it, it shows the picture large, beside the list. */
+  onPress?: () => void;
+  /** For that: how much of the list is right of it. */
+  beyond?: number;
 }
 
 /** One picture among others, to be pressed, dragged, or replaced by a file that is dropped on it. */
@@ -182,37 +206,66 @@ export function Tile(props: TileProps): JSX.Element {
   const { studio } = props;
   const item = (): Item => ({ kind: props.entry.kind, key: props.entry.key });
   const missing = () => props.entry.missing !== null;
-  const label = () => [spaced(props.entry.key), missing() && t("still to be made"), props.marked && props.mark].filter(Boolean).join(", ");
+  const label = () => phrases([spaced(props.entry.key), missing() && t("still to be made"), props.marked && props.mark]);
+  const LOOK = "gap-1 rounded-(--radius-card) p-1 transition-colors duration-120 hover:bg-hover active:bg-press";
+  const inside = () => (
+    <>
+      <Face
+        studio={studio}
+        entry={props.entry}
+        whole={props.entry.kind === "prop"}
+        class={`rounded-(--radius-control) ${props.marked ? (missing() ? "border-accent" : "outline-2 outline-offset-1 outline-accent") : ""}`}
+      />
+      <Text class={`truncate px-0.5 text-note ${props.marked ? "font-semibold text-foreground" : missing() ? "text-faint" : "text-muted-foreground"}`}>
+        {spaced(props.entry.key)}
+      </Text>
+      <If when={missing()}>
+        <Tooltip label={t("Still to be made. Drop its file here")} placement="right" />
+      </If>
+    </>
+  );
   return (
     <FileDrop
       class="min-w-0 rounded-(--radius-card)"
       over="bg-chosen"
       onFiles={(files) => files[0] && studio.importAsset(props.entry.kind, props.entry.key, files[0])}
     >
-      <ContextMenu commands={commandsFor(studio, props.entry)}>
-        <Lift studio={studio} item={item()}>
-          <Base
-            accessibilityLabel={label()}
-            accessibilityHint={props.hint}
-            accessibilityState={props.mark === undefined ? { selected: props.marked } : undefined}
-            onPress={props.onPress}
-            class={`gap-1 rounded-(--radius-card) p-1 transition-colors duration-120 hover:bg-hover active:bg-press ${RING}`}
-          >
-            <Face
-              studio={studio}
-              entry={props.entry}
-              whole={props.entry.kind === "prop"}
-              class={`rounded-(--radius-control) ${props.marked ? (missing() ? "border-accent" : "outline-2 outline-offset-1 outline-accent") : ""}`}
-            />
-            <Text class={`truncate px-0.5 text-note ${props.marked ? "font-semibold text-foreground" : missing() ? "text-faint" : "text-muted-foreground"}`}>
-              {spaced(props.entry.key)}
-            </Text>
-            <If when={missing()}>
-              <Tooltip label={t("Still to be made. Drop its file here")} placement="right" />
+      <Puttable studio={studio} item={item()} buttonClass="top-2 right-2">
+        <ContextMenu commands={commandsFor(studio, props.entry)}>
+          <Lift enters={props.onPress !== undefined} studio={studio} item={item()}>
+            <If
+              when={props.onPress}
+              else={
+                <Peek
+                  studio={studio}
+                  item={item()}
+                  title={spaced(props.entry.key)}
+                  detail={props.entry.missing?.description ?? t(FILES[props.entry.kind].title)}
+                  beyond={props.beyond}
+                  label={label()}
+                  hint={t("Shows it large. Enter puts it in at this line")}
+                  class={LOOK}
+                  picture={<Face studio={studio} entry={props.entry} whole={props.entry.kind === "prop"} class="rounded-(--radius-control)" />}
+                >
+                  {inside()}
+                </Peek>
+              }
+            >
+              {(press) => (
+                <Base
+                  accessibilityLabel={label()}
+                  accessibilityHint={t("Shows it large. Enter puts it in at this line")}
+                  accessibilityState={{ selected: props.marked }}
+                  onPress={press()}
+                  class={`${LOOK} ${RING}`}
+                >
+                  {inside()}
+                </Base>
+              )}
             </If>
-          </Base>
-        </Lift>
-      </ContextMenu>
+          </Lift>
+        </ContextMenu>
+      </Puttable>
     </FileDrop>
   );
 }

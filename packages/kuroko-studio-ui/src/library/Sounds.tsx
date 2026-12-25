@@ -3,10 +3,12 @@ import { Button as Base } from "nsh/base";
 
 import type { Studio } from "../studio";
 import { ContextMenu, Icon, IconButton, MoreButton, RING, Tooltip } from "../ui";
+import { phrases } from "../wording";
 import { t } from "../words";
 import { bring, commandsFor, type Entry, FileDrop, Shelf } from "./Files";
 import { FILES, type Item, SOUNDS, spaced } from "./items";
 import { Lift } from "./Lift";
+import { Puttable } from "./Putting";
 
 /** How often the time moves on, in milliseconds. */
 const TICK = 200;
@@ -33,14 +35,14 @@ export function Sounds(props: { studio: Studio }): JSX.Element {
 export interface SoundProps {
   studio: Studio;
   entry: Entry;
-  /** A press puts it into the script, and does not only play it. */
-  quick?: boolean;
+  /** There is no room for the button with what can be done: that is in the menu of the right button. */
+  small?: boolean;
 }
 
 /** A sound: how long it is, or what it is to be. */
 export function Sound(props: SoundProps): JSX.Element {
   const { studio } = props;
-  const { hand, listener } = studio;
+  const { listener } = studio;
   const item = (): Item => ({ kind: props.entry.kind, key: props.entry.key });
   const name = () => spaced(props.entry.key);
   const file = () => props.entry.file;
@@ -60,7 +62,6 @@ export function Sound(props: SoundProps): JSX.Element {
     cleanup(() => clearInterval(tick));
   });
   const press = () => {
-    if (props.quick) return hand.put(item());
     if (file() === null) return void bring(studio, props.entry.kind, props.entry.key);
     listener.toggle(file()!);
   };
@@ -97,10 +98,11 @@ export function Sound(props: SoundProps): JSX.Element {
               />
             )}
           </If>
-          <Lift studio={studio} item={item()} class="min-w-0 flex-1">
+          <Puttable studio={studio} item={item()} class="min-w-0 flex-1" buttonClass="top-1.25 right-1">
+          <Lift enters studio={studio} item={item()}>
             <Base
-              accessibilityLabel={[name(), file() === null ? t("still to be made") : time()].filter(Boolean).join(", ")}
-              accessibilityHint={props.quick ? t("Puts it in at this line") : undefined}
+              accessibilityLabel={phrases([name(), file() === null ? t("still to be made") : time()])}
+              accessibilityHint={file() === null ? undefined : t("Plays it. Enter puts it in at this line")}
               onPress={press}
               class={`h-9 flex-row items-center gap-2 rounded-(--radius-control) px-1.5 active:bg-press ${RING}`}
             >
@@ -113,7 +115,8 @@ export function Sound(props: SoundProps): JSX.Element {
               </If>
             </Base>
           </Lift>
-          <If when={!props.quick}>
+          </Puttable>
+          <If when={!props.small}>
             <MoreButton label={t("What to do with %{name}", { name: name() })} commands={commandsFor(studio, props.entry)} />
           </If>
         </View>

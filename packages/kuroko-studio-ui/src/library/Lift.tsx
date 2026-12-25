@@ -32,8 +32,17 @@ export function lifted({ onLift, onCarry, onLetGo }: LiftProps): object {
   };
 }
 
+export interface LiftedProps {
+  studio: Studio;
+  item: Item;
+  /** Enter on what is in it puts it in at once, whatever a press does. */
+  enters?: boolean;
+  class?: string;
+  children: JSX.Element;
+}
+
 /** Something of the game that can be dragged into the script and onto the stage. */
-export function Lift(props: { studio: Studio; item: Item; class?: string; children: JSX.Element }): JSX.Element {
+export function Lift(props: LiftedProps): JSX.Element {
   const { hand } = props.studio;
   const drag = lifted({
     onLift: (page) => hand.lift(props.item, page),
@@ -41,7 +50,14 @@ export function Lift(props: { studio: Studio; item: Item; class?: string; childr
     onLetGo: () => hand.letGo(),
   });
   return (
-    <View class={props.class} {...drag}>
+    <View
+      class={props.class}
+      captureKeys={props.enters ? ["Enter"] : "none"}
+      onKeyDown={({ key, repeat }) => {
+        if (props.enters && key === "Enter" && !repeat) hand.put(props.item);
+      }}
+      {...drag}
+    >
       {props.children}
     </View>
   );

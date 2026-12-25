@@ -175,9 +175,91 @@ test("a sound is listened to, and comes with a line", async () => {
   await app.press("label:Listen to door");
   await app.waitUntil(() => app.shows("label:Stop door") || app.shows("It cannot be heard"));
   await until(app, () => app.shows("label:Listen to door"));
-  // A press does the same, without a way.
+  // So it is by a press on its name, and the script stays as it is.
+  const listened = await saved();
   await app.press("label:chime, 0:02");
+  await app.wait(100);
+  expect(await saved()).toBe(listened);
+  // The button over it puts it in, and Enter does.
+  await app.hover("label:/^chime, /");
+  await app.press("label:/^Insert\\. Before “/");
   expect(await saved()).toContain("\n@se chime\n");
+  await app.hover("label:parting, 0:33");
+  await app.press("label:Replace. Instead of “evening”");
+  expect(await saved()).toContain("\n@bgm parting fade=2s volume=0.8\n");
+});
+
+test("a press on a picture or a face shows it large, and the button there puts it in once", async () => {
+  const { app } = studio;
+  await app.press("text:/^You came/");
+  await app.wait(200);
+  const before = await studio.read(FILE);
+  await app.press("Assets");
+  for (const name of ["hill", "title"]) {
+    await app.press(`label:${name}`);
+    // Another one takes the place of the one that is open.
+    await app.waitFor(`label:${name}, large`);
+  }
+  await app.waitFor("text:/^Before “You came/");
+  expect(await saved()).toBe(before);
+  await app.keyboard.press("Escape");
+  await app.waitUntil(() => !app.shows("text:/^Before “You came/"));
+  await app.press("label:hill");
+  await app.press("Insert");
+  expect((await saved()).split("@bg hill").length).toBe(2);
+  expect(app.shows("text:/^Before “You came/")).toBe(false);
+  // Now it is there, and another one would take its place.
+  await app.press("label:hill, on the stage");
+  await app.waitFor("text:It is at this line already");
+  await app.keyboard.press("Escape");
+  await app.press("label:title");
+  await app.waitFor("text:Instead of “hill”");
+  await app.keyboard.press("Escape");
+
+  await app.press("Cast");
+  const written = await saved();
+  const shy = "label:Rin: shy, still to be drawn";
+  await app.press(shy);
+  await app.waitFor("text:Instead of “normal”");
+  expect(await saved()).toBe(written);
+  await app.press("Replace");
+  expect(await saved()).toContain("**Rin** (shy): You came.");
+});
+
+test("Enter puts something in at once, with the button that says so", async () => {
+  // Only there do the keys of a view come without a window.
+  await studio.end();
+  studio = await openStudio({ reducedMotion: true, platform: "linux" });
+  const { app } = studio;
+  await app.waitFor("id:stage");
+  await app.press("text:/^You came/");
+  // The stage goes there once the caret rests.
+  await app.wait(200);
+  await app.press("Assets");
+  for (const [what, says, written] of [
+    ["hill", "/^Insert\\. Before “You came/", "\n@bg hill\n"],
+    ["parting", "/^Insert\\. Before “You came/", "\n@bgm parting\n"],
+    ["read_letter", "Insert. Below the line at the caret", "to come.\n\n@set read_letter"],
+  ]) {
+    await app.clear("label:Find something to put in");
+    await app.type("label:Find something to put in", what!);
+    for (let i = 0; i < 6 && !app.shows(`label:${says}`); i++) await app.keyboard.press("Tab");
+    await app.waitFor(`label:${says}`);
+    await app.keyboard.press("Enter");
+    expect(await saved()).toContain(written);
+  }
+  // Space only looks at it.
+  const before = await saved();
+  await app.clear("label:Find something to put in");
+  await app.type("label:Find something to put in", "hill");
+  await app.wait(100);
+  for (let i = 0; i < 6 && !app.shows("text:It is at this line already"); i++) {
+    await app.keyboard.press("Tab");
+    if (app.shows("label:/^Insert/")) await app.keyboard.press("space");
+    await app.wait(100);
+  }
+  await app.waitFor("text:It is at this line already");
+  expect(await saved()).toBe(before);
 });
 
 test("music comes into a part without lines, and once", async () => {
@@ -185,9 +267,25 @@ test("music comes into a part without lines, and once", async () => {
   await studio.write(FILE, "---\nid: ch01_post_office\n---\n\n## start\n\n@bgm evening\n");
   await app.press("Assets");
   await app.waitUntil(() => !app.shows("text:/^The post office on Lantern Hill/"));
-  await app.press("label:parting, 0:33");
-  await app.press("label:parting, 0:33");
+  await app.hover("label:/^parting, /");
+  await app.press("label:Insert. Below the line at the caret");
+  // Its caret is on it, and it is there once.
+  expect(app.shows("label:Insert. Below the line at the caret")).toBe(false);
   expect(await saved()).toBe("---\nid: ch01_post_office\n---\n\n## start\n\n@bgm evening\n@bgm parting\n");
+});
+
+test("the button does what it says while the stage is still at a line that is gone", async () => {
+  const { app } = studio;
+  await app.press("Assets");
+  await app.hover("label:/^parting, /");
+  await app.waitFor("label:Replace. Instead of “evening”");
+  await studio.write(FILE, "---\nid: ch01_post_office\n---\n\n## start\n\n@bgm evening\n");
+  const button = "label:Insert. Below the line at the caret";
+  // It is pressed in the very frame it says so: the stage follows the script a moment later.
+  await until(app, () => app.shows(button));
+  await app.press(button);
+  expect(await saved()).toBe("---\nid: ch01_post_office\n---\n\n## start\n\n@bgm evening\n@bgm parting\n");
+  expect(app.shows("It was not written")).toBe(false);
 });
 
 test("a variable goes into words, and between lines", async () => {

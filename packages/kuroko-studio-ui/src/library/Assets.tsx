@@ -11,7 +11,11 @@ import { Entry as Variable } from "../world/VariableList";
 import { type Entry, FileDrop, filesOf } from "./Files";
 import { type FileKind, FILES, PROGRAMS, SOUNDS } from "./items";
 import { pictureKinds, Tile, Written } from "./Pictures";
+import { beyondOf } from "./Putting";
 import { Sound } from "./Sounds";
+
+/** From how many points on the pictures stand three in a row. */
+const THREE = 330;
 
 export interface AssetsProps {
   studio: Studio;
@@ -64,7 +68,6 @@ export function Assets(props: AssetsProps): JSX.Element {
                   <Variable
                     {...props}
                     variable={variable()}
-                    onPress={() => studio.hand.put({ kind: "variable", key: variable().path })}
                     onOpen={() => studio.open("variables")}
                   />
                 )}
@@ -105,29 +108,23 @@ function Group(props: GroupProps): JSX.Element {
 
 function Files(props: { studio: Studio; kind: FileKind; entries: Entry[] }): JSX.Element {
   const { studio, kind } = props;
-  const put = ({ kind, key }: Entry) => studio.hand.put({ kind, key });
   if ((SOUNDS as readonly string[]).includes(kind)) {
     return (
       <View class="gap-0.5">
-        <Each of={props.entries} key={({ key }) => key}>{(entry) => <Sound quick studio={studio} entry={entry()} />}</Each>
+        <Each of={props.entries} key={({ key }) => key}>{(entry) => <Sound small studio={studio} entry={entry()} />}</Each>
       </View>
     );
   }
-  if ((PROGRAMS as readonly string[]).includes(kind)) return <Written studio={studio} entries={props.entries} onPress={put} />;
+  if ((PROGRAMS as readonly string[]).includes(kind)) return <Written studio={studio} entries={props.entries} />;
   const shown = ({ kind, key }: Entry) => studio.hand.scenery()?.kind === kind && studio.hand.scenery()?.key === key;
+  const width = signal(0);
+  const columns = () => (width() < THREE ? 2 : 3);
   return (
-    <View class="@container">
-      <View class="grid grid-cols-2 gap-1 @min-[330px]:grid-cols-3">
+    <View onLayout={({ bounds }) => width.set(bounds.size.width)}>
+      <View class={`grid gap-1 ${columns() === 2 ? "grid-cols-2" : "grid-cols-3"}`}>
         <Each of={props.entries} key={({ key }) => key}>
-          {(entry) => (
-            <Tile
-              studio={studio}
-              entry={entry()}
-              marked={shown(entry())}
-              mark={t("on the stage")}
-              hint={t("Puts it in at this line")}
-              onPress={() => put(entry())}
-            />
+          {(entry, index) => (
+            <Tile studio={studio} entry={entry()} marked={shown(entry())} mark={t("on the stage")} beyond={beyondOf(index(), columns(), width())} />
           )}
         </Each>
       </View>

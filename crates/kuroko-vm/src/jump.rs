@@ -38,6 +38,9 @@ pub struct JumpOutcome {
     /// Whether a player can get here in this state. Otherwise the way there
     /// takes branches whose conditions do not hold.
     pub exact: bool,
+    /// Whether it is known that conditions alone are in the way: one would get
+    /// here if they held, and no playthrough makes them hold.
+    pub barred: bool,
 }
 
 /// The way to a beat, up to where it is entered.
@@ -109,12 +112,15 @@ impl Vm {
             persistent: self.persistent.scratch(),
         };
         let route = search(&story, start.clone(), self.persistent.scratch(), target);
-        let exact = route.is_some();
+        let exact = route.is_ok();
+        let mut barred = false;
         let way = match route {
-            Some(route) => replay(&story, way, start.1, target, route)?,
-            None => {
+            Ok(route) => replay(&story, way, start.1, target, route)?,
+            Err(missed) => {
+                let from_start = path(&story, start.1, target);
+                barred = missed == Missed::Everywhere && from_start.is_some();
                 let from_label = || path(&story, story.program.label(scene, label)?, target);
-                let path = path(&story, start.1, target).or_else(from_label);
+                let path = from_start.or_else(from_label);
                 force(&story, way, &path.unwrap_or_default())
             }
         };
@@ -130,6 +136,7 @@ impl Vm {
             transition,
             level: found.level,
             exact,
+            barred,
         })
     }
 
@@ -170,6 +177,7 @@ impl Vm {
                 transition,
                 level: loaded.level,
                 exact,
+                barred: false,
             })
         });
         let outcome = outcome.transpose()?;
@@ -262,6 +270,15 @@ fn retrace(vm: &Vm, target: usize, decisions: &[Decision], mut pass: usize) -> O
     None
 }
 
+/// Why no playthrough was found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Missed {
+    /// All of them were tried.
+    Everywhere,
+    /// There are too many to try.
+    TooMany,
+}
+
 /// What to decide on the shortest playthrough to `target`; where there is too
 /// much to try it all, on one that leads there.
 fn search(
@@ -269,21 +286,21 @@ fn search(
     start: (Session, usize),
     persistent: PersistentStore,
     target: usize,
-) -> Option<Vec<Decision>> {
+) -> Result<Vec<Decision>, Missed> {
     for order in [Order::Nearest, Order::Farthest] {
         let (start, persistent) = (start.clone(), persistent.clone());
         let target = Some(target);
         let mut explorer = Explorer::new(story, start, persistent, target, order, SEARCH_BUDGET);
         loop {
-            let trial = explorer.next()?;
+            let trial = explorer.next().ok_or(Missed::Everywhere)?;
             match trial.leg {
-                Leg::Found => return Some(trial.route),
+                Leg::Found => return Ok(trial.route),
                 Leg::Exhausted => break,
                 _ => {}
             }
         }
     }
-    None
+    Err(Missed::TooMany)
 }
 
 /// Plays `route` from `pc` up to `target`.

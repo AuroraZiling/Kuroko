@@ -213,6 +213,7 @@ mod tests {
             Said::Event(RemoteEvent::Beat {
                 anchor: None,
                 exact,
+                barred: false,
                 by_hand: false,
             })
         };

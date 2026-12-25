@@ -125,13 +125,15 @@ fn unreachable_beats_are_shown_too() {
     };
     let (hidden, lost) = (anchor("start", 1), anchor("lost", 0));
     let outcome = vm.jump_to_anchor(&hidden).unwrap();
-    assert!(!outcome.exact);
+    // The condition is known to be what is in the way.
+    assert!(!outcome.exact && outcome.barred);
     assert_eq!(text(&vm), "Hidden.");
     assert_eq!(vm.vars().get("love"), Some(&int(2)));
     assert_eq!(vm.snapshot().characters[0].id, "rin");
     assert_eq!(vm.view().rollback, 1);
 
-    assert!(!vm.jump_to_anchor(&lost).unwrap().exact);
+    let outcome = vm.jump_to_anchor(&lost).unwrap();
+    assert!(!outcome.exact && !outcome.barred);
     assert_eq!(text(&vm), "Lost.");
     assert_eq!(vm.snapshot().characters[0].id, "sora");
 }

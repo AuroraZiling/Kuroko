@@ -63,6 +63,10 @@ pub enum RemoteEvent {
         /// it may have been forced, with variables at their defaults, and
         /// after an edit the story may no longer lead there.
         exact: bool,
+        /// Whether it is known that conditions alone are in the way there: a
+        /// player would get there if they held, and never makes them hold.
+        #[serde(default)]
+        barred: bool,
         /// Whether a variable was set on the way there with
         /// [`Set`](RemoteCommand::Set).
         #[serde(default)]

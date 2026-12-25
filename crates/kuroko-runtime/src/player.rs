@@ -59,6 +59,8 @@ pub struct Player {
     visits: u32,
     /// Whether the current beat was reached the way the story goes.
     exact: bool,
+    /// Whether conditions are known to be what is in the way there.
+    barred: bool,
 }
 
 /// A command's result: the way to the next beat, and the beat.
@@ -209,6 +211,7 @@ impl Player {
             dirty: false,
             visits: 0,
             exact: true,
+            barred: false,
             aside: None,
             vm,
             game,
@@ -465,7 +468,7 @@ impl Player {
             RemoteCommand::Rollback { steps } => self.rollback(steps)?,
             RemoteCommand::Jump { anchor } => {
                 let outcome = self.vm.jump_to_anchor(&anchor)?;
-                self.exact = outcome.exact;
+                (self.exact, self.barred) = (outcome.exact, outcome.barred);
                 let mut step = self.arrive(outcome.transition);
                 step.level = Some(outcome.level);
                 step
@@ -495,7 +498,7 @@ impl Player {
         let Some(outcome) = outcome else {
             return Ok(None);
         };
-        self.exact = outcome.exact;
+        (self.exact, self.barred) = (outcome.exact, outcome.barred);
         let mut step = self.arrive(outcome.transition);
         step.level = Some(outcome.level);
         Ok(Some(step))
@@ -967,6 +970,7 @@ impl Player {
         RemoteEvent::Beat {
             anchor: self.vm.anchor(),
             exact: self.exact,
+            barred: !self.exact && self.barred,
             by_hand: self.vm.is_by_hand(),
         }
     }

@@ -1,40 +1,58 @@
-import { cleanup, type JSX, Text, untracked, View } from "nsh";
+import { cleanup, type JSX, signal, Text, untracked, View } from "nsh";
 import { follow } from "kuroko-player-ui";
 
-import type { Rehearsal } from "../stage/rehearsal";
 import type { GameLanguage } from "../native/types";
+import type { Rehearsal } from "../stage/rehearsal";
 import type { Studio } from "../studio";
 import { Empty } from "../ui";
 import { t } from "../words";
-import { languagesOf } from "./tongues";
+import { Crumbs } from "./Crumbs";
 import { Numbers } from "./Numbers";
+import type { Reviewing } from "./reviewing";
 import { Texts } from "./Texts";
+import { reviewed } from "./tongues";
 import { Voices } from "./Voices";
 
-/** What the list beside it has open. The stage speaks that language meanwhile. */
-export function Languages(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Element {
-  const { studio, rehearsal } = props;
-  const { tongue } = studio;
-  const language = () => languagesOf(studio).find(({ tag }) => tag === tongue().tag) ?? null;
-  // A language that is gone has no page.
-  const part = () => (language() === null ? "numbers" : tongue().part);
+export interface LanguagesProps {
+  studio: Studio;
+  rehearsal: Rehearsal;
+  reviewing: Reviewing;
+}
+
+/** All languages with how far they are, or the list of what is gone through in one. The stage speaks that one meanwhile. */
+export function Languages(props: LanguagesProps): JSX.Element {
+  const { studio, rehearsal, reviewing } = props;
+  const { tongue, listener } = studio;
+  const language = () => reviewing.language();
   const told = () => {
     const now = language();
-    return studio.view() !== "bible" || studio.section() !== "languages" || part() === "numbers" || now === null || now.own ? null : now.tag;
+    return reviewed(studio) === null || now === null || now.own ? null : now.tag;
   };
   rehearsal.tell(untracked(told));
   follow(told, (tag) => rehearsal.tell(tag));
   cleanup(() => rehearsal.tell(null));
-  const damaged = () => language()?.damaged === true;
-  const page = () => (part() === "numbers" ? "numbers" : damaged() ? `damaged ${tongue().tag}` : `${part()} ${tongue().tag}`);
+  const width = signal(0);
+  // A language that is gone has no page.
+  const page = () => {
+    const { part, tag } = tongue();
+    const now = language();
+    return now === null || part === "numbers" ? "numbers" : now.damaged ? `damaged ${tag}` : `${part} ${tag}`;
+  };
   return (
-    <View class="flex-1">
+    <View class="flex-1" onLayout={({ bounds }) => width.set(bounds.size.width)}>
+      <Crumbs studio={studio} reviewing={reviewing} language={language()} width={width()} />
       <Each of={[page()]} key={(page) => page}>
         {() => {
-          const now = language();
-          if (now === null || part() === "numbers") return <Numbers studio={studio} />;
+          const now = untracked(language);
+          const { part } = untracked(tongue);
+          if (now === null || part === "numbers") return <Numbers studio={studio} />;
           if (now.damaged) return <Damaged studio={studio} language={now} />;
-          return part() === "texts" ? <Texts studio={studio} language={now} /> : <Voices studio={studio} language={now} />;
+          cleanup(() => listener.stop());
+          return part === "texts" ? (
+            <Texts studio={studio} queue={reviewing.texts} name={now.name} width={width()} />
+          ) : (
+            <Voices studio={studio} queue={reviewing.voices} name={now.name} width={width()} />
+          );
         }}
       </Each>
     </View>

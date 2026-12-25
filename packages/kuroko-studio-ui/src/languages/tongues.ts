@@ -7,6 +7,16 @@ import { t } from "../words";
 /** The languages of the game, that of the scripts first. */
 export const languagesOf = (studio: Studio) => studio.ask<GameLanguage[]>((project) => project.languages());
 
+export const languageOf = (studio: Studio, tag: string): GameLanguage | null => languagesOf(studio).find((language) => language.tag === tag) ?? null;
+
+/** What of a language is gone through now, one after the other: its texts or its recordings. */
+export function reviewed(studio: Studio): "texts" | "voices" | null {
+  const { part, tag } = studio.tongue();
+  if (studio.view() !== "bible" || studio.section() !== "languages" || part === "numbers") return null;
+  const language = languageOf(studio, tag);
+  return language === null || language.damaged ? null : part;
+}
+
 /** How far something is: `40 of 378`. */
 export const share = (done: number, all: number) => t("%{done} of %{all}", { done: whole(done), all: whole(all) });
 

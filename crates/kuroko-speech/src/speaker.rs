@@ -146,8 +146,10 @@ fn run(mut engine: impl Engine, voices: &[Voice], todo: &mpsc::Receiver<Command>
         };
         // Of several at once only the last is worth beginning.
         let last = todo.try_iter().last().unwrap_or(next);
-        if saying.take().is_some() {
+        if let Some(over) = saying.take() {
             engine.stop();
+            // Whoever waits hears of the end once nothing is said any more.
+            drop(over);
         }
         let Command::Say(text, manner, over) = last else {
             continue;
@@ -230,19 +232,29 @@ mod tests {
             speed,
             volume: 1.0,
         };
+        // Until this much was heard, however busy the computer is.
+        let hears = |lines: usize| {
+            let start = Instant::now();
+            while heard.lock().unwrap().len() < lines {
+                assert!(start.elapsed() < Duration::from_secs(20), "it never spoke");
+                thread::sleep(Duration::from_millis(1));
+            }
+        };
         speaker.say("To the end.", manner("en-US", 1.0)).wait();
         let long = speaker.say(&"On and on. ".repeat(500), manner("en", 9.0));
-        thread::sleep(Duration::from_millis(60));
+        hears(2);
         // A text that cannot be said ends at once.
         speaker.say("", manner("en", 1.0)).wait();
         long.wait();
-        let french = speaker.say("Bonjour", manner("fr", 0.1));
-        thread::sleep(Duration::from_millis(10));
+        let french = speaker.say(&"Bonjour ".repeat(500), manner("fr", 0.1));
+        hears(4);
         speaker.stop();
         french.wait();
         let log = heard.lock().unwrap();
+        assert_eq!(log.len(), 5);
         assert_eq!(log[0], "one 1: To the end.");
         assert!(log[1].starts_with("one 3: On and on."));
-        assert_eq!(log[2..], ["cut", "nobody 0.5: Bonjour", "cut"]);
+        assert_eq!([&log[2], &log[4]], ["cut", "cut"]);
+        assert!(log[3].starts_with("nobody 0.5: Bonjour"));
     }
 }

@@ -58,13 +58,17 @@ function fill(text: string, values: Values): string {
   });
 }
 
+/** What English says of a text of the code's: words that mean two things say after `||` which of them it is. */
+const english = (text: string): string => text.split("||", 1)[0]!;
+
 /**
  * English words of Studio's in the language it speaks, with `values` for what they have in `%{…}`. A whole sentence is
  * one text: its parts stand in another order elsewhere. Call it where the words are shown, so that they follow the language.
+ * Where one English word is two elsewhere, as "Lines" are, the text says which it is: `t("Lines||somebody says")`.
  */
 export function t(text: string, values: Values = {}): string {
   const now = spoken();
-  return fill(now === "en" ? text : (TABLES[now][text] ?? text), values);
+  return fill((now === "en" ? undefined : TABLES[now][text]) ?? english(text), values);
 }
 
 /** Marks English words in a table of the code's, for what shows them with `t`. */
@@ -83,5 +87,5 @@ export function told<Row extends { title?: string; label?: string; hint?: string
 export function tn(count: number, one: string, many: string, values: Values = {}): string {
   const all = { count, ...values };
   // Chinese and Japanese have one form; the tables have that of many.
-  return spoken() === "en" && count === 1 ? fill(one, all) : t(many, all);
+  return spoken() === "en" && count === 1 ? fill(english(one), all) : t(many, all);
 }

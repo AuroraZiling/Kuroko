@@ -6,7 +6,7 @@
 //! kept in `.cache/flow-layout.json`, not in the script.
 
 use std::{
-    collections::{BTreeMap, HashMap},
+    collections::{BTreeMap, BTreeSet, HashMap},
     fs, io,
     path::Path,
 };
@@ -75,6 +75,9 @@ pub struct Part {
     pub line: u32,
     /// How many beats it has.
     pub beats: usize,
+    /// How many parts it stands for: all of a scene that is folded into one
+    /// card, whose id is that of the scene. Nothing for a label.
+    pub folds: usize,
     /// What is behind everyone as it begins.
     pub picture: Option<Picture>,
     /// The first thing that is said.
@@ -130,6 +133,8 @@ pub struct Way {
     pub option: Option<String>,
     /// What has to be true, outermost first.
     pub conditions: Vec<String>,
+    /// What the option sets: `trust += 1`.
+    pub effects: Vec<String>,
     /// The line that says so, from 0.
     pub line: u32,
     /// Where it passes the columns between the two, as they were laid out.
@@ -137,10 +142,26 @@ pub struct Way {
 }
 
 impl Flow {
-    /// The story map of `project`, of which `report` was made.
-    pub fn new(project: &Project, report: &CheckReport, moved: Moved) -> Self {
+    /// The story map of `project`, of which `report` was made. Each scene
+    /// whose file is in `folded` is one card.
+    pub fn new(
+        project: &Project,
+        report: &CheckReport,
+        moved: Moved,
+        folded: &BTreeSet<String>,
+    ) -> Self {
         let graph = &report.graph;
-        let index: HashMap<_, _> = graph.nodes.iter().map(|node| &node.id).zip(0..).collect();
+        // The labels of each card, and the card of each label.
+        let mut cards: Vec<Vec<&Node>> = Vec::with_capacity(graph.nodes.len());
+        let mut index = HashMap::with_capacity(graph.nodes.len());
+        for node in &graph.nodes {
+            let folds = folded.contains(&node.file);
+            match cards.last_mut() {
+                Some(card) if folds && card[0].file == node.file => card.push(node),
+                _ => cards.push(vec![node]),
+            }
+            index.insert(&node.id, cards.len() - 1);
+        }
         let ways: Vec<Way> = graph
             .edges
             .iter()
@@ -151,41 +172,59 @@ impl Flow {
                 kind: edge.kind,
                 option: edge.option.clone(),
                 conditions: edge.conditions.clone(),
+                effects: edge.effects.clone(),
                 line: edge.line.saturating_sub(1),
                 over: Vec::new(),
             })
+            // What goes on inside of a folded scene is not on the map.
+            .filter(|way| way.to != Some(way.from) || !folded.contains(&cards[way.from][0].file))
             .collect();
         let entry = index.get(&graph.entry).copied();
-        let reachable: Vec<bool> = graph.nodes.iter().map(|node| node.reachable).collect();
+        let any = |card: &[&Node], is: fn(&Node) -> bool| card.iter().any(|node| is(node));
+        let reachable: Vec<bool> = cards
+            .iter()
+            .map(|card| any(card, |node| node.reachable))
+            .collect();
         let links = ways.iter().filter_map(|way| Some((way.from, way.to?)));
         let laid = Layout::new(SPACING, &reachable, entry, &links.collect::<Vec<_>>());
         let mut flow = Self {
-            parts: Vec::with_capacity(graph.nodes.len()),
+            parts: Vec::with_capacity(cards.len()),
             ways,
             moved,
             card: CARD,
         };
-        for (i, node) in graph.nodes.iter().enumerate() {
-            let id = node.id.to_string();
+        for (i, card) in cards.iter().enumerate() {
+            let node = card[0];
+            let folds = folded.contains(&node.file);
+            let id = match folds {
+                true => node.id.scene.clone(),
+                false => node.id.to_string(),
+            };
             let (x, y) = *flow.moved.get(&id).unwrap_or(&laid.at[i]);
-            let endings = node.endings.iter();
+            let endings = card.iter().flat_map(|node| &node.endings);
             let scene = project.scene_in(&node.file);
             let scene = scene.map(|scene| scene.title().to_owned());
+            let scene = scene.unwrap_or_else(|| node.id.scene.clone());
+            let title = match folds {
+                true => scene.clone(),
+                false => node.title.clone().unwrap_or_else(|| node.id.label.clone()),
+            };
             let picture = node.scenery.as_ref();
             flow.parts.push(Part {
-                title: node.title.clone().unwrap_or_else(|| node.id.label.clone()),
-                scene: scene.unwrap_or_else(|| node.id.scene.clone()),
+                title,
+                scene,
                 picture: picture.map(|scenery| picture_of(project, report, scenery)),
                 said: said(project, node),
                 file: node.file.clone(),
                 line: node.line.saturating_sub(1),
-                beats: node.beats,
+                beats: card.iter().map(|node| node.beats).sum(),
+                folds: if folds { card.len() } else { 0 },
                 endings: endings
                     .map(|ending| ending.title.clone().unwrap_or_else(|| ending.id.clone()))
                     .collect(),
                 entry: entry == Some(i),
-                reachable: node.reachable,
-                dead_end: node.dead_end,
+                reachable: reachable[i],
+                dead_end: any(card, |node| node.dead_end),
                 x,
                 y,
                 id,
@@ -321,15 +360,25 @@ mod tests {
     use super::*;
 
     fn flow(script: &str, moved: Moved) -> Flow {
+        folded(script, moved, &[])
+    }
+
+    fn folded(script: &str, moved: Moved, scenes: &[&str]) -> Flow {
         let source = MemorySource::new()
             .with("kuroko.json", r#"{ "schema_version": 1, "id": "a.b", "title": "T", "version": "1", "entry_scene": "a", "entry_label": "start",
                 "variables": { "player.name": { "type": "string", "default": "Yuma" }, "note": { "type": "string", "default": "" } } }"#)
             .with("characters/rin.yaml", "id: rin\nname: Rin\naliases: [the clerk]\n")
             .with("assets/bg/hill.png", "a picture")
             .with("scenes/a.scene.md", script);
+        let beyond = "---\ntitle: Beyond\n---\n\n## start\n\nSeven.\n\n@ending far \"Far\"\n\n## more\n\nEight.\n";
+        let source = match script.contains("b#start") {
+            true => source.with("scenes/b.scene.md", beyond),
+            false => source,
+        };
         let loaded = Project::load(&source).expect("a game");
         let report = kuroko_project::check(&loaded);
-        Flow::new(&loaded.project, &report, moved)
+        let scenes = scenes.iter().map(|scene| (*scene).to_owned()).collect();
+        Flow::new(&loaded.project, &report, moved, &scenes)
     }
 
     fn part<'a>(flow: &'a Flow, label: &str) -> &'a Part {
@@ -397,6 +446,43 @@ mod tests {
         assert_eq!(flow.ways[1].conditions, ["true"]);
         assert_eq!(flow.ways[6].target, "a#nowhere");
         assert_eq!(flow.ways[0].line, 5);
+    }
+
+    #[test]
+    fn a_folded_scene_is_one_card() {
+        let script = "## start\n\nOne.\n\n@choice\n- Stay -> @set met = true; @set trust += 1; @jump #on\n- Go -> @jump b#start\n\n\
+             ## on\n\nTwo.\n\n@jump b#start\n\n## lost\n\n@jump #nowhere\n";
+        let open = folded(script, Moved::new(), &[]);
+        assert_eq!(open.parts.len(), 5);
+        assert!(open.parts.iter().all(|part| part.folds == 0));
+        assert_eq!(open.ways[0].effects, ["met = true", "trust += 1"]);
+        assert!(open.ways[1..].iter().all(|way| way.effects.is_empty()));
+
+        let moved = Moved::from([
+            ("a".to_owned(), (7.0, 8.0)),
+            ("a#on".to_owned(), (1.0, 2.0)),
+        ]);
+        let flow = folded(script, moved, &["scenes/a.scene.md"]);
+        let [scene, start, more] = flow.parts.as_slice() else {
+            panic!("one card, and two parts");
+        };
+        assert_eq!((scene.id.as_str(), scene.folds, scene.beats), ("a", 3, 3));
+        assert_eq!((scene.x, scene.y), (7.0, 8.0));
+        assert!(scene.entry && scene.reachable);
+        assert_eq!((start.id.as_str(), more.folds), ("b#start", 0));
+        // The ways inside are gone; those that lead out, or nowhere, are its own.
+        let ways: Vec<_> = flow.ways.iter().map(|way| (way.from, way.to)).collect();
+        assert_eq!(ways, [(0, Some(1)), (0, Some(1)), (0, None)]);
+
+        let both = folded(
+            script,
+            Moved::new(),
+            &["scenes/a.scene.md", "scenes/b.scene.md"],
+        );
+        apart(&both);
+        assert_eq!(both.parts[1].title, "Beyond");
+        assert_eq!(both.parts[1].endings, ["Far"]);
+        assert!(both.parts[0].x < both.parts[1].x);
     }
 
     #[test]

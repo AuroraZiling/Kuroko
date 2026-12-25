@@ -217,12 +217,19 @@ impl StudioProject {
 
     // The story map
 
-    /// The story map: `Flow` of `flow.rs`.
-    pub fn flow(&self) -> JsonValue {
+    /// The story map: `Flow` of `flow.rs`. The scenes in the files `folded`
+    /// are one card each.
+    pub fn flow(&self, folded: Vec<String>) -> JsonValue {
         let workspace = &self.workspace;
         let moved = workspace.cache().map(|folder| flow::moved(&folder));
         let moved = moved.unwrap_or_default();
-        json(&Flow::new(workspace.project(), workspace.report(), moved))
+        let folded = folded.into_iter().collect();
+        json(&Flow::new(
+            workspace.project(),
+            workspace.report(),
+            moved,
+            &folded,
+        ))
     }
 
     /// Keeps where the author put parts of the story map: `moved` of

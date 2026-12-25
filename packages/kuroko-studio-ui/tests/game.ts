@@ -22,6 +22,7 @@ export const slashes = (path: string) => path.replaceAll("\\", "/");
 export const GAMES = `${slashes(homedir())}/${platform() === "windows" ? "AppData/Local/Temp" : ".cache"}/kuroko-studio`;
 const REPOSITORY = slashes(fileURLToPath(import.meta.url)).replace(/\/packages\/.*$/, "");
 export const STARTER = `${REPOSITORY}/templates/starter-game`;
+const BAND = `${REPOSITORY}/examples/midnight-band`;
 
 /** Pictures that the player is tested with. */
 export const PICTURES = `${REPOSITORY}/packages/kuroko-player-ui/tests/stage`;
@@ -52,15 +53,24 @@ export async function pause(app: App, ms: number): Promise<void> {
   await app.wait(ms);
 }
 
-/** Opens the Studio with the starter game in a folder of its own. `kept` is what it remembers of the last time. */
-export async function openStudio(options: OpenOptions = {}, kept: { language?: Language; [name: string]: unknown } = {}): Promise<Opened> {
+/** What Studio remembers of the last time. */
+export type KeptSettings = { language?: Language; [name: string]: unknown };
+
+/** Opens the Studio with the starter game in a folder of its own. */
+export const openStudio = (options: OpenOptions = {}, kept: KeptSettings = {}): Promise<Opened> => openCopy(STARTER, "Lantern Hill", options, kept);
+
+/** Opens it with the example, which is as long as a game is, and all of it in Chinese as well. */
+export const openBand = (options: OpenOptions = {}, kept: KeptSettings = {}): Promise<Opened> => openCopy(BAND, "Midnight Band", options, kept);
+
+/** Opens the Studio with a copy of `game`, whose title ends with `title`. */
+async function openCopy(game: string, title: string, options: OpenOptions, kept: KeptSettings): Promise<Opened> {
   const place = `${GAMES}/${crypto.randomUUID()}`;
-  const folder = `${place}/lantern`;
-  await copy(STARTER, folder);
-  const studio: { language: Language; [name: string]: unknown } = { recents: [{ folder, title: "Lantern Hill" }], scheme: options.colorScheme ?? "light", language: "en", ...kept };
+  const folder = `${place}/game`;
+  await copy(game, folder);
+  const studio: { language: Language; [name: string]: unknown } = { recents: [{ folder, title }], scheme: options.colorScheme ?? "light", language: "en", ...kept };
   const t = (words: string) => (studio.language === "en" ? words : TABLES[studio.language][words]!);
   const app = await openApp({ ...options, storage: { ...options.storage, studio: JSON.stringify(studio) } });
-  await app.press(`label:/^${t("Open %{title}").replace("%{title}", " ?Lantern Hill")}$/`);
+  await app.press(`label:/^${t("Open %{title}").replace("%{title}", ` ?${title}`)}$/`);
   await app.waitFor(`label:${t("Find anything")}`);
   return {
     app,
@@ -111,15 +121,15 @@ export async function leadTo(app: App, text: string): Promise<void> {
 /** Opens the game in a window of its own. The first time packages the player, which takes minutes. */
 export async function ownWindow(app: App, from: "title" | "line"): Promise<void> {
   await app.press("label:Ways to play");
-  await app.press(`In a window of its own, from ${from === "title" ? "the title" : "this line"}`);
+  await app.press(`label:/^In a window of its own, from ${from === "title" ? "the title" : "this line"}/`);
   await gameThere(app);
 }
 
-/** Waits until the game's own window is there. */
+/** Waits until the game plays in its own window. Getting that ready takes minutes, or no time at all once the player is packaged. */
 export async function gameThere(app: App): Promise<void> {
-  const preparing = "Getting the game's own window ready";
-  await app.waitFor(preparing);
-  await app.waitUntil(() => !app.shows(preparing), { timeout: 600000 });
+  const [there, failed] = ["The game plays in a window of its own", "The game was not started"];
+  await app.waitUntil(() => app.shows(there) || app.shows(failed), { timeout: 600000 });
+  if (!app.shows(there)) throw new Error(`the game was not started; on screen: ${app.texts().join(", ")}`);
 }
 
 /** Waits for what the computer does at its own pace, as what has to be read from the disk. */

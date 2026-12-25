@@ -33,7 +33,7 @@ fn the_tools_come_and_go_with_studio() {
 
     let folder = game.path().to_owned();
     let studio = Listener::open(game.path(), move |ask| match ask {
-        Ask::Focus => Ok(json!({ "view": "scenes", "scene": "ch02_dusk" })),
+        Ask::Focus => Ok(json!({ "view": "write", "scene": "ch02_dusk" })),
         Ask::Jump(place) if place.scene == "ch09" => Err("there is no scene `ch09`".to_owned()),
         Ask::Jump(place) => Ok(json!({ "scene": place.scene, "line": place.line })),
         Ask::Capture { show, width } => {

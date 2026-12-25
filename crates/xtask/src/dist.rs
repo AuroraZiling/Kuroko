@@ -67,13 +67,26 @@ pub(crate) fn run(options: &Options) -> anyhow::Result<()> {
     let key = options.key.as_deref().map(keys::read).transpose()?;
 
     // First what may be missing: the rest takes minutes.
-    let notes = notes::of(&fs::read_to_string(root.join("CHANGELOG.md"))?, VERSION)?;
-    let saves = root.join("crates/kuroko-runtime/tests/saves");
-    ensure!(
-        saves.join(VERSION).is_dir(),
-        "there are no saves of version {VERSION}: `cargo xtask` cannot tell whether later versions \
-         load them; see COMPATIBILITY.md"
-    );
+    let changelog = root.join("CHANGELOG.md");
+    let notes = match changelog.is_file() {
+        true => Some(notes::of(&fs::read_to_string(&changelog)?, VERSION)?),
+        false => None,
+    };
+    let cargo = || {
+        let mut cargo = Command::new(env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
+        cargo.current_dir(&root);
+        cargo
+    };
+    say("Loading the saves of this version and of those before");
+    let saves = [
+        "test",
+        "-p",
+        "kuroko-runtime",
+        "--test",
+        "runtime",
+        "releases::",
+    ];
+    finish(cargo().args(saves)).context("the promise about saves: see COMPATIBILITY.md")?;
 
     let wanted = match &options.players[..] {
         [] => Target::ALL
@@ -100,13 +113,11 @@ pub(crate) fn run(options: &Options) -> anyhow::Result<()> {
     }
 
     say("Building the programs");
-    let mut cargo = Command::new(env::var_os("CARGO").unwrap_or_else(|| "cargo".into()));
     let programs = ["kuroko-cli", "kuroko-mcp"];
     finish(
-        cargo
+        cargo()
             .args(["build", "--release"])
-            .args(programs.map(|name| format!("--package={name}")))
-            .current_dir(&root),
+            .args(programs.map(|name| format!("--package={name}"))),
     )?;
     say("Packaging Studio");
     let nsh = nsh()?;
@@ -151,8 +162,11 @@ pub(crate) fn run(options: &Options) -> anyhow::Result<()> {
     files::copy(&nsh, &tools.join(format!("nsh{}", env::consts::EXE_SUFFIX)))?;
     files::copy_all(&type_checker()?, &tools.join("typescript"))?;
     files::copy_all(&root.join("skills"), &resources.join("skills"))?;
-    for text in ["LICENSE", "CHANGELOG.md", "COMPATIBILITY.md"] {
+    for text in ["LICENSE", "COMPATIBILITY.md"] {
         files::copy(&root.join(text), &resources.join(text))?;
+    }
+    if notes.is_some() {
+        files::copy(&changelog, &resources.join("CHANGELOG.md"))?;
     }
 
     let name = format!("Kuroko-{VERSION}-{}-{}", here.name(), env::consts::ARCH);
@@ -161,7 +175,9 @@ pub(crate) fn run(options: &Options) -> anyhow::Result<()> {
     if here == Target::Windows {
         made.push(install(&build, &name, &out)?);
     }
-    files::write(&out.join("notes.md"), format!("{notes}\n"))?;
+    if let Some(notes) = &notes {
+        files::write(&out.join("notes.md"), format!("{notes}\n"))?;
+    }
 
     println!("Kuroko {VERSION} is in {}:", out.display());
     let archives = list.players.values().map(|player| player.file.clone());
@@ -170,7 +186,11 @@ pub(crate) fn run(options: &Options) -> anyhow::Result<()> {
     }
     match &key {
         Some(_) => println!(
-            "  {PLAYERS} and its signature\n\nUpload them to a release named `v{VERSION}`, with `notes.md` as its text."
+            "  {PLAYERS} and its signature\n\nUpload them to a release named `v{VERSION}`{}.",
+            match notes {
+                Some(_) => ", with `notes.md` as its text",
+                None => "",
+            }
         ),
         None => println!(
             "\nWithout a key (`--key`), Studio cannot fetch the players that are not in it."

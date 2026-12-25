@@ -1,4 +1,5 @@
-//! What is new, from `CHANGELOG.md`.
+//! What is new, from `CHANGELOG.md`, which is not in the repository: a release
+//! made without it has no notes.
 
 use anyhow::Context as _;
 

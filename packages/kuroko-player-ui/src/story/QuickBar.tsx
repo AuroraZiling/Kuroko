@@ -35,6 +35,8 @@ interface QuickActionProps {
   disabled?: boolean;
   /** Its words stand beside the icon. */
   words: boolean;
+  /** The keyboard comes to it. */
+  reached: boolean;
   onPress: () => void;
 }
 
@@ -50,6 +52,7 @@ function QuickAction(props: QuickActionProps) {
       {...moved}
       accessibilityLabel={props.label}
       selected={props.on}
+      focusable={props.reached}
       disabled={props.disabled}
       onPress={press}
       hitSlop={{ top: 4, bottom: 4 }}
@@ -110,6 +113,7 @@ export function QuickBar(props: { player: Player; /** Only a drawing of itself. 
               on={ON.has(action().id) ? action().on : undefined}
               disabled={!action().enabled}
               words={words()}
+              reached={!props.drawn && !frame().picture}
               onPress={() => action().run()}
             />
           )}

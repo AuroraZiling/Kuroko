@@ -97,7 +97,7 @@ pub(crate) fn run(options: &Options) -> anyhow::Result<()> {
     };
     let mut players = Vec::new();
     for target in wanted {
-        let player = player::find(&say, target)?;
+        let player = player::find_for_release(&say, target)?;
         let file = out.join(Archive::name(target));
         say(&format!("Writing {}", file.display()));
         archive::tar_gz(&player, "", File::create(&file)?)?;

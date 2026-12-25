@@ -4,7 +4,8 @@
 //! `players/`: the player as `nsh package` leaves it. One that is not there
 //! is fetched from where the release is. A program built in a checkout of
 //! Kuroko packages the player when it is needed, and keeps it in
-//! `target/kuroko-players/`.
+//! `target/kuroko-players/`: a quick one while Kuroko is worked on, and the
+//! one that players get for what is published.
 
 use std::cell::Cell;
 use std::fs::{File, TryLockError};
@@ -70,6 +71,54 @@ impl Target {
     }
 }
 
+/// How much the compiler does for a player that is packaged here.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Finish {
+    /// Optimized crate by crate, and only what changed is compiled again: for
+    /// trying things out. It is larger and a little slower.
+    Quick,
+    /// Optimized as a whole, which takes minutes after every change.
+    Full,
+}
+
+impl Finish {
+    /// What fits this program: one that is not optimized itself is for working
+    /// on Kuroko.
+    fn own() -> Self {
+        match cfg!(debug_assertions) {
+            true => Finish::Quick,
+            false => Finish::Full,
+        }
+    }
+
+    /// The name of the folder of such a player for `target`.
+    fn folder(self, target: Target) -> String {
+        match self {
+            Finish::Quick => format!("{}-quick", target.name()),
+            Finish::Full => target.name().to_owned(),
+        }
+    }
+
+    /// What Cargo is told beside the profile that `nsh package` builds with.
+    fn settings(self, target: Target) -> Vec<(String, &'static str)> {
+        let profile = match target {
+            Target::Web => "WEB",
+            Target::Windows | Target::Macos | Target::Linux => "RUNNER",
+        };
+        let quick = [
+            ("LTO", "off"),
+            ("CODEGEN_UNITS", "16"),
+            ("INCREMENTAL", "true"),
+        ];
+        match self {
+            Finish::Quick => quick
+                .map(|(name, value)| (format!("CARGO_PROFILE_{profile}_{name}"), value))
+                .to_vec(),
+            Finish::Full => Vec::new(),
+        }
+    }
+}
+
 /// The folder of a prebuilt player. Nobody replaces the player while this is
 /// kept.
 #[derive(Debug)]
@@ -109,9 +158,16 @@ fn offered_in(places: &[PathBuf]) -> Vec<Target> {
     targets
 }
 
-/// The prebuilt player for `target`.
+/// The prebuilt player for `target`. While Kuroko is worked on, one that is
+/// packaged here is a quick one: see [`find_for_release`].
 pub fn find(progress: Progress<'_>, target: Target) -> anyhow::Result<Prebuilt> {
-    find_in(progress, &places(), fetch::cache(), target)
+    find_in(progress, &places(), fetch::cache(), target, Finish::own())
+}
+
+/// The prebuilt player for `target` as it is published: one that is packaged
+/// here is optimized as a whole, whatever this program is itself.
+pub fn find_for_release(progress: Progress<'_>, target: Target) -> anyhow::Result<Prebuilt> {
+    find_in(progress, &places(), fetch::cache(), target, Finish::Full)
 }
 
 /// The same in these places, with `cache` for one that is fetched.
@@ -120,6 +176,7 @@ fn find_in(
     places: &[PathBuf],
     cache: Option<PathBuf>,
     target: Target,
+    finish: Finish,
 ) -> anyhow::Result<Prebuilt> {
     match way(places, target)? {
         Some(Way::Here(folder)) => Ok(Prebuilt {
@@ -130,10 +187,11 @@ fn find_in(
             progress,
             &cache.context("this account has no folder to keep the player in")?,
             target,
+            target.name(),
             || true,
             |player| source.fetch(progress, target, player),
         ),
-        Some(Way::Build(checkout)) => build(progress, &checkout, target),
+        Some(Way::Build(checkout)) => build(progress, &checkout, target, finish),
         None => {
             let looked: Vec<_> = places
                 .iter()
@@ -192,9 +250,15 @@ fn plain(path: PathBuf) -> PathBuf {
 }
 
 /// Packages the player, unless nothing changed since it was last.
-fn build(progress: Progress<'_>, checkout: &Path, target: Target) -> anyhow::Result<Prebuilt> {
+fn build(
+    progress: Progress<'_>,
+    checkout: &Path,
+    target: Target,
+    finish: Finish,
+) -> anyhow::Result<Prebuilt> {
     let players = checkout.join("target/kuroko-players");
-    let stamp = players.join(format!("{}.stamp", target.name()));
+    let name = finish.folder(target);
+    let stamp = players.join(format!("{name}.stamp"));
     let fresh = || {
         let changed = ["packages", "crates", "Cargo.lock"]
             .iter()
@@ -203,23 +267,25 @@ fn build(progress: Progress<'_>, checkout: &Path, target: Target) -> anyhow::Res
         let packaged = fs::metadata(&stamp).and_then(|stamp| stamp.modified()).ok();
         packaged > changed
     };
-    one_at_a_time(progress, &players, target, fresh, |player| {
-        package(progress, checkout, target, player, &stamp)
+    one_at_a_time(progress, &players, target, &name, fresh, |player| {
+        package(progress, checkout, target, finish, player, &stamp)
     })
 }
 
-/// The player for `target` in `players`, which `package` puts there unless
-/// it is `fresh`. Several programs that ask at once, such as two Studios and
-/// an export, wait for the one that packages it.
+/// The player for `target` in the folder `name` of `players`, which `package`
+/// puts there unless it is `fresh`. Several programs that ask at once, such as
+/// two Studios and an export, wait for the one that packages it, also for one
+/// of another [`Finish`]: Cargo leaves both programs in the same place.
 fn one_at_a_time(
     progress: Progress<'_>,
     players: &Path,
     target: Target,
+    name: &str,
     fresh: impl Fn() -> bool,
     package: impl FnOnce(&Path) -> anyhow::Result<()>,
 ) -> anyhow::Result<Prebuilt> {
     fs::create_dir_all(players)?;
-    let folder = players.join(target.name());
+    let folder = players.join(name);
     let lock = File::options()
         .create(true)
         .truncate(false)
@@ -269,15 +335,19 @@ fn package(
     progress: Progress<'_>,
     checkout: &Path,
     target: Target,
+    finish: Finish,
     player: &Path,
     stamp: &Path,
 ) -> anyhow::Result<()> {
-    progress(&format!(
-        "Packaging the player for {} (a few minutes the first time)",
-        target.name()
-    ));
+    progress(&match finish {
+        Finish::Quick => format!(
+            "Packaging a quick player for {}, not one to publish (a few minutes the first time)",
+            target.name()
+        ),
+        Finish::Full => format!("Packaging the player for {} (a few minutes)", target.name()),
+    });
     let began = SystemTime::now();
-    let folder = player.with_file_name(format!(".{}", target.name()));
+    let folder = player.with_file_name(format!(".{}", finish.folder(target)));
     if folder.is_dir() {
         fs::remove_dir_all(&folder)?;
     }
@@ -285,6 +355,7 @@ fn package(
     command
         .args(["package", "--target", target.name(), "-o"])
         .arg(&folder)
+        .envs(finish.settings(target))
         .current_dir(checkout.join("packages/kuroko-player-ui"));
     if target == Target::Web {
         command.env("NSH_WASM_BINDGEN", bindgen(checkout)?);
@@ -394,7 +465,8 @@ mod tests {
         let source = r#"{"url": "ftp://example.com/", "public_key": ""}"#;
         crate::files::write(&place.path().join("players/source.json"), source).expect("written");
         let (places, cache) = ([place.path().join("players")], place.path().join("cache"));
-        let find = || find_in(&|_| {}, &places, Some(cache.clone()), Target::Web);
+        let cache = Some(cache);
+        let find = || find_in(&|_| {}, &places, cache.clone(), Target::Web, Finish::Quick);
         let error = find().expect_err("no address to fetch from").to_string();
         assert!(error.contains("ftp://example.com/"), "{error}");
         fs::create_dir(places[0].join("web")).expect("a folder");
@@ -422,13 +494,20 @@ mod tests {
         let fresh = || packaged.load(SeqCst) > 0;
         let ask = || {
             begin.wait();
-            one_at_a_time(&|_| {}, players.path(), Target::Web, fresh, |player| {
-                fs::create_dir(player)?;
-                thread::sleep(Duration::from_millis(50));
-                fs::write(player.join("app"), "whole")?;
-                packaged.fetch_add(1, SeqCst);
-                Ok(())
-            })
+            one_at_a_time(
+                &|_| {},
+                players.path(),
+                Target::Web,
+                "web",
+                fresh,
+                |player| {
+                    fs::create_dir(player)?;
+                    thread::sleep(Duration::from_millis(50));
+                    fs::write(player.join("app"), "whole")?;
+                    packaged.fetch_add(1, SeqCst);
+                    Ok(())
+                },
+            )
         };
         thread::scope(|scope| {
             let asked: Vec<_> = (0..4).map(|_| scope.spawn(ask)).collect();
@@ -453,7 +532,14 @@ mod tests {
                 replaced.store(!fresh, SeqCst);
                 Ok(())
             };
-            one_at_a_time(&|_| {}, players.path(), Target::Web, || fresh, package)
+            one_at_a_time(
+                &|_| {},
+                players.path(),
+                Target::Web,
+                "web",
+                || fresh,
+                package,
+            )
         };
         let used = ask(true).expect("a player");
         thread::scope(|scope| {
@@ -474,6 +560,7 @@ mod tests {
                 &|_| {},
                 players.path(),
                 Target::Web,
+                "web",
                 || true,
                 |player| {
                     anyhow::ensure!(!fails, "no compiler");

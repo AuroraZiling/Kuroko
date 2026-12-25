@@ -140,7 +140,7 @@ pub fn run(
         let title = file_name(&manifest.title);
         for &target in &options.targets {
             let folder = work.join(target.name()).join(&title);
-            let player = player::find(progress, target)?;
+            let player = player::find_for_release(progress, target)?;
             let draft = Draft::new(&folder, MARKER)?;
             let made = ready.export(progress, &player, &assets, target, draft)?;
             let (platform, format) = match target {

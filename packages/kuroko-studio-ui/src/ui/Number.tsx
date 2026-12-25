@@ -1,8 +1,9 @@
-import { signal, Text, untracked, View } from "nsh";
+import { cleanup, signal, Text, untracked, View } from "nsh";
 import { NumberInput as Base, Slider as BaseSlider } from "nsh/base";
 
 import { follow } from "kuroko-player-ui";
 
+import { typing } from "./draft";
 import { focusing } from "./focus";
 import { Icon } from "./Icon";
 import { FIELD } from "./surface";
@@ -35,6 +36,8 @@ export function NumberInput(props: NumberInputProps) {
   const commit = () => {
     if (draft() !== props.value) props.onChange(draft());
   };
+  let left = () => {};
+  cleanup(() => left());
   const step = "h-4.25 w-7 items-center justify-center hover:bg-hover active:bg-press";
   return (
     <Base
@@ -52,9 +55,11 @@ export function NumberInput(props: NumberInputProps) {
       }}
       onFocus={() => {
         editing = true;
+        left = typing(commit);
       }}
       onBlur={() => {
         editing = false;
+        left();
         commit();
       }}
       onSubmit={commit}

@@ -16,9 +16,9 @@ export function Drawer(props: { studio: Studio; rehearsal: Rehearsal; playtest: 
   const at = (part: DrawerPart) => studio.drawer() === part;
   return (
     <View class="flex-1 bg-background">
-      <View class="h-11 justify-center px-2">
+      <View class="h-9 flex-row border-b border-border px-2">
         <Tabs
-          fill
+          look="line"
           size="sm"
           label={t("Drawer")}
           value={studio.drawer()}

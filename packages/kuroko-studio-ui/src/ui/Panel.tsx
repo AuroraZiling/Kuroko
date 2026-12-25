@@ -1,9 +1,10 @@
 import { type JSX, Scroll, Text, View } from "nsh";
 import { Button as Base } from "nsh/base";
 
+import { phrases } from "../wording";
 import { t, tn } from "../words";
 import { Icon, type IconName } from "./Icon";
-import { RING } from "./surface";
+import { OPEN, RING, SHUT } from "./surface";
 import { Tooltip } from "./Tooltip";
 
 /** How many of something: `2 scenes`, `1 scene`, `No scenes`. */
@@ -94,14 +95,14 @@ const MARKS = { error: "bg-destructive", warning: "bg-warning", unsaved: "bg-acc
 
 /** A line of a list that opens something. */
 export function Row(props: RowProps) {
-  const label = () => [props.title, props.detailLabel ?? props.detail, props.markLabel].filter(Boolean).join(", ");
+  const label = () => phrases([props.title, props.detailLabel ?? props.detail, props.markLabel]);
   return (
     <Base
       accessibilityLabel={label()}
       accessibilityState={{ selected: props.selected ?? false }}
       onPress={props.onPress}
-      class={`h-9 flex-row items-center gap-2.5 rounded-(--radius-control) pr-2.5 transition-colors duration-120 ${RING} ${props.selected ? "bg-selected" : "hover:bg-hover active:bg-press"}`}
-      style={{ paddingLeft: 10 + (props.depth ?? 0) * 18 }}
+      class={`h-9 flex-row items-center gap-2.5 rounded-(--radius-control) pr-2.5 transition-colors duration-120 ${RING} ${props.selected ? OPEN : SHUT}`}
+      style={{ paddingLeft: 9 + (props.depth ?? 0) * 18 }}
     >
       <If when={props.swatch}>
         {(color) => <View class="size-3 rounded-full" style={{ backgroundColor: color() }} />}

@@ -7,6 +7,10 @@ import { POPUP, POPUP_ROW, RING } from "./surface";
 /** A command of a menu; `null` is a line between two groups. */
 export interface Command {
   label: string;
+  /** What it is called to who does not see the caption above it. */
+  says?: string;
+  /** What it does, in a line below its name, where that does not say it. */
+  about?: string;
   icon?: IconName;
   keys?: string;
   /** Takes something away. */
@@ -19,7 +23,16 @@ export interface Command {
   run?: () => void;
 }
 
-export type Commands = readonly (Command | null)[];
+/** The name of the commands below it, and what they have in common. */
+export interface Caption {
+  caption: string;
+  about?: string;
+}
+
+export type Commands = readonly (Command | Caption | null)[];
+
+/** A row that says more than its name. */
+const TALL_ROW = POPUP_ROW.replace("h-8", "py-1.5");
 
 /** What a row of a menu shows. */
 function Row(props: { command: Command }) {
@@ -36,40 +49,60 @@ function Row(props: { command: Command }) {
           )}
         </If>
       </View>
-      <Text class={`flex-1 text-body ${props.command.danger ? "text-destructive" : "text-popover-foreground"}`}>
-        {props.command.label}
-      </Text>
+      <View class="min-w-0 flex-1">
+        <Text class={`text-body ${props.command.danger ? "text-destructive" : "text-popover-foreground"}`}>{props.command.label}</Text>
+        <If when={props.command.about}>{(about) => <Text class="truncate text-note text-faint">{about()}</Text>}</If>
+      </View>
       <If when={props.command.keys}>{(keys) => <Text class="pl-4 text-note text-faint">{keymap.label(keys())}</Text>}</If>
     </>
   );
 }
 
+function Heads(props: { caption: Caption }): JSX.Element {
+  return (
+    <View class="max-w-80 px-2 pt-1.5 pb-1">
+      <Text class="text-note font-medium text-muted-foreground">{props.caption.caption}</Text>
+      <If when={props.caption.about}>{(about) => <Text class="text-note text-pretty text-faint">{about()}</Text>}</If>
+    </View>
+  );
+}
+
 function Rows(props: { commands: Commands }): JSX.Element {
   return (
-    <Each of={props.commands as (Command | null)[]} key={(command, index) => command?.label ?? index}>
-      {(command) => (
-        <If when={command()} else={<MenuSeparator class="mx-1 my-1 h-px bg-border" />}>
-          {(shown) => (
-            <If
-              when={shown().commands}
-              else={
-                <MenuItem disabled={shown().disabled} checked={shown().checked} onSelect={() => shown().run?.()} class={POPUP_ROW}>
-                  <Row command={shown()} />
-                </MenuItem>
-              }
-            >
-              {(more) => (
-                <Submenu
-                  disabled={shown().disabled}
-                  trigger={
-                    <View class={POPUP_ROW}>
+    <Each of={props.commands as (Command | Caption | null)[]} key={(row, index) => (row === null ? index : "caption" in row ? row.caption : (row.says ?? row.label))}>
+      {(row) => (
+        <If when={row()} else={<MenuSeparator class="mx-1 my-1 h-px bg-border" />}>
+          {(some) => (
+            <If when={"caption" in some() ? null : (some() as Command)} else={<Heads caption={some() as Caption} />}>
+              {(shown) => (
+                <If
+                  when={shown().commands}
+                  else={
+                    <MenuItem
+                      accessibilityLabel={[shown().says ?? shown().label, shown().about].filter(Boolean).join(". ")}
+                      disabled={shown().disabled}
+                      checked={shown().checked}
+                      onSelect={() => shown().run?.()}
+                      class={shown().about === undefined ? POPUP_ROW : TALL_ROW}
+                    >
                       <Row command={shown()} />
-                      <Icon name="chevronRight" size="sm" class="tint-faint" />
-                    </View>
+                    </MenuItem>
                   }
                 >
-                  <Rows commands={more()} />
-                </Submenu>
+                  {(more) => (
+                    <Submenu
+                      disabled={shown().disabled}
+                      trigger={
+                        <View class={POPUP_ROW}>
+                          <Row command={shown()} />
+                          <Icon name="chevronRight" size="sm" class="tint-faint" />
+                        </View>
+                      }
+                    >
+                      <Rows commands={more()} />
+                    </Submenu>
+                  )}
+                </If>
               )}
             </If>
           )}

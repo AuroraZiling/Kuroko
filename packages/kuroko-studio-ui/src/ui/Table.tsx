@@ -44,9 +44,10 @@ export function Table<T extends object>(props: TableProps<T>) {
       classes={{
         header: "border-b border-border",
         headerCell: "px-2.5 text-note font-medium text-muted-foreground",
-        row: "transition-colors duration-120",
+        // Its edge shows once it is selected, and no words move.
+        row: "border-y border-transparent transition-colors duration-120",
         rowHover: "bg-hover",
-        rowSelected: "bg-selected",
+        rowSelected: "border-input bg-selected",
         cell: "px-2.5 text-body text-foreground",
         resizeHandle: "bg-border group-hover:bg-ring",
       }}

@@ -2,6 +2,7 @@ import { type JSX, Text, View } from "nsh";
 import { Button as Base } from "nsh/base";
 
 import { problemsOf } from "../script/Problems";
+import type { Playtest } from "../stage/playtest";
 import type { Rehearsal } from "../stage/rehearsal";
 import type { ChecksPart, Studio } from "../studio";
 import { counted, Icon, type IconName, RING, Tooltip } from "../ui";
@@ -9,8 +10,8 @@ import { t } from "../words";
 import { toggleChecks } from "./diagnosis";
 
 /** The foot of the window: what is wrong, where the writer is, and whether it is saved. Nothing else counts these. */
-export function StatusBar(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Element {
-  const { studio, rehearsal } = props;
+export function StatusBar(props: { studio: Studio; rehearsal: Rehearsal; playtest: Playtest; onSave: () => void }): JSX.Element {
+  const { studio, rehearsal, playtest } = props;
   const problems = () => problemsOf(studio);
   // The worst come first.
   const broken = () => problems()[0]?.severity === "error" || studio.snapshot().broken !== null;
@@ -42,13 +43,21 @@ export function StatusBar(props: { studio: Studio; rehearsal: Rehearsal }): JSX.
           onPress={() => toggleChecks(studio, "missing")}
         />
       </If>
+      <If when={playtest.state() !== "off"}>
+        <View class="flex-row items-center gap-1.5 px-2">
+          <Icon name="screen" size="xs" class="tint-faint" />
+          <Text class="text-note text-muted-foreground">
+            {playtest.state() === "preparing" ? t("The game's window opens…") : t("The game plays in a window of its own")}
+          </Text>
+        </View>
+      </If>
       <View class="min-w-0 flex-1 flex-row justify-end">
         <If when={place()}>
           {(place) => <Item words={place()} hint={t("Back to this line")} onPress={() => (studio.toScript(), studio.toCaret())} />}
         </If>
       </View>
       <If when={unsaved()} else={<Text class="self-center px-2 text-note text-faint">{t("Saved")}</Text>}>
-        <Item dot words={t("Not saved yet")} hint={t("Save everything")} keys="mod+s" onPress={() => void studio.save()} />
+        <Item dot words={t("Not saved yet")} hint={t("Save everything")} keys="mod+s" onPress={props.onSave} />
       </If>
     </View>
   );
@@ -76,6 +85,9 @@ function Item(props: ItemProps): JSX.Element {
       onPress={props.onPress}
       class={`min-w-0 flex-row items-center gap-1.5 px-2 transition-colors duration-120 ${props.pressed ? "bg-selected" : "hover:bg-hover active:bg-press"} ${RING}`}
     >
+      <If when={props.pressed}>
+        <View class="absolute inset-x-0 top-0 h-0.5 bg-accent" />
+      </If>
       <If when={props.icon}>{(icon) => <Icon name={icon()} size="xs" class={props.tint} />}</If>
       <If when={props.dot}>
         <View class="size-1.5 rounded-full bg-accent" />

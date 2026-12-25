@@ -6,6 +6,11 @@ export const RING = "focus-visible:outline-2 focus-visible:outline-offset-1 focu
 /** What every pressable shares: its hover, its press and the ring. */
 export const PRESSABLE = `transition duration-120 ease-out disabled:opacity-45 ${RING}`;
 
+/** A row of a list that is open: a wash with an edge, which the wash under the pointer has not. */
+export const OPEN = "border border-input bg-selected";
+/** The other rows: their edge does not show, so that no words move. */
+export const SHUT = "border border-transparent hover:bg-hover active:bg-press";
+
 /** Something to type or choose in. */
 export const FIELD =
   "rounded-(--radius-control) border border-input bg-field transition-colors duration-120 disabled:opacity-45";

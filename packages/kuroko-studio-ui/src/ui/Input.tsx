@@ -3,9 +3,11 @@ import { Input as Base } from "nsh/base";
 
 import { follow } from "kuroko-player-ui";
 
+import { typing } from "./draft";
 import { focusing } from "./focus";
 import { Icon, type IconName } from "./Icon";
 import { FIELD } from "./surface";
+import { Tooltip } from "./Tooltip";
 
 export interface TextInputProps {
   /** Its name; it shows it only inside a `Field`. */
@@ -28,6 +30,8 @@ export interface TextInputProps {
   onCancel?: () => void;
   /** Hears Enter. */
   onEnter?: () => void;
+  /** For who brings the keyboard there. */
+  ref?: (input: InputRef) => void;
 }
 
 /** A text field that keeps its own draft while it is being typed in. */
@@ -50,8 +54,10 @@ export function TextInput(props: TextInputProps) {
     if (!dropped && draft() !== props.value) props.onChange?.(draft());
     dropped = false;
   };
+  let left = () => {};
   // A panel that goes away keeps what was typed in it.
   cleanup(() => {
+    left();
     if (editing) commit();
   });
   return (
@@ -63,6 +69,7 @@ export function TextInput(props: TextInputProps) {
         ref={(ref) => {
           input = ref;
           arrive(ref);
+          props.ref?.(ref);
         }}
         accessibilityLabel={props.label}
         value={draft()}
@@ -78,9 +85,11 @@ export function TextInput(props: TextInputProps) {
         }}
         onFocus={() => {
           editing = true;
+          left = typing(commit);
         }}
         onBlur={() => {
           editing = false;
+          left();
           commit();
           draft.set(props.value);
         }}
@@ -110,6 +119,8 @@ export interface FieldProps {
   problem?: string | null;
   /** `row`: the label beside the control. */
   layout?: "column" | "row";
+  /** Marks a value that is not the usual one, and says so. */
+  own?: string | null;
   children: JSX.Element;
 }
 
@@ -118,7 +129,17 @@ export function Field(props: FieldProps) {
   const row = () => props.layout === "row";
   return (
     <View class={row() ? "flex-row items-start gap-3" : "gap-1.5"}>
-      <Text class={`text-note font-medium text-muted-foreground ${row() ? "w-28 pt-2.5" : ""}`}>{props.label}</Text>
+      <View class={`flex-row items-start gap-1.5 ${row() ? "w-28 pt-2.5" : ""}`}>
+        <Text class={`shrink text-note ${props.own ? "font-semibold text-foreground" : "font-medium text-muted-foreground"}`}>{props.label}</Text>
+        <If when={props.own}>
+          {(own) => (
+            <View role="image" accessibilityLabel={own()} class="h-4.5 shrink-0 justify-center">
+              <View class="size-1.5 rounded-full bg-accent" />
+              <Tooltip label={own()} />
+            </View>
+          )}
+        </If>
+      </View>
       <View class={`gap-1 ${row() ? "flex-1" : ""}`}>
         {props.children}
         <If when={props.problem ?? props.hint}>

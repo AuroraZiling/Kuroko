@@ -204,6 +204,15 @@ export function inStory(blocks: readonly DocNode[], index: number): number {
   return index <= first && blocks.slice(0, first).every(({ type }) => STAGED.has(type)) ? first + 1 : index;
 }
 
+/** Whether `source` is what comes below the passage at the caret already, so that `writeBelow` writes nothing. */
+export function isBelow(studio: Studio, source: string): boolean {
+  const at = passage(studio);
+  const text = at && studio.buffer(at.file)?.text();
+  if (!at || text === undefined || text === null) return false;
+  const blocks = placedOf(text).doc.content ?? [];
+  return blocks[inStory(blocks, at.index + 1)]?.attrs?.["source"] === source;
+}
+
 /** Writes a directive below the passage at the caret, or at the end of the scene. Once is enough. */
 export function writeBelow(studio: Studio, source: string): void {
   const file = studio.scene();

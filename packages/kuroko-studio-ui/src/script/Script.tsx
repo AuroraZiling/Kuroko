@@ -1,9 +1,13 @@
 import { computed, type JSX, Text, untracked, View } from "nsh";
 
+import { toggleFocus } from "../arrangement";
+import { ArrangeMenu } from "../shell/ArrangeMenu";
 import { StageSwitch } from "../shell/StageSwitch";
+import type { Rehearsal } from "../stage/rehearsal";
 import type { ScriptMode, Studio } from "../studio";
 import { Button, type Commands, Empty, Icon, Menu, RING, Tabs } from "../ui";
 import { t, told, w } from "../words";
+import { FirstSteps } from "./FirstSteps";
 import { SourceEditor } from "./SourceEditor";
 import { VisualEditor } from "./VisualEditor";
 
@@ -16,8 +20,8 @@ const MODES: { value: ScriptMode; label: string }[] = [
 ];
 
 /** Where the story is written: the scene that is open, in both of its editors. */
-export function Script(props: { studio: Studio }): JSX.Element {
-  const { studio } = props;
+export function Script(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Element {
+  const { studio, rehearsal } = props;
   const opened = computed((before: string[] | undefined) => {
     const file = studio.scene();
     const there = new Set(studio.snapshot().scenes.map((scene) => scene.file));
@@ -31,8 +35,15 @@ export function Script(props: { studio: Studio }): JSX.Element {
           <ScenePicker studio={studio} />
         </View>
         <Tabs size="sm" label={t("Editor")} items={told(MODES)} value={studio.mode()} onChange={studio.mode.set} />
-        <StageSwitch />
+        <If when={studio.alone()}>
+          <Button size="sm" variant="ghost" icon="shrink" hint={t("What was beside the page is as it was")} keys="mod+shift+f" onPress={() => toggleFocus(studio)}>{t("Show the panes")}</Button>
+        </If>
+        <View class="flex-row">
+          <ArrangeMenu studio={studio} />
+          <StageSwitch studio={studio} />
+        </View>
       </View>
+      <FirstSteps studio={studio} rehearsal={rehearsal} />
       <If when={studio.scene() === null}>
         <Empty icon="scene" title={t("Write the first scene")} hint={t("A scene is one file of the script: who is there, what they say and what is seen.")}>
           <Button variant="primary" icon="plus" onPress={() => studio.making.set("scene")}>{t("New scene")}</Button>

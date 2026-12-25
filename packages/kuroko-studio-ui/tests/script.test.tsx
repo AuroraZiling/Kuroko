@@ -62,6 +62,24 @@ test("the slash menu writes a card, and its form changes it", async () => {
   expect(await saved()).toContain("For good.\n\n@se ");
 });
 
+test("the keys of an input method are its own", async () => {
+  const { app } = studio;
+  const before = await studio.read(FILE);
+  await toEnd(FIRST);
+  // Enter takes the word that is being made: the line stays one.
+  await app.compose("label:Scene", "ni hao");
+  await app.keyboard.press("Enter");
+  expect(await saved()).toBe(before.replace(FIRST, `${FIRST}ni hao`));
+  // Nor does it take what the menu offers.
+  await app.keyboard.press("Enter");
+  await app.type("label:Scene", "/");
+  await app.waitFor("label:What to write");
+  await app.compose("label:Scene", "yin yue");
+  await app.keyboard.press("Enter");
+  await app.wait(300);
+  expect(await saved()).toBe(before.replace(FIRST, `${FIRST}ni hao\n\n/yin yue`));
+});
+
 test("the form that opens is of the block at the caret", async () => {
   const { app } = studio;
   const forms = () => app.count("label:Shows") + app.count("label:Shown as");
@@ -108,8 +126,13 @@ test("clothes, props and the game's own effects are told and chosen", async () =
   const cards = '@show rin/smile outfit={{player.mood}}\n@prop paper_lantern "A paper lantern, lit" size=0.4\n@fx rain\n@prop all clear\n\n';
   await write(FILE, (await read(FILE)).replace(FIRST, `${cards}${FIRST}`));
   await app.waitFor("Rin smile ([player.mood])");
+  // Of a long row the first cards are there, and the number of the others.
+  expect(app.shows("every prop leaves")).toBe(false);
+  await app.press("label:Show 2 more cards");
   await app.waitFor("every prop leaves");
   await app.press("text:Rin smile ([player.mood])");
+  // What is seldom chosen is in a fold, which says what of it is.
+  await app.press("label:More: Outfit");
   await app.waitFor("label:Outfit");
   await app.press("label:Outfit");
   await picture(app, "outfit-choice");

@@ -177,6 +177,8 @@ test("a part that is called comes back", async () => {
   await app.waitFor("label:What the option does: goes back");
   // And the story map shows both ways of a call.
   await app.press("Story Map");
+  // The whole story is in view first, and too small for the words on the lines.
+  await app.press("label:Zoom in");
   await app.waitFor("label:/^and back, leads to The weather/");
   await picture(app, "called-map");
 });
@@ -186,6 +188,7 @@ test("a choice has a time, and an option that is taken then", async () => {
   await app.waitFor("text:Left");
   await app.press("text:Left >> nth=0");
   await app.waitFor("Option: Left");
+  await app.press("The whole choice");
   await app.type("label:Time to choose, in seconds", "4");
   await app.submit("label:Time to choose, in seconds");
   await app.waitFor("taken after 4s");

@@ -30,25 +30,44 @@ export function Actions(props: ActionsProps): JSX.Element {
   return (
     <View class="gap-3">
       <Each of={list()} key={(_, index) => index}>
-        {(action, index) => (
-          <View class="gap-2.5 rounded-(--radius-control) border border-border bg-muted/50 p-2.5">
-            <View class="flex-row items-center gap-2">
-              <Icon name={sourceIcon(action())} size="sm" class="tint-muted-foreground" />
-              <Text class="flex-1 text-note font-medium text-foreground">{directiveTitle(directiveName(action()))}</Text>
-              <IconButton
-                size="sm"
-                icon="close"
-                label={t("Remove %{directiveName}", { directiveName: directiveTitle(directiveName(action())).toLowerCase() })}
-                onPress={() => write(list().filter((_, other) => other !== index()))}
-              />
-            </View>
+        {(action, index) => {
+          const remove = () => (
+            <IconButton
+              size="sm"
+              icon="close"
+              label={t("Remove %{directiveName}", { directiveName: directiveTitle(directiveName(action())).toLowerCase() })}
+              onPress={() => write(list().filter((_, other) => other !== index()))}
+            />
+          );
+          const form = () => (
             <CardForm
               studio={props.studio}
               source={action()}
               onChange={(source) => write(list().map((before, other) => (other === index() ? source : before)))}
             />
-          </View>
-        )}
+          );
+          return (
+            <If
+              when={directiveName(action()) === "set"}
+              else={
+                <View class="gap-2.5 rounded-(--radius-control) border border-border bg-muted/50 p-2.5">
+                  <View class="flex-row items-center gap-2">
+                    <Icon name={sourceIcon(action())} size="sm" class="tint-muted-foreground" />
+                    <Text class="flex-1 text-note font-medium text-foreground">{directiveTitle(directiveName(action()))}</Text>
+                    {remove()}
+                  </View>
+                  {form()}
+                </View>
+              }
+            >
+              {/* An assignment says by itself what it is. */}
+              <View class="flex-row items-start gap-1">
+                <View class="min-w-0 flex-1">{form()}</View>
+                <View class="h-9 justify-center">{remove()}</View>
+              </View>
+            </If>
+          );
+        }}
       </Each>
       <Menu
         commands={among(props.allowed).map((directive) => ({

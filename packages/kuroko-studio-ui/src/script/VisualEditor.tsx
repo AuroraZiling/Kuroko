@@ -1,4 +1,4 @@
-import { cleanup, computed, effect, type JSX, Overlay, Scroll, type ScrollRef, signal, Text, View, type ViewRef } from "nsh";
+import { cleanup, computed, effect, type JSX, Overlay, Scroll, type ScrollRef, signal, Text, View, type ViewRef, windowSize } from "nsh";
 import {
   Button as Base,
   deleteRange,
@@ -12,6 +12,9 @@ import {
 
 import type { Buffer } from "../buffer";
 import { type Point, Spot } from "../library/hand";
+import { follow as after } from "kuroko-player-ui";
+
+import { arrangement, drawerOpen, stageOpen } from "../arrangement";
 import { colorsOf } from "../look/colors";
 import type { Studio } from "../studio";
 import { Button, ColorInput, Icon, type IconName, Menu, Popover, POPUP, RING, Slider, Tooltip } from "../ui";
@@ -21,13 +24,16 @@ import { commandsOf } from "./commands";
 import { blockAt, startOf } from "./document";
 import { characterOf } from "./glance";
 import { type InlineInsert, inlineInserts, matching } from "./insert";
-import { isChip, type Rect, type Trigger, TRIGGERS, Visual } from "./visual";
+import { Between, Guides, MoreOptions, Playhead, Sign } from "./Margin";
+import { type Gap, isChip, type Rect, type Trigger, TRIGGERS, Visual } from "./visual";
 
 const TEXT = "text-script text-foreground";
 
 /** How wide the page is at most, with its sides: a line is good to read, also without the stage. */
 const PAGE = 864;
 const SIDES = { left: 48, right: 32 };
+/** What the margin on the left has, from its edge: the handle of a block or the way to put something in, and the mark of the stage. */
+const MARGIN = { handle: 8, playhead: 32 };
 
 const CLASSES = {
   root: "outline-none",
@@ -39,13 +45,15 @@ const CLASSES = {
   gapCursor: "bg-accent",
   selectedNode: "",
   nodes: {
-    scene_header: "pb-3 pl-2",
+    scene_header: "pl-2",
     label_heading: "pl-2 pb-1",
     narration_block: `${COLUMN} py-1.5 ${TEXT}`,
-    dialogue_block: "flex-row gap-2 py-1.5 @max-[460px]:flex-col @max-[460px]:gap-0",
-    speaker: "w-32 @max-[460px]:w-full",
-    line: `flex-1 ${TEXT} @max-[460px]:flex-none @max-[460px]:ml-2`,
-    choice_block: `${COLUMN} gap-1.5 py-1.5`,
+    // Beside the words where these keep a good measure, else above them.
+    dialogue_block: "flex-col py-1.5 @min-[640px]:flex-row @min-[640px]:gap-2",
+    speaker: "w-full @min-[640px]:w-40",
+    line: `ml-2 ${TEXT} @min-[640px]:ml-0 @min-[640px]:flex-1`,
+    // Below the options is the way to another one: `MoreOptions`.
+    choice_block: `${COLUMN} gap-1.5 pt-1.5 pb-10`,
     choice_option: "gap-0.5 rounded-(--radius-card) border border-border bg-card px-2 pt-1 pb-1.5",
     option_text: `px-1 font-medium ${TEXT}`,
     comment_block: `${COLUMN} py-1.5 text-body text-faint italic`,
@@ -65,6 +73,16 @@ const CLASSES = {
 
 /** How near the pointer is to an edge of the script when that scrolls, and how far it goes in a frame at the most. */
 const PULL = { near: 44, by: 14 };
+
+/** A scene with more blocks than these is laid out in parts, as it is scrolled. */
+const WHOLE = 300;
+/** How far above the lower edge the line at the caret is at least, when the page becomes lower. */
+const UNDER = 120;
+/** How long the page is held in its place at the most, while it is laid out anew. */
+const HELD_MS = 1000;
+
+/** Once what changed is laid out. */
+const afterLayout = (run: () => void) => requestAnimationFrame(() => requestAnimationFrame(run));
 
 export interface VisualEditorProps {
   studio: Studio;
@@ -102,6 +120,7 @@ export function VisualEditor(props: VisualEditorProps): JSX.Element {
     const visit = studio.visit();
     if (visit === null || visit.id === visited || visit.file !== buffer.file || !props.shown()) return;
     visited = visit.id;
+    letGo();
     queueMicrotask(() => {
       visual.catchUp();
       const start = visual.goTo(visit.at);
@@ -154,6 +173,56 @@ export function VisualEditor(props: VisualEditorProps): JSX.Element {
   );
   const typing = suggestions(visual);
   const handle = signal<{ start: number; y: number; height: number } | null>(null);
+  /** The place between two blocks that the pointer is near. */
+  const near = signal<Gap | null>(null);
+  /** Changes when the blocks may be somewhere else on the page. */
+  const laid = signal(0);
+  const relaid = () => laid.update((times) => times + 1);
+  let scrolled = 0;
+  let high = 0;
+  const top = (start: number): number | null => {
+    const [rect, box] = [editor.pageNodeRect(start) as Rect | null, spot.rect()];
+    return rect === null || !box ? null : rect.y - box.y;
+  };
+  /** The block that stays where it was, how far down that is, and how high the page was then. */
+  let held: { start: number; before: number; height: number } | null = null;
+  let ending: number | undefined;
+  const letGo = () => {
+    clearTimeout(ending);
+    held = null;
+  };
+  cleanup(letGo);
+  /** Brings what is held back to its place. The lines may be broken anew long after the window has its size, and more than once. */
+  const settle = () => {
+    if (held === null) return;
+    const now = top(held.start);
+    // In a window that is less high now it would be below what is seen.
+    const there = high < held.height ? Math.max(0, Math.min(held.before, high - UNDER)) : held.before;
+    if (now !== null && Math.abs(now - there) >= 1) ref?.setScrollOffset({ x: 0, y: Math.max(0, scrolled + now - there) });
+  };
+  /** Another arrangement breaks the lines elsewhere: the one at the caret stays where it was, or else the first in view. */
+  const holdPlace = () => {
+    const box = spot.rect();
+    if (!props.shown() || !box) return;
+    if (held === null) {
+      const seen = (start: number) => {
+        const at = top(start);
+        return at !== null && at >= 0 && at < box.height;
+      };
+      const blocks = visual.blocks();
+      const caret = visual.current().start;
+      const start = seen(caret) ? caret : blocks.map((_, index) => startOf(blocks, index)).find(seen);
+      if (start === undefined) return;
+      held = { start, before: top(start)!, height: box.height };
+    }
+    clearTimeout(ending);
+    ending = setTimeout(letGo, HELD_MS);
+    afterLayout(settle);
+  };
+  after(
+    () => `${arrangement(studio)} ${drawerOpen(studio)} ${stageOpen(studio)} ${windowSize().width}`,
+    holdPlace,
+  );
   const { carried, aimed } = visual;
   const width = signal(0);
   /** What is left beside the page. It is padding: input methods open where the editor has the caret, from its left edge. */
@@ -168,12 +237,22 @@ export function VisualEditor(props: VisualEditorProps): JSX.Element {
     const index = blockAt(blocks, position);
     const start = startOf(blocks, index);
     const rect = editor.nodeRect(start) as Rect | null;
+    const there = editor.pageNodeRect(start) as Rect | null;
+    const gap = there && visual.gap(index, page.y > there.y + there.height / 2);
+    if (gap?.at !== near()?.at || gap?.y !== near()?.y) near.set(gap);
     // The cards of a row are handles themselves.
     if (!rect || blocks[index]!.type === "scene_header" || isChip(blocks[index]!)) return handle.set(null);
     const now = handle();
     if (now?.start !== start || now.y !== rect.y) handle.set({ start, y: rect.y, height: rect.height });
   };
-  editor.on("update", () => carried() === null && handle.set(null));
+  editor.on("selectionUpdate", letGo);
+  editor.on("update", () => {
+    letGo();
+    if (carried() !== null) return;
+    handle.set(null);
+    near.set(null);
+    afterLayout(relaid);
+  });
 
   const marking = () => {
     visual.revision();
@@ -186,8 +265,17 @@ export function VisualEditor(props: VisualEditorProps): JSX.Element {
         view = made;
       }}
       class="@container flex-1"
-      onLayout={({ bounds }) => width.set(bounds.size.width)}
+      onLayout={({ bounds }) => {
+        width.set(bounds.size.width);
+        high = bounds.size.height;
+        // It is known when it is asked for the next time.
+        spot.rect();
+        afterLayout(relaid);
+        afterLayout(settle);
+      }}
+      onWheel={letGo}
       onMouseMove={({ pagePosition }) => follow(pagePosition)}
+      onMouseLeave={() => near.set(null)}
     >
       <RichEditor
         ref={(made) => {
@@ -205,6 +293,15 @@ export function VisualEditor(props: VisualEditorProps): JSX.Element {
           line: "…",
         }}
         includeChildren
+        onContentSizeChange={() => {
+          relaid();
+          afterLayout(settle);
+        }}
+        onScroll={({ offset }) => {
+          scrolled = offset.y;
+          // Of a long scene only what is near is laid out.
+          if (visual.blocks().length > WHOLE) relaid();
+        }}
         scrollMargin={{ top: 24, bottom: 48 }}
         bubbleMenuPlacement={typing.open() ? "bottom" : "top"}
         bubbleMenuOffset={6}
@@ -220,9 +317,13 @@ export function VisualEditor(props: VisualEditorProps): JSX.Element {
         }
         contentLayer={
           <>
+            <Guides visual={visual} laid={laid} />
+            <MoreOptions visual={visual} laid={laid} />
+            <Playhead visual={visual} laid={laid} left={beside() + MARGIN.playhead} />
+            <Between visual={visual} laid={laid} left={beside() + MARGIN.handle} right={beside() + SIDES.right} near={near()} />
             <If when={handle()}>
               {(at) => (
-                <View class="absolute" style={{ left: beside() + 10, top: at().y + (at().height > 40 ? 6 : Math.max(0, (at().height - 24) / 2)) }}>
+                <View class="absolute" style={{ left: beside() + MARGIN.handle, top: at().y + (at().height > 40 ? 6 : Math.max(0, (at().height - 24) / 2)) }}>
                   <Grip visual={visual} start={at().start} />
                 </View>
               )}
@@ -333,7 +434,7 @@ function suggestions(visual: Visual): Typing {
         run: replace(() => visual.change(start + 1, { expression })),
       }));
     }
-    return matching(studio, query).map(({ make, ...insert }) => ({ ...insert, run: replace(() => visual.insert(make())) }));
+    return matching(studio, query, key === "at" ? "cast" : "story").map(({ make, ...insert }) => ({ ...insert, run: replace(() => visual.insert(make())) }));
   };
   const choices = () => {
     const at = active();
@@ -413,12 +514,7 @@ function Suggestions(props: { typing: Typing }): JSX.Element {
                 onPress={() => choice().run()}
                 class={`h-9 flex-row items-center gap-2.5 rounded-(--radius-control) px-2 ${typing.index() === index() ? "bg-hover" : ""} active:bg-press`}
               >
-                <View class="w-4 items-center">
-                  <If when={choice().icon}>{(icon) => <Icon name={icon()} size="sm" class="tint-muted-foreground" />}</If>
-                  <If when={choice().swatch}>
-                    {(color) => <View class="size-2.5 rounded-full" style={{ backgroundColor: color() }} />}
-                  </If>
-                </View>
+                <Sign icon={choice().icon} swatch={choice().swatch} />
                 <Text class="shrink-0 text-body text-popover-foreground">{choice().title}</Text>
                 <Text class="truncate flex-1 text-right text-note text-faint">{choice().hint}</Text>
               </Base>

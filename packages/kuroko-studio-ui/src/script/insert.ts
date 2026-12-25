@@ -84,7 +84,7 @@ const OWN = w("This game's own");
 export function inserts(studio: Studio): Insert[] {
   const lines = studio.snapshot().characters.map((character) => ({
     id: `line:${character.id}`,
-    group: t("Lines"),
+    group: t("Lines||somebody says"),
     title: character.name,
     hint: t("says something"),
     swatch: character.theme_color,
@@ -148,10 +148,19 @@ export function inserts(studio: Studio): Insert[] {
     keywords: "note todo remark",
     make: () => [{ type: "comment_block" }],
   };
-  const all = [...lines, ...staged, ...story, note];
-  const order = [t("Lines"), t(OWN), t("Staging"), t("Sound"), t("Story"), t("Notes")];
-  return order.flatMap((name) => all.filter((insert) => insert.group === name));
+  return [...lines, ...staged, ...story, note];
 }
+
+/** What is meant first: what happens in the story, or who is in it and what the game has. */
+export type Meant = "story" | "cast";
+
+/** The groups of the menus, in the order they are likely to be meant. */
+const ORDER: { [meant in Meant]: string[] } = {
+  story: [w("Staging"), w("Story"), OWN, w("Sound"), w("Notes"), w("In the game"), w("Lines||somebody says")],
+  cast: [w("Lines||somebody says"), w("In the game"), w("Staging"), w("Story"), OWN, w("Sound"), w("Notes")],
+};
+/** So many files are offered before anything is typed: the rest is found by name. */
+const OFFERED = 24;
 
 const spoken = (key: string) => key.replaceAll("_", " ");
 const FOUND: { [kind in AssetKind]?: { directive: string; hint: string } } = {
@@ -199,10 +208,14 @@ export function ready(studio: Studio): Insert[] {
   return [...files, ...faces, ...labels];
 }
 
-/** The inserts that fit what is typed: those that begin with it first. */
-export function matching(studio: Studio, typed: string): Insert[] {
+/** The inserts that fit what is typed: those that begin with it first, and of these what is likely to be meant. */
+export function matching(studio: Studio, typed: string, meant: Meant): Insert[] {
   const words = typed.toLowerCase().trim();
-  if (words === "") return inserts(studio);
+  const order = ORDER[meant].map((group) => t(group));
+  if (words === "") {
+    const all = [...inserts(studio), ...(meant === "cast" ? ready(studio).slice(0, OFFERED) : [])];
+    return order.flatMap((name) => all.filter((insert) => insert.group === name));
+  }
   const parts = words.split(/\s+/);
   const all = [...inserts(studio), ...ready(studio)].map((insert) => ({
     insert,
@@ -215,7 +228,8 @@ export function matching(studio: Studio, typed: string): Insert[] {
     return parts.every((part) => known.includes(part)) ? 2 : 3;
   };
   const ranked = all.map((entry) => ({ ...entry, rank: rank(entry) })).filter(({ rank }) => rank < 3);
-  return ranked.toSorted((a, b) => a.rank - b.rank).map(({ insert }) => insert).slice(0, 40);
+  const likely = (insert: Insert) => order.indexOf(insert.group);
+  return ranked.toSorted((a, b) => a.rank - b.rank || likely(a.insert) - likely(b.insert)).map(({ insert }) => insert).slice(0, 40);
 }
 
 export interface InlineInsert {

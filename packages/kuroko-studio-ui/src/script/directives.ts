@@ -47,6 +47,30 @@ export const LEADS = ["jump", "return"];
 /** What the open game calls so itself. */
 const ownOf = (name: string): OwnDirective | undefined => ownDirectives().find((own) => own.name === name);
 
+/**
+ * What is chosen most of the time, in the directives that can say much more. The rest is in a fold; the others have
+ * all of theirs in view.
+ */
+const COMMON: { [directive: string]: readonly string[] } = {
+  bg: ["key", "description", "transition"],
+  cg: ["key", "description", "transition"],
+  show: ["character", "expression", "at", "enter"],
+  move: ["character", "at", "duration"],
+  prop: ["key", "description", "at", "size", "enter", "clear", "exit"],
+  camera: ["zoom", "pan", "shake", "reset"],
+  fx: ["effect", "on", "intensity", "clear"],
+  bgm: ["key", "fade", "volume"],
+  bgs: ["id", "key", "fade", "volume"],
+  se: ["key", "volume", "loop", "fade"],
+};
+
+/** The fields of a directive, and those of its fold: one alone takes no less room there. */
+export function sorted(card: Card): { common: Field[]; more: Field[] } {
+  const common = COMMON[card.name];
+  const more = common === undefined ? [] : card.fields.filter(({ key }) => !common.includes(key));
+  return more.length < 2 ? { common: card.fields, more: [] } : { common: card.fields.filter((field) => !more.includes(field)), more };
+}
+
 export const directiveIcon = (name: string): IconName => ICONS[name] ?? (ownOf(name) ? "effect" : "comment");
 
 /** The sign of a line of staging. A part of the story that is played and left again has that of the story map. */

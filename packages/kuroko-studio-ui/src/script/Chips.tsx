@@ -1,11 +1,13 @@
 // Directives as chips: what is seen and heard, and what is noted down, side by side.
 
-import { cleanup, computed, type JSX, Text, View } from "nsh";
-import type { RichNodeViewProps } from "nsh/base";
+import { cleanup, computed, type JSX, signal, Text, View } from "nsh";
+import { Button as Base, type RichNodeViewProps } from "nsh/base";
+import { follow } from "kuroko-player-ui";
 
 import { Stack } from "../library/Stack";
 import type { Studio } from "../studio";
 import { ContextMenu, Icon, RING, Tooltip } from "../ui";
+import { pair, phrases } from "../wording";
 import { t } from "../words";
 import { commandsOf } from "./commands";
 import { directiveName, directiveTitle, wordsOf } from "./directives";
@@ -73,8 +75,8 @@ function Chip(props: ChipProps): JSX.Element {
   const selected = () => visual.picked() !== null && visual.picked() === at();
   const name = () => directiveTitle(directiveName(props.source));
   /** What a directive of the game's own says begins with its name. */
-  const words = () => (look().words.startsWith(name()) ? look().words : `${name()}: ${look().words}`);
-  const label = () => [words(), look().missing && t("no file yet"), look().wrong && t("not right")].filter(Boolean).join(", ");
+  const words = () => (look().words.startsWith(name()) ? look().words : pair(name(), look().words));
+  const label = () => phrases([words(), look().missing && t("no file yet"), look().wrong && t("not right")]);
   return (
     <View
       class="max-w-full"
@@ -113,10 +115,34 @@ function Chip(props: ChipProps): JSX.Element {
   );
 }
 
+/** A row of more cards than this shows the first of them, and every one that something is to be done about. */
+const MANY = 5;
+const FIRST = 4;
+
 /** The row of the card that is first in it. The others are drawn here and nowhere else. */
 export function ChipRow(props: { visual: Visual; host: RichNodeViewProps; class: string }): JSX.Element {
   const { visual, host } = props;
+  const { studio } = visual;
   const sources = computed(() => visual.row(host.getPos()) ?? []);
+  const long = () => sources().length > MANY;
+  const open = signal(false);
+  /** The cards that only their number tells of. While something is dragged all are there, to be dropped between. */
+  const folded = computed((): readonly number[] => {
+    if (!long() || open() || visual.carried() !== null || studio.hand.holding()) return [];
+    return sources().flatMap((source, index) => {
+      const { missing, wrong } = glance(studio, source);
+      return index < FIRST || missing || wrong ? [] : [index];
+    });
+  });
+  // One that the keyboard gets to is seen.
+  follow(
+    () => {
+      const at = host.getPos();
+      const picked = visual.picked();
+      return at !== null && at !== undefined && picked !== null && folded().includes(picked - at);
+    },
+    (hidden) => hidden && open.set(true),
+  );
   const places: Rect[] = [];
   const row = { at: () => (sources().length > 0 ? host.getPos() : null), cards: () => places.slice(0, sources().length) };
   visual.rows.add(row);
@@ -130,9 +156,23 @@ export function ChipRow(props: { visual: Visual; host: RichNodeViewProps; class:
       <View class={`flex-row flex-wrap gap-1.5 ${props.class}`}>
         <Each of={sources()} key={(_, index) => index}>
           {(source, index) => (
-            <Chip visual={visual} at={() => start(index())} source={source()} onPlace={(bounds) => (places[index()] = bounds)} />
+            <If when={!folded().includes(index())}>
+              <Chip visual={visual} at={() => start(index())} source={source()} onPlace={(bounds) => (places[index()] = bounds)} />
+            </If>
           )}
         </Each>
+        <If when={folded().length > 0 || (long() && open())}>
+          <Base
+            accessibilityLabel={open() ? t("Show fewer cards") : t("Show %{count} more cards", { count: folded().length })}
+            onPress={() => open.update((now) => !now)}
+            class={`h-7 items-center justify-center rounded-(--radius-control) px-2 transition-colors duration-120 hover:bg-hover active:bg-press ${RING}`}
+          >
+            <Text class="text-note font-medium text-muted-foreground tabular-nums">{open() ? t("Fewer") : `+${folded().length}`}</Text>
+            <If when={folded().length > 0}>
+              <Tooltip label={folded().map((index) => glance(studio, sources()[index] ?? "").words).join("  ·  ")} />
+            </If>
+          </Base>
+        </If>
       </View>
     </If>
   );

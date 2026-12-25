@@ -32,10 +32,34 @@ export const COMPARED: { [op in Test["op"]]: string } = {
   "<=": w("is at most"),
 };
 
+const OTHERWISE: { [op in Test["op"]]: Test["op"] } = { "==": "!=", "!=": "==", ">": "<=", ">=": "<", "<": ">=", "<=": ">" };
+
+/** The condition that is true whenever `condition` is not. */
+const opposite = ({ any, tests }: Condition): Condition => ({
+  any: !any,
+  tests: tests.map(({ variable, op, value }) =>
+    op === "==" && (value === "true" || value === "false")
+      ? { variable, op, value: value === "true" ? "false" : "true" }
+      : { variable, op: OTHERWISE[op], value },
+  ),
+});
+
+/** What a way of the story asks for, in words: `if affection.rin is at least 2`. */
+export function whenWords(condition: string): string {
+  if (condition === "else") return t("if nothing before it is true");
+  // What locks an option is what must not be.
+  const locked = /^!\((.*)\)$/s.exec(condition)?.[1];
+  const read = locked === undefined ? null : readCondition(locked);
+  return t("if %{condition}", { condition: read === null ? conditionWords(condition) : say(opposite(read)) });
+}
+
 /** A condition in words: `affection.rin is at least 2, and read_letter is yes`. */
 export function conditionWords(source: string): string {
   const condition = readCondition(source);
-  if (condition === null) return source;
+  return condition === null ? source : say(condition);
+}
+
+function say(condition: Condition): string {
   const said = (value: string) => (value === "true" ? t("yes") : value === "false" ? t("no") : value);
   const words = condition.tests.map(({ variable, op, value }) =>
     t("%{variable} %{compared} %{value}", { variable, compared: t(COMPARED[op]), value: said(value) }),

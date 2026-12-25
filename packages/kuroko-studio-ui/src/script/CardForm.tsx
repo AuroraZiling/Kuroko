@@ -1,5 +1,4 @@
-import type { Accessor, JSX } from "nsh";
-import { Text, View } from "nsh";
+import { type Accessor, computed, type JSX, Text, View } from "nsh";
 import { StudioScript } from "kuroko/studio";
 
 import { pickAsset } from "../files";
@@ -9,10 +8,12 @@ import type { AssetKind, Card, Field as CardField, Snapshot } from "../native/ty
 import type { Studio } from "../studio";
 import { colorsOf } from "../look/colors";
 import { ColorInput, complain, Field, IconButton, NumberInput, type Option, Select, Suggest, Switch, TextInput } from "../ui";
+import { listed } from "../wording";
 import { t, told, w } from "../words";
 import { ConditionInput } from "./ConditionInput";
 import { numberOf, typeOf, unquoted } from "./conditions";
-import { directiveName, fieldTitle, readCard } from "./directives";
+import { directiveName, fieldTitle, readCard, sorted } from "./directives";
+import { Folded } from "./Folded";
 import { characterOf } from "./glance";
 import { labelOptions, variableOptions } from "./variables";
 
@@ -69,6 +70,17 @@ export function CardForm(props: CardFormProps): JSX.Element {
       complain(t("That does not go there"), error);
     }
   };
+  const fields = computed(() => {
+    const now = card();
+    return now === null ? { common: [], more: [] } : sorted(now);
+  });
+  /** What of the fold is not as usual. */
+  const given = () =>
+    listed(
+      fields()
+        .more.filter(({ value }) => value !== null)
+        .map((field) => (field.kind === "number" ? `${fieldTitle(field)} ${field.value}` : fieldTitle(field))),
+    ) || t("As usual");
   return (
     <View class="gap-3">
       <If when={problem() !== null}>
@@ -80,9 +92,16 @@ export function CardForm(props: CardFormProps): JSX.Element {
         {(now) => <Change studio={props.studio} card={now} onChange={set} />}
       </If>
       <If when={directiveName(props.source) !== "set"}>
-        <Each of={card()?.fields ?? []} key={(field) => field.key}>
+        <Each of={fields().common} key={(field) => field.key}>
           {(field) => <Value studio={props.studio} card={card} field={field} onChange={(value) => set([field().key, value])} />}
         </Each>
+        <If when={fields().more.length > 0}>
+          <Folded id={`card:${directiveName(props.source)}`} title={t("More")} says={given()}>
+            <Each of={fields().more} key={(field) => field.key}>
+              {(field) => <Value studio={props.studio} card={card} field={field} onChange={(value) => set([field().key, value])} />}
+            </Each>
+          </Folded>
+        </If>
       </If>
       <If when={card() !== null && card()!.fields.length === 0}>
         <Text class="text-note text-muted-foreground">{t("There is nothing to choose here.")}</Text>
@@ -231,7 +250,7 @@ function Control(props: ValueProps): JSX.Element {
             />
             <If when={now().name !== null && now().name !== "none"}>
               <NumberInput
-                class="w-22"
+                class="w-18"
                 label={t("%{label}, in seconds", { label })}
                 min={0}
                 max={60}
@@ -453,55 +472,59 @@ function Change(props: ChangeProps): JSX.Element {
     props.onChange(["var", variable.trim()], ["op", op], ["value", to]);
   };
   return (
-    <View class="gap-1.5" role="group" accessibilityLabel={t("What changes")}>
-      <Suggest label={t("Variable")} options={variableOptions(snapshot())} value={value("var")} onChange={choose} />
-      <View class="flex-row gap-1.5">
-        <If when={yes()}>
-          <Select
-            class="flex-1"
-            label={t("Becomes")}
-            options={[
-              { value: "true", title: t("Becomes yes") },
-              { value: "false", title: t("Becomes no") },
-            ]}
-            value={value("value")}
-            onChange={(next) => next !== null && props.onChange(["value", next])}
-          />
-        </If>
-        <If when={!yes()}>
-          <Select
-            class="flex-1"
-            label={t("How")}
-            options={type() === "string" && value("op") === "=" ? told(NUMBER_OPS.filter(({ value }) => value === "=")) : told(NUMBER_OPS)}
-            value={value("op")}
-            onChange={(op) => op !== null && props.onChange(["op", op])}
-          />
-          <If when={number() !== null}>
-            <NumberInput
+    <View class="@container gap-1.5" role="group" accessibilityLabel={t("What changes")}>
+      <View class="gap-1.5 @min-[400px]:flex-row">
+        <View class="min-w-0 @min-[400px]:flex-1">
+          <Suggest label={t("Variable")} options={variableOptions(snapshot())} value={value("var")} onChange={choose} />
+        </View>
+        <View class="min-w-0 flex-row gap-1.5 @min-[400px]:flex-1">
+          <If when={yes()}>
+            <Select
               class="flex-1"
-              label={t("Value")}
-              value={number()}
-              onChange={(next) => next !== null && props.onChange(["value", tidy(next)])}
-            />
-          </If>
-          <If when={words() !== null}>
-            <TextInput
-              class="flex-1"
-              label={t("Value")}
-              value={words()!}
-              onChange={(next) => props.onChange(["value", JSON.stringify(next)])}
-            />
-          </If>
-          <If when={number() === null && words() === null}>
-            <TextInput
-              class="flex-1"
-              label={t("Value")}
-              mono
+              label={t("Becomes")}
+              options={[
+                { value: "true", title: t("Becomes yes") },
+                { value: "false", title: t("Becomes no") },
+              ]}
               value={value("value")}
-              onChange={(next) => next.trim() !== "" && props.onChange(["value", next.trim()])}
+              onChange={(next) => next !== null && props.onChange(["value", next])}
             />
           </If>
-        </If>
+          <If when={!yes()}>
+            <Select
+              class="flex-1"
+              label={t("How")}
+              options={type() === "string" && value("op") === "=" ? told(NUMBER_OPS.filter(({ value }) => value === "=")) : told(NUMBER_OPS)}
+              value={value("op")}
+              onChange={(op) => op !== null && props.onChange(["op", op])}
+            />
+            <If when={number() !== null}>
+              <NumberInput
+                class="flex-1"
+                label={t("Value")}
+                value={number()}
+                onChange={(next) => next !== null && props.onChange(["value", tidy(next)])}
+              />
+            </If>
+            <If when={words() !== null}>
+              <TextInput
+                class="flex-1"
+                label={t("Value")}
+                value={words()!}
+                onChange={(next) => props.onChange(["value", JSON.stringify(next)])}
+              />
+            </If>
+            <If when={number() === null && words() === null}>
+              <TextInput
+                class="flex-1"
+                label={t("Value")}
+                mono
+                value={value("value")}
+                onChange={(next) => next.trim() !== "" && props.onChange(["value", next.trim()])}
+              />
+            </If>
+          </If>
+        </View>
       </View>
       <If when={value("value") !== "" && StudioScript.expressionProblem(value("value"))}>
         {(problem) => <Text class="text-note text-destructive">{problem()}</Text>}

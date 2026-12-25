@@ -2,12 +2,13 @@
 // would make `nsh run` treat them as such.
 
 import { cleanup, computed, type JSX, type Signal, signal, Text, untracked, View } from "nsh";
-import { Button as Base, type RichNodeViewProps } from "nsh/base";
+import type { RichNodeViewProps } from "nsh/base";
 
 import { actionsOf } from "../native/script";
 import type { Json } from "../native/types";
 import type { Studio } from "../studio";
 import { ContextMenu, Field, Icon, type IconName, Popover, RING, Select, TextInput, Tooltip } from "../ui";
+import { listed, phrases } from "../wording";
 import { t } from "../words";
 import { Actions, LINE_ACTIONS } from "./Actions";
 import { ChipRow, Fact } from "./Chips";
@@ -22,8 +23,8 @@ import { readTag, termTag } from "./visual";
 
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
 
-/** Where text starts, past the column of the speakers. In a narrow pane they stand above their lines. */
-export const COLUMN = "pl-34 @max-[460px]:pl-2";
+/** Where the words of every block start, but for those that stand beside a speaker. */
+export const COLUMN = "pl-2";
 
 const QUIET = "rounded-(--radius-control) transition-colors duration-120 hover:bg-hover active:bg-press";
 
@@ -36,7 +37,7 @@ function speakerView(visual: Visual) {
     const card = () => characterOf(studio, text(attrs()["speaker"]));
     const shown = () => text(attrs()["display_as"]) || text(attrs()["speaker"]) || t("Nobody");
     const expression = () => text(attrs()["expression"]).replaceAll("_", " ");
-    const label = () => [shown(), text(attrs()["expression"]), attrs()["voice"] ? "voiced" : ""].filter(Boolean).join(", ");
+    const label = () => phrases([shown(), text(attrs()["expression"]), Boolean(attrs()["voice"]) && t("voiced")]);
     return (
       <FormBeside
         visual={visual}
@@ -96,7 +97,7 @@ function Lead(props: { visual: Visual; host: RichNodeViewProps; source: string }
       case "else":
         return t("Otherwise");
       case "endif":
-        return t("End");
+        return t("End if");
       case "jump":
         return look().wrong ? t("Goes on at “%{words}”, which is not there", { words: look().words }) : t("Goes on at “%{words}”", { words: look().words });
       case "call": {
@@ -110,6 +111,11 @@ function Lead(props: { visual: Visual; host: RichNodeViewProps; source: string }
     }
   };
   const at = () => host.getPos() ?? null;
+  /** The condition that is over here. */
+  const over = () => {
+    const opened = name() === "endif" ? visual.endOf(at()) : null;
+    return opened === null ? null : glance(visual.studio, opened).words;
+  };
   const selected = () => visual.picked() !== null && visual.picked() === at();
   const tone = () => {
     if (look().wrong) return "text-destructive";
@@ -121,18 +127,19 @@ function Lead(props: { visual: Visual; host: RichNodeViewProps; source: string }
         <FormBeside
           visual={visual}
           at={at}
-          label={said()}
+          label={over() === null ? said() : t("End if: %{words}", { words: over()! })}
           selected={selected()}
           class={`max-w-full flex-row items-center gap-2 self-start rounded-(--radius-control) border px-2 transition-colors duration-120 ${RING} ${name() === "endif" ? "h-6" : "h-7"} ${selected() ? "border-accent bg-chosen" : "border-transparent hover:bg-hover active:bg-press"}`}
         >
-          <If when={name() !== "endif"}>
+          <If when={name() !== "endif"} else={<View class="-mt-2.5 mr-0.5 ml-[7px] h-3 w-2 rounded-bl-md border-b-2 border-l-2 border-border" />}>
             <Icon
               name={sourceIcon(props.source)}
               size="sm"
               class={look().wrong ? "tint-destructive" : name() === "ending" ? "tint-success" : selected() ? "tint-accent" : "tint-muted-foreground"}
             />
           </If>
-          <Text class={`truncate shrink ${branch() ? "text-note" : "text-body"} ${tone()}`}>{said()}</Text>
+          <Text class={`truncate ${over() === null ? "shrink" : "shrink-0"} ${branch() ? "text-note" : "text-body"} ${tone()}`}>{said()}</Text>
+          <If when={over()}>{(words) => <Text class="min-w-0 shrink truncate text-note text-faint">{words()}</Text>}</If>
           <If when={!branch()}>
             <Tooltip label={wordsOf(props.source)} />
           </If>
@@ -153,10 +160,12 @@ function headerView(visual: Visual) {
         visual={visual}
         at={() => props.getPos()}
         label={t("Scene: %{title}", { title: title() })}
-        class={`-mx-2 rounded-(--radius-control) px-2 py-1 transition-colors duration-120 hover:bg-hover active:bg-press ${RING} ${props.selected ? "bg-chosen" : ""}`}
+        class={`-mx-2 h-7 max-w-full flex-row items-center gap-1.5 self-start rounded-(--radius-control) px-2 transition-colors duration-120 hover:bg-hover active:bg-press ${RING} ${props.selected ? "bg-chosen" : ""}`}
       >
-        <Text class="text-title font-semibold text-pretty text-foreground">{title()}</Text>
-        <Text class="text-note text-faint">{headerValue(raw(), "id")}</Text>
+        {/* The bar above the page has its title. */}
+        <Icon name="scene" size="xs" class="tint-faint" />
+        <Text class="shrink truncate text-note text-faint">{headerValue(raw(), "id")}</Text>
+        <Tooltip label={t("The scene's title and what jumps call it")} />
       </FormBeside>
     );
   };
@@ -213,17 +222,16 @@ function effectView(visual: Visual) {
         { key: "disabled_if", words: t("off if") },
       ].filter(({ key }) => text(attrs()[key]) !== "");
     const said = () =>
-      [
+      phrases([
         target() === null || target()!.goes ? leads() : t("leads to %{leads}", { leads: leads() }),
         taken() !== null && t("taken after %{taken}", { taken: taken()! }),
         ...others().map((action) => glance(visual.studio, action).words),
         ...conditions().map(({ key, words }) => `${words} ${conditionWords(text(attrs()[key]))}`),
-      ].filter(Boolean).join(", ");
+      ]);
     const at = () => props.getPos();
     return (
-      <View class="flex-row items-start gap-1">
+      <View>
         <ContextMenu
-          class="flex-1"
           commands={[
             { label: t("Change it"), icon: "panel", keys: "mod+enter", run: () => (visual.chooseOption(at()), visual.openCurrent()) },
             { label: t("Option below"), icon: "plus", keys: "enter", run: () => visual.addOption(at()!) },
@@ -273,16 +281,6 @@ function effectView(visual: Visual) {
             </Each>
           </FormBeside>
         </ContextMenu>
-        <If when={visual.isLastOption(at())}>
-          <Base
-            accessibilityLabel={t("Add an option")}
-            onPress={() => visual.addOption(at()!)}
-            class={`h-7 flex-row items-center gap-1 px-2 ${QUIET} ${RING}`}
-          >
-            <Icon name="plus" size="sm" class="tint-faint" />
-            <Text class="text-note text-muted-foreground">{t("Option")}</Text>
-          </Base>
-        </If>
       </View>
     );
   };
@@ -338,7 +336,7 @@ function tagText(studio: Studio, source: string): string {
   if (inside === "w") return t("press");
   if (inside === "nw") return t("goes on");
   if (inside.startsWith("w=")) return `${inside.slice(2)}s`;
-  if (inside.startsWith("do:")) return actionsOf(inside.slice(3).trim()).map((action) => glance(studio, action).words).join(", ");
+  if (inside.startsWith("do:")) return listed(actionsOf(inside.slice(3).trim()).map((action) => glance(studio, action).words));
   if (inside.startsWith("term:")) return termOf(source).words;
   if (inside.startsWith("ruby:")) return inside.slice(5).replace("|", " · ");
   if (source.startsWith("<!--")) return source.slice(4, -3).trim();

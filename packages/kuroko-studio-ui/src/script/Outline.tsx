@@ -3,6 +3,7 @@ import { type JSX, Scroll, View } from "nsh";
 import type { LabelInfo, SceneInfo } from "../native/types";
 import type { Studio } from "../studio";
 import { Button, ContextMenu, counted, Row } from "../ui";
+import { phrases } from "../wording";
 import { t } from "../words";
 
 const lines = (count: number) => counted(count, "line");
@@ -20,6 +21,8 @@ export function Outline(props: { studio: Studio }): JSX.Element {
   const open = (scene: SceneInfo) => studio.scene() === scene.file;
   const problems = (scene: SceneInfo) =>
     studio.snapshot().problems.filter((problem) => problem.file === scene.file && problem.severity === "error").length;
+  const mark = (scene: SceneInfo) =>
+    problems(scene) > 0 ? "error" : studio.snapshot().unsaved.includes(scene.file) ? "unsaved" : undefined;
   const here = (label: LabelInfo, scene: SceneInfo) => {
     const caret = studio.caret();
     if (caret?.file !== scene.file) return false;
@@ -52,14 +55,8 @@ export function Outline(props: { studio: Studio }): JSX.Element {
                     detailLabel={lines(scene().beats)}
                     icon={scene().entry ? "play" : "scene"}
                     selected={open(scene()) && !scene().labels.some((label) => here(label, scene()))}
-                    mark={
-                      problems(scene()) > 0
-                        ? "error"
-                        : studio.snapshot().unsaved.includes(scene().file)
-                          ? "unsaved"
-                          : undefined
-                    }
-                    markLabel={problems(scene()) > 0 ? t("has problems") : t("not saved yet")}
+                    mark={mark(scene())}
+                    markLabel={{ error: t("has problems"), unsaved: t("not saved yet"), none: undefined }[mark(scene()) ?? "none"]}
                     onPress={() => studio.openScene(scene().file)}
                   />
                 </ContextMenu>
@@ -69,7 +66,7 @@ export function Outline(props: { studio: Studio }): JSX.Element {
                       depth={1}
                       title={label().title ?? label().id}
                       detail={`${label().beats}`}
-                      detailLabel={[lines(label().beats), labelMark(label())].filter(Boolean).join(", ")}
+                      detailLabel={phrases([lines(label().beats), labelMark(label())])}
                       icon={label().endings.length > 0 ? "flag" : "label"}
                       selected={here(label(), scene())}
                       mark={labelMark(label()) === undefined ? undefined : "warning"}

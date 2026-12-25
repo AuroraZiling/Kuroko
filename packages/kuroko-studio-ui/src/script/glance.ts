@@ -7,6 +7,7 @@ import type { Studio } from "../studio";
 import type { IconName } from "../ui";
 import { layersOf, usualFace } from "../library/faces";
 import { fits, spaced } from "../library/items";
+import { listed, pair, phrases } from "../wording";
 import { t, w } from "../words";
 import { conditionWords, unquoted } from "./conditions";
 import { calledLabel, directiveTitle, readCard, sourceIcon } from "./directives";
@@ -39,9 +40,10 @@ export function labelTitle(studio: Studio, target: string): { title: string; kno
   return { title: label?.title ?? spaced(id), known: label !== undefined };
 }
 
+const change = (value: (key: string) => string): string => changeWords(value("var"), value("op"), value("value"));
+
 /** What a `@set` or a `@local` does: `affection.rin +2`. */
-function change(value: (key: string) => string): string {
-  const [name, op, to] = [value("var"), value("op"), value("value")];
+export function changeWords(name: string, op: string, to: string): string {
   if (op === "+=") return `${name} +${to}`;
   if (op === "-=") return `${name} −${to}`;
   if (op === "*=") return `${name} × ${to}`;
@@ -64,7 +66,7 @@ function wordsOf(studio: Studio, card: Card): string {
   switch (card.name) {
     case "show": {
       const dress = [value("outfit"), value("pose")].filter((part) => part !== "").map(spaced);
-      return some(who(), spaced(value("expression")), dress.length === 0 ? "" : `(${dress.join(", ")})`);
+      return some(who(), spaced(value("expression")), dress.length === 0 ? "" : `(${listed(dress)})`);
     }
     case "prop":
       if (!on("clear")) return spaced(value("key"));
@@ -80,11 +82,11 @@ function wordsOf(studio: Studio, card: Card): string {
         value("pan") && t("pan"),
         value("roll") && t("lean"),
         value("shake") && t("shake"),
-      ].filter(Boolean);
-      return parts.join(", ") || t("camera");
+      ];
+      return phrases(parts) || t("camera");
     }
     case "animate":
-      return value("animation") === "stop" ? t("%{what} stands still", { what: what(value("on")) }) : `${what(value("on"))}: ${spaced(value("animation"))}`;
+      return value("animation") === "stop" ? t("%{what} stands still", { what: what(value("on")) }) : pair(what(value("on")), spaced(value("animation")));
     case "fx": {
       const where = value("on") === "" ? "" : t("on %{what}", { what: what(value("on")) });
       return some(spaced(value("effect")), where, on("clear") ? t("off") : "");
@@ -122,7 +124,7 @@ function wordsOf(studio: Studio, card: Card): string {
       return conditionWords(value("condition"));
     default: {
       const given = card.fields.filter((field) => field.kind === "param" && field.value !== null);
-      if (given.length > 0) return `${directiveTitle(card.name)}: ${given.map((field) => spaced(field.value!)).join(", ")}`;
+      if (given.length > 0) return pair(directiveTitle(card.name), listed(given.map((field) => spaced(field.value!))));
       const main = card.fields.find((field) => field.required && field.value !== null);
       return main ? spaced(main.value!) : directiveTitle(card.name);
     }

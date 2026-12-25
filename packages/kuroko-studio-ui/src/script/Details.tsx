@@ -11,8 +11,9 @@ import { t } from "../words";
 import { Actions, OPTION_ACTIONS } from "./Actions";
 import { CardForm, ExpressionSelect } from "./CardForm";
 import { ConditionInput } from "./ConditionInput";
-import { firstTest, writeCondition } from "./conditions";
+import { conditionWords, firstTest, writeCondition } from "./conditions";
 import { directiveName, directiveTitle, LEADS, sourceIcon } from "./directives";
+import { Folded } from "./Folded";
 import { characterOf } from "./glance";
 import { headerValue, withHeaderValue } from "./header";
 import {
@@ -35,7 +36,8 @@ const child = (block: DocNode, type: string) => block.content?.find((node) => no
 
 type Kind = "line" | "card" | "if" | "branch" | "option" | "label" | "scene";
 
-function kindOf(at: Passage | null): Kind | null {
+/** Which form there is for a passage; `null` for one without. */
+export function kindOf(at: Passage | null): Kind | null {
   switch (at?.block.type) {
     case "dialogue_block":
       return "line";
@@ -161,14 +163,6 @@ function LineForm(props: FormProps): JSX.Element {
           onChange={(expression) => set({ expression })}
         />
       </Field>
-      <Field layout="row" label={t("Shown as")}>
-        <TextInput
-          label={t("Shown as")}
-          placeholder={value("speaker")}
-          value={value("display_as")}
-          onChange={(name) => set({ display_as: name.trim() || null })}
-        />
-      </Field>
       <Field layout="row" label={t("Voice")}>
         <View class="flex-row items-center gap-1">
           <Suggest
@@ -184,6 +178,14 @@ function LineForm(props: FormProps): JSX.Element {
           </If>
           <IconButton size="sm" icon="export" label={t("Import a voice file")} onPress={() => void bring()} />
         </View>
+      </Field>
+      <Field layout="row" label={t("Shown as")}>
+        <TextInput
+          label={t("Shown as")}
+          placeholder={value("speaker")}
+          value={value("display_as")}
+          onChange={(name) => set({ display_as: name.trim() || null })}
+        />
       </Field>
     </>
   );
@@ -314,7 +316,7 @@ function OptionForm(props: FormProps): JSX.Element {
       <Field label={t("Only if")}>
         <ConditionInput studio={studio} label={t("Only if")} none={t("Always there")} value={value("condition")} onChange={(condition) => set({ condition })} />
       </Field>
-      <Field label={t("Off if")}>
+      <Folded id="option:off" title={t("Off if")} says={value("disabled_if") === "" ? t("Never") : conditionWords(value("disabled_if"))}>
         <ConditionInput
           studio={studio}
           label={t("Off if")}
@@ -322,13 +324,13 @@ function OptionForm(props: FormProps): JSX.Element {
           value={value("disabled_if")}
           onChange={(condition) => set(condition === null ? { disabled_if: null, hint: null } : { disabled_if: condition })}
         />
-      </Field>
-      <If when={value("disabled_if") !== ""}>
-        <Field layout="row" label={t("Then says")}>
-          <TextInput label={t("Then says")} placeholder={t("why it is off")} value={value("hint")} onChange={(hint) => set({ hint: hint.trim() || null })} />
-        </Field>
-      </If>
-      <View class="gap-3 border-t border-border pt-3" role="group" accessibilityLabel={t("The whole choice")}>
+        <If when={value("disabled_if") !== ""}>
+          <Field layout="row" label={t("Then says")}>
+            <TextInput label={t("Then says")} placeholder={t("why it is off")} value={value("hint")} onChange={(hint) => set({ hint: hint.trim() || null })} />
+          </Field>
+        </If>
+      </Folded>
+      <Folded id="option:choice" title={t("The whole choice")} says={limit() === null ? t("As long as they like") : t("%{seconds} seconds to choose", { seconds: limit()! })}>
         <Field layout="row" label={t("Time to choose")} hint={t("Players can turn the clock off in the settings.")}>
           <NumberInput
             label={t("Time to choose, in seconds")}
@@ -347,7 +349,7 @@ function OptionForm(props: FormProps): JSX.Element {
             onChange={(on) => on && fallBackTo(studio, props.at)}
           />
         </If>
-      </View>
+      </Folded>
     </>
   );
 }

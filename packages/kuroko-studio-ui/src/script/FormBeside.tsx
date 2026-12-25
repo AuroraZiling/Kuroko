@@ -1,7 +1,8 @@
-import { cleanup, type JSX, signal, View } from "nsh";
+import { cleanup, type JSX, Scroll, signal, View, windowSize } from "nsh";
 import { Popover as BasePopover } from "nsh/base";
+import { follow } from "kuroko-player-ui";
 
-import { settings } from "../settings";
+import type { Studio } from "../studio";
 import { POPUP } from "../ui";
 import { Details } from "./Details";
 import type { Visual } from "./visual";
@@ -55,7 +56,7 @@ export function FormBeside(props: FormBesideProps): JSX.Element {
           // The details show what the text has at the caret.
           visual.write();
           visual.look();
-          if (settings().stage) return;
+          if (visual.studio.staged()) return;
         }
         open.set(now);
         if (!now) visual.editor.focus();
@@ -69,10 +70,25 @@ export function FormBeside(props: FormBesideProps): JSX.Element {
       }
     >
       <If when={open()}>
-        <View class="w-92">
-          <Details studio={visual.studio} />
-        </View>
+        <Beside studio={visual.studio} onDone={() => open.set(false)} />
       </If>
     </BasePopover>
+  );
+}
+
+/** What of the window's height the popup leaves, and how high it may always be. */
+const AROUND = 200;
+const LEAST = 280;
+
+/** The form in the popup. It goes as the stage comes back, which has it as well. */
+function Beside(props: { studio: Studio; onDone: () => void }): JSX.Element {
+  const { studio } = props;
+  follow(() => studio.staged(), (staged) => staged && props.onDone());
+  return (
+    <Scroll class="-mx-1 w-94" style={{ maxHeight: Math.max(LEAST, windowSize().height - AROUND) }}>
+      <View class="px-1 py-0.5">
+        <Details studio={studio} />
+      </View>
+    </Scroll>
   );
 }

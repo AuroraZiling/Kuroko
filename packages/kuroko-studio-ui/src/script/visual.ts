@@ -26,7 +26,6 @@ import type { Landing, Point } from "../library/hand";
 import { inPlaceOf, type Item, sourceOf, spaced } from "../library/items";
 import { mergeScene, ownDirectives, readScene } from "../native/script";
 import type { CharacterCard, DocNode, Json, Position, Range } from "../native/types";
-import { settings } from "../settings";
 import type { Studio } from "../studio";
 import { focusNext } from "../ui";
 import { t } from "../words";
@@ -56,12 +55,14 @@ const REST_MS = 80;
 type Spec = Record<string, unknown>;
 const SCHEMA = StudioScript.schema() as unknown as { nodes: [string, Spec][]; marks: [string, Spec][] };
 
-/**
- * How far a condition goes: a line in the margin of its blocks, which leaves their words in the column of all the others.
- * A condition inside of another begins a step further in.
- */
-const GUIDE = "-ml-0.5 border-l-2 border-border";
-const STEPS = ["", "pl-5", "pl-10", "pl-15", "pl-20"];
+/** What is in a condition begins a step further in than that does. */
+const STEPS = ["", "ml-4", "ml-8", "ml-12", "ml-16"];
+/** Where the line down from a condition is, from where its block begins: under its sign. */
+const GUIDE = 15;
+/** Where the way to another option is, from the left and the lower edge of a menu. */
+const MORE = { left: 8, up: 36 };
+/** How far the last of that line goes into the row that ends the condition. */
+const INTO_END = 3;
 /** What makes, divides and ends a condition. */
 const BRANCHES = ["if", "elif", "else", "endif"];
 
@@ -155,14 +156,24 @@ export interface DrawnRow {
   cards: () => readonly Rect[];
 }
 
+/** A place between two blocks: where a new one would start, and how far down the page that is. */
+export interface Gap {
+  at: number;
+  y: number;
+}
+
 /** What stands together in the document. */
 interface Layout {
   revision: number;
   blocks: DocNode[];
   /** The cards of each row, by where it starts. */
   rows: Map<number, readonly string[]>;
-  /** Where what the last option of each menu does starts. */
-  lastOptions: Set<number>;
+  /** Each menu: where it starts, and where what its last option does does. */
+  menus: { start: number; last: number }[];
+  /** The lines of each condition: where the `@if` starts, what divides it, and its `@endif`. */
+  conditions: number[][];
+  /** The `@if` that each `@endif` is the end of, by where that starts. */
+  ends: Map<number, string>;
   /** The options that are taken when the time of their menu is over, by where what they do starts, and that time. */
   fallbacks: Map<number, string>;
 }
@@ -325,11 +336,28 @@ export class Visual {
     if (this.#layout?.revision === revision) return this.#layout;
     const blocks = (this.editor.getJSON() as DocNode).content ?? [];
     const rows = new Map<number, string[]>();
-    const lastOptions = new Set<number>();
+    const menus: Layout["menus"] = [];
     const fallbacks = new Map<number, string>();
+    const conditions: number[][] = [];
+    const ends = new Map<number, string>();
+    let open: { source: string; lines: number[] }[] = [];
     let row: string[] | null = null;
     let at = 0;
     for (const block of blocks) {
+      // Nothing that is left open goes on into the next part.
+      if (block.type === "label_heading") open = [];
+      if (isBranch(block)) {
+        const name = directiveName(written(block));
+        if (name === "if") {
+          open.push({ source: written(block), lines: [] });
+          conditions.push(open.at(-1)!.lines);
+        }
+        open.at(-1)?.lines.push(at);
+        if (name === "endif") {
+          const ended = open.pop();
+          if (ended) ends.set(at, ended.source);
+        }
+      }
       if (!isChip(block)) row = null;
       else if (row === null) rows.set(at, (row = [written(block)]));
       else row.push(written(block));
@@ -341,20 +369,21 @@ export class Visual {
         const words = options[taken]?.content?.[0];
         if (words) fallbacks.set(at + 2 + sizeOfAll(options.slice(0, taken)) + sizeOf(words), timeout);
       }
+      const start = at;
       at += sizeOf(block);
       // Before the ends of the menu, of its option and of what that does.
-      if (block.type === "choice_block") lastOptions.add(at - 3);
+      if (block.type === "choice_block") menus.push({ start, last: at - 3 });
     }
-    this.#layout = { revision, blocks, rows, lastOptions, fallbacks };
+    this.#layout = { revision, blocks, rows, menus, conditions, ends, fallbacks };
     return this.#layout;
   }
 
   #shapeOf(): string {
-    const { blocks, rows } = this.#laidOut();
+    const { blocks, rows, conditions, ends } = this.#laidOut();
     const menus = blocks.filter(({ type }) => type === "choice_block");
     const options = menus.map(({ content }) => content?.length);
     const limits = menus.map(({ attrs, content }) => [attrs?.["timeout"], content?.findIndex((option) => option.attrs?.["fallback"] === true)]);
-    return JSON.stringify([[...rows.values()], options, limits]);
+    return JSON.stringify([[...rows.values()], options, limits, conditions.map((lines) => lines.length), [...ends.values()]]);
   }
 
   /** The cards of the row that starts at `start`; `null` for a card within one. */
@@ -363,16 +392,74 @@ export class Visual {
     return start === null ? null : (this.#laidOut().rows.get(start) ?? null);
   }
 
-  /** Whether what an option does, at `start`, is that of the last option of its menu. */
-  isLastOption(start: number | null): boolean {
-    this.structure();
-    return start !== null && this.#laidOut().lastOptions.has(start);
-  }
-
   /** How long the player has before the option is taken whose doing starts at `start`; `null` for one that has to be chosen. */
   takenAfter(start: number | null): string | null {
     this.structure();
     return start === null ? null : (this.#laidOut().fallbacks.get(start) ?? null);
+  }
+
+  /** The `@if` whose lines end at `start`. */
+  endOf(start: number | null): string | null {
+    this.structure();
+    return start === null ? null : (this.#laidOut().ends.get(start) ?? null);
+  }
+
+  // The margin
+
+  /** A block as it is on the page: with the row it is in, for a card. */
+  #around(index: number): { first: number; last: number } {
+    const blocks = this.blocks();
+    let [first, last] = [index, index];
+    if (isChip(blocks[index]!)) {
+      while (first > 0 && isChip(blocks[first - 1]!)) first -= 1;
+      while (last < blocks.length - 1 && isChip(blocks[last + 1]!)) last += 1;
+    }
+    return { first, last };
+  }
+
+  /** Where another option can be added to each menu, below its last one. */
+  menus(): (Point & { last: number })[] {
+    return this.#laidOut().menus.flatMap(({ start, last }) => {
+      const rect = this.editor.nodeRect(start) as Rect | null;
+      return rect ? [{ x: rect.x + MORE.left, y: rect.y + rect.height - MORE.up, last }] : [];
+    });
+  }
+
+  /** Where the condition's lines go down in the margin, in the content's points. */
+  guides(): Rect[] {
+    return this.#laidOut().conditions.flatMap((lines) =>
+      lines.slice(1).flatMap((next, index) => {
+        const [from, to] = [this.editor.nodeRect(lines[index]!) as Rect | null, this.editor.nodeRect(next) as Rect | null];
+        // One that is far away is not laid out: what is seen of its line comes from the other.
+        const y = from ? from.y + from.height : 0;
+        const end = to ? to.y + (index === lines.length - 2 ? INTO_END : 0) : y;
+        return (from ?? to) && end > y ? [{ x: (from ?? to)!.x + GUIDE, y, width: 2, height: end - y }] : [];
+      }),
+    );
+  }
+
+  /** How far down the page the line is that the stage shows; `null` where that is not on it. */
+  staged(): number | null {
+    const on = this.studio.staging();
+    if (on === null || on.file !== this.buffer.file || !this.studio.staged()) return null;
+    const blocks = this.blocks();
+    const index = Math.min(blockWrittenAt(this.#ranges, on.at), blocks.length - 1);
+    return (this.editor.nodeRect(startOf(blocks, index)) as Rect | null)?.y ?? null;
+  }
+
+  /** The place above or below the block `index`; `null` where nothing can stand. */
+  gap(index: number, below: boolean): Gap | null {
+    const blocks = this.blocks();
+    const { first, last } = this.#around(index);
+    const to = below ? last + 1 : first;
+    const rect = this.editor.nodeRect(startOf(blocks, first)) as Rect | null;
+    if (rect === null || inStory(blocks, to) !== to || blocks[first]!.type === "scene_header") return null;
+    return { at: startOf(blocks, to), y: below ? rect.y + rect.height : rect.y };
+  }
+
+  /** The place below the block at the caret. */
+  gapBelow(): Gap | null {
+    return this.gap(this.current().index, true);
   }
 
   /** Writes what is left to write, and stops. */
@@ -446,7 +533,7 @@ export class Visual {
       const from = at;
       at += sizeOf(block);
       const depth = Math.min(merged.depths[index] ?? 0, 4);
-      return depth === 0 ? [] : [{ from, to: at, kind: "node" as const, attrs: { class: `${GUIDE} ${isBranch(block) ? STEPS[depth] : ""}` } }];
+      return depth === 0 ? [] : [{ from, to: at, kind: "node" as const, attrs: { class: STEPS[depth] } }];
     });
     this.editor.setDecorations("depth", deep);
     return merged.text;
@@ -559,7 +646,7 @@ export class Visual {
     this.write();
     this.look();
     const { block, start } = this.current();
-    if (settings().stage) return this.studio.toDetails();
+    if (this.studio.staged()) return this.studio.toDetails();
     if (CARDS.has(block.type)) this.#open(start);
     if (block.type === "dialogue_block") this.#open(start + 1);
     if (block.type === "choice_block") {
@@ -583,10 +670,17 @@ export class Visual {
     const empty = block.type === "narration_block" && (block.content ?? []).length === 0;
     const below = nodes[0]!.type === "label_heading" ? index + 1 : inStory(blocks, index + 1);
     const end = startOf(blocks, below);
-    const from = empty && below === index + 1 ? start : end;
-    this.editor.dispatch({ steps: [replace(from, end, nodes)] });
-    const target = nodes[0]!;
-    this.#caret(target, from);
+    this.#put(empty && below === index + 1 ? start : end, end, nodes);
+  }
+
+  /** Writes blocks at a place between two others, and goes to the first one. */
+  insertAt(at: number, nodes: readonly DocNode[]): void {
+    this.#put(at, at, nodes);
+  }
+
+  #put(from: number, to: number, nodes: readonly DocNode[]): void {
+    this.editor.dispatch({ steps: [replace(from, to, nodes)] });
+    this.#caret(nodes[0]!, from);
     this.editor.focus();
     this.reveal(from);
   }
@@ -783,7 +877,7 @@ export class Visual {
         this.choose(target.start);
         break;
       case "words":
-        this.#put(target.tag, target.at);
+        this.#tagAt(target.tag, target.at);
         break;
       case "line":
         this.goToStart(target.start);
@@ -828,11 +922,11 @@ export class Visual {
   type(tag: string): boolean {
     const { type, head } = this.editor.selection;
     if (type !== "text" || !this.#inWords(head!)) return false;
-    this.#put(tag, head!);
+    this.#tagAt(tag, head!);
     return true;
   }
 
-  #put(tag: string, at: number): void {
+  #tagAt(tag: string, at: number): void {
     this.editor.dispatch({ steps: [replace(at, at, [{ type: "tag", attrs: { source: tag } }])] });
     this.editor.run(setTextSelection(at + 1));
     this.editor.focus();

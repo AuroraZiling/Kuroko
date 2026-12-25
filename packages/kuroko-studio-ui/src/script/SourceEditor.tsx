@@ -43,6 +43,14 @@ export function SourceEditor(props: { studio: Studio; buffer: Buffer; shown: () 
         code
         shown={props.shown}
         onCaret={(at) => props.shown() && studio.look(buffer.file, at)}
+        caret={() => {
+          const caret = studio.caret();
+          return caret?.file === buffer.file ? caret.at : null;
+        }}
+        marked={() => {
+          const on = studio.staged() ? studio.staging() : null;
+          return on?.file === buffer.file ? on.at.line : null;
+        }}
         complete={(text, at) =>
           studio.project.complete(buffer.file, text, at.line, at.column) as unknown as CompletionItem[]
         }

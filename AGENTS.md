@@ -33,9 +33,13 @@ When implementing NSH integrations (`nshm` crates, `nsh.json`, `nsh-core`, `nsh-
 - Rust edition `2024`, MSRV `1.97` (matching NSH `0.11.0`), license `Apache-2.0` (`Copyright 2026 Kuroko Contributors`).
 - Use clear English comments, docstrings on public APIs, and typed errors (`thiserror` in libraries, `anyhow` in CLI/binaries).
 - Keep all CLI commands deterministic with `--json` machine-readable output and explicit exit codes.
-- Before marking any milestone task ready for review, run the applicable checks:
-  - `cargo fmt --all -- --check`
-  - `cargo clippy --workspace --all-targets`
-  - `cargo test --workspace`
-  - `wasm32` check on core crates (`cargo check -p kuroko-script -p kuroko-project -p kuroko-vm --target wasm32-unknown-unknown` when target is installed)
-  - `nsh check` / `nsh test` for NSH TSX packages once wired up.
+- While working, only compile: `cargo check -p <crate>`, `nsh check`, and the one test that covers the change.
+- Once all of a task is built, run `cargo xtask check` one time. It runs the format, clippy, the workspace's tests, the core
+  crates for `wasm32`, and `nsh check` and the headless `nsh test` of every package side by side, and names the log of each
+  step in `target/check/`. Afterwards run again only what failed, not everything, and nothing again just to commit.
+- Before a milestone is ready for review, run `cargo xtask check --all` one time instead. It adds what takes minutes: exports with
+  `nsh`, the tests that need a window, and Studio's `playtest` and `whole`, which package the player.
+- Only the test files listed in `crates/xtask/src/check.rs` check something more with `--target windows`. Run others there only to
+  look at their pictures. A test that begins to need a window goes into that list.
+- A debug build of Kuroko packages a quick player for trying things out. What is published (`cargo xtask dist`, `kuroko release`)
+  always takes the fully optimized one. Never end a run that packages the player early: the packaging goes on and blocks the next.

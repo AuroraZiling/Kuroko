@@ -7,6 +7,7 @@ import { Agents } from "../agents";
 import { drawerOpen, toggleDrawer, toggleFocus, toggleStage } from "../arrangement";
 import { sourceOf, spaced } from "../library/items";
 import { Held } from "../library/Lift";
+import { reviewed } from "../languages/tongues";
 import { Timeline } from "../motion/Timeline";
 import { writeBelow } from "../script/passage";
 import { remember, settings } from "../settings";
@@ -164,7 +165,8 @@ export function Shell(props: ShellProps): JSX.Element {
     "mod+k": () => finding.set(true),
     ...Object.fromEntries(VIEWS.map(({ value }, index) => [`mod+${index + 1}`, () => turnTo(value)])),
     "mod+b": () => writing() && !full() && toggleDrawer(studio),
-    "mod+shift+b": () => toggleStage(studio),
+    // Where nothing stands beside a stage there is none to hide, and none to come back to hidden.
+    "mod+shift+b": () => (writing() || reviewed(studio) !== null) && toggleStage(studio),
     "mod+shift+f": () => writing() && !full() && toggleFocus(studio),
     "mod+shift+m": () => toggleChecks(studio),
     f5: () => start(),

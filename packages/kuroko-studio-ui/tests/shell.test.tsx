@@ -2,7 +2,7 @@ import { mkdir, writeFile } from "fs/promises";
 import { afterEach, expect, test } from "nsh/test";
 
 import { TABLES } from "../src/words";
-import { openBible, type Opened, openStudio, picture, said, twice, until } from "./game";
+import { openBand, openBible, type Opened, openStudio, picture, said, twice, until } from "./game";
 
 let studio: Opened;
 afterEach(() => studio.end());
@@ -223,3 +223,79 @@ test("the outline and the foot of the window agree on what is saved", async () =
   await app.waitFor(dirty);
   await app.waitFor("label:Not saved yet");
 });
+
+for (const there of [true, false]) {
+  test(`the keys hide a stage only where one stands beside something, ${there ? "with" : "without"} it to begin with`, async () => {
+    /** What is remembered of the two stages. */
+    const kept = () => {
+      const { stage, preview } = JSON.parse(studio.app.storage()["studio"]!);
+      return { stage, preview };
+    };
+    const press = () => studio.app.keyboard.press("mod+shift+b");
+    studio = await openBand({ reducedMotion: true }, { stage: there, preview: there });
+    const { app } = studio;
+    const texts = async () => {
+      // Where it was left: at the languages, or at one of them.
+      await app.press("Bible");
+      await app.wait(100);
+      if (!app.shows("label:Texts in 简体中文")) await app.press("label:/^简体中文, Texts, 378/");
+      await app.waitFor("label:Texts in 简体中文");
+      await app.wait(100);
+    };
+    // Nothing has a stage here.
+    for (const go of [
+      () => app.press("Story Map"),
+      () => openBible(app, "Cast"),
+      () => openBible(app, "Languages"),
+      () => app.press("Look"),
+    ]) {
+      await go();
+      await app.wait(100);
+      await press();
+      expect(kept()).toEqual({ stage: there, preview: there });
+    }
+    // Each of the two is by itself, whether its stage is there or not.
+    await app.press("Write");
+    expect(app.shows("id:stage")).toBe(there);
+    await press();
+    await app.waitUntil(() => app.shows("id:stage") === !there);
+    expect(kept()).toEqual({ stage: !there, preview: there });
+    await texts();
+    expect(app.shows("id:stage")).toBe(there);
+    await press();
+    await app.waitUntil(() => app.shows("id:stage") === !there);
+    expect(kept()).toEqual({ stage: !there, preview: !there });
+    await app.press("Voices");
+    await app.waitFor("label:Lines to record in 简体中文");
+    await press();
+    expect(kept()).toEqual({ stage: !there, preview: there });
+    await app.press("Texts");
+
+    // In a low window it is there once it is asked for, and that is not remembered.
+    app.setViewport(1480, 740);
+    await app.waitUntil(() => !app.shows("id:stage"));
+    await app.press("Story Map");
+    await press();
+    await texts();
+    expect(app.shows("id:stage")).toBe(false);
+    await press();
+    await app.waitFor("id:stage");
+    await app.press("Story Map");
+    await press();
+    await texts();
+    expect(app.shows("id:stage")).toBe(true);
+    expect(kept()).toEqual({ stage: !there, preview: there });
+    app.setViewport(1480, 920);
+    await app.waitUntil(() => app.shows("id:stage") === there);
+
+    // The game is opened again as it was left.
+    await app.press("The Midnight Band");
+    await app.press("Close the game");
+    await app.press("label:/^Open .*Midnight Band$/");
+    await app.waitFor("label:Find anything");
+    await app.press("Write");
+    await app.wait(100);
+    expect(app.shows("id:stage")).toBe(!there);
+    expect(kept()).toEqual({ stage: !there, preview: there });
+  });
+}

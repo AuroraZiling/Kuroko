@@ -33,6 +33,7 @@ import { t } from "../words";
 import { firstTest, writeCondition } from "./conditions";
 import { inRow } from "./directives";
 import { glance } from "./glance";
+import { inStory } from "./passage";
 import {
   blockAt,
   blockWrittenAt,
@@ -569,10 +570,12 @@ export class Visual {
 
   /** Writes blocks in place of the empty line at the caret, or below what is there, and goes to the first one. */
   insert(nodes: readonly DocNode[]): void {
-    const { block, start } = this.current();
-    const end = start + sizeOf(block);
+    const { block, start, index } = this.current();
+    const blocks = this.blocks();
     const empty = block.type === "narration_block" && (block.content ?? []).length === 0;
-    const from = empty ? start : end;
+    const below = nodes[0]!.type === "label_heading" ? index + 1 : inStory(blocks, index + 1);
+    const end = startOf(blocks, below);
+    const from = empty && below === index + 1 ? start : end;
     this.editor.dispatch({ steps: [replace(from, end, nodes)] });
     const target = nodes[0]!;
     this.#caret(target, from);

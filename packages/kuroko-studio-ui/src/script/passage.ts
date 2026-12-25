@@ -174,14 +174,27 @@ function labelFor(title: string, blocks: readonly DocNode[]): string {
   return label;
 }
 
-/** Writes a directive below the passage at the caret, or at the end of the scene. */
+/** What is only staged, and nothing that is told. */
+const STAGED = new Set(["scene_header", "directive_card", "comment_block"]);
+
+/**
+ * Where what goes in at `index` belongs: not above the first label, where it would begin a part of its own before the
+ * story does.
+ */
+export function inStory(blocks: readonly DocNode[], index: number): number {
+  const first = blocks.findIndex(({ type }) => type === "label_heading");
+  return index <= first && blocks.slice(0, first).every(({ type }) => STAGED.has(type)) ? first + 1 : index;
+}
+
+/** Writes a directive below the passage at the caret, or at the end of the scene. Once is enough. */
 export function writeBelow(studio: Studio, source: string): void {
   const file = studio.scene();
   if (file === null) return;
   const at = passage(studio);
   const node = { type: source.startsWith("@call") ? "call_block" : "directive_card", attrs: { source } };
   rewrite(studio, file, (blocks) => {
-    const index = at?.file === file ? at.index + 1 : blocks.length;
+    const index = at?.file === file ? inStory(blocks, at.index + 1) : blocks.length;
+    if (blocks[index]?.attrs?.["source"] === source) return blocks;
     return [...blocks.slice(0, index), node, ...blocks.slice(index)];
   });
 }

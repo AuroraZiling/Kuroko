@@ -25,9 +25,13 @@ import { isChip, type Rect, type Trigger, TRIGGERS, Visual } from "./visual";
 
 const TEXT = "text-script text-foreground";
 
+/** How wide the page is at most, with its sides: a line is good to read, also without the stage. */
+const PAGE = 864;
+const SIDES = { left: 48, right: 32 };
+
 const CLASSES = {
   root: "outline-none",
-  content: "min-h-full w-full max-w-240 pt-6 pr-7 pb-40 pl-9",
+  content: "min-h-full w-full pt-4 pb-40",
   caret: "bg-accent",
   selection: "bg-accent/20",
   placeholder: "text-faint",
@@ -151,6 +155,9 @@ export function VisualEditor(props: VisualEditorProps): JSX.Element {
   const typing = suggestions(visual);
   const handle = signal<{ start: number; y: number; height: number } | null>(null);
   const { carried, aimed } = visual;
+  const width = signal(0);
+  /** What is left beside the page. It is padding: input methods open where the editor has the caret, from its left edge. */
+  const beside = computed(() => Math.max(0, Math.round((width() - PAGE) / 2)));
   // A card between others has its own mark of where it lands.
   const classes = computed(() => (aimed() === null ? CLASSES : { ...CLASSES, dropCursor: "opacity-0" }));
   const follow = (page: { x: number; y: number }) => {
@@ -179,6 +186,7 @@ export function VisualEditor(props: VisualEditorProps): JSX.Element {
         view = made;
       }}
       class="@container flex-1"
+      onLayout={({ bounds }) => width.set(bounds.size.width)}
       onMouseMove={({ pagePosition }) => follow(pagePosition)}
     >
       <RichEditor
@@ -189,6 +197,7 @@ export function VisualEditor(props: VisualEditorProps): JSX.Element {
         accessibilityLabel={t("Scene")}
         class="flex-1"
         classes={classes()}
+        styles={{ content: { paddingLeft: SIDES.left + beside(), paddingRight: SIDES.right + beside() } }}
         placeholders={{
           narration_block: t("Write. Tab for who says it, / for staging and choices"),
           comment_block: t("A note to yourself"),
@@ -213,7 +222,7 @@ export function VisualEditor(props: VisualEditorProps): JSX.Element {
           <>
             <If when={handle()}>
               {(at) => (
-                <View class="absolute left-2.5" style={{ top: at().y + (at().height > 40 ? 6 : Math.max(0, (at().height - 24) / 2)) }}>
+                <View class="absolute" style={{ left: beside() + 10, top: at().y + (at().height > 40 ? 6 : Math.max(0, (at().height - 24) / 2)) }}>
                   <Grip visual={visual} start={at().start} />
                 </View>
               )}

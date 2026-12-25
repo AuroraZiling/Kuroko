@@ -49,6 +49,9 @@ test("the slash menu writes a card, and its form changes it", async () => {
   const { app } = studio;
   await toEnd(FIRST);
   await app.keyboard.press("Enter");
+  // An input method opens at the field of the caret, also where the page is in the middle of a wide pane.
+  const beside = app.layout(`text:${FIRST}`)!.x;
+  await app.waitUntil(() => Math.abs(app.layout("label:Scene")!.x - beside) < 4);
   await app.type("label:Scene", "/sou");
   await app.waitFor("label:What to write");
   await picture(app, "menu");

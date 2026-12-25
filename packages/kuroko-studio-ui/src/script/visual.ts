@@ -31,7 +31,7 @@ import type { Studio } from "../studio";
 import { focusNext } from "../ui";
 import { t } from "../words";
 import { firstTest, writeCondition } from "./conditions";
-import { inRow } from "./directives";
+import { directiveName, inRow } from "./directives";
 import { glance } from "./glance";
 import { inStory } from "./passage";
 import {
@@ -56,9 +56,14 @@ const REST_MS = 80;
 type Spec = Record<string, unknown>;
 const SCHEMA = StudioScript.schema() as unknown as { nodes: [string, Spec][]; marks: [string, Spec][] };
 
-/** Blocks inside conditions stand in, beside a line that shows how far the condition goes. */
-const GUIDE = "border-l-2 border-border";
-const DEPTHS = ["", `ml-5 ${GUIDE}`, `ml-10 ${GUIDE}`, `ml-15 ${GUIDE}`, `ml-20 ${GUIDE}`];
+/**
+ * How far a condition goes: a line in the margin of its blocks, which leaves their words in the column of all the others.
+ * A condition inside of another begins a step further in.
+ */
+const GUIDE = "-ml-0.5 border-l-2 border-border";
+const STEPS = ["", "pl-5", "pl-10", "pl-15", "pl-20"];
+/** What makes, divides and ends a condition. */
+const BRANCHES = ["if", "elif", "else", "endif"];
 
 /** What draws the nodes that are not text. */
 export type Views = { [node: string]: (visual: Visual) => (props: RichNodeViewProps) => JSX.Element };
@@ -96,6 +101,9 @@ export const termTag = (key: string, words: string): string => `{term:${key}|${w
 const MARK_KEYS: { [key: string]: string } = { "Mod-b": "bold", "Mod-i": "italic" };
 
 const written = (block: DocNode): string => String(block.attrs?.["source"] ?? "");
+/** Whether a block makes, divides or ends a condition. */
+const isBranch = (block: DocNode): boolean => block.type === "directive_card" && BRANCHES.includes(directiveName(written(block)));
+
 /** Whether a block is drawn in a row with its neighbors. */
 export const isChip = (block: DocNode): boolean =>
   (block.type === "directive_card" || block.type === "call_block") && inRow(written(block));
@@ -438,7 +446,7 @@ export class Visual {
       const from = at;
       at += sizeOf(block);
       const depth = Math.min(merged.depths[index] ?? 0, 4);
-      return depth === 0 ? [] : [{ from, to: at, kind: "node" as const, attrs: { class: DEPTHS[depth]! } }];
+      return depth === 0 ? [] : [{ from, to: at, kind: "node" as const, attrs: { class: `${GUIDE} ${isBranch(block) ? STEPS[depth] : ""}` } }];
     });
     this.editor.setDecorations("depth", deep);
     return merged.text;

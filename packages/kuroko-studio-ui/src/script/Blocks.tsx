@@ -116,7 +116,7 @@ function Lead(props: { visual: Visual; host: RichNodeViewProps; source: string }
     return name() === "endif" ? "text-faint" : branch() ? "font-medium text-muted-foreground" : "text-foreground";
   };
   return (
-    <View class={branch() ? "py-0.5 pl-1.5" : `py-1 ${COLUMN}`}>
+    <View class={branch() ? "-ml-px py-0.5" : `py-1 ${COLUMN}`}>
       <ContextMenu commands={at() === null ? [] : commandsOf(visual, at()!)}>
         <FormBeside
           visual={visual}
@@ -386,8 +386,12 @@ function tagView(visual: Visual) {
     };
     const staged = untracked(source).startsWith("{do:");
     const explained = untracked(source).startsWith("{term:");
-    // What is read has a ground, like a word; what only happens there is as light as a note in the margin.
-    const ground = () => (props.selected ? "bg-accent/20 px-1.5" : /^\{(\{|ruby:|term:)/.test(source()) ? "bg-muted px-1.5 hover:bg-press" : "px-0.5 hover:bg-hover");
+    /** It is a word of the line, and not only something that happens there. */
+    const read = () => /^\{(\{|ruby:|term:)/.test(source());
+    // A word has a ground close around it, and stands as near to the others as they do. What only happens there is as light
+    // as a note in the margin, with room behind it: the script has its space before the tag, and none after.
+    const ground = () =>
+      `${read() ? "mx-0.5 px-1" : "mr-1 px-1"} ${props.selected ? "bg-accent/20" : read() ? "bg-muted hover:bg-press" : "hover:bg-hover"}`;
     return (
       <TagForm
         visual={visual}
@@ -399,7 +403,7 @@ function tagView(visual: Visual) {
             <If when={icon()}>{(sign) => <Icon name={sign()} size="sm" class="tint-faint" />}</If>
             {/* NSH leaves a text inside a line empty once its color changed out of sight: it is made anew when it is seen. */}
             <If when={visual.shown()}>
-              <Text class="truncate shrink text-note text-muted-foreground">{tagText(visual.studio, source())}</Text>
+              <Text class={`truncate shrink text-note ${read() ? "text-foreground" : "text-muted-foreground"}`}>{tagText(visual.studio, source())}</Text>
             </If>
           </>
         }

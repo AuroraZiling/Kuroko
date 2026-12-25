@@ -60,6 +60,22 @@ test("a color is picked and taken back", async () => {
   expect((await theme()).tokens.accent).toBe(undefined);
 });
 
+test("a color that still moves is taken back, and does not come again", async () => {
+  const { app } = studio;
+  const before = await studio.read("theme.json");
+  await app.press("label:Accent: #f59e0b");
+  await app.waitFor("label:Accent as text");
+  await app.drag("label:Hue", { x: 60, y: 0 });
+  expect(await studio.read("theme.json")).toBe(before);
+  await app.keyboard.press("mod+z");
+  expect(await studio.read("theme.json")).toBe(before);
+  await app.wait(500);
+  expect(await studio.read("theme.json")).toBe(before);
+  await app.waitFor("label:Accent: #f59e0b");
+  await app.keyboard.press("mod+shift+z");
+  expect((await theme()).tokens.accent).not.toBe("#f59e0b");
+});
+
 test("the colors of the cast are at hand, and bad ones are told", async () => {
   const { app } = studio;
   expect(app.shows("role:alert")).toBe(false);

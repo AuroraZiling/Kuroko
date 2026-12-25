@@ -1,7 +1,8 @@
-import { signal, Text, View } from "nsh";
+import { cleanup, signal, Text, View } from "nsh";
 import { Button as Base, ColorArea, ColorPicker, ColorSlider } from "nsh/base";
 import { parseColor } from "kuroko-player-ui";
 
+import { Later } from "../later";
 import { t } from "../words";
 import { TextInput } from "./Input";
 import { Popover } from "./Popover";
@@ -34,31 +35,28 @@ const REST_MS = 250;
 export function ColorInput(props: ColorInputProps) {
   const moving = signal<string | null>(null);
   const value = () => moving() ?? props.value;
-  let rest: number | undefined;
+  const resting = new Later(REST_MS);
+  cleanup(() => resting.now());
   const move = (color: string) => {
     moving.set(color);
     props.onInput?.(color);
-    clearTimeout(rest);
-    rest = setTimeout(settle, REST_MS);
-  };
-  const settle = () => {
-    clearTimeout(rest);
-    const color = moving();
-    moving.set(null);
-    if (color !== null && color !== props.value) props.onChange(color);
+    resting.put(() => {
+      moving.set(null);
+      if (color !== props.value) props.onChange(color);
+    });
   };
   /** Takes a color as it is, but lets through as much as before. */
   const take = (color: string) => {
     const [red, green, blue] = parseColor(color) ?? [0, 0, 0];
     const alpha = parseColor(value())?.[3] ?? 1;
-    clearTimeout(rest);
+    resting.drop();
     moving.set(null);
     props.onChange(props.alpha ? `rgba(${red}, ${green}, ${blue}, ${alpha})` : color);
   };
   return (
     <Popover
       label={props.label}
-      onOpenChange={(open) => !open && settle()}
+      onOpenChange={(open) => !open && resting.now()}
       trigger={
         <View
           accessibilityLabel={`${props.label}: ${value()}`}

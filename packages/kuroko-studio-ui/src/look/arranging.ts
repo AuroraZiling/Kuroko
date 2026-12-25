@@ -1,6 +1,7 @@
 import { type Accessor, cleanup, computed, signal } from "nsh";
 import { anchorOf, keepsOf, keptAt, type PartLayout, type PartName, rectOf, type Room, spotOf, type ThemeInfo, wholePart } from "kuroko-player-ui";
 
+import { Later } from "../later";
 import type { Json } from "../native/types";
 import type { Studio } from "../studio";
 import { w } from "../words";
@@ -86,7 +87,8 @@ export class Arranging {
   readonly #draft = signal<{ part: PartName; layout: PartLayout } | null>(null);
   /** The look with that in it. */
   readonly look: Accessor<ThemeInfo>;
-  #rest: number | undefined;
+  /** What the arrow keys moved, until it is written. */
+  readonly #steps = new Later(NUDGED_MS);
 
   constructor(studio: Studio) {
     this.#studio = studio;
@@ -94,7 +96,7 @@ export class Arranging {
       const [{ look }, draft] = [studio.snapshot(), this.#draft()];
       return draft === null ? look : { ...look, layout: { ...look.layout, [draft.part]: draft.layout } };
     });
-    cleanup(() => clearTimeout(this.#rest));
+    cleanup(() => this.#steps.now());
   }
 
   get part(): Accessor<PartName> {
@@ -102,13 +104,14 @@ export class Arranging {
   }
 
   open(screen: ScreenName): void {
-    this.#settle();
+    this.#steps.now();
     this.screen.set(screen);
     this.#part.set(SCREENS[screen][0]!);
   }
 
+  /** Also as it is taken by the hand: what the keys moved before is written by then. */
   choose(part: PartName): void {
-    this.#settle();
+    this.#steps.now();
     this.#part.set(part);
   }
 
@@ -136,19 +139,21 @@ export class Arranging {
   }
 
   set(part: PartName, layout: PartLayout | null): void {
-    clearTimeout(this.#rest);
+    this.#steps.now();
     this.#studio.setTheme(["layout", part], layout as Json);
     this.letGo();
   }
 
   /** Lets go of some of what the theme says of a part. */
   forget(part: PartName, what: readonly (keyof PartLayout)[]): void {
+    this.#steps.now();
     const rest = Object.entries(this.given(part) ?? {}).filter(([key]) => !what.includes(key as keyof PartLayout));
     this.set(part, rest.length > 0 ? (Object.fromEntries(rest) as PartLayout) : null);
   }
 
   /** Changes something of a part, and leaves the rest of it as it is. */
   change(part: PartName, change: PartLayout): void {
+    this.#steps.now();
     this.set(part, { ...this.given(part), ...change });
   }
 
@@ -235,20 +240,14 @@ export class Arranging {
     if (draft !== null) this.set(draft.part, draft.layout);
   }
 
-  /** Writes it once no further step comes. */
+  /** Writes it once no further step comes, or before anything else is done. */
   dropSoon(): void {
-    clearTimeout(this.#rest);
-    this.#rest = setTimeout(() => this.drop(), NUDGED_MS);
+    this.#steps.put(() => this.drop());
   }
 
   letGo(): void {
     this.#draft.set(null);
     this.#guides.set(null);
-  }
-
-  #settle(): void {
-    if (this.#rest !== undefined) this.drop();
-    this.#rest = undefined;
   }
 
   /** Where a part of this size is. */

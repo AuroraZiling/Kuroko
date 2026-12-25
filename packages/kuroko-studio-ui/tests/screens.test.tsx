@@ -1,7 +1,7 @@
 import { readdir } from "fs/promises";
 import { expect, test } from "nsh/test";
 
-import { openStudio, picture } from "./game";
+import { openBible, openStudio, pause, picture, until } from "./game";
 
 type Layout = Record<string, { anchor?: string; offset?: [number, number]; width?: number }>;
 
@@ -148,6 +148,121 @@ test("a part is arranged in either window, and is still there when the game is o
     await app.waitFor("label:The buttons: as the player has it");
     expect(await layout()).toEqual(kept);
     expect(await script()).toEqual(before);
+  } finally {
+    await end();
+  }
+});
+
+/** How long the arrow keys rest before the theme is written, and more. */
+const RESTED = 600;
+
+for (const [name, move, window, width] of [
+  ["a wide", "label:Move: The title", "label:In a wide window", 1280],
+  ["an upright", "label:Move in the upright window: The title", "label:In an upright window", 640],
+] as const) {
+  test(`what was moved last in ${name} window is taken back first, however soon`, async () => {
+    const { app, read, write, end } = await openStudio({ reducedMotion: true, platform: "linux" });
+    const theme = () => read("theme.json");
+    const title = async () => (JSON.parse(await theme()) as { layout?: Layout }).layout?.title;
+    /** The two distances beside the windows, which are what the theme says. */
+    const fields = () => ["label:/^From the (left|right)|^Off the middle/", "label:/^From the (top|bottom)/"].map((field) => Number(app.value(field)));
+    try {
+      const before = await theme();
+      await app.press("Look");
+      await app.press("Arrangement");
+      await app.waitFor(window);
+      await app.wait(800);
+      const scale = app.layout(window)!.width / width;
+      await app.press("label:Hold on to middles and to other parts");
+      await app.drag(move, { x: 30 * scale, y: -40 * scale });
+      const [dragged, put] = [await theme(), (await title())!];
+      expect(dragged).not.toBe(before);
+
+      // Before the keys rest: the step goes, and nothing brings it back.
+      await app.keyboard.press("Shift+ArrowUp");
+      expect(await theme()).toBe(dragged);
+      await app.keyboard.press("Control+z");
+      expect(await theme()).toBe(dragged);
+      await app.wait(RESTED);
+      expect(await theme()).toBe(dragged);
+      expect(fields()).toEqual(put.offset!.map(Math.round));
+      await app.keyboard.press("Control+z");
+      expect(await theme()).toBe(before);
+      await app.wait(RESTED);
+      expect(await theme()).toBe(before);
+      // Both are done again, one after the other.
+      await app.keyboard.press("Control+Shift+z");
+      expect(await theme()).toBe(dragged);
+      await app.keyboard.press("Control+Shift+z");
+      const nudged = (await title())!;
+      expect(Math.abs(nudged.offset![1] - put.offset![1])).toBe(10);
+      expect(nudged.offset![0]).toBe(put.offset![0]);
+      expect(fields()).toEqual(nudged.offset!.map(Math.round));
+
+      // What is chosen or saved in between, or another workspace, comes after it as well.
+      for (const go of [() => app.press("role:tab[The buttons]"), () => app.keyboard.press("mod+s"), () => app.keyboard.press("mod+1")]) {
+        const last = await theme();
+        await app.press(move);
+        await app.keyboard.press("Shift+ArrowUp");
+        await go();
+        const now = await theme();
+        expect(now).not.toBe(last);
+        await app.wait(RESTED);
+        expect(await theme()).toBe(now);
+      }
+      await app.press("Look");
+
+      // Somebody else changes the theme while a step still waits: both are in it.
+      await app.press(move);
+      const last = (await title())!;
+      await app.keyboard.press("Shift+ArrowDown");
+      await write("theme.json", (await theme()).replace('"accent": "#f59e0b"', '"accent": "#3366cc"'));
+      await pause(app, RESTED);
+      expect(JSON.parse(await theme()).tokens.accent).toBe("#3366cc");
+      expect(Math.abs((await title())!.offset![1] - last.offset![1])).toBe(10);
+      await app.keyboard.press("Control+z");
+      expect(JSON.parse(await theme()).tokens.accent).toBe("#3366cc");
+      expect(await title()).toEqual(last);
+    } finally {
+      await end();
+    }
+  });
+}
+
+test("a movement that is open in the script is not what Look takes back", async () => {
+  const { app, read, end } = await openStudio({ reducedMotion: true, platform: "linux" });
+  const MOVEMENT = "animations/small_nod.yaml";
+  try {
+    const before = await read("theme.json");
+    await openBible(app, "Pictures");
+    await app.press("label:New movement");
+    await app.type("label:Title", "Small nod");
+    await app.press("Create");
+    await app.waitFor("id:timeline");
+    await app.press("label:Repeats");
+    await until(app, async () => (await read(MOVEMENT).catch(() => "")).startsWith("loop: true"));
+    const movement = await read(MOVEMENT);
+    // Nothing was changed here yet: there is nothing to take back.
+    await app.keyboard.press("mod+4");
+    await app.waitFor("label:Paper");
+    await app.keyboard.press("mod+z");
+    await app.wait(200);
+    expect(await read(MOVEMENT)).toBe(movement);
+    // In the script it is the one that is meant.
+    await app.keyboard.press("mod+1");
+    await app.waitFor("id:timeline");
+    await app.press("label:Up and down, 3% at 0.20 s");
+    await app.keyboard.press("mod+z");
+    await until(app, async () => !(await read(MOVEMENT)).includes("loop"));
+    const back = await read(MOVEMENT);
+    await app.keyboard.press("mod+4");
+    await app.press("label:Paper");
+    await app.wait(200);
+    expect(await read("theme.json")).not.toBe(before);
+    await app.keyboard.press("mod+z");
+    expect(await read("theme.json")).toBe(before);
+    await app.keyboard.press("mod+z");
+    expect(await read(MOVEMENT)).toBe(back);
   } finally {
     await end();
   }

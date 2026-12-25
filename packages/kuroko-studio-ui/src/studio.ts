@@ -273,7 +273,8 @@ export class Studio {
   retrace(again: boolean): void {
     // What was done last may still be waiting.
     this.settle();
-    if (this.motion.retrace(again)) return;
+    // Of a movement only what is in view: elsewhere, or with the checks over it, something else is meant.
+    if (this.view() === "write" && !this.checking() && this.motion.retrace(again)) return;
     if (this.view() === "look") return this.#retake("look", again);
     if (this.view() === "bible" && this.section() === "cast") return this.#retake(`characters/${this.person()}.yaml`, again);
     this.#editing?.retrace(again);

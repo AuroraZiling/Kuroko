@@ -14,17 +14,19 @@ export function VoiceForm(props: { studio: Studio; queue: Recordings }): JSX.Ele
   const { studio, queue } = props;
   return (
     <If when={queue.line()} else={<Text class="text-body text-pretty text-muted-foreground">{t("Choose a line in the list to hear it, or to give it its recording.")}</Text>}>
-      {(line) => <Line studio={studio} line={line()} onTake={(from) => takeVoices(studio, queue.language(), [from], line().key)} />}
+      {(line) => <Line studio={studio} line={line()} language={queue.language()} />}
     </If>
   );
 }
 
-function Line(props: { studio: Studio; line: VoiceLine; onTake: (from: string) => void }): JSX.Element {
+function Line(props: { studio: Studio; line: VoiceLine; language: string | null }): JSX.Element {
   const { studio } = props;
   const { listener } = studio;
   const choose = async () => {
+    // Another line may be open by the time the file is chosen.
+    const [language, { key }] = [props.language, props.line];
     const from = await pickAsset("voice");
-    if (from !== null) props.onTake(from);
+    if (from !== null) takeVoices(studio, language, [from], key);
   };
   const heard = () => props.line.clip !== undefined && listener.heard() === props.line.clip;
   const about = () => [props.line.key, `${props.line.file}:${props.line.line}`].filter(Boolean).join(" · ");

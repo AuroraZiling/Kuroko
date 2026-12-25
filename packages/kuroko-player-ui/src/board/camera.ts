@@ -26,6 +26,14 @@ export class Camera {
   steered = false;
   /** The size of the window onto the board. */
   view = { width: 0, height: 0 };
+  /** How much of its sides something else lies over. */
+  covered = { top: 0, right: 0, bottom: 0 };
+
+  /** What nothing lies over. */
+  #open(): { width: number; height: number } {
+    const { top, right, bottom } = this.covered;
+    return { width: this.view.width - right, height: this.view.height - top - bottom };
+  }
 
   /** Where a point of the view is on the board. */
   world({ x, y }: Point): Point {
@@ -79,29 +87,48 @@ export class Camera {
 
   /** Shows all of `box`, no nearer than it is. `least` is the zoom at which it is still read. */
   show(box: Box, least = FARTHEST, moving = true): void {
-    const { width, height } = this.view;
+    const { width, height } = this.#open();
+    const { top } = this.covered;
     const margin = 48;
     const fit = Math.min((width - margin * 2) / box.width, (height - margin * 2) / box.height, 1);
     const zoom = Math.max(fit, least);
     const place = (size: number, start: number, length: number) =>
       // What does not fit is seen from its start.
       length * zoom + margin * 2 > size && fit < zoom ? margin - start * zoom : (size - length * zoom) / 2 - start * zoom;
-    this.#go({ x: place(width, box.x, box.width), y: place(height, box.y, box.height) }, zoom, moving ? TRAVEL : null);
+    this.#go({ x: place(width, box.x, box.width), y: top + place(height, box.y, box.height) }, zoom, moving ? TRAVEL : null);
   }
 
   /** Moves just as far as it takes to see `box`. */
   reveal(box: Box, moving = true): void {
     const zoom = this.level();
     const margin = 32;
+    const { width, height } = this.#open();
+    const { top } = this.covered;
     const into = (at: number, start: number, length: number, size: number) => {
       const [from, to] = [at + start * zoom, at + (start + length) * zoom];
       if (from < margin) return at + margin - from;
       return to > size - margin ? at + size - margin - to : at;
     };
     const at = {
-      x: into(this.#at.x, box.x, box.width, this.view.width),
-      y: into(this.#at.y, box.y, box.height, this.view.height),
+      x: into(this.#at.x, box.x, box.width, width),
+      y: top + into(this.#at.y - top, box.y, box.height, height),
     };
     if (at.x !== this.#at.x || at.y !== this.#at.y) this.#go(at, zoom, moving ? TRAVEL : null);
+  }
+
+  /** Whether all of `box` can be seen at once, as near as it is. */
+  holds(box: Box): boolean {
+    const [zoom, margin] = [this.level(), 32];
+    const { width, height } = this.#open();
+    return box.width * zoom + margin * 2 <= width && box.height * zoom + margin * 2 <= height;
+  }
+
+  /** Brings the middle of `box` into the middle. */
+  center(box: Box): void {
+    this.steered = true;
+    const zoom = this.level();
+    const { width, height } = this.#open();
+    const middle = (size: number, start: number, length: number) => size / 2 - (start + length / 2) * zoom;
+    this.#go({ x: middle(width, box.x, box.width), y: this.covered.top + middle(height, box.y, box.height) }, zoom, TRAVEL);
   }
 }

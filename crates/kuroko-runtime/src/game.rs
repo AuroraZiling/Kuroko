@@ -405,23 +405,9 @@ impl Game {
     /// The music for the music room: the title screen's, then the story's, each
     /// in its place.
     pub(crate) fn music(&self) -> impl Iterator<Item = MusicPiece> {
-        let title = self.title_asset(AssetKind::Bgm).map(|path| MusicPiece {
-            key: TITLE_KEY.to_owned(),
-            path: Some(path),
-            loop_start: None,
-            loop_end: None,
-        });
         let told = &self.story.project().manifest.music;
-        let story = self.story.music().iter().cloned();
-        let mut pieces: Vec<_> = title
-            .into_iter()
-            .chain(story.filter(|piece| piece.key != TITLE_KEY))
-            .filter(|piece| told.get(&piece.key).is_none_or(|told| !told.hidden))
-            .collect();
-        let place = |piece: &MusicPiece| told.get(&piece.key).and_then(|told| told.order);
-        // Those without a place come last, as they are.
-        pieces.sort_by_key(|piece| (place(piece).is_none(), place(piece)));
-        pieces.into_iter()
+        let shown = |piece: &MusicPiece| told.get(&piece.key).is_none_or(|told| !told.hidden);
+        self.story.pieces().into_iter().filter(shown)
     }
 
     /// The file of the title screen's background or music.

@@ -2,7 +2,7 @@
 
 use std::sync::OnceLock;
 
-use kuroko_project::{BeatAnchor, CallSpec, Project, Scene, StoryGraph};
+use kuroko_project::{AssetKind, BeatAnchor, CallSpec, Project, Scene, StoryGraph, TITLE_KEY};
 use kuroko_script::{Expr, Value, ast::CallDirective, parse_expr};
 use serde::Serialize;
 
@@ -124,6 +124,28 @@ impl Story {
     /// Every piece of music, in script order.
     pub fn music(&self) -> &[MusicPiece] {
         &self.program.music
+    }
+
+    /// The music of the title screen and of the story in the order of the music
+    /// room, with what the room leaves out.
+    pub fn pieces(&self) -> Vec<MusicPiece> {
+        let title = self.project.asset(AssetKind::Bgm, TITLE_KEY);
+        let title = title.map(|path| MusicPiece {
+            key: TITLE_KEY.to_owned(),
+            path: Some(path.to_owned()),
+            loop_start: None,
+            loop_end: None,
+        });
+        let story = self.music().iter().cloned();
+        let mut pieces: Vec<_> = title
+            .into_iter()
+            .chain(story.filter(|piece| piece.key != TITLE_KEY))
+            .collect();
+        let told = &self.project.manifest.music;
+        let place = |piece: &MusicPiece| told.get(&piece.key).and_then(|told| told.order);
+        // Those without a place come last, as they are.
+        pieces.sort_by_key(|piece| (place(piece).is_none(), place(piece)));
+        pieces
     }
 
     /// Whether a menu of the story gives the player only so much time.

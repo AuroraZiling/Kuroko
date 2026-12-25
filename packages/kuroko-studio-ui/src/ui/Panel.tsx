@@ -3,6 +3,7 @@ import { Button as Base } from "nsh/base";
 
 import { phrases } from "../wording";
 import { t, tn } from "../words";
+import { Button } from "./Button";
 import { Icon, type IconName } from "./Icon";
 import { shortened } from "./short";
 import { OPEN, RING, SHUT } from "./surface";
@@ -42,6 +43,16 @@ export function Empty(props: EmptyProps) {
         <Text class="text-center text-body text-pretty text-muted-foreground">{props.hint}</Text>
       </View>
       {props.children}
+    </View>
+  );
+}
+
+/** A search that finds nothing. The list itself has something in it: the way back there is right here. */
+export function Unfound(props: { title: string; onClear: () => void; class?: string }) {
+  return (
+    <View class={`items-start gap-2 ${props.class ?? ""}`}>
+      <Text class="text-note text-faint">{props.title}</Text>
+      <Button size="sm" onPress={props.onClear}>{t("Clear the search")}</Button>
     </View>
   );
 }

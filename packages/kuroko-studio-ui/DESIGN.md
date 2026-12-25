@@ -433,6 +433,9 @@ still to be made is neither: its edge is dashed, in the color of every other edg
 
 A field shows what changes elsewhere at once, also while the caret is in it. Only what was typed there is not overwritten.
 
+A list that has nothing in it yet offers to bring something in. One where a search finds nothing (`Unfound`, `searching`)
+says so and has the way back to all of it, which gives the keyboard back to the field.
+
 An icon alone always has a tooltip, with its keys where it has some. What takes something away is red and last, and the
 file's last version stays in `.cache/recovered`.
 

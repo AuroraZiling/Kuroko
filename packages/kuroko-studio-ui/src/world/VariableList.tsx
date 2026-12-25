@@ -8,14 +8,14 @@ import type { Playtest } from "../stage/playtest";
 import type { Rehearsal } from "../stage/rehearsal";
 import { Oddity } from "../stage/Stage";
 import type { Studio } from "../studio";
-import { Button, ContextMenu, Empty, Heading, IconButton, Popover, RING, TextInput, Tooltip } from "../ui";
+import { Button, ContextMenu, Empty, Heading, IconButton, Popover, RING, searching, TextInput, Tooltip, Unfound } from "../ui";
 import { t } from "../words";
 import { SetValue, type SetValueProps, show, TYPES, type Variable, VariableForm, variablesOf } from "./VariableForm";
 
 /** Every variable the story counts on, with what it is at the line on the stage. */
 export function VariableList(props: { studio: Studio; rehearsal: Rehearsal; playtest: Playtest }): JSX.Element {
   const { studio, rehearsal, playtest } = props;
-  const query = signal("");
+  const { query, ref, clear } = searching();
   const asked = signal<{ was: Variable | null } | null>(null);
   const all = () => variablesOf(studio.snapshot());
   const found = (kept: boolean) =>
@@ -33,7 +33,7 @@ export function VariableList(props: { studio: Studio; rehearsal: Rehearsal; play
           <Oddity rehearsal={rehearsal} />
         </If>
         <If when={all().length > 0}>
-          <TextInput class="w-56" label={t("Find a variable")} icon="search" placeholder={t("Find")} value={query()} onInput={query.set} />
+          <TextInput class="w-56" label={t("Find a variable")} ref={ref} icon="search" placeholder={t("Find")} value={query()} onInput={query.set} />
         </If>
         <IconButton icon="plus" label={t("New variable")} onPress={() => asked.set({ was: null })} />
       </Heading>
@@ -45,9 +45,9 @@ export function VariableList(props: { studio: Studio; rehearsal: Rehearsal; play
           </Empty>
         }
       >
-        <Text class="px-4 pb-2 text-note text-faint">
-          {groups().length === 0 ? t("Nothing is called that.") : t("Drag one into words to say its value, or between lines to change it there.")}
-        </Text>
+        <If when={groups().length === 0} else={<Text class="px-4 pb-2 text-note text-faint">{t("Drag one into words to say its value, or between lines to change it there.")}</Text>}>
+          <Unfound title={t("Nothing is called that.")} onClear={clear} class="px-4 pb-2" />
+        </If>
         <Scroll class="flex-1">
           <View class="@container gap-5 px-2 pt-1 pb-8">
             <Each of={groups()} key={({ title }) => title}>

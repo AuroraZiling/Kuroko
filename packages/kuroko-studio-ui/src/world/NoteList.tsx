@@ -1,11 +1,11 @@
-import { type JSX, Scroll, signal, Text, View } from "nsh";
+import { type JSX, Scroll, Text, View } from "nsh";
 import { Button as Base } from "nsh/base";
 
 import { pickText } from "../files";
 import { FileDrop } from "../library/Files";
 import type { GlossaryPage, LorePage } from "../native/types";
 import type { Studio } from "../studio";
-import { ContextMenu, Heading, IconButton, OPEN, RING, SHUT, TextInput } from "../ui";
+import { ContextMenu, Heading, IconButton, OPEN, RING, searching, SHUT, TextInput, Unfound } from "../ui";
 import { phrases } from "../wording";
 import { t } from "../words";
 
@@ -14,7 +14,7 @@ const QUIET = "px-2 text-note text-pretty text-faint";
 /** The writer's notes, and the words that the game explains to its players: pages in Markdown. */
 export function NoteList(props: { studio: Studio }): JSX.Element {
   const { studio } = props;
-  const query = signal("");
+  const { query, ref, clear } = searching();
   const pages = () => studio.snapshot().lore;
   const terms = () => studio.snapshot().glossary;
   const has = (...texts: string[]) => texts.join(" ").toLowerCase().includes(query().trim().toLowerCase());
@@ -32,9 +32,9 @@ export function NoteList(props: { studio: Studio }): JSX.Element {
       </Heading>
       <If when={pages().length + terms().length > 0}>
         <View class="gap-2 px-3 pb-2">
-          <TextInput label={t("Find a page")} icon="search" placeholder={t("Find")} value={query()} onInput={query.set} />
+          <TextInput label={t("Find a page")} ref={ref} icon="search" placeholder={t("Find")} value={query()} onInput={query.set} />
           <If when={found().length + explained().length === 0}>
-            <Text class="px-1 text-note text-faint">{t("Nothing is called that.")}</Text>
+            <Unfound title={t("Nothing is called that.")} onClear={clear} class="px-1" />
           </If>
         </View>
       </If>

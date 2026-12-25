@@ -6,7 +6,7 @@ import { Button as Base } from "nsh/base";
 import { droppedFiles, pickAsset } from "../files";
 import type { MissingAsset } from "../native/types";
 import type { Studio } from "../studio";
-import { type Commands, Heading, IconButton, RING, TextInput } from "../ui";
+import { type Commands, Heading, IconButton, RING, searching, TextInput, Unfound } from "../ui";
 import { t } from "../words";
 import { type FileKind, FILES } from "./items";
 
@@ -95,15 +95,15 @@ export interface ShelfProps {
 /** Everything of a few kinds that the game has, and what it still lacks. More is taken in here. */
 export function Shelf(props: ShelfProps): JSX.Element {
   const { studio } = props;
-  const query = signal("");
+  const { query, ref, clear } = searching();
   const none = () => query().trim() !== "" && props.kinds.every((kind) => filesOf(studio, kind, query()).length === 0);
   return (
     <View class="min-w-0 flex-1">
       <Heading title={props.title}>
-        <TextInput class="w-56" label={t("Find a file")} icon="search" placeholder={t("Find")} value={query()} onInput={query.set} />
+        <TextInput class="w-56" label={t("Find a file")} icon="search" placeholder={t("Find")} ref={ref} value={query()} onInput={query.set} />
       </Heading>
       <If when={none()}>
-        <Text class="px-4 text-note text-faint">{t("Nothing is called that.")}</Text>
+        <Unfound title={t("Nothing is called that.")} onClear={clear} class="px-4 pb-2" />
       </If>
       <Scroll class="flex-1">
         <View class="@container gap-5 px-2 pt-1 pb-8">

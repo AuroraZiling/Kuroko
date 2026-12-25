@@ -1,4 +1,4 @@
-import { type JSX, signal, Text, View } from "nsh";
+import { type JSX, Text, View } from "nsh";
 import { Button as Base, RadioGroup } from "nsh/base";
 
 import { isPlayed, layersOf, spriteOf } from "../library/faces";
@@ -7,7 +7,7 @@ import { spaced } from "../library/items";
 import { Lift } from "../library/Lift";
 import { Puttable } from "../library/Putting";
 import { PictureOption } from "../stage/PictureOption";
-import { ContextMenu, Dialog, Field, Icon, RING, TextInput } from "../ui";
+import { ContextMenu, Dialog, Field, Icon, RING, searching, TextInput, Unfound } from "../ui";
 import { t } from "../words";
 import type { Drawing } from "./drawing";
 
@@ -19,7 +19,7 @@ export function Expressions(props: { drawing: Drawing }): JSX.Element {
   const { drawing } = props;
   const { studio, character, looking } = drawing;
   const all = () => Object.keys(character().expressions);
-  const wanted = signal("");
+  const { query: wanted, ref, clear } = searching();
   const searched = () => all().length > MANY;
   const found = () => {
     const words = searched() ? wanted().trim().toLowerCase() : "";
@@ -28,7 +28,7 @@ export function Expressions(props: { drawing: Drawing }): JSX.Element {
   return (
     <View class="gap-3" testID="expressions">
       <If when={searched()}>
-        <TextInput icon="search" label={t("Find an expression")} placeholder={t("Find")} value={wanted()} onInput={wanted.set} />
+        <TextInput icon="search" label={t("Find an expression")} ref={ref} placeholder={t("Find")} value={wanted()} onInput={wanted.set} />
       </If>
       <FileDrop class="-m-2 rounded-(--radius-card) border border-dashed p-1.5" over="border-accent bg-chosen" idle="border-transparent" onFiles={drawing.add}>
         <RadioGroup accessibilityLabel={t("Expressions")} class="flex-row flex-wrap gap-1">
@@ -65,7 +65,7 @@ export function Expressions(props: { drawing: Drawing }): JSX.Element {
         </RadioGroup>
       </FileDrop>
       <If when={found().length === 0 && all().length > 0}>
-        <Text class="text-note text-faint">{t("No expression is called that.")}</Text>
+        <Unfound title={t("No expression is called that.")} onClear={clear} />
       </If>
       <Question drawing={drawing} />
     </View>

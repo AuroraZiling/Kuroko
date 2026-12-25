@@ -4,7 +4,7 @@ import { Button as Base } from "nsh/base";
 import type { Playtest } from "../stage/playtest";
 import type { Rehearsal } from "../stage/rehearsal";
 import type { Studio } from "../studio";
-import { Button, Icon, RING, TextInput } from "../ui";
+import { Button, Icon, RING, searching, TextInput, Unfound } from "../ui";
 import { t } from "../words";
 import { variablesOf } from "../world/VariableForm";
 import { Entry as Variable } from "../world/VariableList";
@@ -26,7 +26,7 @@ export interface AssetsProps {
 /** What is put into the script most, beside it: pictures, sounds and variables. Only what there is has a place here. */
 export function Assets(props: AssetsProps): JSX.Element {
   const { studio } = props;
-  const query = signal("");
+  const { query, ref, clear } = searching();
   const folded = signal<readonly string[]>([]);
   const fold = (group: string) =>
     folded.update((now) => (now.includes(group) ? now.filter((other) => other !== group) : [...now, group]));
@@ -36,12 +36,12 @@ export function Assets(props: AssetsProps): JSX.Element {
   return (
     <View class="flex-1">
       <View class="px-2 pb-2">
-        <TextInput label={t("Find something to put in")} icon="search" placeholder={t("Find")} value={query()} onInput={query.set} />
+        <TextInput label={t("Find something to put in")} icon="search" placeholder={t("Find")} ref={ref} value={query()} onInput={query.set} />
       </View>
       <Scroll class="flex-1">
         <View class="gap-2 px-2 pb-6">
           <If when={nothing()}>
-            <If when={query().trim() === ""} else={<Text class="px-2 text-note text-faint">{t("Nothing is called that.")}</Text>}>
+            <If when={query().trim() === ""} else={<Unfound title={t("Nothing is called that.")} onClear={clear} class="px-2" />}>
               <View class="items-start gap-3 px-2">
                 <Text class="text-note text-pretty text-faint">{t("Pictures and sounds of the game are here, to be put into the script.")}</Text>
                 <Button size="sm" icon="image" onPress={() => studio.open("pictures")}>{t("Bring some in")}</Button>

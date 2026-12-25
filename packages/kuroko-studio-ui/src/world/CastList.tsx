@@ -1,4 +1,4 @@
-import { type JSX, Scroll, signal, Text, View } from "nsh";
+import { type JSX, Scroll, Text, View } from "nsh";
 import { Button as Base } from "nsh/base";
 
 import { pickDrawing } from "../files";
@@ -6,7 +6,7 @@ import { toDraw } from "../library/faces";
 import { Lift } from "../library/Lift";
 import type { CharacterCard } from "../native/types";
 import type { Studio } from "../studio";
-import { ContextMenu, counted, Heading, IconButton, OPEN, RING, SHUT, TextInput } from "../ui";
+import { ContextMenu, counted, Heading, IconButton, OPEN, RING, searching, SHUT, TextInput, Unfound } from "../ui";
 import { t } from "../words";
 import { Portrait } from "./Faces";
 import { takeDrawing } from "./LayersForm";
@@ -18,7 +18,7 @@ const MANY = 9;
 export function CastList(props: { studio: Studio }): JSX.Element {
   const { studio } = props;
   const everybody = () => studio.snapshot().characters;
-  const wanted = signal("");
+  const { query: wanted, ref, clear } = searching();
   const searched = () => everybody().length > MANY;
   /** By every name they go by. */
   const cast = () => {
@@ -43,11 +43,11 @@ export function CastList(props: { studio: Studio }): JSX.Element {
       >
         <If when={searched()}>
           <View class="px-2 pb-2">
-            <TextInput icon="search" label={t("Find somebody")} placeholder={t("Find")} value={wanted()} onInput={wanted.set} />
+            <TextInput icon="search" label={t("Find somebody")} ref={ref} placeholder={t("Find")} value={wanted()} onInput={wanted.set} />
           </View>
         </If>
         <If when={cast().length === 0}>
-          <Text class="px-4 text-note text-faint">{t("Nobody is called that.")}</Text>
+          <Unfound title={t("Nobody is called that.")} onClear={clear} class="px-4 pb-2" />
         </If>
         <Scroll class="flex-1">
           <View class="gap-1 px-2 pb-6">

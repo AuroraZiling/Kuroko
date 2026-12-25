@@ -144,3 +144,17 @@ test("each distance of a part goes back by itself, and looking writes nothing", 
   expect(await layout()).toBeUndefined();
   expect(app.count("label:The title: as the player has it")).toBeLessThan(2);
 });
+
+test("a search that finds nothing leads back to everything", async () => {
+  studio = await openBand({ reducedMotion: true });
+  const { app } = studio;
+  await app.press("role:tab[Assets]");
+  await app.type("label:Find something to put in", "zzz");
+  await app.waitFor("Nothing is called that.");
+  // The game has files: nothing asks for some.
+  expect(app.shows("Bring some in")).toBe(false);
+  await app.press("Clear the search");
+  await app.waitFor("text:Backgrounds");
+  expect(app.shows("Clear the search")).toBe(false);
+  expect(app.value("label:Find something to put in")).toBe("");
+});

@@ -1,0 +1,17 @@
+id: ada
+name: Ada
+theme_color: "#38bdf8"
+outfits: [coat, shirt]
+bubble_anchor: [0.5, 0.2]
+face: { x: 0.5, y: 0.14, size: 0.22 }
+expressions:
+  normal:
+  smile:
+layers:
+  - assets/chars/ada/body.png
+  - image: assets/chars/ada/outfit/{outfit}.png
+    offset: [12, 210]
+  - image: assets/chars/ada/face/{expression}.png
+    offset: [40, 71]
+mouth: ["assets/chars/ada/{expression}_open.png"]
+blink: ["assets/chars/ada/{expression}_shut.png"]

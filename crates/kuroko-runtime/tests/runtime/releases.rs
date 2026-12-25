@@ -3,8 +3,10 @@
 //! `COMPATIBILITY.md` promises.
 //!
 //! A new version adds its own with
-//! `cargo test -p kuroko-runtime --test runtime -- --ignored write_saves`.
-//! Those of a version that was released never change again.
+//! `cargo test -p kuroko-runtime --test runtime -- --ignored write_saves`, and
+//! writes them again when what is in a save changes before it is released.
+//! Those of a version that was released never change again. `0.1.0-dev` has
+//! those of format 1, from before the first release.
 
 use std::{
     fs,
@@ -13,7 +15,7 @@ use std::{
 
 use kuroko_project::{DirSource, ProjectBundle};
 use kuroko_runtime::{Game, Player, StoredSave};
-use kuroko_vm::Beat;
+use kuroko_vm::{Beat, Visits};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -30,6 +32,9 @@ struct Kept {
     profile: String,
     /// The values in it.
     persistent: Value,
+    /// The last visits to the labels of the story, which the map leads back to.
+    #[serde(default)]
+    visits: Value,
     /// What a reader had before them at each beat, and the save of some.
     beats: Vec<(Value, Option<StoredSave>)>,
 }
@@ -109,10 +114,42 @@ fn games_and_saves_of_every_version_open() {
         for kept in fs::read_dir(&version).unwrap() {
             let path = kept.unwrap().path();
             let kept: Kept = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
-            still_opens(&kept, &path.display().to_string());
+            let from = path.display().to_string();
+            still_opens(&kept, &from);
+            if !kept.visits.is_null() {
+                leads_back(&kept, &from);
+            }
         }
     }
     assert!(versions > 0);
+}
+
+/// Whoever changes what is in a save has to keep it for later versions as well.
+#[test]
+fn this_version_has_its_own_saves() {
+    let version = env!("CARGO_PKG_VERSION");
+    let advice = format!(
+        "write those of {version} anew with `cargo test -p kuroko-runtime --test runtime -- \
+         --ignored write_saves`, or raise the version first if {version} was released"
+    );
+    let files: Vec<_> = fs::read_dir(folder(version))
+        .unwrap_or_else(|_| panic!("there are no saves: {advice}"))
+        .map(|kept| kept.unwrap().path())
+        .collect();
+    let ways: usize = games().iter().map(|(_, _, routes)| routes.len()).sum();
+    assert_eq!(files.len(), ways, "{advice}");
+    for path in files {
+        let then: Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+        let Kept { game, route, .. } = serde_json::from_value(then.clone()).unwrap();
+        let now = serde_json::to_value(kept(&game, route)).unwrap();
+        for (part, now) in now.as_object().unwrap() {
+            assert!(
+                *now == then[part],
+                "the {part} in {} are not what this version writes: {advice}",
+                path.display()
+            );
+        }
+    }
 }
 
 fn still_opens(kept: &Kept, from: &str) {
@@ -142,7 +179,7 @@ fn still_opens(kept: &Kept, from: &str) {
             "{from}, beat {at}"
         );
         let settled = &player.save(0).unwrap().stage;
-        for part in ["backdrop", "characters", "props"] {
+        for part in STAGE {
             assert_eq!(settled[part], save.stage[part], "{from}, beat {at}: {part}");
         }
         // From there it goes on, and back.
@@ -162,8 +199,72 @@ fn still_opens(kept: &Kept, from: &str) {
     }
 }
 
+/// What is on a stage.
+const STAGE: [&str; 7] = [
+    "backdrop",
+    "video",
+    "characters",
+    "props",
+    "camera",
+    "camera_animation",
+    "effects",
+];
+
+/// The map leads to where the reader was at the last visit to each label.
+fn leads_back(kept: &Kept, from: &str) {
+    let visits = serde_json::to_vec(&kept.visits).unwrap();
+    let mut player = Player::new(Game::from_bundle(&kept.game).unwrap());
+    assert!(player.restore(&kept.profile));
+    player.restore_visits(Visits::read(&visits).expect("the visits are whole"));
+    let map = player.story_map().expect("the game has a map");
+    let parts: Vec<_> = map.parts.into_iter().filter(|part| part.revisit).collect();
+    assert!(parts.len() > 2, "{from}");
+    for part in parts {
+        let id = part.id.expect("it was seen");
+        player.revisit(&id).unwrap();
+        let there = seen(&player);
+        let mut was = kept.beats.iter().map(|(seen, _)| seen);
+        assert!(was.any(|was| *was == there), "{from}, {id}: {there}");
+    }
+}
+
 fn is_menu(seen: &Value) -> bool {
     seen["beat"][0].is_array()
+}
+
+/// The games that versions keep, and two ways through each. `harbor` and the
+/// starter are what a game was at first, and `island` has what came later: what
+/// a save learns anew belongs there.
+fn games() -> [(&'static str, PathBuf, [Vec<usize>; 2]); 3] {
+    let here = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let starter = here.join("../../templates/starter-game");
+    let saves = here.join("tests/saves");
+    [
+        ("harbor", saves.join("harbor"), [vec![0, 1], vec![1, 0]]),
+        ("island", saves.join("island"), [vec![0, 1], vec![1, 0]]),
+        ("starter", starter, [vec![0, 0], vec![0, 1]]),
+    ]
+}
+
+/// Plays `game` along `route`, and keeps what comes of it.
+fn kept(game: &str, route: Vec<usize>) -> Kept {
+    let (mut player, mut beats) = play(game, &route);
+    // Each save has the beats before it: a few are as good as all.
+    let every = beats.len().div_ceil(12);
+    for (at, (_, save)) in beats.iter_mut().enumerate() {
+        if at % every != 0 {
+            *save = None;
+        }
+    }
+    let visits = player.take_visits().filter(|visits| !visits.is_empty());
+    Kept {
+        game: game.to_owned(),
+        route,
+        profile: player.take_profile().expect("something was read"),
+        persistent: variables(&player, true),
+        visits: json!(visits),
+        beats,
+    }
 }
 
 /// Writes the games, the saves and the profiles of this version.
@@ -172,41 +273,13 @@ fn is_menu(seen: &Value) -> bool {
 fn write_saves() {
     let folder = folder(env!("CARGO_PKG_VERSION"));
     fs::create_dir_all(&folder).unwrap();
-    let here = Path::new(env!("CARGO_MANIFEST_DIR"));
-    let games = [
-        (
-            "harbor",
-            here.join("tests/saves/harbor"),
-            [vec![0, 1], vec![1, 0]],
-        ),
-        (
-            "starter",
-            here.join("../../templates/starter-game"),
-            [vec![0, 0], vec![0, 1]],
-        ),
-    ];
-    for (name, game, routes) in games {
+    for (name, game, routes) in games() {
         let source = DirSource::new(&game).unwrap();
         let bundle = ProjectBundle::new(&source).unwrap();
         let game = serde_json::to_string(&bundle).unwrap();
         for (number, route) in routes.into_iter().enumerate() {
-            let (mut player, mut beats) = play(&game, &route);
-            // Each save has the beats before it: a few are as good as all.
-            let every = beats.len().div_ceil(12);
-            for (at, (_, save)) in beats.iter_mut().enumerate() {
-                if at % every != 0 {
-                    *save = None;
-                }
-            }
-            let kept = Kept {
-                game: game.clone(),
-                route,
-                profile: player.take_profile().expect("something was read"),
-                persistent: variables(&player, true),
-                beats,
-            };
-            let file = folder.join(format!("{name}-{number}.json"));
-            fs::write(file, serde_json::to_string(&kept).unwrap()).unwrap();
+            let kept = serde_json::to_string(&kept(&game, route)).unwrap();
+            fs::write(folder.join(format!("{name}-{number}.json")), kept).unwrap();
         }
     }
 }

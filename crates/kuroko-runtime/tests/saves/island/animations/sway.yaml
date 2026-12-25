@@ -1,0 +1,7 @@
+duration: 2s
+loop: true
+tracks:
+  rotate:
+    - { at: 0s, value: -3 }
+    - { at: 1s, value: 3 }
+    - { at: 2s, value: -3 }

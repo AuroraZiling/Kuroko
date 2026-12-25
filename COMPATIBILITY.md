@@ -50,6 +50,6 @@ describes may have to change with a new version.
 ## How it is kept
 
 `crates/kuroko-runtime/tests/saves/` has games of every version with saves from all over them. The tests play each game
-through and load each save, with every change. Before a release,
-`cargo test -p kuroko-runtime --test runtime -- --ignored write_saves` adds those of the new version, and
-`cargo xtask dist` refuses to make a release without them.
+through and load each save, with every change. They also fail when this version writes other saves than the ones that are
+kept for it: `cargo test -p kuroko-runtime --test runtime -- --ignored write_saves` writes those anew until the version is
+released, and after that the version number goes up first. `cargo xtask dist` runs these tests before it makes a release.

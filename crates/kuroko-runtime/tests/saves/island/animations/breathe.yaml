@@ -1,0 +1,6 @@
+duration: 4s
+loop: true
+tracks:
+  scale:
+    - { at: 2s, value: 1.02 }
+    - { at: 4s, value: 1 }

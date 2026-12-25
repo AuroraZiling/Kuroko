@@ -1,0 +1,21 @@
+{
+  "schema_version": 1,
+  "id": "app.kuroko.saves.island",
+  "title": "The Island",
+  "version": "1.0.0",
+  "entry_scene": "shore",
+  "variables": {
+    "mood": { "type": "string", "default": "calm" },
+    "luck": { "type": "int", "default": 0 },
+    "shells": { "type": "int", "default": 0 },
+    "sky": { "type": "string", "default": "" }
+  },
+  "persistent_variables": {
+    "nights": { "type": "int", "default": 0 }
+  },
+  "locales": { "default": "en", "supported": ["en"] },
+  "flowchart": { "show": "full", "hidden": ["shore#weather"] },
+  "replays": [{ "title": "By the fire", "scene": "hut", "first": "start", "variables": { "shells": 2 } }],
+  "gallery": { "groups": [{ "title": "The fire", "cgs": ["fire", "fire_low"] }] },
+  "music": { "surf": { "title": "Surf", "composer": "Nobody", "order": 1 }, "knock": { "hidden": true } }
+}

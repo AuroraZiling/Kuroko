@@ -1,0 +1,6 @@
+heartbeat:
+  description: The picture beats once
+  params: { strength: 0.4, sound: heart }
+  do:
+    - "@camera shake={strength}(300ms)"
+    - "@se {sound}"

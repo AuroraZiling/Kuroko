@@ -1,0 +1,4 @@
+{
+  "typography": { "fonts": { "letter": "Caveat" } },
+  "dialogue": { "face": { "side": "left", "size_px": 160 } }
+}

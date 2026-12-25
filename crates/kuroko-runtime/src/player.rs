@@ -881,14 +881,14 @@ impl Player {
     }
 
     /// Takes what the device has of the last visits to the labels of the story.
-    pub(crate) fn restore_visits(&mut self, visits: Visits) {
+    pub fn restore_visits(&mut self, visits: Visits) {
         self.vm.persistent_mut().visits = visits;
         self.visits = 0;
     }
 
     /// The last visits to the labels of the story, if there was one since the
     /// last time.
-    pub(crate) fn take_visits(&mut self) -> Option<Visits> {
+    pub fn take_visits(&mut self) -> Option<Visits> {
         let visits = &self.own().persistent().visits;
         let changes = visits.changes();
         if changes == self.visits {

@@ -1,0 +1,11 @@
+id: ben
+name: Ben
+theme_color: "#f59e0b"
+model:
+  file: assets/models/ben.inp
+  idle: idle
+  expressions:
+    grin: { motion: wave, end: stay }
+expressions:
+  normal: "assets/chars/ben/normal.png"
+  grin: "assets/chars/ben/grin.png"

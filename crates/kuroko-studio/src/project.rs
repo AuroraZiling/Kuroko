@@ -20,7 +20,7 @@ use kuroko_tools::{
     player::Target,
     voices::{self, Wanted},
 };
-use kuroko_vm::StageSnapshot;
+use kuroko_vm::{StageSnapshot, Story};
 use nsh_core::{JsonValue, prelude::*};
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use serde_json::json;
@@ -231,6 +231,13 @@ impl StudioProject {
         let moved: Moved = parse(moved)?;
         let folder = self.workspace.cache().map_err(message)?;
         flow::keep(&folder, moved).map_err(message)
+    }
+
+    /// What players find in the gallery: each event picture, and each piece of
+    /// music in its place, with what the music room leaves out.
+    pub fn gallery(&self) -> JsonValue {
+        let story = Story::new(self.workspace.project().clone());
+        json(&json!({ "pictures": story.gallery(), "music": story.pieces() }))
     }
 
     // Agents

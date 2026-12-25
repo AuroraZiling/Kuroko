@@ -311,6 +311,15 @@ pub fn words(project: &Project, anchor: &BeatAnchor) -> Option<String> {
     Some(format_line(text))
 }
 
+/// What is said at the beat `anchor` among the texts of the game: the key of
+/// its row, and that of the line before for a choice, which shows it. `None`
+/// for a beat without words, and for words without an id.
+pub fn text_key(project: &Project, anchor: &BeatAnchor) -> Option<String> {
+    let beat = Beat::find(project, anchor).ok()?;
+    let (block, _) = beat.said()?;
+    block.id.as_ref().map(|id| format!("beat:{}", id.id))
+}
+
 /// The beat `anchor` with other words, or what is wrong with them.
 pub fn say(project: &Project, anchor: &BeatAnchor, words: &str) -> Result<Changed, String> {
     let beat = Beat::find(project, anchor)?;
@@ -1019,6 +1028,25 @@ mod tests {
             Ok("Two.\n\n@se door\n\n@choice\n- Yes ->\n")
         );
         assert!(saying("@choice\n- Yes ->\n", 0, "Two.").is_err());
+    }
+
+    #[test]
+    fn words_are_known_by_their_id() {
+        let body =
+            "<!-- @id a_001 -->\nOne.\n\n@se door\n\n@choice\n- Yes ->\n\nTwo.\n\n@wait 1s\n";
+        let key = |ordinal| {
+            let mut found = None;
+            let _ = changed(body, ordinal, |project, anchor| {
+                found = text_key(project, anchor);
+                Err(String::new())
+            });
+            found
+        };
+        assert_eq!(key(0).as_deref(), Some("beat:a_001"));
+        // A menu shows the line before it.
+        assert_eq!(key(1).as_deref(), Some("beat:a_001"));
+        assert_eq!(key(2), None);
+        assert_eq!(key(3), None);
     }
 
     #[test]

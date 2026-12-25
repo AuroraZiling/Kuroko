@@ -1002,6 +1002,12 @@ impl StudioProject {
         Ok(stage::words(self.workspace.project(), &parse(anchor)?))
     }
 
+    /// The key that the words of the beat `anchor` have among `texts`; `null`
+    /// without words, or without an id for them.
+    pub fn text_key(&self, anchor: JsonValue) -> Result<Option<String>, String> {
+        Ok(stage::text_key(self.workspace.project(), &parse(anchor)?))
+    }
+
     // The whole game
 
     /// Starts the saved game in a program of its own; what keeps it from

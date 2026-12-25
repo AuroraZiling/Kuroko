@@ -93,9 +93,13 @@ pub struct AnchorMatch {
 }
 
 impl Scene {
-    /// The beats of a label.
+    /// The beats of a label. Where two have its id, which is an error, the one
+    /// that has any stands for both: whatever is written above a scene's
+    /// `## start` makes a `start` of its own.
     pub fn label_beats(&self, label: &str) -> Option<&LabelBeats> {
-        self.beats().iter().find(|beats| beats.label == label)
+        let mut named = self.beats().iter().filter(|beats| beats.label == label);
+        let first = named.clone().next()?;
+        Some(named.find(|beats| !beats.beats.is_empty()).unwrap_or(first))
     }
 
     /// The anchor of a beat.

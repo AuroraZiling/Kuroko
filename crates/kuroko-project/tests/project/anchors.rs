@@ -122,6 +122,15 @@ fn a_cursor_finds_its_beat() {
 }
 
 #[test]
+fn staging_above_the_first_label_hides_no_beat() {
+    let project = project("@bgm parting\n\n## start\nThe roof is empty.\n");
+    let scene = project.scene("main").unwrap();
+    let anchor = scene.anchor_at(scene.offset(3, 1)).unwrap();
+    assert_eq!((anchor.label.as_str(), anchor.ordinal), ("start", 0));
+    assert_eq!(project.find_beat(&anchor).unwrap().ordinal, Some(0));
+}
+
+#[test]
 fn freezing_adds_only_id_lines() {
     let source = "## start\r\n  @if met\r\n  A.\r\n  @endif\r\n<!-- @id main_007 -->\r\nB.\r\n\r\n@choice\r\n- x -> @jump #start\r\n";
     let frozen = freeze_ids(

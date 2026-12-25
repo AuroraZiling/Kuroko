@@ -14,6 +14,7 @@ pub mod cover;
 mod dialog;
 pub mod document;
 pub mod editor;
+mod example;
 pub mod flow;
 pub mod language;
 mod listen;
@@ -32,6 +33,7 @@ use nsh_base::rich_editor::extensions::extension::RichExtensionRegistry;
 use nsh_core::prelude::*;
 
 pub use crate::dialog::StudioDialogs;
+pub use crate::example::StudioExample;
 pub use crate::listen::StudioListener;
 pub use crate::project::{StudioPlaytest, StudioProject, StudioScript};
 
@@ -43,6 +45,7 @@ fn native(registry: &mut Registry) {
     registry.class::<StudioProject>();
     registry.class::<StudioPlaytest>();
     registry.class::<StudioListener>();
+    registry.class::<StudioExample>();
     registry.module::<StudioScript>();
     registry.module::<StudioDialogs>();
 }

@@ -53,8 +53,9 @@ test("no word of Studio's is left in English", async () => {
   };
   const close = () => app.keyboard.press("Escape");
 
-  await open(`label:${t("Scenes")}`, `text:/^${t("Missing files")}/`);
-  await open(`label:${t("New scene")}`);
+  await open(t("Cast"), t("Assets"), t("Outline"));
+  await open(`label:/${t("%{count} missing assets").replace("%{count}", "\\d+")}/`, t("Problems"));
+  await open(t("New scene"));
   await close();
   await open("The Last Lamp on Lantern Hill");
   await close();
@@ -64,16 +65,13 @@ test("no word of Studio's is left in English", async () => {
   await close();
   await open(`label:${t("Ways to play")}`);
   await close();
-  await open(`label:${t("Cast")}`, "Rin");
-  await open(`label:${t("Pictures")}`);
-  await open(`label:${t("Sound")}`);
-  await open(`label:${t("Notes")}`);
-  await open(`label:${t("Variables")}`, `label:${t("New variable")}`);
+  await open(t("Bible"), "Rin", t("Pictures"), t("Sound"), t("Notes"));
+  await open(t("Variables"), `label:${t("New variable")}`);
   await close();
-  await open(`label:${t("Look")}`, t("Title screen"), t("Arrangement"), t("Dialogue"), t("Choices"), t("Menu"), t("Values on screen"), t("Reading again"));
-  await open(`label:${t("Languages")}`, `label:${t("Add a language")}`);
+  await open(t("Look"), t("Title screen"), t("Arrangement"), t("Dialogue"), t("Choices"), t("Menu"), t("HUD"), t("Reading again"));
+  await open(t("Bible"), t("Languages"), `label:${t("Add a language")}`);
   await close();
-  await open(t("Story map"), t("Write"));
+  await open(t("Story Map"), t("Write"));
   await picture(app, "studio-zh");
   expect([...left]).toEqual([]);
 });

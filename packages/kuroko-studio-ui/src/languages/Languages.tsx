@@ -20,7 +20,7 @@ export function Languages(props: { studio: Studio; rehearsal: Rehearsal }): JSX.
   const part = () => (language() === null ? "numbers" : tongue().part);
   const told = () => {
     const now = language();
-    return studio.section() !== "languages" || part() === "numbers" || now === null || now.own ? null : now.tag;
+    return studio.view() !== "bible" || studio.section() !== "languages" || part() === "numbers" || now === null || now.own ? null : now.tag;
   };
   rehearsal.tell(untracked(told));
   follow(told, (tag) => rehearsal.tell(tag));

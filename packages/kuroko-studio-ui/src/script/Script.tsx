@@ -1,6 +1,6 @@
 import { computed, type JSX, Text, untracked, View } from "nsh";
 
-import { toggleList } from "../shell/lists";
+import { StageSwitch } from "../shell/StageSwitch";
 import type { ScriptMode, Studio } from "../studio";
 import { Button, type Commands, Empty, Icon, Menu, RING, Tabs } from "../ui";
 import { t, told, w } from "../words";
@@ -26,11 +26,12 @@ export function Script(props: { studio: Studio }): JSX.Element {
   });
   return (
     <View class="flex-1">
-      <View class={studio.scene() === null ? "hidden" : "h-12 flex-row items-center gap-3 border-b border-border pr-3 pl-2"}>
+      <View class={studio.scene() === null ? "hidden" : "h-11 flex-row items-center gap-2 pr-2 pl-2"}>
         <View class="flex-1 flex-row">
           <ScenePicker studio={studio} />
         </View>
-        <Tabs label={t("Editor")} items={told(MODES)} value={studio.mode()} onChange={studio.mode.set} />
+        <Tabs size="sm" label={t("Editor")} items={told(MODES)} value={studio.mode()} onChange={studio.mode.set} />
+        <StageSwitch />
       </View>
       <If when={studio.scene() === null}>
         <Empty icon="scene" title={t("Write the first scene")} hint={t("A scene is one file of the script: who is there, what they say and what is seen.")}>
@@ -44,7 +45,7 @@ export function Script(props: { studio: Studio }): JSX.Element {
   );
 }
 
-/** Which scene is open, and the way to the others without their list. */
+/** Which scene is open, and the way to the others while the drawer is closed. */
 function ScenePicker(props: { studio: Studio }): JSX.Element {
   const { studio } = props;
   const title = () => studio.sceneInfo()?.title ?? "";
@@ -56,12 +57,6 @@ function ScenePicker(props: { studio: Studio }): JSX.Element {
     })),
     null,
     { label: t("New scene…"), icon: "plus", run: () => studio.making.set("scene") },
-    {
-      label: t("The list of scenes and their parts"),
-      icon: "scene",
-      keys: "mod+b",
-      run: () => toggleList(studio),
-    },
   ];
   return (
     <Menu

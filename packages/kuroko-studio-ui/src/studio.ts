@@ -10,14 +10,17 @@ import { Listener } from "./library/listener";
 import { Motion } from "./motion/motion";
 import { takeDirectives } from "./native/script";
 import type { AssetKind, Changes, CharacterCard, Flow, Found, Json, Naming, Position, Saved, SceneInfo, Snapshot } from "./native/types";
+import { settings } from "./settings";
 import { complain, focusNext, say } from "./ui";
 import { t } from "./words";
 import { opened, shows, varies } from "./world/stacking";
 
-/** The two ways to look at the story: line by line beside the stage, or as a map. */
-export type View = "write" | "map";
-/** What the rail leads to. */
-export type Section = "scenes" | "cast" | "pictures" | "sound" | "notes" | "variables" | "look" | "languages";
+/** The workspaces: the script beside its stage, the story as a map, what it is made of, and how it looks. */
+export type View = "write" | "map" | "bible" | "look";
+/** The parts of the Bible. */
+export type Section = "cast" | "notes" | "pictures" | "sound" | "variables" | "languages";
+/** What the drawer beside the script has: the way through the story, and what is put into it. */
+export type DrawerPart = "outline" | "cast" | "assets";
 /** The parts of the look. */
 export type LookPart = "theme" | "title" | "screens" | "screen" | "again";
 /** What is open of the languages: how much there is, the texts or the voices of one. */
@@ -32,8 +35,8 @@ export type ChecksPart = "problems" | "missing";
 export type Made = "scene" | "character" | "page" | "entry" | "movement";
 export type ScriptMode = "visual" | "source";
 
-/** The sections that are used with the script: it stays beside their lists. */
-const WITH_SCRIPT: readonly Section[] = ["scenes", "pictures", "sound", "variables"];
+/** The parts of the look that the stage shows. The others have a picture of their own. */
+const ON_STAGE: readonly LookPart[] = ["theme", "screen", "again"];
 
 /** An editor, for who is not in it. */
 export interface Editing {
@@ -97,14 +100,15 @@ export class Studio {
   // Where the writer is
 
   readonly view = signal<View>("write");
-  readonly section = signal<Section>("scenes");
+  /** The part of the Bible that is open. */
+  readonly section = signal<Section>("cast");
+  /** The part of the drawer that is open. */
+  readonly drawer = signal<DrawerPart>("outline");
   readonly mode = signal<ScriptMode>("visual");
   readonly scene: Signal<string | null>;
   readonly caret = signal<Caret | null>(null);
   /** The character whose card is open, by id. */
   readonly person: Signal<string | null>;
-  /** Whether the card is beside the cast, and not the script. */
-  readonly carded = signal(true);
   /** The page of the notes that is open, by file. */
   readonly page: Signal<string | null>;
   /** The part of the look that is open. */
@@ -113,6 +117,8 @@ export class Studio {
   readonly tongue = signal<Tongue>({ part: "numbers", tag: "" });
   /** The part of the checks that is open. */
   readonly checks = signal<ChecksPart>("problems");
+  /** Whether the checks are open below. A game always opens without them: they are asked for. */
+  readonly checking = signal(false);
   /** What the writer is asked about, to make one. */
   readonly making = signal<Made | null>(null);
   /** Counts how often the keyboard went to the details of the caret. */
@@ -150,16 +156,16 @@ export class Studio {
     return this.#visit;
   }
 
-  /** Whether the script goes with the section that is open. */
-  withScript(): boolean {
-    // Somebody's card makes room for it while they are dragged.
-    if (this.section() === "cast") return !this.carded() || this.hand.holding();
-    return WITH_SCRIPT.includes(this.section());
+  /** Whether the script is in front of the writer. The Bible makes room for it while something is dragged out of it. */
+  scripting(): boolean {
+    return this.view() === "write" || (this.view() === "bible" && this.hand.holding());
   }
 
-  /** Whether the script is in front of the writer. */
-  scripting(): boolean {
-    return this.view() === "write" && this.withScript();
+  /** Whether the stage stands beside what is open. */
+  staged(): boolean {
+    if (this.view() === "look") return ON_STAGE.includes(this.lookPart());
+    const translating = this.view() === "bible" && this.section() === "languages" && this.tongue().part !== "numbers";
+    return settings().stage && (this.scripting() || translating);
   }
 
   /** The scene that is open. */
@@ -253,8 +259,8 @@ export class Studio {
   /** Takes the last change to what is in view back, or does it `again`, wherever the keyboard is. */
   retrace(again: boolean): void {
     if (this.motion.retrace(again)) return;
-    if (this.view() === "write" && this.section() === "look") return this.#retake("theme.json", again);
-    if (this.view() === "write" && this.section() === "cast" && this.carded()) return this.#retake(`characters/${this.person()}.yaml`, again);
+    if (this.view() === "look") return this.#retake("theme.json", again);
+    if (this.view() === "bible" && this.section() === "cast") return this.#retake(`characters/${this.person()}.yaml`, again);
     this.#editing?.retrace(again);
   }
 
@@ -589,32 +595,31 @@ export class Studio {
     if (caret !== null) this.#turnTo(caret.file, caret.at, true);
   }
 
-  /** Goes where an item of the rail leads. */
+  /** Opens a part of the Bible. */
   open(section: Section): void {
     batch(() => {
-      this.view.set("write");
+      this.view.set("bible");
       this.section.set(section);
     });
   }
 
   /** Opens a part of the look. */
   openLook(part: LookPart): void {
-    this.lookPart.set(part);
-    this.open("look");
+    batch(() => {
+      this.lookPart.set(part);
+      this.view.set("look");
+    });
   }
 
-  /** Brings the script to the writer, beside the list they have open when that goes with it. */
+  /** Brings the script to the writer. */
   toScript(): void {
     this.view.set("write");
-    if (this.section() === "cast") this.carded.set(false);
-    if (!this.scripting()) this.section.set("scenes");
   }
 
   /** Opens somebody's card. */
   openPerson(id: string): void {
     batch(() => {
       this.person.set(id);
-      this.carded.set(true);
       this.open("cast");
     });
   }
@@ -659,8 +664,10 @@ export class Studio {
         this.open("notes");
       } else if (file.endsWith(".scene.md")) {
         this.openScene(file);
+      } else if (file === "theme.json") {
+        this.view.set("look");
       } else {
-        this.open(file === "theme.json" ? "look" : "variables");
+        this.open("variables");
       }
       this.#turnTo(file, at, true);
     });

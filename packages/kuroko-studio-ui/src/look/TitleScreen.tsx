@@ -16,14 +16,47 @@ import { t } from "../words";
 
 /** What the files of the title screen are called, whatever their kind. */
 const TITLE = "title";
+/** How high the words below the picture are. */
+const WORDS = 56;
 
-/** The first thing a player sees: the game's title, its picture, its music. */
-export function TitleScreen(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Element {
+const ownOf = (studio: Studio, kind: AssetKind): string | null =>
+  studio.snapshot().assets.find((asset) => asset.kind === kind && asset.key === TITLE)?.file ?? null;
+const taken = (studio: Studio, from: string | undefined) => from !== undefined && studio.importAsset("bg", TITLE, from);
+
+/** The first thing a player sees, as large as there is room for it. A picture can be dropped on it. */
+export function TitlePreview(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Element {
   const { studio, rehearsal } = props;
+  const room = signal({ width: 0, height: 0 });
+  return (
+    <View class="flex-1 p-4">
+      <View class="flex-1 gap-3" onLayout={({ bounds }) => room.set({ width: bounds.size.width, height: bounds.size.height })}>
+        <FileDrop
+          class="aspect-video w-full overflow-hidden rounded-(--radius-card) outline-offset-2"
+          over="outline-3 outline-accent"
+          maxWidth={Math.max(200, (room().height - WORDS) * (16 / 9))}
+          onFiles={([file]) => taken(studio, file)}
+        >
+          <If when={rehearsal.player()} else={<Dark studio={studio} />}>{(player) => <Screen player={player()} />}</If>
+        </FileDrop>
+        <Text class="text-note text-pretty text-muted-foreground">
+          {studio.snapshot().ui_parts.title
+            ? t("The game draws its own with %{title}. This is the player's.", { title: studio.snapshot().ui_parts.title! })
+            : ownOf(studio, "bg") === null
+              ? t("What a player sees first. It has no picture yet: drop one on it, or choose one.")
+              : t("What a player sees first. Drop another picture on it to change it.")}
+        </Text>
+      </View>
+    </View>
+  );
+}
+
+/** What the title screen is made of: the game's title, its picture, its music, and the icon of the game. */
+export function TitleScreen(props: { studio: Studio }): JSX.Element {
+  const { studio } = props;
   const assets = () => studio.snapshot().assets;
-  const own = (kind: AssetKind) => assets().find((asset) => asset.kind === kind && asset.key === TITLE)?.file ?? null;
+  const own = (kind: AssetKind) => ownOf(studio, kind);
   const others = () => assets().filter(({ kind, key }) => (kind === "bg" && key !== TITLE) || kind === "cg");
-  const take = (from: string | undefined) => from !== undefined && studio.importAsset("bg", TITLE, from);
+  const take = (from: string) => taken(studio, from);
   const icon = () => {
     const file = studio.snapshot().manifest.icon;
     return file !== undefined && assets().some((asset) => asset.file === file) ? [{ url: studio.url(file) }] : [];
@@ -38,22 +71,6 @@ export function TitleScreen(props: { studio: Studio; rehearsal: Rehearsal }): JS
   };
   return (
     <Sheet>
-      <View class="gap-3">
-        <FileDrop
-          class="aspect-video overflow-hidden rounded-(--radius-card) outline-offset-2"
-          over="outline-3 outline-accent"
-          onFiles={([file]) => take(file)}
-        >
-          <If when={rehearsal.player()} else={<Dark studio={studio} />}>{(player) => <Screen player={player()} />}</If>
-        </FileDrop>
-        <Text class="text-note text-muted-foreground">
-          {studio.snapshot().ui_parts.title
-            ? t("The game draws its own with %{title}. This is the player's.", { title: studio.snapshot().ui_parts.title! })
-            : own("bg") === null
-            ? t("What a player sees first. It has no picture yet: drop one on it, or choose one.")
-            : t("What a player sees first. Drop another picture on it to change it.")}
-        </Text>
-      </View>
       <Section title={t("Picture")} hint={t("It fills the window, behind the title and the menu.")}>
         <View class="flex-row items-center gap-2">
           <Button icon="image" onPress={() => void bring(studio, "bg", TITLE)}>

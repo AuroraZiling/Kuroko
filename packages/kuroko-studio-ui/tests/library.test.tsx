@@ -1,7 +1,7 @@
 import { lstat, mkdir, readFile, writeFile } from "fs/promises";
 import { afterEach, beforeEach, expect, test } from "nsh/test";
 
-import { type Opened, openStudio, picture, PICTURES, said, STARTER, until } from "./game";
+import { openBible, type Opened, openStudio, picture, PICTURES, said, STARTER, until } from "./game";
 
 const FILE = "scenes/ch01_post_office.scene.md";
 const HILL = `file:///${STARTER}/assets/bg/hill.png`;
@@ -30,7 +30,7 @@ function way(from: string, to: string, at: { x: number; y: number } = { x: 0.5, 
 
 test("a picture is dragged into the script", async () => {
   const { app } = studio;
-  await app.press("Pictures");
+  await app.press("Assets");
   await app.waitFor("label:hill");
   // Onto one that is there: it takes its place, and how it comes in stays.
   await app.dragAndHold("label:hill", way("label:hill", "label:/^Background: post office/"));
@@ -50,7 +50,7 @@ test("a picture is dragged into the script", async () => {
 
 test("a picture is dragged onto the stage", async () => {
   const { app } = studio;
-  await app.press("Pictures");
+  await app.press("Assets");
   await app.waitFor("label:hill");
   await app.dragAndHold("label:hill", way("label:hill", "id:stage", { x: 0.5, y: 0.3 }));
   await app.waitFor("id:held >> text:From this line on");
@@ -70,17 +70,14 @@ test("a picture is dragged onto the stage", async () => {
 test("somebody comes in where they are let go", async () => {
   const { app } = studio;
   await app.press("Cast");
-  const haru = "label:/^Haru, /";
+  const haru = "label:Hide Haru's faces";
   await app.waitFor(haru);
-  await app.press("label:Back to the script");
-  await app.waitFor("label:Scene");
   await app.dragAndHold(haru, way(haru, "id:stage", { x: 0.75, y: 0.4 }));
   await app.waitFor("id:held >> text:Comes in here");
   await app.waitFor("id:stage >> label:Haru, normal");
   await app.drop();
   await app.waitFor("id:stage >> label:Haru, normal");
   expect(await saved()).toContain("\n@show haru at=right\n");
-  // The script stays beside it.
   expect(app.shows("label:Scene")).toBe(true);
 });
 
@@ -88,7 +85,7 @@ test("a prop is put on the stage, made larger and taken away", async () => {
   const { app } = studio;
   await mkdir(`${studio.folder}/assets/props`, { recursive: true });
   await writeFile(`${studio.folder}/assets/props/paper_lantern.png`, await readFile(`${PICTURES}/face.png`));
-  await app.press("Pictures");
+  await app.press("Assets");
   const lantern = "label:paper lantern";
   await app.waitFor(lantern);
   await app.dragAndHold(lantern, way(lantern, "id:stage", { x: 0.3, y: 0.4 }));
@@ -110,11 +107,8 @@ test("a prop is put on the stage, made larger and taken away", async () => {
 test("a face goes to a line, and to whoever is on the stage", async () => {
   const { app } = studio;
   await app.press("Cast");
-  await app.press("label:Show Rin's faces");
   const shy = "label:Rin: shy, still to be drawn";
   await app.waitFor(shy);
-  await app.press("label:Back to the script");
-  await app.waitFor("label:Scene");
   await app.dragAndHold(shy, way(shy, "text:/^The post office on Lantern Hill/ >> nth=0"));
   await app.waitFor("id:held >> text:Says it: shy");
   await app.drop();
@@ -133,29 +127,37 @@ test("a face goes to a line, and to whoever is on the stage", async () => {
 /** What the character looks like, large. */
 const FIGURE = "id:figure >> text:Drop its picture here";
 
-test("a page steps aside for what is dragged out of it", async () => {
+test("a page of the Bible steps aside for what is dragged out of it", async () => {
   const { app } = studio;
-  await app.press("Cast");
+  await openBible(app, "Cast");
   await app.press("label:/^Rin, /");
   await app.waitFor("id:figure");
   const before = await studio.read(FILE);
-  await app.dragAndHold(FIGURE, way(FIGURE, "id:stage", { x: 0.25, y: 0.4 }));
+  // The script and the stage are there while it is held.
+  const from = app.layout(FIGURE)!;
+  await app.dragAndHold(FIGURE, { x: 80, y: 40 });
   await app.waitFor("label:Scene");
+  await app.waitFor("id:stage");
+  const stage = app.layout("id:stage")!;
+  const to = { x: stage.x + stage.width * 0.25 - (from.x + from.width / 2), y: stage.y + stage.height * 0.4 - (from.y + from.height / 2) };
   // Put back, the page is there again.
   await app.keyboard.press("Escape");
   await app.waitUntil(() => !app.shows("label:Scene"));
   await app.drop();
   expect(app.shows("id:figure")).toBe(true);
   expect(await studio.read(FILE)).toBe(before);
-  // On the stage it does something, and the page stays.
-  await app.drag(FIGURE, way(FIGURE, "id:stage", { x: 0.25, y: 0.4 }));
+  // On the stage it does something, which is seen beside the script.
+  await app.dragAndHold(FIGURE, to);
+  await app.waitFor("id:held >> text:Comes in here");
+  await app.drop();
   await app.waitFor("id:stage >> label:Rin, normal");
+  expect(app.shows("label:Scene")).toBe(true);
   expect(await saved()).toContain("\n@show rin/normal at=left\n");
 });
 
 test("a sound is listened to, and comes with a line", async () => {
   const { app } = studio;
-  await app.press("Sound");
+  await app.press("Assets");
   await app.waitFor("label:Listen to parting");
   await app.waitFor("text:0:33");
   await app.dragAndHold("label:parting, 0:33", way("label:parting, 0:33", "id:stage", { x: 0.5, y: 0.4 }));
@@ -178,9 +180,20 @@ test("a sound is listened to, and comes with a line", async () => {
   expect(await saved()).toContain("\n@se chime\n");
 });
 
+test("music comes into a part without lines, and once", async () => {
+  const { app } = studio;
+  await studio.write(FILE, "---\nid: ch01_post_office\n---\n\n## start\n\n@bgm evening\n");
+  await app.press("Assets");
+  await app.waitUntil(() => !app.shows("text:/^The post office on Lantern Hill/"));
+  await app.press("label:parting, 0:33");
+  await app.press("label:parting, 0:33");
+  expect(await saved()).toBe("---\nid: ch01_post_office\n---\n\n## start\n\n@bgm evening\n@bgm parting\n");
+});
+
 test("a variable goes into words, and between lines", async () => {
   const { app } = studio;
-  await app.press("Variables");
+  await app.press("Assets");
+  await app.type("label:Find something to put in", "r");
   const name = "label:/^player.name, /";
   await app.waitFor(name);
   await app.dragAndHold(name, way(name, "text:/^You came/", { x: 0, y: 0.25 }));
@@ -197,7 +210,7 @@ test("a variable goes into words, and between lines", async () => {
 
 test("files become part of the game where they are dropped", async () => {
   const { app, folder } = studio;
-  await app.press("Pictures");
+  await openBible(app, "Pictures");
   await app.dropFiles("text:Event pictures", [HILL]);
   await app.waitFor("label:hill >> nth=1");
   await until(app, () => lstat(`${folder}/assets/cg/hill.png`).then(() => true, () => false));
@@ -214,13 +227,13 @@ test("files become part of the game where they are dropped", async () => {
 
 test("the script moves on when something is held at its edge", async () => {
   const { app } = studio;
-  await app.press("Pictures");
+  await app.press("Assets");
   await app.waitFor("label:hill");
   const first = "text:/^The post office on Lantern Hill/ >> nth=0";
   const top = app.layout(first)!.y;
   const { x, y, height } = app.layout("label:hill")!;
-  // The window is 920 high.
-  await app.dragAndHold("label:hill", { x: app.layout(first)!.x - x, y: 910 - y - height / 2 });
+  // The window is 920 high, with its status at the bottom.
+  await app.dragAndHold("label:hill", { x: app.layout(first)!.x - x, y: 884 - y - height / 2 });
   await app.waitUntil(() => (app.layout(first)?.y ?? -1000) < top - 200);
   await app.keyboard.press("Escape");
   await app.drop();

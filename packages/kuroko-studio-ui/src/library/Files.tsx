@@ -1,13 +1,12 @@
-// The lists of the game's files: groups that take files, and what is in them.
+// The files of the game: the pages of the Bible that have them, in groups that take more, and what can be done with one.
 
 import { type Accessor, type JSX, Scroll, signal, Text, View } from "nsh";
 import { Button as Base } from "nsh/base";
 
 import { droppedFiles, pickAsset } from "../files";
 import type { MissingAsset } from "../native/types";
-import { ListHeading } from "../shell/ListHeading";
 import type { Studio } from "../studio";
-import { type Commands, IconButton, RING, TextInput } from "../ui";
+import { type Commands, Heading, IconButton, RING, TextInput } from "../ui";
 import { t } from "../words";
 import { type FileKind, FILES } from "./items";
 
@@ -39,7 +38,7 @@ export async function bring(studio: Studio, kind: FileKind, key: string | null):
 
 /** What can be done with a file of a list. */
 export function commandsFor(studio: Studio, { kind, key, missing }: Entry): Commands {
-  const put = { label: t("Put in at this line"), icon: "enter" as const, run: () => studio.hand.put({ kind, key }) };
+  const put = { label: t("Put in at this line"), icon: "plus" as const, run: () => studio.hand.put({ kind, key }) };
   if (missing === null) {
     return [put, null, { label: t("Put another file in its place…"), icon: "export", run: () => void bring(studio, kind, key) }];
   }
@@ -58,6 +57,8 @@ export interface FileDropProps {
   /** How it looks otherwise. */
   idle?: string;
   class?: string;
+  /** How wide it may be, in points. */
+  maxWidth?: number;
   onFiles: (files: string[]) => void;
   children: JSX.Element;
 }
@@ -74,6 +75,7 @@ export function FileDrop(props: FileDropProps): JSX.Element {
         props.onFiles(droppedFiles(uris));
       }}
       class={`transition-colors duration-120 ${props.class ?? ""} ${over() ? props.over : (props.idle ?? "")}`}
+      style={props.maxWidth === undefined ? {} : { maxWidth: props.maxWidth }}
     >
       {props.children}
     </View>
@@ -83,8 +85,6 @@ export function FileDrop(props: FileDropProps): JSX.Element {
 export interface ShelfProps {
   studio: Studio;
   title: string;
-  /** What can be done with what is in it. */
-  hint: string;
   kinds: readonly FileKind[];
   /** What stands below them, for what is looked for. */
   after?: (query: Accessor<string>) => JSX.Element;
@@ -92,20 +92,21 @@ export interface ShelfProps {
   children: (entries: Accessor<Entry[]>, kind: FileKind) => JSX.Element;
 }
 
-/** The files of a few kinds, to be found and dragged into the script. */
+/** Everything of a few kinds that the game has, and what it still lacks. More is taken in here. */
 export function Shelf(props: ShelfProps): JSX.Element {
   const { studio } = props;
   const query = signal("");
   const none = () => query().trim() !== "" && props.kinds.every((kind) => filesOf(studio, kind, query()).length === 0);
   return (
-    <View class="flex-1">
-      <ListHeading studio={studio} title={props.title} />
-      <View class="gap-2 px-3 pb-2">
-        <TextInput label={t("Find a file")} icon="search" placeholder={t("Find")} value={query()} onInput={query.set} />
-        <Text class="px-1 text-note text-faint">{none() ? t("Nothing is called that.") : props.hint}</Text>
-      </View>
+    <View class="min-w-0 flex-1">
+      <Heading title={props.title}>
+        <TextInput class="w-56" label={t("Find a file")} icon="search" placeholder={t("Find")} value={query()} onInput={query.set} />
+      </Heading>
+      <If when={none()}>
+        <Text class="px-4 text-note text-faint">{t("Nothing is called that.")}</Text>
+      </If>
       <Scroll class="flex-1">
-        <View class="gap-3 px-2 pb-6">
+        <View class="@container gap-5 px-2 pt-1 pb-8">
           <Each of={props.kinds as FileKind[]} key={(kind) => kind}>
             {(kind) => {
               const entries = () => filesOf(studio, kind(), query());

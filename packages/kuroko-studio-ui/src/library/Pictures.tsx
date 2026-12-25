@@ -1,57 +1,123 @@
-import { type JSX, Text, View } from "nsh";
+import { type JSX, Scroll, signal, Text, View } from "nsh";
 import { Button as Base } from "nsh/base";
 
 import type { Studio } from "../studio";
-import { type Commands, ContextMenu, Icon, IconButton, RING, Row, Tooltip } from "../ui";
+import { Button, type Commands, ContextMenu, Icon, IconButton, RING, Row, Tooltip } from "../ui";
 import { t } from "../words";
-import { commandsFor, type Entry, FileDrop, Shelf } from "./Files";
-import { FILES, type Item, lookOf, type PictureKind, type ProgramKind, spaced } from "./items";
+import { bring, commandsFor, type Entry, FileDrop, filesOf, Shelf } from "./Files";
+import { type FileKind, FILES, type Item, lookOf, type PictureKind, PICTURES, PROGRAMS, spaced } from "./items";
 import { Lift, Picture } from "./Lift";
 
-const KINDS: readonly PictureKind[] = ["bg", "cg", "prop", "mask", "video"];
-const PROGRAMS: readonly ProgramKind[] = ["particle", "effect", "transition"];
+/** The kinds of pictures there are in every game, and those of what a game writes itself once it has any. */
+export const pictureKinds = (studio: Studio): readonly FileKind[] => [
+  ...PICTURES,
+  ...PROGRAMS.filter((kind) => studio.snapshot().assets.some((asset) => asset.kind === kind)),
+];
 
-/** Everything the script shows. */
+const GRID = "grid grid-cols-2 gap-1.5 @min-[480px]:grid-cols-3 @min-[680px]:grid-cols-4 @min-[900px]:grid-cols-5 @min-[1120px]:grid-cols-6";
+
+/** Everything the script shows. One that is pressed is looked at closely beside them. */
 export function Pictures(props: { studio: Studio }): JSX.Element {
   const { studio } = props;
-  // Few games write any: they have no place here until there is one.
-  const kinds = () => [...KINDS, ...PROGRAMS.filter((kind) => studio.snapshot().assets.some((asset) => asset.kind === kind))];
+  const chosen = signal<{ kind: FileKind; key: string } | null>(null);
+  const looked = () => {
+    const now = chosen();
+    return now && (filesOf(studio, now.kind).find(({ key }) => key === now.key) ?? null);
+  };
+  const is = ({ kind, key }: Entry) => chosen()?.kind === kind && chosen()?.key === key;
+  const press = ({ kind, key }: Entry) => chosen.set({ kind, key });
   return (
-    <Shelf
-      studio={studio}
-      title={t("Pictures")}
-      hint={t("Drag one to the script or the stage.")}
-      kinds={kinds()}
-      after={(query) => <Movements studio={studio} query={query()} />}
-    >
-      {(entries, kind) => (
-        <If
-          when={(PROGRAMS as readonly string[]).includes(kind)}
-          else={
-            <View class="@container">
-              <View class="grid grid-cols-2 gap-1 @min-[330px]:grid-cols-3">
+    <View class="flex-1 flex-row">
+      <Shelf studio={studio} title={t("Pictures")} kinds={pictureKinds(studio)} after={(query) => <Movements studio={studio} query={query()} />}>
+        {(entries, kind) => (
+          <If
+            when={(PROGRAMS as readonly string[]).includes(kind)}
+            else={
+              <View class={GRID}>
                 <Each of={entries()} key={({ key }) => key}>
-                  {(entry) => <Tile studio={studio} entry={entry()} />}
+                  {(entry) => <Tile studio={studio} entry={entry()} marked={is(entry())} onPress={() => press(entry())} />}
                 </Each>
               </View>
-            </View>
-          }
-        >
-          <View class="gap-0.5 px-1 pb-1">
-            <Each of={entries()} key={({ key }) => key}>
-              {(entry) => (
-                <Line
-                  studio={studio}
-                  item={{ kind: entry().kind, key: entry().key }}
-                  commands={commandsFor(studio, entry())}
-                  onPress={() => studio.hand.put({ kind: entry().kind, key: entry().key })}
-                />
-              )}
-            </Each>
+            }
+          >
+            <Written studio={studio} entries={entries()} chosen={is} onPress={press} />
+          </If>
+        )}
+      </Shelf>
+      <If when={looked()}>{(entry) => <Closely studio={studio} entry={entry()} onClose={() => chosen.set(null)} />}</If>
+    </View>
+  );
+}
+
+/** One picture as large as there is room, where it is, and what can be done with it. */
+function Closely(props: { studio: Studio; entry: Entry; onClose: () => void }): JSX.Element {
+  const { studio } = props;
+  const item = (): Item => ({ kind: props.entry.kind, key: props.entry.key });
+  const { kind } = props.entry;
+  const missing = () => props.entry.missing;
+  return (
+    <View class="w-80 border-l border-border bg-background" role="group" accessibilityLabel={spaced(props.entry.key)}>
+      <View class="h-12 flex-row items-center gap-1 pr-2 pl-4">
+        <Text role="header" class="min-w-0 flex-1 truncate text-body font-semibold text-foreground">{spaced(props.entry.key)}</Text>
+        <IconButton icon="close" size="sm" label={t("Close")} onPress={props.onClose} />
+      </View>
+      <Scroll class="flex-1">
+        <View class="gap-4 px-4 pb-6">
+          <FileDrop
+            class="overflow-hidden rounded-(--radius-card)"
+            over="outline-3 outline-accent"
+            onFiles={(files) => files[0] && studio.importAsset(kind, props.entry.key, files[0])}
+          >
+            <Lift studio={studio} item={item()}>
+              <Face studio={studio} entry={props.entry} whole class="rounded-(--radius-card)" />
+            </Lift>
+          </FileDrop>
+          <View class="gap-0.5">
+            <Text class="text-note text-muted-foreground">{t(FILES[kind].title)}</Text>
+            <Text class="font-mono text-note text-faint">{props.entry.file ?? missing()?.expected[0] ?? ""}</Text>
           </View>
-        </If>
-      )}
-    </Shelf>
+          <View class="items-start gap-1.5">
+            <Button variant="primary" size="sm" icon="plus" onPress={() => studio.hand.put(item())}>{t("Put in at this line")}</Button>
+            <Button size="sm" icon="export" onPress={() => void bring(studio, kind, props.entry.key)}>
+              {missing() ? t("Import its file…") : t("Put another file in its place…")}
+            </Button>
+            <If when={missing()?.file}>
+              {(file) => (
+                <Button size="sm" variant="ghost" icon="scene" onPress={() => studio.go(file(), { line: missing()!.line, column: 0 })}>
+                  {t("Show where it is used")}
+                </Button>
+              )}
+            </If>
+          </View>
+        </View>
+      </Scroll>
+    </View>
+  );
+}
+
+export interface WrittenProps {
+  studio: Studio;
+  entries: Entry[];
+  chosen?: (entry: Entry) => boolean;
+  onPress: (entry: Entry) => void;
+}
+
+/** What a game brings that is written and not drawn: effects, weather, transitions. */
+export function Written(props: WrittenProps): JSX.Element {
+  return (
+    <View class="gap-0.5 px-1 pb-1">
+      <Each of={props.entries} key={({ key }) => key}>
+        {(entry) => (
+          <Line
+            studio={props.studio}
+            item={{ kind: entry().kind, key: entry().key }}
+            commands={commandsFor(props.studio, entry())}
+            selected={props.chosen?.(entry())}
+            onPress={() => props.onPress(entry())}
+          />
+        )}
+      </Each>
+    </View>
   );
 }
 
@@ -61,7 +127,7 @@ function Movements(props: { studio: Studio; query: string }): JSX.Element {
   const words = () => props.query.trim().toLowerCase();
   const names = () => Object.keys(studio.snapshot().animations).filter((name) => `${name} ${spaced(name)}`.toLowerCase().includes(words()));
   const commands = (key: string): Commands => [
-    { label: t("Put in at this line"), icon: "enter", run: () => studio.hand.put({ kind: "animation", key }) },
+    { label: t("Put in at this line"), icon: "plus", run: () => studio.hand.put({ kind: "animation", key }) },
     { label: t("Change it…"), icon: "move", run: () => studio.motion.open(key) },
     null,
     { label: t("Remove it"), icon: "trash", run: () => studio.remove(`animations/${key}.yaml`, `“${spaced(key)}”`) },
@@ -87,9 +153,9 @@ function Movements(props: { studio: Studio; query: string }): JSX.Element {
 }
 
 /** Something without a picture. */
-function Line(props: { studio: Studio; item: Item; commands: Commands; onPress: () => void }): JSX.Element {
+export function Line(props: { studio: Studio; item: Item; commands: Commands; selected?: boolean; onPress: () => void }): JSX.Element {
   const look = () => lookOf(props.studio, props.item);
-  const open = () => props.item.kind === "animation" && props.studio.motion.opened()?.name === props.item.key;
+  const open = () => props.selected || (props.item.kind === "animation" && props.studio.motion.opened()?.name === props.item.key);
   return (
     <ContextMenu commands={props.commands}>
       <Lift studio={props.studio} item={props.item}>
@@ -99,13 +165,24 @@ function Line(props: { studio: Studio; item: Item; commands: Commands; onPress: 
   );
 }
 
-function Tile(props: { studio: Studio; entry: Entry }): JSX.Element {
+export interface TileProps {
+  studio: Studio;
+  entry: Entry;
+  /** It is the one that is looked at, or that is on the stage. */
+  marked: boolean;
+  /** What the mark says to who cannot see it. */
+  mark?: string;
+  /** What a press does. */
+  hint?: string;
+  onPress: () => void;
+}
+
+/** One picture among others, to be pressed, dragged, or replaced by a file that is dropped on it. */
+export function Tile(props: TileProps): JSX.Element {
   const { studio } = props;
-  const { hand } = studio;
   const item = (): Item => ({ kind: props.entry.kind, key: props.entry.key });
-  const missing = () => props.entry.missing;
-  const now = () => hand.scenery()?.kind === props.entry.kind && hand.scenery()?.key === props.entry.key;
-  const label = () => [spaced(props.entry.key), missing() && t("still to be made"), now() && t("on the stage")].filter(Boolean).join(", ");
+  const missing = () => props.entry.missing !== null;
+  const label = () => [spaced(props.entry.key), missing() && t("still to be made"), props.marked && props.mark].filter(Boolean).join(", ");
   return (
     <FileDrop
       class="min-w-0 rounded-(--radius-card)"
@@ -116,32 +193,18 @@ function Tile(props: { studio: Studio; entry: Entry }): JSX.Element {
         <Lift studio={studio} item={item()}>
           <Base
             accessibilityLabel={label()}
-            accessibilityHint={t("Puts it in at this line")}
-            onPress={() => hand.put(item())}
+            accessibilityHint={props.hint}
+            accessibilityState={props.mark === undefined ? { selected: props.marked } : undefined}
+            onPress={props.onPress}
             class={`gap-1 rounded-(--radius-card) p-1 transition-colors duration-120 hover:bg-hover active:bg-press ${RING}`}
           >
-            <If
-              when={missing()}
-              else={
-                <Picture
-                  layers={lookOf(studio, item()).layers}
-                  icon={FILES[props.entry.kind].icon}
-                  whole={props.entry.kind === "prop"}
-                  class={`aspect-video w-full rounded-(--radius-control) ${now() ? "outline-2 outline-offset-1 outline-accent" : ""}`}
-                />
-              }
-            >
-              {(asset) => (
-                <View
-                  class={`aspect-video w-full items-center justify-center rounded-(--radius-control) border border-dashed px-1.5 ${now() ? "border-accent" : "border-input"}`}
-                >
-                  <If when={asset().description} else={<Icon name={FILES[props.entry.kind].icon} class="tint-faint" />}>
-                    {(words) => <Text class="line-clamp-3 text-center text-note text-muted-foreground">{words()}</Text>}
-                  </If>
-                </View>
-              )}
-            </If>
-            <Text class={`truncate px-0.5 text-note ${now() ? "font-semibold text-foreground" : missing() ? "text-faint" : "text-muted-foreground"}`}>
+            <Face
+              studio={studio}
+              entry={props.entry}
+              whole={props.entry.kind === "prop"}
+              class={`rounded-(--radius-control) ${props.marked ? (missing() ? "border-accent" : "outline-2 outline-offset-1 outline-accent") : ""}`}
+            />
+            <Text class={`truncate px-0.5 text-note ${props.marked ? "font-semibold text-foreground" : missing() ? "text-faint" : "text-muted-foreground"}`}>
               {spaced(props.entry.key)}
             </Text>
             <If when={missing()}>
@@ -151,5 +214,31 @@ function Tile(props: { studio: Studio; entry: Entry }): JSX.Element {
         </Lift>
       </ContextMenu>
     </FileDrop>
+  );
+}
+
+/** The picture itself, or what is to be on it once it is made. */
+function Face(props: { studio: Studio; entry: Entry; whole?: boolean; class: string }): JSX.Element {
+  const { icon } = FILES[props.entry.kind];
+  return (
+    <If
+      when={props.entry.missing}
+      else={
+        <Picture
+          layers={lookOf(props.studio, { kind: props.entry.kind, key: props.entry.key }).layers}
+          icon={icon}
+          whole={props.whole}
+          class={`aspect-video w-full ${props.class}`}
+        />
+      }
+    >
+      {(asset) => (
+        <View class={`aspect-video w-full items-center justify-center border border-dashed border-input px-1.5 ${props.class}`}>
+          <If when={asset().description} else={<Icon name={icon} class="tint-faint" />}>
+            {(words) => <Text class="line-clamp-3 text-center text-note text-muted-foreground">{words()}</Text>}
+          </If>
+        </View>
+      )}
+    </If>
   );
 }

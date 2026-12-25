@@ -4,9 +4,8 @@ import { Button as Base } from "nsh/base";
 import { pickText } from "../files";
 import { FileDrop } from "../library/Files";
 import type { GlossaryPage, LorePage } from "../native/types";
-import { ListHeading } from "../shell/ListHeading";
 import type { Studio } from "../studio";
-import { ContextMenu, IconButton, RING, TextInput } from "../ui";
+import { ContextMenu, Heading, IconButton, RING, TextInput } from "../ui";
 import { t } from "../words";
 
 const QUIET = "px-2 text-note text-pretty text-faint";
@@ -26,10 +25,10 @@ export function NoteList(props: { studio: Studio }): JSX.Element {
   };
   return (
     <FileDrop class="flex-1" over="bg-chosen" onFiles={(files) => studio.importPages(files)}>
-      <ListHeading studio={studio} title={t("Notes")} count={pages().length}>
+      <Heading title={t("Notes")}>
         <IconButton icon="export" size="sm" label={t("Take in a text file")} onPress={() => void bring()} />
         <IconButton icon="plus" size="sm" label={t("New page")} onPress={() => studio.making.set("page")} />
-      </ListHeading>
+      </Heading>
       <If when={pages().length + terms().length > 0}>
         <View class="gap-2 px-3 pb-2">
           <TextInput label={t("Find a page")} icon="search" placeholder={t("Find")} value={query()} onInput={query.set} />

@@ -4,6 +4,7 @@ import { follow } from "kuroko-player-ui";
 
 import { pickExchanged, pickPlace } from "../files";
 import type { GameLanguage, Taken, TextRow } from "../native/types";
+import { StageSwitch } from "../shell/StageSwitch";
 import type { Studio } from "../studio";
 import { Button, Empty, focusNext, Icon, IconButton, MoreButton, say, Table, Tabs, TextInput } from "../ui";
 import { t, tn, w } from "../words";
@@ -74,7 +75,7 @@ export function Texts(props: { studio: Studio; language: GameLanguage }): JSX.El
   };
   follow(filter, () => kept.set(null));
   effect(() => {
-    if (studio.view() !== "write" || studio.section() !== "languages" || row() === null) return;
+    if (studio.view() !== "bible" || studio.section() !== "languages" || row() === null) return;
     cleanup(keymap.bind({ "mod+enter": () => step(1), "mod+shift+enter": () => step(-1) }, { scope: "window", when: "always" }));
   });
   const count = (which: Filter) => rows().filter((row) => (which === "todo" ? row.state === "missing" : which === "changed" ? row.state === "outdated" : (row.problems ?? []).length > 0)).length;
@@ -110,6 +111,7 @@ export function Texts(props: { studio: Studio; language: GameLanguage }): JSX.El
           <TextInput label={t("Find a text")} icon="search" placeholder={t("Find")} value={query()} onInput={query.set} class="min-w-32 flex-1" />
         </View>
         <Exchange studio={studio} language={props.language} />
+        <StageSwitch />
       </View>
       <Unnamed studio={studio} what={t("Translations hold on to the ids of lines.")} />
       <If

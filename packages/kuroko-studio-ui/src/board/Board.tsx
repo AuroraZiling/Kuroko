@@ -1,14 +1,15 @@
 import { cleanup, computed, effect, type JSX, keymap, signal, Text, View } from "nsh";
-import { Button as Base } from "nsh/base";
 
 import type { Flow } from "../native/types";
 import type { Caret, Studio } from "../studio";
-import { Button, counted, Empty, IconButton, RING, say } from "../ui";
-import { t, tn } from "../words";
-import { missingFrom, partMark } from "./Card";
+import { Button, counted, Empty, IconButton, say } from "../ui";
+import { t } from "../words";
 import { Graph, type GraphRef } from "./Graph";
 
 const NEARER = 1.25;
+
+/** What lies over the canvas: as little of it as it needs. */
+const FLOAT = "absolute flex-row items-center rounded-(--radius-popup) border border-border bg-popover shadow-md";
 
 function None(props: { studio: Studio }): JSX.Element {
   return (
@@ -30,14 +31,8 @@ export function Board(props: { studio: Studio; onPlay: (from: Caret) => void }):
     return last;
   });
   const graph = signal<GraphRef | null>(null);
+  const scenes = () => new Set(flow().parts.map((part) => part.file)).size;
   const endings = () => new Set(flow().parts.flatMap((part) => part.endings)).size;
-  const odd = () =>
-    flow().parts.filter((part, index) => ["bad", "odd"].includes(partMark(part, missingFrom(flow(), index))?.tone ?? ""));
-  let looked = -1;
-  const lookOn = () => {
-    looked = (looked + 1) % odd().length;
-    graph()?.choose(odd()[looked]!.id);
-  };
   const arranged = () => Object.keys(flow().moved).length > 0;
   const arrange = () => {
     const { moved } = flow();
@@ -54,30 +49,20 @@ export function Board(props: { studio: Studio; onPlay: (from: Caret) => void }):
   return (
     <View class="flex-1 bg-panel">
       <If when={flow().parts.length > 0} else={<None studio={studio} />}>
-        <View class="h-12 flex-row items-center gap-4 border-b border-border pr-3 pl-4">
-          <Text role="header" class="text-body font-semibold text-foreground">{counted(flow().parts.length, "part")}</Text>
-          <Text class="text-note text-muted-foreground">{counted(new Set(flow().parts.map((part) => part.file)).size, "scene")}</Text>
-          <Text class="text-note text-muted-foreground">{counted(endings(), "ending")}</Text>
-          <If when={odd().length > 0}>
-            <Base
-              accessibilityHint={t("Goes from one to the next")}
-              onPress={lookOn}
-              class={`h-8 flex-row items-center gap-1.5 rounded-(--radius-control) px-2 transition-colors duration-120 hover:bg-hover active:bg-press ${RING}`}
-            >
-              <View class="size-1.5 rounded-full bg-warning" />
-              <Text class="text-note text-warning">{tn(odd().length, "%{count} part to look at", "%{count} parts to look at")}</Text>
-            </Base>
-          </If>
-          <View class="flex-1" />
-          <View role="toolbar" accessibilityLabel={t("Story map")} class="flex-row items-center gap-0.5">
-            <IconButton icon="arrange" label={t("Arrange again")} disabled={!arranged()} onPress={arrange} />
-            <IconButton icon="fit" label={t("Show the whole story")} keys="0" onPress={fit} />
-            <IconButton icon="minus" label={t("Zoom out")} keys="-" onPress={farther} />
-            <Text class="w-12 text-center text-note text-muted-foreground tabular-nums">{`${Math.round((graph()?.level() ?? 1) * 100)}%`}</Text>
-            <IconButton icon="plus" label={t("Zoom in")} keys="plus" onPress={nearer} />
-          </View>
-        </View>
         <Graph studio={studio} flow={flow()} shown={shown()} onPlay={props.onPlay} ref={graph.set} />
+        <View class={`${FLOAT} pointer-events-none top-3 left-3 h-9 gap-3 px-3.5`} role="group" accessibilityLabel={t("The story in numbers")}>
+          <Text class="text-note font-medium text-foreground tabular-nums">{counted(flow().parts.length, "part")}</Text>
+          <Text class="text-note text-muted-foreground tabular-nums">{counted(scenes(), "scene")}</Text>
+          <Text class="text-note text-muted-foreground tabular-nums">{counted(endings(), "ending")}</Text>
+        </View>
+        <View class={`${FLOAT} right-3 bottom-3 h-10 gap-0.5 px-1`} role="toolbar" accessibilityLabel={t("Story Map")}>
+          <IconButton icon="minus" label={t("Zoom out")} keys="-" placement="top" onPress={farther} />
+          <Text class="w-12 text-center text-note text-muted-foreground tabular-nums">{`${Math.round((graph()?.level() ?? 1) * 100)}%`}</Text>
+          <IconButton icon="plus" label={t("Zoom in")} keys="plus" placement="top" onPress={nearer} />
+          <View class="mx-1 h-4 w-px bg-border" />
+          <IconButton icon="fit" label={t("Show the whole story")} keys="0" placement="top" onPress={fit} />
+          <IconButton icon="arrange" label={t("Arrange again")} placement="top" disabled={!arranged()} onPress={arrange} />
+        </View>
       </If>
     </View>
   );

@@ -1,6 +1,5 @@
 import { setColorScheme, signal, Storage } from "nsh";
 
-import type { Section } from "./studio";
 import { type Language, speakStudio } from "./words";
 
 /** A game that was open before. */
@@ -11,8 +10,8 @@ export interface Recent {
   opened?: number;
 }
 
-/** The panes whose size the writer sets: widths, and the height of the problems. */
-export type Pane = "list" | "page" | "stage" | "problems" | "motion";
+/** The panes whose size the writer sets: widths, and the heights of what opens below. */
+export type Pane = "drawer" | "parts" | "list" | "page" | "controls" | "stage" | "problems" | "motion";
 
 /** What Studio remembers on this computer; a game's own files hold none of it. */
 export interface Settings {
@@ -21,12 +20,10 @@ export interface Settings {
   scheme: "light" | "dark" | "system";
   /** The language Studio speaks; `null` for the computer's. */
   language: Language | null;
-  /** Whether the list of a section is open, where the writer chose. */
-  lists: { [section in Section]?: boolean };
+  /** The drawer stands beside the script. */
+  drawer: boolean;
   /** The stage stands beside the page. */
   stage: boolean;
-  /** The problems are open below. */
-  problems: boolean;
   /** In points, where the writer changed them. */
   sizes: { [pane in Pane]?: number };
   /** The rehearsal is heard. */
@@ -42,9 +39,8 @@ const NONE: Settings = {
   recents: [],
   scheme: "system",
   language: null,
-  lists: {},
+  drawer: true,
   stage: true,
-  problems: false,
   sizes: {},
   sound: false,
   safeArea: false,

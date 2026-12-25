@@ -5,6 +5,7 @@ import { pickAsset, pickFolder } from "../files";
 import { FileDrop } from "../library/Files";
 import { spaced } from "../library/items";
 import type { GameLanguage, Takes, VoiceLine, VoiceSheet } from "../native/types";
+import { StageSwitch } from "../shell/StageSwitch";
 import type { Studio } from "../studio";
 import { Button, complain, Empty, Icon, IconButton, say, Select, Table, Tabs } from "../ui";
 import { t, tn } from "../words";
@@ -109,6 +110,7 @@ export function Voices(props: { studio: Studio; language: GameLanguage }): JSX.E
         <Button size="sm" icon="mic" hint={t("A folder with files that are called after the ids of their lines")} onPress={() => void takeFolder()}>
           {t("Take recordings in…")}
         </Button>
+        <StageSwitch />
       </View>
       <Unnamed studio={studio} what={t("Recordings are told apart by the ids of lines.")} />
       <If

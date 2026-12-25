@@ -17,6 +17,10 @@ export type SoundKind = "bgm" | "bgs" | "se" | "voice";
 /** What a game brings itself to be seen on its stage, written and not drawn. */
 export type ProgramKind = "effect" | "particle" | "transition";
 
+export const PICTURES: readonly PictureKind[] = ["bg", "cg", "prop", "mask", "video"];
+export const PROGRAMS: readonly ProgramKind[] = ["particle", "effect", "transition"];
+export const SOUNDS: readonly SoundKind[] = ["bgm", "bgs", "se", "voice"];
+
 /** Something of the game that can be put into the script. */
 export type Item =
   | { kind: FileKind; key: string }

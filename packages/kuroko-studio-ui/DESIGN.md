@@ -21,35 +21,42 @@ it is not needed.
 
 Everything has one place, and stays there. The window is 1480 × 920 at first and not smaller than 1024 × 640.
 
-- **The bar**, 48 points: the game's menu and whether it is saved; the two views, Write and Story map; the stage's
-  switch, the search, Share and Play.
-- **The rail**, 80 points at the left: the parts a game is made of, and at its foot what is wrong with it. An item of
-  the rail has its name under its icon. Pressing the one that is open shows or hides its list.
-- **The panel**, all the rest: a list, a page and the stage, side by side. The page and the stage share the room, about
-  half each. The lines between them can be dragged; list and stage can be hidden. Sizes and what is hidden are kept.
+- **The bar**, 48 points: the game's menu at the left, the four workspaces in the middle, and at the right what can be
+  done from anywhere: the search, Share and Play, with the drawer's switch before them while the script is open. It is
+  the only way from one part of the game to another.
+- **The workspace**, all the rest: panes side by side. The lines between them can be dragged; drawer and stage can be
+  hidden. Sizes and what is hidden are kept.
+- **The status bar**, 26 points: how many problems there are and how many assets are missing, the line on the stage, and
+  whether everything is saved. Each of these is said here and nowhere else.
 
-| Part | List | Page |
-|---|---|---|
-| Scenes | The scenes and their labels (closed at first) | The script |
-| Cast | The characters | One character |
-| Pictures | Backgrounds, event pictures, props, masks, videos, movements; weather, effects and transitions if the game has any of its own | The script, to put them in |
-| Sound | Music, ambience, sounds, voices | The script, to put them in |
-| Notes | The pages | One page |
-| Variables | Those of one game, those across games | The script, to put them in |
-| Look | | The theme, the title screen, the arrangement of the screens, the values on screen |
-| Languages | The statistics, the translations, the voices of each language | The numbers, the table of texts, the table of lines to record |
+| Workspace | Beside the page | Page | Stage |
+|---|---|---|---|
+| Write | The drawer: Outline, Cast or Assets | The script | The rehearsal, and the details below it |
+| Story Map | | The map, from edge to edge | |
+| Bible | The parts of the game by name, and a list where a part has pages | One character, one note, the pictures, the sounds, the variables, the numbers and texts of the languages | The rehearsal, beside the texts and the voices of a language |
+| Look | The controls: theme, title screen, arrangement, HUD, reading again | | What is being set, large |
 
-The stage stays beside every page, at the line of the caret. Beside the script it has the details of that line below
-it. The story map has the panel to itself. Problems open as a drawer under either, on what there is to look at: what is
-wrong, or else the files that are missing. Missing files are no problem and are not counted as one. A movement that is
-being drawn has the same place, under page and stage, and the problems wait behind it.
+**The drawer** has what a writer reaches for while writing: the scenes and their labels, the faces of the cast, and
+pictures and sounds. **The Bible** is where the same things are made and looked after. It has three groups: the story
+(Cast, Notes), the media (Pictures, Sound) and the system (Variables, Languages).
+
+**The stage is never dark** while the game can be read. Before a caret is anywhere it shows the first line of the open scene. Where a line has no
+picture behind it, a storyboard says so.
+
+**The details below the stage** are the form of what the caret is on, and then what is on the stage: who speaks, who
+stands where with which face, the picture behind them and how it came. That part is there whatever the caret is on.
+
+**What to look at** is a drawer at the foot of the window. It is closed until a count of the status bar is pressed, and
+shows what is wrong, or else the assets that are missing. Missing assets are no problem and are not counted as one. A
+movement that is being drawn has the same place, and the problems wait behind it.
 
 Without a game there is the start screen: the games of before by their covers, or, the first time, the three ways to one.
 
 ## The library
 
-Cast, pictures, sound and variables are lists of what the story is made of, and everything in them goes into the script
-or onto the stage the same way: it is dragged there, or pressed, which puts it in at the line on the stage.
+Cast, pictures, sound and variables are what the story is made of, and everything there goes into the script or onto the
+stage the same way, from the drawer and from the Bible: it is dragged there, or pressed, which puts it in at the line on
+the stage. A page of the Bible steps aside for the script while something is dragged out of it.
 
 - **An item looks like what it is.** A picture is its picture, somebody is their face, a sound has its length and can be
   listened to on its own. What is still to be made is a dashed frame with its description, and takes its file.
@@ -63,8 +70,8 @@ or onto the stage the same way: it is dragged there, or pressed, which puts it i
   comes with the line. A variable has nothing to do there, and says so.
 - **Escape puts it back.** While something is held, nothing under the pointer answers to it.
 - **Somebody's page** shows one of their faces at full height, and all of them beside it. With outfits or poses it shows
-  those of one at a time, chosen above them, and a file that is dropped is for the chosen one. The page steps aside for the
-  script while a face is dragged out of it. The script stays when it was dropped there.
+  those of one at a time, chosen above them, and a file that is dropped is for the chosen one. The script stays when a
+  face was dropped there.
 - **Layers** are a list, the topmost first, beside the drawing they make. A layer is dragged up and down in the list, and
   moved on the drawing with the pointer or the arrows; its place is written when it is let go. What it depends on is said
   in a line under its name: "one for each outfit", "only with uniform". What is shown is the look that is chosen above.
@@ -85,7 +92,8 @@ What is read stands on the page in the size of a book; what is staged stands bes
   smile"). Cards that follow each other in the file share a row. A dashed edge says that the file is still missing, a
   red one that something is not right. What is written in the file shows in a tooltip.
 - **What leads the story is a sentence**, on a line of its own: "If affection.rin is at least 2", "Goes on at “The Hill
-  at Dusk”". Lines that are there only sometimes stand in from the margin, beside a line that shows how far that goes.
+  at Dusk”". Lines that are there only sometimes stay in the column of all others, beside a line in the margin that shows
+  how far that goes. Only the sentences of a condition within a condition stand in.
   A part that is called says that the story comes back: "Plays “The weather”, and comes back". Its sign is the one that
   the story map has for the same way.
 - **Choices.** An option is its words, and below them where it leads, what it changes, when it is there, and whether it is
@@ -94,7 +102,7 @@ What is read stands on the page in the size of a book; what is staged stands bes
 - **Directives of the game's own** are chips and forms as all others, under the name the game gave them. They are defined
   in `directives.yaml`, in the writer's own editor: Studio shows what they do and takes in every change.
 - **Marks inside a line.** What is read there (a name, a reading, a word of the glossary) has a ground; a pause or a sound
-  has none. Bold and slanted words look it. The bar over selected words offers a font once the theme names one, and an
+  has none. Neither touches the words around it. Bold and slanted words look it. The bar over selected words offers a font once the theme names one, and an
   explanation once there is a glossary, so that it stays short.
 - **One form.** What is chosen has its form in the details below the stage, and only there. Without the stage it opens
   beside the chip. A condition is made of a variable, how it is compared and with what. What cannot be said that way is
@@ -113,13 +121,15 @@ While it stands still, what is on the stage is there to be changed. While it pla
   chosen too: a storyboard stands in for it.
 - **The words** are typed over where they stand, in the game's own font and size, with their tags. What keeps them out
   of the script is said there.
+- **The transport** is one row right under the picture: from the start of the part, back, play, on, and which of the
+  part's lines this is. Sound, the safe area and the full screen are at its other end.
 - **From this line on.** A change goes into the staging right before the line, or a new chip there. Its popup stays open,
   so that several can be tried, and each is on the stage at once.
 
 ## Movements
 
-A movement is a file, and here it is drawn: how somebody nods, how a lamp swings. It opens below the page and the stage,
-from the card that calls it or from the list, and closes by itself with neither.
+A movement is a file, and here it is drawn: how somebody nods, how a lamp swings. It opens below the script and the stage,
+from the card that calls it or from the assets, and closes by itself with neither.
 
 - **A lane for each thing that changes**, all of them there from the start: sideways, up and down, size, turn, opacity,
   color. The camera has the first three. The values are said in percent and degrees, as they are read, and the file has
@@ -131,8 +141,9 @@ from the card that calls it or from the list, and closes by itself with neither.
 - **Shown on** says who shows it. Opened from a card it is whoever the card moves, as they stood before that line.
 - Each change is written to the file when the pointer lets go, and is taken back by Ctrl+Z as all else.
 
-A page fits its room. The script is never wider than 960 points, so that its lines stay readable without the stage;
-below 460 its speakers stand over their lines. Below 560 the two sides of a page of notes stand one above the other.
+A page fits its room. The script is never wider than 864 points and stands in the middle of its pane, so that its lines
+stay readable without the stage; below 460 its speakers stand over their lines. Below 560 the two sides of a page of
+notes stand one above the other.
 
 ## Playing
 
@@ -146,7 +157,7 @@ first and that cannot take Studio down with it. The game is played in one place 
 
 ## The look
 
-It has four pages, and each shows what it changes as players see it.
+Controls stand at the left, and the rest of the window shows what they change, as players see it. There are five pages.
 
 - **Theme.** A preset is a tile with the game's own picture, its own line in the box, and a small menu, since the colors of
   the menus come with it. What a game has of its own stays whichever is taken. It is named under the tiles, and one button
@@ -165,12 +176,12 @@ It has four pages, and each shows what it changes as players see it.
 - **Fonts** are the files of the game first, then the three every player has. A file is chosen where the font is.
 - **Colors** offer those the game has already: the cast's and the theme's. Text that cannot be read on its box, before a
   bright picture or a dark one, is told where it is chosen. It is a hint and stops nothing.
-- **Title screen.** The player's own title screen, drawn small. Its picture is `assets/bg/title`, its music
+- **Title screen.** The player's own title screen, large beside its controls. Its picture is `assets/bg/title`, its music
   `assets/audio/bgm/title`: that they have to be called so is for Studio to know and not for the writer. A file is dropped
   on it or chosen, or it is a copy of a picture that is in the game. The game's icon is at the foot of the same page.
 - **A part of the game's own** (`ui/TitleScreen.tsx`, `ui/DialogueBox.tsx`) is named where its look would be set: what is
   shown here is the player's.
-- **Values on screen** take their corner on a small stage, where they will stand.
+- **The HUD**, the values on screen, take their corner on a small stage, where they will stand.
 - **Reading again** is what players can go back to: how much the map in their menu shows and what it leaves out, and what
   is in their gallery. A scene to play again is a name, where it begins and where it ends; the end offers only the parts of
   the scene it begins in. Pictures that share a place are a row of small pictures with a name over them; pressing one opens
@@ -247,6 +258,9 @@ read (45 %). What a card is called for a screen reader is the same at every zoom
 | Braces before the words | Only if something is true; a line that needs it always is dashed |
 | A round arrow before the words | The part is called: the story comes back from it |
 
+The map fills the window, and what belongs to it floats above: how much there is of the story at the top left, and at the
+bottom right the zoom, the whole story, and the way back to columns after cards were moved.
+
 A double click or Enter opens a part in the script. Its menu does too, plays the game from there, and leads on to the
 parts after it. Where cards were put by hand is kept in `.cache/flow-layout.json`. The script knows nothing of it.
 
@@ -254,7 +268,7 @@ parts after it. Where cards were put by hand is kept in `.cache/flow-layout.json
 
 | Step | Points | Use |
 |---|---|---|
-| `text-note` | 13 | Names on the rail, labels, hints, details |
+| `text-note` | 13 | The status bar, small tabs, labels, hints, details |
 | `text-body` | 15 | Controls, rows, forms, the source |
 | `text-lead` | 17 | Titles of sections and dialogs, pages of notes |
 | `text-script` | 17 on 28 | The script |
@@ -267,7 +281,7 @@ Tiles of a list are two in a row, faces three, and one more where the list is dr
 high as both.
 
 Buttons are 32 (`sm`), 36 (`md`) or 44 (`lg`) points high, fields and rows of lists 36, rows of menus 32, headings of
-panels 48, items of the rail 56. Icon buttons are 28 or 32. Space is 4, 6, 8, 12, 16, 24. One button of a screen is
+panels 48, rows of tabs and the transport 44, the status bar 26. Icon buttons are 28 or 32. Space is 4, 6, 8, 12, 16, 24. One button of a screen is
 `primary`; beside the bar's Play that is what an empty page asks for.
 
 ## Tokens
@@ -277,15 +291,15 @@ swatches) are data and come through `style`.
 
 | Token | Role |
 |---|---|
-| `background` | The bar and the rail |
-| `panel` | The panel, with list, page and stage |
+| `background` | The bar, the status bar, and what stands beside a page: the drawer, the parts of the Bible |
+| `panel` | Lists, pages, the stage's side, the ground of the story map |
 | `card`, `popover`, `field` | Cards, what floats, what is typed in |
 | `muted` | Chips, and marks that are read in a line |
 | `track`, `raised` | What tabs lie on, and the one that is open |
 | `foreground`, `muted-foreground`, `faint` | Text, its labels, its details |
 | `border`, `input` | Hairlines, edges of controls |
 | `hover`, `press` | Washes over any surface |
-| `selected` | The wash of what is open: on the rail, in a list |
+| `selected` | The wash of what is open: in a list, in the status bar |
 | `chosen` | The wash, of the accent, of what is chosen among cards, or where a file would land |
 | `accent` | The main action, what is chosen, the caret. Persimmon |
 | `success`, `warning`, `destructive` | Done and endings, missing and to look at, broken and taking away |
@@ -329,8 +343,10 @@ file's last version stays in `.cache/recovered`.
 | Menu, select, popover opens | Down 4 points and in, fast; out, it fades | At once |
 | Dialog and search open | Fade with their veil | Same |
 | Tooltip | Fades, fast, after a rest of the pointer | Same |
-| View, editor mode, a tab changes | The mark slides to the new one | At once |
-| Part of the game, list, stage, drawer changes | None: it is there at once | |
+| Workspace, editor mode, a tab changes | The mark slides to the new one, and what it opens is there at once | At once |
+| Part of the Bible, list, stage, drawer changes | None: it is there at once | |
+| The stage fills the screen, and is left | None: it is there at once | |
+| The place, a count or what is saved changes in the status bar | None: the digits keep their width, so nothing beside them moves | |
 | Switch turns | Thumb slides, base | At once |
 | The story map is dragged, a card on it | Follows the pointer, and the lines follow the card | Same |
 | The story map scrolls, zooms by a notch | Glides there around the pointer, fast; a touchpad moves it directly | At once |
@@ -373,11 +389,11 @@ file's last version stays in `.cache/recovered`.
 
 | Keys | Do |
 |---|---|
-| Ctrl+1 to Ctrl+8 | The parts of the game, as the rail has them |
-| Ctrl+9 | The story map |
-| Ctrl+B | Shows or hides the list |
+| Ctrl+1 to Ctrl+4 | Write, Story Map, Bible, Look |
+| Ctrl+B | Shows or hides the drawer beside the script |
 | Ctrl+Shift+B | Shows or hides the stage |
-| Ctrl+Shift+M | Problems and missing files |
+| Ctrl+Shift+M | Shows or hides the problems |
+| Escape while the stage fills the screen | Brings the rest back |
 | Ctrl+K | Find a line, a label, a character, a page |
 | Ctrl+S | Save everything |
 | Ctrl+B, Ctrl+I while words of a line are selected | Bold, slanted |

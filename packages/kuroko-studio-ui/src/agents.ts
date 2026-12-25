@@ -78,11 +78,12 @@ export class Agents {
     studio.settle();
     const { unsaved, conflicts, manifest } = studio.snapshot();
     const [caret, scene, view, section] = [studio.caret(), studio.scene(), studio.view(), studio.section()];
-    const opened = (other: typeof section) => view === "write" && section === other;
+    const opened = (other: typeof section) => view === "bible" && section === other;
     const at: Position = caret !== null && caret.file === scene ? caret.at : { line: 0, column: 0 };
     return {
       game: manifest.title,
-      view: view === "map" ? "story_map" : section,
+      view: view === "map" ? "story_map" : view,
+      section: view === "bible" ? section : null,
       playing: this.#play.player() !== null,
       place: scene === null ? null : studio.project.describePlace(scene, at.line, at.column),
       character: opened("cast") ? studio.person() : null,

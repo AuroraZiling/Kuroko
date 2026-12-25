@@ -1,9 +1,8 @@
 import { type JSX, Scroll, View } from "nsh";
 
 import type { LabelInfo, SceneInfo } from "../native/types";
-import { ListHeading } from "../shell/ListHeading";
 import type { Studio } from "../studio";
-import { ContextMenu, counted, IconButton, Row } from "../ui";
+import { Button, ContextMenu, counted, Row } from "../ui";
 import { t } from "../words";
 
 const lines = (count: number) => counted(count, "line");
@@ -29,9 +28,6 @@ export function Outline(props: { studio: Studio }): JSX.Element {
   };
   return (
     <View class="flex-1">
-      <ListHeading studio={studio} title={t("Scenes")} count={scenes().length}>
-        <IconButton icon="plus" size="sm" label={t("New scene")} onPress={() => studio.making.set("scene")} />
-      </ListHeading>
       <Scroll class="flex-1">
         <View class="gap-0.5 px-2 pb-3">
           <Each of={scenes()} key={(scene) => scene.file}>
@@ -85,6 +81,7 @@ export function Outline(props: { studio: Studio }): JSX.Element {
               </View>
             )}
           </Each>
+          <Button size="sm" variant="ghost" icon="plus" class="mt-1 self-start" onPress={() => studio.making.set("scene")}>{t("New scene")}</Button>
         </View>
       </Scroll>
     </View>

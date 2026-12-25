@@ -2,12 +2,12 @@ import { type JSX, Scroll, signal, Text, View } from "nsh";
 import { Button as Base } from "nsh/base";
 
 import { Lift } from "../library/Lift";
-import { ListHeading } from "../shell/ListHeading";
 import type { Json } from "../native/types";
 import type { Playtest } from "../stage/playtest";
 import type { Rehearsal } from "../stage/rehearsal";
+import { Oddity } from "../stage/Stage";
 import type { Studio } from "../studio";
-import { Button, ContextMenu, Empty, IconButton, Popover, RING, TextInput, Tooltip } from "../ui";
+import { Button, ContextMenu, Empty, Heading, IconButton, Popover, RING, TextInput, Tooltip } from "../ui";
 import { t } from "../words";
 import { SetValue, type SetValueProps, show, TYPES, type Variable, VariableForm, variablesOf } from "./VariableForm";
 
@@ -26,9 +26,16 @@ export function VariableList(props: { studio: Studio; rehearsal: Rehearsal; play
     ].filter(({ variables }) => variables.length > 0);
   return (
     <View class="flex-1">
-      <ListHeading studio={studio} title={t("Variables")} count={all().length}>
-        <IconButton icon="plus" size="sm" label={t("New variable")} onPress={() => asked.set({ was: null })} />
-      </ListHeading>
+      <Heading title={t("Variables")}>
+        {/* The stage says so too, and is not beside this page. */}
+        <If when={rehearsal.oddity() === "by hand"}>
+          <Oddity rehearsal={rehearsal} />
+        </If>
+        <If when={all().length > 0}>
+          <TextInput class="w-56" label={t("Find a variable")} icon="search" placeholder={t("Find")} value={query()} onInput={query.set} />
+        </If>
+        <IconButton icon="plus" label={t("New variable")} onPress={() => asked.set({ was: null })} />
+      </Heading>
       <If
         when={all().length > 0}
         else={
@@ -37,37 +44,32 @@ export function VariableList(props: { studio: Studio; rehearsal: Rehearsal; play
           </Empty>
         }
       >
-        <View class="gap-2 px-3 pb-2">
-          <TextInput label={t("Find a variable")} icon="search" placeholder={t("Find")} value={query()} onInput={query.set} />
-          <Text class="px-1 text-note text-faint">
-            {groups().length === 0 ? t("Nothing is called that.") : t("Drag one into words to say its value, or between lines to change it there.")}
-          </Text>
-        </View>
+        <Text class="px-4 pb-2 text-note text-faint">
+          {groups().length === 0 ? t("Nothing is called that.") : t("Drag one into words to say its value, or between lines to change it there.")}
+        </Text>
         <Scroll class="flex-1">
-          <View class="gap-4 px-2 pb-6">
+          <View class="@container gap-5 px-2 pt-1 pb-8">
             <Each of={groups()} key={({ title }) => title}>
               {(group) => (
-                <View class="gap-0.5">
+                <View class="gap-1">
                   <View class="px-2 pb-1">
                     <Text role="header" class="text-note font-semibold text-muted-foreground">{group().title}</Text>
                     <Text class="text-note text-faint">{group().hint}</Text>
                   </View>
-                  <Each of={group().variables} key={({ path }) => path}>
-                    {(variable) => (
-                      <Entry
-                        studio={studio}
-                        variable={variable()}
-                        now={rehearsal.values()[variable().path] ?? variable().value}
-                        places={[
-                          { label: t("Set"), set: (value) => rehearsal.set(variable().path, value) },
-                          ...(playtest.state() === "running"
-                            ? [{ label: t("In the game's window"), set: (value: Json) => playtest.set(variable().path, value) }]
-                            : []),
-                        ]}
-                        onOpen={() => asked.set({ was: variable() })}
-                      />
-                    )}
-                  </Each>
+                  <View class="grid grid-cols-1 gap-x-3 gap-y-0.5 @min-[640px]:grid-cols-2 @min-[1000px]:grid-cols-3">
+                    <Each of={group().variables} key={({ path }) => path}>
+                      {(variable) => (
+                        <Entry
+                          studio={studio}
+                          rehearsal={rehearsal}
+                          playtest={playtest}
+                          variable={variable()}
+                          onPress={() => asked.set({ was: variable() })}
+                          onOpen={() => asked.set({ was: variable() })}
+                        />
+                      )}
+                    </Each>
+                  </View>
                 </View>
               )}
             </Each>
@@ -79,26 +81,36 @@ export function VariableList(props: { studio: Studio; rehearsal: Rehearsal; play
   );
 }
 
-interface EntryProps {
+export interface EntryProps {
   studio: Studio;
+  rehearsal: Rehearsal;
+  playtest: Playtest;
   variable: Variable;
-  /** What it is at the line on the stage. */
-  now: Json;
-  /** Where another value can be tried. */
-  places: SetValueProps["places"];
+  /** What a press does. */
+  onPress: () => void;
+  /** Opens what it is. */
   onOpen: () => void;
 }
 
-function Entry(props: EntryProps): JSX.Element {
-  const { studio } = props;
+/** A variable, with what it is at the line on the stage. Another value can be tried there. */
+export function Entry(props: EntryProps): JSX.Element {
+  const { studio, rehearsal, playtest } = props;
   const { hand } = studio;
   const path = () => props.variable.path;
+  const value = () => rehearsal.values()[path()] ?? props.variable.value;
+  const places = (): SetValueProps["places"] => [
+    { label: t("Set"), set: (value) => rehearsal.set(path(), value) },
+    ...(playtest.state() === "running" ? [{ label: t("In the game's window"), set: (value: Json) => playtest.set(path(), value) }] : []),
+  ];
   const detail = () => {
     const { type, uses } = props.variable;
     const used = uses === 0 ? t("not used yet") : uses === 1 ? t("used once") : t("used %{uses} times", { uses });
     return `${t(TYPES.find(({ value }) => value === type)!.title)} · ${used}`;
   };
-  const now = () => (typeof props.now === "boolean" ? (props.now ? t("yes") : t("no")) : show(props.now) || t("empty"));
+  const now = () => {
+    const is = value();
+    return typeof is === "boolean" ? (is ? t("yes") : t("no")) : show(is) || t("empty");
+  };
   const setting = signal(false);
   return (
     <ContextMenu
@@ -113,7 +125,7 @@ function Entry(props: EntryProps): JSX.Element {
         <Lift studio={studio} item={{ kind: "variable", key: path() }} class="min-w-0 flex-1">
           <Base
             accessibilityLabel={t("%{path}, %{detail}, now %{now}", { path: path(), detail: detail(), now: now() })}
-            onPress={props.onOpen}
+            onPress={props.onPress}
             class={`rounded-(--radius-card) px-2 py-1.5 transition-colors duration-120 hover:bg-hover active:bg-press ${RING}`}
           >
             <Text class="truncate text-body font-medium text-foreground">{path().replace(/^persistent\./, "")}</Text>
@@ -135,7 +147,7 @@ function Entry(props: EntryProps): JSX.Element {
             </View>
           }
         >
-          <SetValue variable={props.variable} now={props.now} places={props.places} />
+          <SetValue variable={props.variable} now={value()} places={places()} />
         </Popover>
       </View>
     </ContextMenu>

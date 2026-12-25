@@ -1,0 +1,87 @@
+import { type JSX, Text, View } from "nsh";
+import { Button as Base } from "nsh/base";
+
+import { problemsOf } from "../script/Problems";
+import type { Rehearsal } from "../stage/rehearsal";
+import type { ChecksPart, Studio } from "../studio";
+import { counted, Icon, type IconName, RING, Tooltip } from "../ui";
+import { t } from "../words";
+import { toggleChecks } from "./diagnosis";
+
+/** The foot of the window: what is wrong, where the writer is, and whether it is saved. Nothing else counts these. */
+export function StatusBar(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Element {
+  const { studio, rehearsal } = props;
+  const problems = () => problemsOf(studio);
+  // The worst come first.
+  const broken = () => problems()[0]?.severity === "error" || studio.snapshot().broken !== null;
+  const missing = () => studio.snapshot().unresolved.length;
+  const open = (part: ChecksPart) => studio.checking() && studio.checks() === part;
+  const place = () => {
+    const beat = rehearsal.beat();
+    return beat && [beat.scene, `#${beat.label}`, t("Beat %{number}", { number: beat.number })].join(" · ");
+  };
+  const unsaved = () => studio.snapshot().unsaved.length > 0;
+  return (
+    <View role="toolbar" accessibilityLabel={t("Status")} class="h-6.5 flex-row items-stretch border-t border-border bg-background px-1.5">
+      <Item
+        icon={broken() ? "error" : problems().length > 0 ? "warning" : "check"}
+        tint={broken() ? "tint-destructive" : problems().length > 0 ? "tint-warning" : "tint-faint"}
+        words={counted(problems().length, "problem")}
+        hint={t("What is wrong with the game")}
+        keys="mod+shift+m"
+        pressed={open("problems")}
+        onPress={() => toggleChecks(studio, "problems")}
+      />
+      <If when={missing() > 0}>
+        <Item
+          icon="image"
+          tint="tint-faint"
+          words={counted(missing(), "missing asset")}
+          hint={t("Pictures and sounds that are still to be made")}
+          pressed={open("missing")}
+          onPress={() => toggleChecks(studio, "missing")}
+        />
+      </If>
+      <View class="min-w-0 flex-1 flex-row justify-end">
+        <If when={place()}>
+          {(place) => <Item words={place()} hint={t("Back to this line")} onPress={() => (studio.toScript(), studio.toCaret())} />}
+        </If>
+      </View>
+      <If when={unsaved()} else={<Text class="self-center px-2 text-note text-faint">{t("Saved")}</Text>}>
+        <Item dot words={t("Not saved yet")} hint={t("Save everything")} keys="mod+s" onPress={() => void studio.save()} />
+      </If>
+    </View>
+  );
+}
+
+interface ItemProps {
+  icon?: IconName;
+  tint?: string;
+  /** Something waits to be saved. */
+  dot?: boolean;
+  words: string;
+  hint: string;
+  keys?: string;
+  /** For one that opens something: whether it is open. */
+  pressed?: boolean;
+  onPress: () => void;
+}
+
+function Item(props: ItemProps): JSX.Element {
+  return (
+    <Base
+      accessibilityLabel={props.words}
+      accessibilityHint={props.hint}
+      accessibilityState={props.pressed === undefined ? undefined : { expanded: props.pressed }}
+      onPress={props.onPress}
+      class={`min-w-0 flex-row items-center gap-1.5 px-2 transition-colors duration-120 ${props.pressed ? "bg-selected" : "hover:bg-hover active:bg-press"} ${RING}`}
+    >
+      <If when={props.icon}>{(icon) => <Icon name={icon()} size="xs" class={props.tint} />}</If>
+      <If when={props.dot}>
+        <View class="size-1.5 rounded-full bg-accent" />
+      </If>
+      <Text class={`truncate text-note tabular-nums ${props.pressed ? "text-foreground" : "text-muted-foreground"}`}>{props.words}</Text>
+      <Tooltip label={props.hint} keys={props.keys} placement="top" />
+    </Base>
+  );
+}

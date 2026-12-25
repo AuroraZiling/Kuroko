@@ -3,7 +3,7 @@ import { afterEach, beforeEach, expect, test } from "nsh/test";
 import { mkdir, writeFile } from "fs/promises";
 import { Buffer } from "buffer";
 
-import { type Opened, openStudio, picture, said, STARTER, until } from "./game";
+import { openBible, type Opened, openStudio, picture, said, STARTER, until } from "./game";
 
 const FILE = "scenes/ch01_post_office.scene.md";
 const PICTURE = `file:///${STARTER}/assets/bg/hill.png`;
@@ -30,7 +30,7 @@ test("a picture dropped on a missing one takes its place", async () => {
   await app.waitFor("id:stage");
   // In a window the graphics card draws these words, and nobody can ask for them.
   if (!(await picture(app, "to-draw"))) await app.waitFor(described);
-  await app.press("Pictures");
+  await app.press("Assets");
   await app.dropFiles("label:/^post office, still to be made/", [PICTURE]);
   await app.waitFor("label:post office, on the stage");
   // On the stage as well, and again when somebody draws it anew.
@@ -44,10 +44,15 @@ test("a picture dropped on a missing one takes its place", async () => {
 
 test("what is missing leads to its line", async () => {
   const { app } = studio;
-  await app.press("Cast");
-  // Nothing else is wrong: they are in view at once.
-  await app.press("label:Problems and missing files");
-  await app.waitFor("label:Missing files");
+  await openBible(app, "Cast");
+  // It takes no room before it is asked for, and none after.
+  expect(app.shows("label:What to look at")).toBe(false);
+  const missing = "label:11 missing assets";
+  await app.press(missing);
+  await app.waitFor("label:What to look at");
+  await app.press(missing);
+  await app.waitUntil(() => !app.shows("label:What to look at"));
+  await app.press(missing);
   await picture(app, "missing");
   await app.press("label:Event picture last_train, used once");
   // The caret is there, and the stage with it: at the line the picture is shown for.
@@ -80,7 +85,6 @@ test("a name is completed in the source", async () => {
 
 test("a choice is made on the stage", async () => {
   const { app } = studio;
-  await app.keyboard.press("mod+b");
   await app.press("text:Some Things Stay Sealed >> nth=0");
   await app.wait(300);
   await app.press("text:To Whoever Stays Last >> nth=0");
@@ -101,14 +105,15 @@ test("a choice is made on the stage", async () => {
 test("the panes keep the size they are given, and stay hidden", async () => {
   const { app } = studio;
   const kept = () =>
-    JSON.parse(app.storage().studio as string) as { sizes: { stage?: number }; stage: boolean; lists: { scenes?: boolean } };
+    JSON.parse(app.storage().studio as string) as { sizes: { stage?: number }; stage: boolean; drawer: boolean };
   const before = app.layout("id:stage")!.width;
-  await app.drag("label:Resize the panes", { x: 120, y: 0 });
+  // The first edge is the drawer's.
+  await app.drag("label:Resize the panes >> nth=1", { x: 120, y: 0 });
   await app.wait(300);
   const narrow = app.layout("id:stage")!.width;
   expect(Math.abs(before - 120 - narrow) < 4).toBe(true);
   await picture(app, "narrow-stage");
-  // It is as narrow when it comes back, with the list open as well.
+  // It is as narrow when it comes back, without the drawer as well.
   await app.keyboard.press("mod+shift+b");
   await app.waitUntil(() => !app.shows("id:stage"));
   await app.wait(200);
@@ -117,14 +122,14 @@ test("the panes keep the size they are given, and stay hidden", async () => {
   await app.waitFor("id:stage");
   await app.wait(200);
   expect(Math.abs(app.layout("id:stage")!.width - narrow) < 4).toBe(true);
-  await app.press("Scenes");
-  await app.waitFor("label:Hide the list");
-  expect(kept().lists.scenes).toBe(true);
+  await app.press("label:Hide the drawer");
+  await app.waitUntil(() => !app.shows("New scene"));
+  expect(kept().drawer).toBe(false);
   expect(kept().stage).toBe(true);
   expect(Math.abs((kept().sizes.stage ?? 0) - narrow) < 80).toBe(true);
-  await app.press("label:Hide the list");
-  await app.waitUntil(() => !app.shows("label:Hide the list"));
-  expect(kept().lists.scenes).toBe(false);
+  await app.press("label:Show the drawer");
+  await app.waitFor("New scene");
+  expect(kept().drawer).toBe(true);
 });
 
 test("menus and tooltips open above the stage", async () => {

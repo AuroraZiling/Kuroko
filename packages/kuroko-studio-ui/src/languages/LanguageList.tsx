@@ -2,9 +2,8 @@ import { type JSX, Scroll, signal, Text, View } from "nsh";
 import { StudioProject } from "kuroko/studio";
 
 import type { GameLanguage } from "../native/types";
-import { ListHeading } from "../shell/ListHeading";
 import type { Studio, Tongue } from "../studio";
-import { Button, IconButton, Popover, Row, Suggest } from "../ui";
+import { Button, Heading, IconButton, Popover, Row, Suggest } from "../ui";
 import { t } from "../words";
 import { done, languagesOf, offer, share } from "./tongues";
 
@@ -20,9 +19,9 @@ export function LanguageList(props: { studio: Studio }): JSX.Element {
   const at = (part: Tongue["part"], tag: string) => tongue().part === part && tongue().tag === tag;
   return (
     <View class="flex-1">
-      <ListHeading studio={studio} title={t("Languages")}>
+      <Heading title={t("Languages")}>
         <AddLanguage studio={studio} languages={all()} />
-      </ListHeading>
+      </Heading>
       <Scroll class="flex-1">
         <View class="gap-4 px-2 pb-6">
           <Row icon="chart" title={t("Numbers")} selected={tongue().part === "numbers"} onPress={() => open("numbers")} />

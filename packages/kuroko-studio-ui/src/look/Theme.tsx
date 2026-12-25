@@ -57,7 +57,7 @@ const VALUES = {
   dialogue_font_size: { path: ["typography", "dialogue_font_size"], title: w("Size") },
   line_height: { path: ["typography", "line_height"], title: w("Line height") },
   reader_fonts: { path: ["typography", "reader_fonts"], title: w("Fonts for the player") },
-  outline: { path: ["typography", "outline"], title: w("Outline") },
+  outline: { path: ["typography", "outline"], title: w("Text outline") },
   shadow: { path: ["typography", "shadow"], title: w("Shadow") },
   glow: { path: ["typography", "glow"], title: w("Shadow") },
   dialogue_position: { path: ["dialogue", "position"], title: w("Place") },

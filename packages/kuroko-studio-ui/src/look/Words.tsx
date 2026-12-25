@@ -43,10 +43,10 @@ export function Edges(props: { studio: Studio; ink: string }): JSX.Element {
   return (
     <Section title={t("Edge of the words")} hint={t("For words right on the picture: let all of it through the dialogue box, and give the letters an edge.")}>
       <View class="gap-1.5">
-        <Field layout="row" label={t("Outline")}>
+        <Field layout="row" label={t("Text outline")}>
           <View class="pr-8">
             <Slider
-              label={t("Outline")}
+              label={t("Text outline")}
               min={0}
               max={6}
               step={0.5}

@@ -1,7 +1,7 @@
 import { lstat, mkdir, readdir, readFile, writeFile } from "fs/promises";
 import { afterEach, beforeEach, expect, type App, test } from "nsh/test";
 
-import { clear, GAMES, openApp, openStudio, picture } from "./game";
+import { clear, GAMES, openApp, openBible, openStudio, picture } from "./game";
 
 let place: string;
 let app: App;
@@ -65,13 +65,14 @@ test("a new game is empty unless it is to be the example", async () => {
     ["Cast", "New character"],
     ["Notes", "New page"],
     ["Variables", "New variable"],
-    ["Look", "label:Noir"],
   ] as const) {
-    await app.press(part);
+    await openBible(app, part);
     await app.waitFor(step);
     await picture(app, `empty-${part.toLowerCase()}`);
   }
-  await app.press("Values on screen");
+  await app.press("Look");
+  await app.waitFor("label:Noir");
+  await app.press("HUD");
   await app.press("Make a variable first");
   await app.waitFor("New variable");
   await app.press("Share");

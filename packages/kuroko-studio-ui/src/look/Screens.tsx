@@ -29,30 +29,55 @@ const anchorName = (anchor: Anchor): string =>
     "bottom-right": t("Bottom right"),
   })[anchor];
 
-/** Where everything is on the screens of the game: moved by hand, and written into `theme.json`. */
-export function Screens(props: { studio: Studio }): JSX.Element {
-  const { studio } = props;
+/** The screens of the game as they are arranged, in a wide window and in an upright one. Parts are dragged on them. */
+export function ScreensPreview(props: { studio: Studio; arranging: Arranging }): JSX.Element {
+  const { studio, arranging } = props;
   let sample: Sample | null = null;
   try {
     sample = new Sample(studio);
   } catch (error) {
     console.warn("the screens cannot be shown:", error);
   }
-  if (sample === null) return <Dark studio={studio} />;
+  if (sample === null) return <View class="p-4"><View class="aspect-video"><Dark studio={studio} /></View></View>;
   const { player } = sample;
-  const arranging = new Arranging(studio);
   cleanup(() => sample.close());
-  sample.show("line");
-  follow(arranging.screen, (screen) => sample.show(screen === "choices" ? "choice" : "line"));
+  const show = (screen: ScreenName) => sample.show(screen === "choices" ? "choice" : "line");
+  show(arranging.screen());
+  follow(arranging.screen, show);
   follow(arranging.look, (look) => player.dress(look));
   player.dress(arranging.look());
-  const screen = arranging.screen;
-  const part = arranging.part;
+  const { screen } = arranging;
   /** A screen that the game draws itself. */
   const own = () => studio.snapshot().ui_parts[screen() === "choices" ? "choices" : screen()];
   return (
+    <View class="flex-1 gap-3 p-4">
+      <View class="flex-row items-start gap-3">
+        {/* Both are as high: 16:9 beside 9:16. */}
+        <View style={{ flexGrow: 256, flexShrink: 1, flexBasis: 0 }}>
+          <Shot studio={studio} player={player} arranging={arranging} screen={screen()} />
+        </View>
+        <View style={{ flexGrow: 81, flexShrink: 1, flexBasis: 0 }}>
+          <Shot studio={studio} player={player} arranging={arranging} screen={screen()} narrow />
+        </View>
+      </View>
+      <Text class="text-note text-pretty text-muted-foreground">
+        {own() !== undefined
+          ? t("The game draws its own with %{file}. This is the player's.", { file: own()! })
+          : screen() === "menu"
+            ? t("A drawing of the pages for saves, settings and the others. On an upright phone the list of pages is always over them.")
+            : t("Drag a part to where it is to be, or pull it at its sides. An upright window follows by itself.")}
+      </Text>
+    </View>
+  );
+}
+
+/** Where everything is on the screens of the game, written into `theme.json`: each part by its numbers. */
+export function Screens(props: { studio: Studio; arranging: Arranging }): JSX.Element {
+  const { studio, arranging } = props;
+  const { screen, part } = arranging;
+  return (
     <Sheet>
-      <View class="gap-3">
+      <Section title={t("Screen")}>
         <View class="flex-row">
           <Tabs
             label={t("Screen")}
@@ -66,23 +91,7 @@ export function Screens(props: { studio: Studio }): JSX.Element {
             ]}
           />
         </View>
-        <View class="flex-row items-start gap-3">
-          {/* Both are as high: 16:9 beside 9:16. */}
-          <View style={{ flexGrow: 256, flexShrink: 1, flexBasis: 0 }}>
-            <Shot studio={studio} player={player} arranging={arranging} screen={screen()} />
-          </View>
-          <View style={{ flexGrow: 81, flexShrink: 1, flexBasis: 0 }}>
-            <Shot studio={studio} player={player} arranging={arranging} screen={screen()} narrow />
-          </View>
-        </View>
-        <Text class="text-note text-pretty text-muted-foreground">
-          {own() !== undefined
-            ? t("The game draws its own with %{file}. This is the player's.", { file: own()! })
-            : screen() === "menu"
-              ? t("A drawing of the pages for saves, settings and the others. On an upright phone the list of pages is always over them.")
-              : t("Drag a part to where it is to be, or pull it at its sides. An upright window follows by itself.")}
-        </Text>
-      </View>
+      </Section>
       <Section
         title={SCREENS[screen()].length > 1 ? t("Part") : partName(part())}
         actions={

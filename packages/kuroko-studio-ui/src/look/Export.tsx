@@ -6,7 +6,7 @@ import { pickFolder } from "../files";
 import { problemsOf } from "../script/Problems";
 import { remember, settings } from "../settings";
 import { Cover } from "../shell/Cover";
-import { openChecks } from "../shell/drawer";
+import { openChecks } from "../shell/diagnosis";
 import type { ChecksPart, Studio } from "../studio";
 import { Button, counted, Field, Icon, type IconName, RING, Switch, TextInput, Tooltip } from "../ui";
 import { t, tn, told } from "../words";

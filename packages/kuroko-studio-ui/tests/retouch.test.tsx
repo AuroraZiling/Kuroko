@@ -141,10 +141,10 @@ test("what was changed on the stage is taken back from there", async () => {
   }
 });
 
-test("the stage is changed beside a page that is not the script", async () => {
+test("the stage is changed beside the look as well", async () => {
   const { app } = studio;
   await leadTo(app, "I had you down");
-  await app.press("label:Cast");
+  await app.press("Look");
   for (const [now, next] of [["normal", "smile"], ["smile", "shy"]]) {
     await app.press(`id:stage >> label:Rin, ${now}`);
     await app.waitFor("id:person");
@@ -154,6 +154,21 @@ test("the stage is changed beside a page that is not the script", async () => {
     await app.waitUntil(() => app.count("id:person") === 0);
     expect(said(app)).toContain("I had you down");
   }
+  expect(await written("**Rin** (shy): You came.")).toContain("I had you down");
+});
+
+test("who and what is on the stage is changed below it", async () => {
+  const { app } = studio;
+  // Before a caret is anywhere, it tells of the first line.
+  await app.waitFor("Nobody: this is told");
+  await app.waitFor("label:Picture behind everyone");
+  await leadTo(app, "I had you down");
+  await app.press("label:Rin: expression");
+  await app.press("shy");
+  await app.waitFor("id:stage >> label:Rin, shy");
+  await app.press("label:Rin: place");
+  await app.press("Right");
+  expect(await written("@show rin")).toBe("@show rin/normal at=right enter=slide_right(0.4s)");
   expect(await written("**Rin** (shy): You came.")).toContain("I had you down");
 });
 

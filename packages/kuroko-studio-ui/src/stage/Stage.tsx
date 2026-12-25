@@ -1,8 +1,8 @@
-import { cleanup, effect, type JSX, signal, Text, View } from "nsh";
-import { type Player, stageRect, StageView, Story } from "kuroko-player-ui";
+import { cleanup, computed, effect, type JSX, signal, Text, View } from "nsh";
+import { type Player, stageRect, type StageSnapshot, type StageState, StageView, Story } from "kuroko-player-ui";
 
 import { remember, settings } from "../settings";
-import { openChecks } from "../shell/drawer";
+import { openChecks } from "../shell/diagnosis";
 import type { Studio } from "../studio";
 import { storyFont } from "../theme";
 import { Button, Empty, IconButton, RING } from "../ui";
@@ -13,12 +13,21 @@ import type { Rehearsal } from "./rehearsal";
 import { Scenery } from "./Scenery";
 import { Writing } from "./Words";
 
-/** What of a high pane is left below the stage, for its buttons and what is set there. */
-const BELOW = 220;
+/** How high its buttons are, with the edge above the stage. */
+const BUTTONS = 60;
+/** What of a high pane is left below them where something is set there. */
+const FORM = 200;
 
-/** The stage beside the page: the beat at the caret, as a player sees it, as large as its pane is wide. */
-export function Stage(props: { rehearsal: Rehearsal }): JSX.Element {
+export interface StageProps {
+  rehearsal: Rehearsal;
+  /** Nothing else is in its pane: it takes all the room there is. */
+  alone?: boolean;
+}
+
+/** The stage: the beat at the caret, as a player sees it, as large as its pane is wide. */
+export function Stage(props: StageProps): JSX.Element {
   const { rehearsal } = props;
+  const { full } = rehearsal;
   const room = signal({ width: 0, height: 0 });
   // Sound is for who looks at it.
   effect(() => {
@@ -30,7 +39,8 @@ export function Stage(props: { rehearsal: Rehearsal }): JSX.Element {
   /** The stage's shape in its room: a wide pane is not high enough for all of its width. */
   const height = () => {
     const { width, height } = rehearsal.player()?.game().stage ?? { width: 16, height: 9 };
-    return Math.min((room().width * height) / width, Math.max(room().height - BELOW, 160));
+    const below = BUTTONS + (props.alone ? 0 : FORM);
+    return Math.min((room().width * height) / width, Math.max(room().height - below, 160));
   };
   return (
     <>
@@ -46,55 +56,86 @@ export function Stage(props: { rehearsal: Rehearsal }): JSX.Element {
           </If>
         </View>
       </View>
-      <View role="toolbar" accessibilityLabel={t("Rehearsal")} class="h-14 flex-row items-center px-4">
-        <View class="min-w-0 flex-1 flex-row items-center">
+      <View role="toolbar" accessibilityLabel={t("Rehearsal")} class="h-11 flex-row items-center gap-0.5 px-3">
+        <IconButton size="sm" icon="restart" label={t("From the beginning")} placement="top" onPress={() => rehearsal.restart()} />
+        <IconButton
+          size="sm"
+          icon="previous"
+          label={t("Back one line")}
+          placement="top"
+          disabled={(rehearsal.player()?.view()?.rollback ?? 0) < 1}
+          onPress={() => rehearsal.back()}
+        />
+        <IconButton
+          size="sm"
+          icon={rehearsal.playing() ? "stop" : "play"}
+          label={rehearsal.playing() ? t("Stop") : t("Play from here")}
+          placement="top"
+          onPress={() => rehearsal.play()}
+        />
+        <IconButton
+          size="sm"
+          icon="next"
+          label={t("On to the next line")}
+          placement="top"
+          disabled={!started() || rehearsal.ended()}
+          onPress={() => rehearsal.step()}
+        />
+        <View class="min-w-0 flex-1 flex-row items-center gap-3 pl-2">
+          <If when={rehearsal.beat()}>
+            {(beat) => (
+              <Text
+                accessibilityLabel={t("Beat %{number} of %{of} in this part", { number: beat().number, of: beat().of })}
+                class="text-note text-muted-foreground tabular-nums"
+              >
+                {`${beat().number} / ${beat().of}`}
+              </Text>
+            )}
+          </If>
           <Oddity rehearsal={rehearsal} />
         </View>
-        <View class="flex-row items-center gap-1.5">
-          <IconButton icon="restart" label={t("From the beginning")} placement="top" onPress={() => rehearsal.restart()} />
-          <IconButton
-            icon="previous"
-            label={t("Back one line")}
-            placement="top"
-            disabled={(rehearsal.player()?.view()?.rollback ?? 0) < 1}
-            onPress={() => rehearsal.back()}
-          />
-          <IconButton
-            icon={rehearsal.playing() ? "stop" : "play"}
-            label={rehearsal.playing() ? t("Stop") : t("Play from here")}
-            placement="top"
-            onPress={() => rehearsal.play()}
-          />
-          <IconButton
-            icon="next"
-            label={t("On to the next line")}
-            placement="top"
-            disabled={!started() || rehearsal.ended()}
-            onPress={() => rehearsal.step()}
-          />
-        </View>
-        <View class="flex-1 flex-row items-center justify-end gap-1">
-          <IconButton
-            icon={settings().sound ? "sound" : "mute"}
-            label={settings().sound ? t("Mute") : t("Let it be heard")}
-            placement="top"
-            onPress={() => remember({ sound: !settings().sound })}
-          />
-          <IconButton
-            icon="frame"
-            label={t("Safe area")}
-            placement="top"
-            pressed={settings().safeArea}
-            onPress={() => remember({ safeArea: !settings().safeArea })}
-          />
-        </View>
+        <IconButton
+          size="sm"
+          icon={settings().sound ? "sound" : "mute"}
+          label={settings().sound ? t("Mute") : t("Let it be heard")}
+          placement="top"
+          onPress={() => remember({ sound: !settings().sound })}
+        />
+        <IconButton
+          size="sm"
+          icon="frame"
+          label={t("Safe area")}
+          placement="top"
+          pressed={settings().safeArea}
+          onPress={() => remember({ safeArea: !settings().safeArea })}
+        />
+        <IconButton
+          size="sm"
+          icon={full() ? "shrink" : "expand"}
+          label={full() ? t("Leave the full screen") : t("Full screen")}
+          placement="top"
+          onPress={() => full.update((on) => !on)}
+        />
       </View>
     </>
   );
 }
 
+/** Stands behind everyone where the script has no picture yet, and by itself where it has no line: a stage is never black. */
+function lit(state: StageState | null, player: Player): StageState | null {
+  if (state !== null && (state.snapshot.backdrop !== null || state.snapshot.video !== null)) return state;
+  const { width, height, fit_mode } = player.game().stage;
+  const empty: StageSnapshot = {
+    width, height, fit_mode, backdrop: null, video: null, characters: [], camera: { zoom: 1, x: 0, y: 0 }, effects: [],
+  };
+  const description = state === null ? t("The first line of the scene lights the stage") : t("No picture is behind this line yet");
+  const backdrop = { kind: "bg" as const, key: t("still open"), description, path: null };
+  const { snapshot, cues, instant } = state ?? { snapshot: empty, cues: [], instant: true };
+  return { snapshot: { ...snapshot, backdrop }, cues, instant };
+}
+
 /** Says that no player sees this line as it is here. */
-function Oddity(props: { rehearsal: Rehearsal }): JSX.Element {
+export function Oddity(props: { rehearsal: Rehearsal }): JSX.Element {
   const { rehearsal } = props;
   return (
     <>
@@ -103,7 +144,7 @@ function Oddity(props: { rehearsal: Rehearsal }): JSX.Element {
           variant="ghost"
           size="sm"
           icon="variable"
-          class="-ml-2"
+          class="-mx-2"
           hint={t("Values were set by hand. Press to have what the story gives")}
           onPress={() => rehearsal.unset()}
         >
@@ -137,6 +178,7 @@ function Scene(props: { rehearsal: Rehearsal; player: Player }): JSX.Element {
     return fit_mode === "cover_safe" ? { x: 0, y: 0, ...room() } : stageRect(room().width, room().height, width / height);
   };
   const stage = () => rehearsal.draft() ?? player.stage();
+  const shown = computed(() => lit(stage(), player));
   /** What is there can be changed: while the story plays, a press is one in the game. */
   const still = () => !rehearsal.playing() && !rehearsal.ended();
   const font = () => storyFont(player.game().theme);
@@ -179,7 +221,7 @@ function Scene(props: { rehearsal: Rehearsal; player: Player }): JSX.Element {
             if (key === "PageUp") rehearsal.back();
           }}
         >
-          <StageView player={player} state={rehearsal.draft()} width={picture().width} height={picture().height} />
+          <StageView player={player} state={shown()} width={picture().width} height={picture().height} />
           <If when={still() ? stage() : null}>
             {(now) => (
               <>

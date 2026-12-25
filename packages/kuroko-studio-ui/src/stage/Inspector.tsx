@@ -1,15 +1,17 @@
-import { type JSX, Scroll, Text, View } from "nsh";
+import { type JSX, Scroll, View } from "nsh";
 
 import { Details } from "../script/Details";
 import type { Studio } from "../studio";
 import { t } from "../words";
+import { Now } from "./Now";
+import type { Rehearsal } from "./rehearsal";
 
-/** What the passage at the caret is made of, below the stage. */
-export function Inspector(props: { studio: Studio }): JSX.Element {
-  const { studio } = props;
+/** Below the stage: what the passage at the caret is made of, and who and what is on the stage there. */
+export function Inspector(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Element {
+  const { studio, rehearsal } = props;
   return (
     <View
-      class="mx-4 flex-1 border-t border-border"
+      class="flex-1 border-t border-border"
       role="group"
       accessibilityLabel={t("Details")}
       onKeyDown={({ key, defaultPrevented }) => {
@@ -17,12 +19,9 @@ export function Inspector(props: { studio: Studio }): JSX.Element {
       }}
     >
       <Scroll class="flex-1">
-        <View class="py-4">
-          <Details studio={studio}>
-            <Text class="text-center text-note text-pretty text-faint">
-              {t("Put the caret in a line somebody says, or on something that is staged, to change how it is done.")}
-            </Text>
-          </Details>
+        <View class="gap-5 px-4 pt-3 pb-6">
+          <Details studio={studio} />
+          <Now studio={studio} rehearsal={rehearsal} />
         </View>
       </Scroll>
     </View>

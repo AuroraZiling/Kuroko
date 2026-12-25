@@ -5,7 +5,7 @@ import { keyFor } from "../files";
 import { colorsOf } from "../look/colors";
 import type { CharacterCard } from "../native/types";
 import type { Studio } from "../studio";
-import { ColorInput, Field, IconButton, MoreButton, NumberInput, Section, Sheet, Slider, Switch, Tabs, TextInput } from "../ui";
+import { ColorInput, Field, MoreButton, NumberInput, Section, Sheet, Slider, Switch, Tabs, TextInput } from "../ui";
 import { t } from "../words";
 import { BubbleForm } from "./BubbleForm";
 import { Expressions } from "./Expressions";
@@ -48,7 +48,6 @@ export function Character(props: { studio: Studio; character: Accessor<Character
           <Text role="header" class="text-title font-semibold text-foreground">{character().name}</Text>
           <Text class="text-note text-faint">{`${character().id} · ${character().file}`}</Text>
         </View>
-        <IconButton icon="scene" label={t("Back to the script")} onPress={() => studio.toScript()} />
         <MoreButton
           label={t("What to do with %{name}", { name: character().name })}
           commands={[

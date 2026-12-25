@@ -57,7 +57,7 @@ async function openBoard({ letters = false, ...options }: { letters?: boolean; c
   const { app } = studio;
   // So large that the whole map fits as large as it is: what is showing is told without the zoom.
   await app.setViewport(1640, letters ? 1500 : 920);
-  await app.press("Story map");
+  await app.press("Story Map");
   await app.waitFor(card(letters ? "What the letters say" : "The Seven O'Clock"));
   return app;
 }
@@ -146,7 +146,7 @@ test("a part is opened where it is written", async () => {
   await app.waitFor("label:Scene");
   await app.waitUntil(() => app.texts().includes("You'd miss it on purpose?"));
   // Back on the map, it is where the caret is.
-  await app.press("Story map");
+  await app.press("Story Map");
   await app.press(card("Yours"));
   await app.keyboard.press("Enter");
   await app.waitUntil(() => app.texts().includes("Nothing more."));
@@ -178,7 +178,7 @@ test("the keys lead around the story map", async () => {
     await app.keyboard.press("ArrowRight");
     await app.keyboard.press("Enter");
     await app.waitUntil(() => app.texts().includes("Outside, the wind has the hill to itself."));
-    await app.press("Story map");
+    await app.press("Story Map");
   }
   const level = () => app.texts().find((shown) => shown.endsWith("%"));
   const whole = level();
@@ -193,10 +193,6 @@ test("the keys lead around the story map", async () => {
   await app.press("label:Show the whole story");
   await app.wait(300);
   await picture(app, "board-whole");
-  // From one part with a problem to the next.
-  await app.press("5 parts to look at");
-  await app.keyboard.press("Enter");
-  await app.waitUntil(() => app.texts().some((line) => line.includes("Morning.")));
 });
 
 test("the wheel moves the story map, and zooms with Ctrl", async () => {

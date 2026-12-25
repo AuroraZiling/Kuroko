@@ -7,7 +7,7 @@ test("the screens are arranged by hand", async () => {
   const { app, read, end } = await openStudio({ reducedMotion: true, platform: "linux" });
   const layout = async () => (JSON.parse(await read("theme.json")) as { layout?: Record<string, { anchor?: string; offset?: number[]; width?: number }> }).layout;
   try {
-    await app.press("label:Look");
+    await app.press("Look");
     await app.press("Arrangement");
     await app.waitFor("label:In a wide window");
     await app.wait(800);

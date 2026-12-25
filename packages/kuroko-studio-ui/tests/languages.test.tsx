@@ -1,12 +1,12 @@
 import { mkdir, writeFile } from "fs/promises";
 import { afterEach, beforeEach, expect, test } from "nsh/test";
 
-import { type Opened, openStudio, picture, said } from "./game";
+import { openBible, type Opened, openStudio, picture, said } from "./game";
 
 let studio: Opened;
 beforeEach(async () => {
   studio = await openStudio({ reducedMotion: true });
-  await studio.app.press("Languages");
+  await openBible(studio.app, "Languages");
   await studio.app.waitFor("label:Add a language");
 });
 afterEach(() => studio.end());
@@ -39,7 +39,7 @@ test("the game is translated beside the stage", async () => {
   await picture(app, "translation");
   // The stage says it in the language that is open, and goes back to the script's.
   await app.waitUntil(() => said(app).includes("来たんだ。"));
-  await app.press("Scenes");
+  await app.press("Write");
   await app.wait(200);
   expect(said(app).includes("来たんだ。")).toBe(false);
 
@@ -47,7 +47,7 @@ test("the game is translated beside the stage", async () => {
   const [scene] = ["scenes/ch01_post_office.scene.md"];
   const text = await studio.read(scene!);
   await studio.write(scene!, text.replace("You came", "You are here"));
-  await app.press("Languages");
+  await openBible(app, "Languages");
   await app.waitFor("Changed 1");
   await app.press("Changed 1");
   await app.press("text:来たんだ。");

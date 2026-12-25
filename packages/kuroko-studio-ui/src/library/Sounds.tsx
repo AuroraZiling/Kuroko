@@ -2,13 +2,11 @@ import { cleanup, effect, type JSX, resource, signal, Text, View } from "nsh";
 import { Button as Base } from "nsh/base";
 
 import type { Studio } from "../studio";
-import { ContextMenu, Icon, IconButton, RING, Tooltip } from "../ui";
+import { ContextMenu, Icon, IconButton, MoreButton, RING, Tooltip } from "../ui";
 import { t } from "../words";
-import { commandsFor, type Entry, FileDrop, Shelf } from "./Files";
-import { FILES, type Item, type SoundKind, spaced } from "./items";
+import { bring, commandsFor, type Entry, FileDrop, Shelf } from "./Files";
+import { FILES, type Item, SOUNDS, spaced } from "./items";
 import { Lift } from "./Lift";
-
-const KINDS: readonly SoundKind[] = ["bgm", "bgs", "se", "voice"];
 
 /** How often the time moves on, in milliseconds. */
 const TICK = 200;
@@ -16,18 +14,13 @@ const TICK = 200;
 /** `1:24`. What is shorter than a second still takes one. */
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 
-/** Everything the script plays. */
+/** Everything the script plays. One that is pressed is heard. */
 export function Sounds(props: { studio: Studio }): JSX.Element {
   const { studio } = props;
-  // It is heard where it is looked at.
-  cleanup(() => studio.listener.stop());
-  effect(() => {
-    if (studio.view() !== "write" || studio.section() !== "sound") studio.listener.stop();
-  });
   return (
-    <Shelf studio={studio} title={t("Sound")} hint={t("Drag one to the script or the stage.")} kinds={KINDS}>
+    <Shelf studio={studio} title={t("Sound")} kinds={SOUNDS}>
       {(entries) => (
-        <View class="gap-0.5 px-1 pb-1">
+        <View class="grid grid-cols-1 gap-x-3 gap-y-0.5 px-1 pb-1 @min-[760px]:grid-cols-2">
           <Each of={entries()} key={({ key }) => key}>
             {(entry) => <Sound studio={studio} entry={entry()} />}
           </Each>
@@ -37,7 +30,15 @@ export function Sounds(props: { studio: Studio }): JSX.Element {
   );
 }
 
-function Sound(props: { studio: Studio; entry: Entry }): JSX.Element {
+export interface SoundProps {
+  studio: Studio;
+  entry: Entry;
+  /** A press puts it into the script, and does not only play it. */
+  quick?: boolean;
+}
+
+/** A sound: how long it is, or what it is to be. */
+export function Sound(props: SoundProps): JSX.Element {
   const { studio } = props;
   const { hand, listener } = studio;
   const item = (): Item => ({ kind: props.entry.kind, key: props.entry.key });
@@ -51,11 +52,18 @@ function Sound(props: { studio: Studio; entry: Entry }): JSX.Element {
   );
   const passed = signal(0);
   effect(() => {
-    if (!heard()) return passed.set(0);
+    if (!heard()) return;
     const start = performance.now();
-    const tick = setInterval(() => passed.set((performance.now() - start) / 1000), TICK);
+    const go = () => passed.set((performance.now() - start) / 1000);
+    queueMicrotask(go);
+    const tick = setInterval(go, TICK);
     cleanup(() => clearInterval(tick));
   });
+  const press = () => {
+    if (props.quick) return hand.put(item());
+    if (file() === null) return void bring(studio, props.entry.kind, props.entry.key);
+    listener.toggle(file()!);
+  };
   const time = () => {
     const whole = length();
     if (whole === null || whole === undefined) return "";
@@ -92,8 +100,8 @@ function Sound(props: { studio: Studio; entry: Entry }): JSX.Element {
           <Lift studio={studio} item={item()} class="min-w-0 flex-1">
             <Base
               accessibilityLabel={[name(), file() === null ? t("still to be made") : time()].filter(Boolean).join(", ")}
-              accessibilityHint={t("Puts it in at this line")}
-              onPress={() => hand.put(item())}
+              accessibilityHint={props.quick ? t("Puts it in at this line") : undefined}
+              onPress={press}
               class={`h-9 flex-row items-center gap-2 rounded-(--radius-control) px-1.5 active:bg-press ${RING}`}
             >
               <Text class={`min-w-0 truncate text-body ${file() === null ? "shrink text-muted-foreground" : "flex-1 text-foreground"}`}>{name()}</Text>
@@ -105,6 +113,9 @@ function Sound(props: { studio: Studio; entry: Entry }): JSX.Element {
               </If>
             </Base>
           </Lift>
+          <If when={!props.quick}>
+            <MoreButton label={t("What to do with %{name}", { name: name() })} commands={commandsFor(studio, props.entry)} />
+          </If>
         </View>
       </ContextMenu>
     </FileDrop>

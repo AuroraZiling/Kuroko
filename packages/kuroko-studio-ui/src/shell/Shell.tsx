@@ -1,4 +1,4 @@
-import { cleanup, computed, effect, keymap, type JSX, signal, Text, untracked, View } from "nsh";
+import { cleanup, computed, effect, keymap, type JSX, signal, Text, View } from "nsh";
 import { ResizablePanel, TitleBar } from "nsh/base";
 import { currentWindow, revealPath } from "nsh/desktop";
 import { follow, loadFonts, PlayerView } from "kuroko-player-ui";
@@ -18,23 +18,26 @@ import { Rehearsal } from "../stage/rehearsal";
 import { wear } from "../theme";
 import { t, told, w } from "../words";
 import { Checks } from "./Checks";
-import { openChecks, toggleChecks } from "./drawer";
 import { Conflicts } from "./Conflicts";
+import { toggleChecks } from "./diagnosis";
 import { Finder } from "./Finder";
-import { toggleList } from "./lists";
+import { Kept } from "./Kept";
 import { Making } from "./Making";
 import { Pane, Panes } from "./Panes";
 import { PlayBar } from "./PlayBar";
 import { PlayButton } from "./PlayButton";
 import { PlayValues } from "./PlayValues";
-import { Rail, SECTIONS } from "./Rail";
 import { Share } from "./Share";
+import { StatusBar } from "./StatusBar";
 import { tongues } from "./tongues";
-import { Kept, Write } from "./Write";
+import { Workbench } from "./Workbench";
 
+/** The one way around Studio. Everything else is a part of one of these. */
 const VIEWS: readonly TabItem<StudioView>[] = [
   { value: "write", label: w("Write") },
-  { value: "map", label: w("Story map") },
+  { value: "map", label: w("Story Map") },
+  { value: "bible", label: w("Bible") },
+  { value: "look", label: w("Look") },
 ];
 
 /** Shorter than anybody notices, and longer than a key repeats. */
@@ -50,8 +53,6 @@ export interface ShellProps {
 export function Shell(props: ShellProps): JSX.Element {
   const { studio } = props;
   const finding = signal(false);
-  // Left open the last time, it shows what there is in this game.
-  if (untracked(settings).problems) openChecks(studio);
   const rehearsal = new Rehearsal(studio);
   const play = new Play(studio);
   const playtest = new Playtest(studio);
@@ -74,6 +75,8 @@ export function Shell(props: ShellProps): JSX.Element {
   hand.scenery = () => rehearsal.scene()?.backdrop ?? null;
   hand.put = (item) => {
     if (!rehearsal.take(item)) writeBelow(studio, sourceOf(studio, item));
+    // Out of the Bible, to where it can be seen.
+    studio.toScript();
   };
   effect(() => {
     if (hand.holding()) cleanup(keymap.bind({ escape: () => hand.forget() }, { scope: "window" }));
@@ -89,6 +92,7 @@ export function Shell(props: ShellProps): JSX.Element {
   let rest: number | undefined;
   effect(() => {
     studio.caret();
+    studio.scene();
     studio.revision();
     clearTimeout(rest);
     rest = setTimeout(() => rehearsal.attend(), REST_MS);
@@ -102,14 +106,21 @@ export function Shell(props: ShellProps): JSX.Element {
     if (files.length === 0) return;
     void loadFonts(files, (file) => studio.project.registerFont(file)).then(() => wear(studio.snapshot().look, playing()));
   });
-  const toggleStage = () => studio.view() === "write" && remember({ stage: !settings().stage });
+  const writing = () => studio.view() === "write";
+  const toggleDrawer = () => remember({ drawer: !settings().drawer });
+  const { full } = rehearsal;
+  // The stage fills the screen, and not only the window.
+  const window = currentWindow();
+  follow(full, (on) => window.setMode(on ? "fullScreen" : "normal"));
+  effect(() => {
+    if (full()) cleanup(keymap.bind({ escape: () => full.set(false) }, { scope: "window" }));
+  });
   studio.shortcuts = {
     "mod+s": () => void studio.save(),
     "mod+k": () => finding.set(true),
-    ...Object.fromEntries(SECTIONS.map(({ section }, index) => [`mod+${index + 1}`, () => studio.open(section)])),
-    "mod+9": () => studio.view.set("map"),
-    "mod+b": () => toggleList(studio),
-    "mod+shift+b": toggleStage,
+    ...Object.fromEntries(VIEWS.map(({ value }, index) => [`mod+${index + 1}`, () => studio.view.set(value)])),
+    "mod+b": () => writing() && toggleDrawer(),
+    "mod+shift+b": () => remember({ stage: !settings().stage }),
     "mod+shift+m": () => toggleChecks(studio),
     f5: () => start(),
     "shift+f5": () => start(true),
@@ -147,13 +158,12 @@ export function Shell(props: ShellProps): JSX.Element {
     { label: t("Close the game"), icon: "close", run: props.onLeave },
   ];
   /** A movement is open below the stage, which shows it. */
-  const moving = () => studio.motion.opened() !== null && studio.view() === "write";
-  const unsaved = () => studio.snapshot().unsaved.length;
+  const moving = () => studio.motion.opened() !== null && writing();
   return (
     <>
       <View class={playing() ? "hidden" : "flex-1 bg-background"}>
-        <TitleBar class="h-12 flex-row items-center gap-3 bg-background">
-          <View class="flex-1 flex-row items-center gap-2 pl-2">
+        <TitleBar class={full() ? "hidden" : "h-12 flex-row items-center gap-3 bg-background"}>
+          <View class="flex-1 flex-row items-center pl-2">
             <Menu
               commands={game()}
               trigger={
@@ -163,46 +173,41 @@ export function Shell(props: ShellProps): JSX.Element {
                 </View>
               }
             />
-            <If when={unsaved() > 0} else={<Text class="text-note text-faint">{t("Saved")}</Text>}>
-              <View accessibilityLabel={t("unsaved changes")} class="flex-row items-center gap-1.5">
-                <View class="size-2 rounded-full bg-accent" />
-                <Text class="text-note text-muted-foreground">{t("Not saved yet")}</Text>
-              </View>
-            </If>
           </View>
-          <Tabs label={t("View")} items={told(VIEWS)} value={studio.view()} onChange={studio.view.set} />
+          <Tabs label={t("Workspace")} items={told(VIEWS)} value={studio.view()} onChange={studio.view.set} />
           <View class="flex-1 flex-row items-center justify-end gap-2 pr-3">
-            <IconButton
-              icon="panelRight"
-              label={settings().stage ? t("Hide the stage") : t("Show the stage")}
-              keys="mod+shift+b"
-              disabled={studio.view() !== "write"}
-              onPress={toggleStage}
-            />
+            <If when={writing()}>
+              <IconButton
+                icon="panelLeft"
+                label={settings().drawer ? t("Hide the drawer") : t("Show the drawer")}
+                keys="mod+b"
+                onPress={toggleDrawer}
+              />
+            </If>
             <IconButton icon="search" label={t("Find anything")} keys="mod+k" onPress={() => finding.set(true)} />
             <Share studio={studio} />
             <PlayButton playtest={playtest} onPlay={start} />
           </View>
         </TitleBar>
-        <View class="flex-1 flex-row">
-          <Rail studio={studio} />
-          <View class="flex-1 overflow-hidden rounded-tl-(--radius-popup) border-t border-l border-border bg-panel">
-            <Conflicts studio={studio} />
-            <Panes axis="vertical" label={t("Resize the problems")}>
-              <ResizablePanel minSize={320}>
-                <Kept shown={studio.view() === "write"}>{() => <Write studio={studio} rehearsal={rehearsal} playtest={playtest} />}</Kept>
-                <Kept shown={studio.view() === "map"}>{() => <Board studio={studio} onPlay={startAt} />}</Kept>
-              </ResizablePanel>
-              <Pane name="motion" fixed visible={moving()}>
-                <If when={moving()}>
-                  <Timeline studio={studio} />
-                </If>
-              </Pane>
-              <Pane name="problems" fixed visible={settings().problems && !moving()}>
-                <Checks studio={studio} />
-              </Pane>
-            </Panes>
-          </View>
+        <View class={`flex-1 bg-panel ${full() ? "" : "border-t border-border"}`}>
+          <Conflicts studio={studio} />
+          <Panes axis="vertical" label={t("Resize the problems")}>
+            <ResizablePanel minSize={320}>
+              <Kept shown={studio.view() !== "map"}>{() => <Workbench studio={studio} rehearsal={rehearsal} playtest={playtest} />}</Kept>
+              <Kept shown={studio.view() === "map"}>{() => <Board studio={studio} onPlay={startAt} />}</Kept>
+            </ResizablePanel>
+            <Pane name="motion" fixed visible={moving() && !full()}>
+              <If when={moving()}>
+                <Timeline studio={studio} />
+              </If>
+            </Pane>
+            <Pane name="problems" fixed visible={studio.checking() && !moving() && !full()}>
+              <Checks studio={studio} />
+            </Pane>
+          </Panes>
+        </View>
+        <View class={full() ? "hidden" : ""}>
+          <StatusBar studio={studio} rehearsal={rehearsal} />
         </View>
         <Finder studio={studio} open={finding()} onClose={() => finding.set(false)} />
         <Making studio={studio} />

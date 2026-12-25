@@ -122,7 +122,7 @@ test("the font and the size of the text", async () => {
 
 test("words stand on the picture itself, with an edge", async () => {
   const { app } = studio;
-  await app.drag("label:Outline", { x: 60, y: 0 });
+  await app.drag("label:Text outline", { x: 60, y: 0 });
   await app.waitFor("label:Color of the outline: #14141b");
   const { width, color } = (await theme()).typography.outline;
   expect(width).toBeGreaterThan(0);
@@ -136,7 +136,7 @@ test("words stand on the picture itself, with an edge", async () => {
   const { shadow, glow } = (await theme()).typography;
   expect(shadow).toEqual({ color: "#14141b", x: 0, y: 2, blur: 6 });
   expect(glow).toBe(undefined);
-  await app.waitFor("Your own, whichever you take: accent, nameplate, outline, shadow.");
+  await app.waitFor("Your own, whichever you take: accent, nameplate, text outline, shadow.");
   await picture(app, "edges");
   await app.press("None");
   await app.waitUntil(() => !app.shows("label:Softness of the shadow"));

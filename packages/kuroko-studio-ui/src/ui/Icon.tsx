@@ -16,6 +16,7 @@ import commentIcon from "./icons/comment.svg";
 import effectIcon from "./icons/effect.svg";
 import enterIcon from "./icons/enter.svg";
 import errorIcon from "./icons/error.svg";
+import expandIcon from "./icons/expand.svg";
 import exportIcon from "./icons/export.svg";
 import filmIcon from "./icons/film.svg";
 import fitIcon from "./icons/fit.svg";
@@ -43,6 +44,7 @@ import muteIcon from "./icons/mute.svg";
 import nextIcon from "./icons/next.svg";
 import paletteIcon from "./icons/palette.svg";
 import panelIcon from "./icons/panel.svg";
+import panelLeftIcon from "./icons/panel-left.svg";
 import panelRightIcon from "./icons/panel-right.svg";
 import paragraphIcon from "./icons/paragraph.svg";
 import personIcon from "./icons/person.svg";
@@ -54,6 +56,7 @@ import saveIcon from "./icons/save.svg";
 import sceneIcon from "./icons/scene.svg";
 import screenIcon from "./icons/screen.svg";
 import searchIcon from "./icons/search.svg";
+import shrinkIcon from "./icons/shrink.svg";
 import soundIcon from "./icons/sound.svg";
 import speechIcon from "./icons/speech.svg";
 import stopIcon from "./icons/stop.svg";
@@ -78,6 +81,7 @@ const ICONS = {
   comment: commentIcon,
   effect: effectIcon,
   enter: enterIcon,
+  expand: expandIcon,
   error: errorIcon,
   export: exportIcon,
   film: filmIcon,
@@ -106,6 +110,7 @@ const ICONS = {
   next: nextIcon,
   palette: paletteIcon,
   panel: panelIcon,
+  panelLeft: panelLeftIcon,
   panelRight: panelRightIcon,
   paragraph: paragraphIcon,
   person: personIcon,
@@ -117,6 +122,7 @@ const ICONS = {
   scene: sceneIcon,
   screen: screenIcon,
   search: searchIcon,
+  shrink: shrinkIcon,
   sound: soundIcon,
   speech: speechIcon,
   stop: stopIcon,
@@ -130,12 +136,12 @@ export type IconName = keyof typeof ICONS;
 
 export interface IconProps {
   name: IconName;
-  size?: "sm" | "md" | "rail" | "lg";
+  size?: "xs" | "sm" | "md" | "lg";
   /** Its color, as a `tint-*` class. */
   class?: string;
 }
 
-const SIZES = { sm: "size-4", md: "size-4.5", rail: "size-5.5", lg: "size-7" } as const;
+const SIZES = { xs: "size-3.5", sm: "size-4", md: "size-4.5", lg: "size-7" } as const;
 
 /** A drawing of the one icon family. It never speaks: the control around it has the name. */
 export function Icon(props: IconProps) {

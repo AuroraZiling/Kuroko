@@ -37,6 +37,14 @@ interface Report {
   by_hand: boolean;
 }
 
+/** Where in the script a beat is, as people count: the scene's id, its part, and which of how many beats there. */
+export interface Told {
+  scene: string;
+  label: string;
+  number: number;
+  of: number;
+}
+
 /** What is said at a beat, with its tags. */
 export interface Words {
   text: string;
@@ -85,9 +93,11 @@ export class Rehearsal {
   #closed = false;
   /** Whether something else is to be heard now. */
   hushed: () => boolean = () => false;
+  /** It fills the screen, and nothing is beside it. */
+  readonly full: Signal<boolean> = signal(false);
   /** Whether the stage is on the screen. */
   inView(): boolean {
-    return this.studio.view() === "write" && settings().stage;
+    return this.studio.staged();
   }
   /** The stage beside the page, while it is there. */
   view: ViewRef | null = null;
@@ -99,6 +109,8 @@ export class Rehearsal {
   readonly #ended = signal(false);
   /** The stage with the movement that is open below it. */
   readonly #moved: Accessor<StageState | null>;
+  /** The beat on the stage; `null` before the story has begun. */
+  readonly beat: Accessor<Told | null>;
 
   constructor(studio: Studio) {
     this.studio = studio;
@@ -107,6 +119,14 @@ export class Rehearsal {
       const now = this.scene();
       const changes = now && !this.playing() ? studio.motion.changes(now) : null;
       return changes && { snapshot: { ...now!, ...changes }, cues: [], instant: true };
+    });
+    this.beat = computed(() => {
+      // It changes with what the player sees.
+      this.#player()?.view();
+      const now = this.#anchor();
+      if (now === null) return null;
+      const label = studio.snapshot().scenes.find(({ id }) => id === now.scene)?.labels.find(({ id, beats }) => id === now.label && beats > 0);
+      return { scene: now.scene, label: now.label, number: now.ordinal + 1, of: Math.max(label?.beats ?? 0, now.ordinal + 1) };
     });
   }
 
@@ -123,11 +143,24 @@ export class Rehearsal {
     return this.#ended;
   }
 
+  /**
+   * The beat to show: the one at the caret. Where there is none, as above the first part of a scene or before the writer
+   * was anywhere, it is the first one of the open scene, unless that scene is on the stage already.
+   */
+  #wanted(): Anchor | null {
+    const { project } = this.studio;
+    const caret = this.studio.caret();
+    const at = caret && (project.beatAt(caret.file, caret.at.line, caret.at.column) as Anchor | null);
+    const scene = this.studio.sceneInfo();
+    if (at !== null || scene === null || this.#anchor()?.scene === scene.id) return at;
+    const first = scene.labels.find(({ beats }) => beats > 0);
+    return first === undefined ? null : (project.beatAt(scene.file, first.line, 0) as Anchor | null);
+  }
+
   /** Shows the beat at the caret, with the latest changes. */
   attend(): void {
-    const { project, writing } = this.studio;
     // The project is told soon, and this is called again.
-    if (this.#closed || writing) return;
+    if (this.#closed || this.studio.writing) return;
     try {
       const player = this.#player() ?? this.#open();
       const revision = this.studio.revision();
@@ -141,8 +174,7 @@ export class Rehearsal {
         const now = this.#report();
         lost = now?.exact === false && !now.by_hand;
       }
-      const caret = this.studio.caret();
-      const anchor = caret && (project.beatAt(caret.file, caret.at.line, caret.at.column) as Anchor | null);
+      const anchor = this.#wanted();
       if (anchor === null) return;
       const now = this.#anchor();
       if (now !== null && keyOf(now) === keyOf(anchor)) {

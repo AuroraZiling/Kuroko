@@ -1,7 +1,7 @@
 import { mkdir } from "fs/promises";
 import { type App, afterEach, expect, test } from "nsh/test";
 
-import { type Opened, openStudio, pause, picture, PICTURES, said, until } from "./game";
+import { openBible, type Opened, openStudio, pause, picture, PICTURES, said, until } from "./game";
 
 // What a story is told with beyond lines and jumps: parts that are called, chance, time to choose, the game's own
 // directives, words that are set or explained.
@@ -90,7 +90,7 @@ test("words are explained by the glossary", async () => {
 
 test("the glossary is written among the notes", async () => {
   const app = await openAt("## start\n\nOne.\n");
-  await app.press("Notes");
+  await openBible(app, "Notes");
   await app.waitFor("The old mill");
   await app.press("label:New glossary entry");
   await app.type("label:Title", "Night mail");
@@ -176,7 +176,7 @@ test("a part that is called comes back", async () => {
   expect(await saved()).toContain("- Go in -> @return\n");
   await app.waitFor("label:What the option does: goes back");
   // And the story map shows both ways of a call.
-  await app.press("Story map");
+  await app.press("Story Map");
   await app.waitFor("label:/^and back, leads to The weather/");
   await picture(app, "called-map");
 });
@@ -215,7 +215,7 @@ test("while the story plays the time runs", async () => {
 
 test("somebody has a face beside their words", async () => {
   const app = await openAt("## start\n\n**Rin** (smile): One.\n");
-  await app.press("Cast");
+  await openBible(app, "Cast");
   await app.press("Rin");
   await app.dropFiles("label:smile, still to be drawn", [`file:///${PICTURES}/body.png`]);
   await app.waitFor("label:smile");

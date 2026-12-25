@@ -2,7 +2,7 @@
 
 import { expect, test } from "nsh/test";
 
-import { openStudio, picture, until, windowed } from "./game";
+import { openBible, openStudio, picture, until, windowed } from "./game";
 
 const FILE = "animations/small_nod.yaml";
 
@@ -13,7 +13,7 @@ test("a movement is made, changed and taken back", async () => {
     until(app, async () => wanted((await studio.read(FILE).catch(() => "")).replaceAll("\r\n", "\n")));
   try {
     await app.waitFor("id:stage");
-    await app.press("Pictures");
+    await openBible(app, "Pictures");
     await app.press("label:New movement");
     await app.type("label:Title", "Small nod");
     await app.press("Create");

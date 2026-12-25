@@ -11,14 +11,11 @@ export function counted(count: number, one: string, many = `${one}s`): string {
   return count === 0 ? t(`No ${many}`) : tn(count, `%{count} ${one}`, `%{count} ${many}`);
 }
 
-/** The top of a pane: its name, how many it holds, and its commands at the end. */
-export function Heading(props: { title: string; count?: number; children?: JSX.Element }) {
+/** The top of a pane: its name, and its commands at the end. */
+export function Heading(props: { title: string; children?: JSX.Element }) {
   return (
     <View class="h-12 flex-row items-center gap-1 pr-2 pl-4">
-      <View class="flex-1 flex-row items-baseline gap-2">
-        <Text role="header" class="text-body font-semibold text-foreground">{props.title}</Text>
-        <Text class="text-note text-faint tabular-nums">{props.count === undefined ? "" : `${props.count}`}</Text>
-      </View>
+      <Text role="header" class="flex-1 truncate text-body font-semibold text-foreground">{props.title}</Text>
       {props.children}
     </View>
   );

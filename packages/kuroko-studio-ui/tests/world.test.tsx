@@ -1,12 +1,12 @@
 import { lstat } from "fs/promises";
 import { afterEach, beforeEach, expect, test } from "nsh/test";
 
-import { DOLL, DRAWING, type Opened, openStudio, pause, picture, PICTURES, STARTER } from "./game";
+import { DOLL, DRAWING, openBible, type Opened, openStudio, pause, picture, PICTURES, STARTER } from "./game";
 
 let studio: Opened;
 beforeEach(async () => {
   studio = await openStudio({ reducedMotion: true });
-  await studio.app.press("Cast");
+  await openBible(studio.app, "Cast");
   await studio.app.waitFor("label:New character");
 });
 afterEach(() => studio.end());
@@ -140,7 +140,7 @@ test("Escape leaves a field as it was", async () => {
   await app.keyboard.press("escape");
   await app.wait(300);
   expect(app.value("label:Name")).toBe(name);
-  expect(app.count("label:unsaved changes")).toBe(0);
+  expect(app.count("label:Not saved yet")).toBe(0);
 });
 
 test("another value of a variable is tried without touching the game", async () => {

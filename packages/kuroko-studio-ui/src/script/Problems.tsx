@@ -105,7 +105,7 @@ export function Unresolved(props: { studio: Studio }): JSX.Element {
       <List
         class={missing().length === 0 ? "hidden" : "flex-1"}
         contentClass="px-1.5 py-1.5"
-        accessibilityLabel={t("Missing files")}
+        accessibilityLabel={t("Missing assets")}
         each={missing()}
         keyExtractor={(asset) => `${asset.kind}:${asset.key}`}
         estimatedItemSize={36}

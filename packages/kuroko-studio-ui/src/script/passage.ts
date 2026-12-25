@@ -3,7 +3,7 @@
 import { actionsOf, mergeScene, ownDirectives, readScene } from "../native/script";
 import type { DocNode, Json, OwnDirective, Placed, Range } from "../native/types";
 import type { Studio } from "../studio";
-import { directiveName, LEADS } from "./directives";
+import { directiveName, LEADS, readCard } from "./directives";
 import { blockWrittenAt, optionAtLine } from "./document";
 
 export interface Passage {
@@ -37,6 +37,24 @@ export function passage(studio: Studio): Passage | null {
   const choice = block.type === "choice_block" && range !== null;
   const option = choice ? optionAtLine(text.split("\n"), range.start.line, caret.at.line) : 0;
   return { file: caret.file, index, block, range, option };
+}
+
+/** The last of these directives at the caret or above it, in the same part of the scene, and the picture or sound it is about. */
+export function lastAbove(studio: Studio, names: readonly string[]): (Passage & { key: string }) | null {
+  const at = passage(studio);
+  const text = at && studio.buffer(at.file)?.text();
+  if (!at || text === undefined || text === null) return null;
+  const { doc, ranges } = placedOf(text);
+  for (let index = at.index; index >= 0; index -= 1) {
+    const block = doc.content?.[index];
+    if (block === undefined || block.type === "label_heading") return null;
+    const source = String(block.attrs?.["source"] ?? "");
+    if (block.type !== "directive_card" || !names.includes(directiveName(source))) continue;
+    const card = readCard(source);
+    const key = typeof card === "string" ? undefined : card.fields.find(({ key }) => key === "key")?.value;
+    return key ? { file: at.file, index, block, range: ranges[index] ?? null, option: 0, key } : null;
+  }
+  return null;
 }
 
 /** Writes a scene with other blocks in place of some of its own. */

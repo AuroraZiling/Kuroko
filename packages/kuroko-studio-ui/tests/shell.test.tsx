@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from "fs/promises";
 import { afterEach, expect, test } from "nsh/test";
 
-import { type Opened, openStudio, picture, twice, until } from "./game";
+import { openBible, type Opened, openStudio, picture, said, twice, until } from "./game";
 
 let studio: Opened;
 afterEach(() => studio.end());
@@ -9,33 +9,58 @@ afterEach(() => studio.end());
 test("the keys lead to every part of the game", async () => {
   studio = await openStudio({ reducedMotion: true });
   const { app } = studio;
-  const parts = ["label:New character", "Backgrounds", "Ambience", "label:New page", "New variable", "label:Noir"];
-  for (const [index, shows] of parts.entries()) {
-    await app.keyboard.press(`mod+${index + 2}`);
-    await app.waitFor(shows);
-    // The stage stays beside them.
-    await app.waitFor("id:stage");
+  const parts = [["2", "2 endings"], ["3", "label:New character"], ["4", "label:Noir"], ["1", "label:Scene"]];
+  for (const [key, shows] of parts) {
+    await app.keyboard.press(`mod+${key}`);
+    await app.waitFor(shows!);
   }
-  await app.keyboard.press("mod+9");
-  await app.waitFor("2 endings");
-  await app.keyboard.press("mod+1");
-  await app.waitFor("label:Scene");
-  // The list of the scenes comes and goes; the keys work from within the script as well.
+  // The drawer comes and goes; the keys work from within the script as well.
   await app.press("text:/^Forty years/");
   await app.keyboard.press("mod+b");
-  await app.waitFor("label:Hide the list");
+  await app.waitFor("label:Show the drawer");
+  expect(app.shows("New scene")).toBe(false);
   await app.keyboard.press("mod+b");
-  await app.waitUntil(() => !app.shows("label:Hide the list"));
+  await app.waitFor("New scene");
   await app.keyboard.press("mod+shift+m");
-  await app.waitFor("label:Missing files");
+  await app.waitFor("label:What to look at");
   await app.keyboard.press("mod+shift+m");
-  await app.waitUntil(() => !app.shows("label:Missing files"));
+  await app.waitUntil(() => !app.shows("label:What to look at"));
+});
+
+test("the stage is lit from the start, and says where it is", async () => {
+  studio = await openStudio({ reducedMotion: true });
+  const { app } = studio;
+  await app.waitUntil(() => said(app).includes("The post office on Lantern Hill"));
+  await app.waitFor("label:Beat 1 of 15 in this part");
+  await app.press("label:On to the next line");
+  // The second one is only for who was here before.
+  await app.waitFor("text:ch01_post_office · #start · Beat 3");
+  await app.press("Story Map");
+  // The place leads back to its line.
+  await app.press("text:ch01_post_office · #start · Beat 3");
+  await app.waitFor("label:Scene");
+  // Alone it fills the window, and Escape brings the rest back.
+  await app.press("label:Full screen");
+  await app.waitUntil(() => !app.shows("label:Scene"));
+  await app.keyboard.press("Escape");
+  await app.waitFor("label:Scene");
+});
+
+test("music above the first part hides no line from the stage", async () => {
+  studio = await openStudio({ reducedMotion: true });
+  const { app, read, write } = studio;
+  const file = "scenes/ch01_post_office.scene.md";
+  await write(file, (await read(file)).replace("## start | Closing Time", "@bgm parting\n\n## start | Closing Time"));
+  await app.waitFor("text:parting");
+  await app.press("text:/^Forty years/");
+  await app.waitUntil(() => said(app).includes("Forty years"));
+  await app.waitFor("text:/#start · Beat \\d+$/");
 });
 
 test("a part on the story map opens in the script", async () => {
   studio = await openStudio({ reducedMotion: true });
   const { app } = studio;
-  await app.press("Story map");
+  await app.press("Story Map");
   await twice(app, "label:/^Until It Goes Out/");
   await app.waitFor("label:Scene");
   await app.waitUntil(() => app.texts().includes("Until It Goes Out"));
@@ -66,10 +91,10 @@ test("the menu of the game sets the look and closes the game", async () => {
   await app.press("Dark");
   await app.wait(200);
   await picture(app, "script-dark");
-  await app.press("Cast");
+  await openBible(app, "Cast");
   await app.wait(300);
   await picture(app, "world-dark");
-  await app.press("Story map");
+  await app.press("Story Map");
   await app.wait(200);
   await picture(app, "board-dark");
   await app.press("Look");
@@ -102,12 +127,12 @@ test("edits are back when Studio ended before they were saved", async () => {
   await write(".cache/unsaved/1/a.json", JSON.stringify({ file, base: text, text: mine }));
   await app.press("label:Open The Last Lamp on Lantern Hill");
   await app.waitFor("Unsaved edits are back");
-  await app.waitFor("label:unsaved changes");
+  await app.waitFor("label:Not saved yet");
   await picture(app, "unsaved");
   expect(await read(file)).toBe(text);
   await app.keyboard.press("mod+s");
   await until(app, async () => (await read(file)) === mine);
-  await app.waitUntil(() => !app.shows("label:unsaved changes"));
+  await app.waitUntil(() => !app.shows("label:Not saved yet"));
 });
 
 test("a file that is no text is a problem of its own", async () => {

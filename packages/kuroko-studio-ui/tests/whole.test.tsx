@@ -4,7 +4,7 @@
 import { mkdir, readdir, readFile, writeFile } from "fs/promises";
 import { expect, open, test } from "nsh/test";
 
-import { clear, GAMES, ownWindow, picture, STARTER } from "./game";
+import { clear, GAMES, openBible, ownWindow, picture, STARTER } from "./game";
 
 test("a game from nothing to its exports", async () => {
   const place = `${GAMES}/e2e-${Date.now()}`;
@@ -29,7 +29,7 @@ test("a game from nothing to its exports", async () => {
   console.log("made", folder);
 
   // Somebody new, with a face.
-  await app.press("Cast");
+  await openBible(app, "Cast");
   await app.press("label:New character");
   await app.type("role:dialog >> label:Name", "Mio");
   await app.press("Create");
@@ -43,7 +43,7 @@ test("a game from nothing to its exports", async () => {
   await shot("2-cast");
 
   // Written as it looks, then as it is written.
-  await app.press("Scenes");
+  await app.press("Write");
   await app.press("label:/^Scene: .* Open another/");
   await app.press("New scene…");
   await app.type("role:dialog >> label:Title", "Platform nine");

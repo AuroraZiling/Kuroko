@@ -131,7 +131,7 @@ function MusicRoom(props: { studio: Studio; pieces: Found["music"] }): JSX.Eleme
   // It is heard where it is looked at.
   cleanup(() => listener.stop());
   effect(() => {
-    if (studio.view() !== "write" || studio.section() !== "look") listener.stop();
+    if (studio.view() !== "look") listener.stop();
   });
   const told = (): Readonly<Record<string, MusicInfo>> => studio.snapshot().manifest.music ?? {};
   const write = (next: Readonly<Record<string, MusicInfo>>) => {

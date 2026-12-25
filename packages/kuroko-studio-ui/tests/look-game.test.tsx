@@ -30,7 +30,7 @@ test("the game has an icon", async () => {
 
 test("values on screen are named, added and moved", async () => {
   const { app } = studio;
-  await app.press("Values on screen");
+  await app.press("HUD");
   await app.press("label:Top left");
   await app.wait(200);
   expect((await theme()).hud.position).toBe("top-left");
@@ -108,7 +108,7 @@ test("sharing says what players would come across", async () => {
   await picture(app, "share");
   expect(app.accessibility("role:button[Export for Web]")!.disabled).toBe(false);
   await app.press("See which");
-  const missing = () => app.accessibility("role:tab[Missing files 11]")?.selected;
+  const missing = () => app.accessibility("role:tab[Missing assets]")?.selected;
   await app.waitUntil(() => missing() === true);
   // A game that is broken is not exported.
   const scene = "scenes/ch01_post_office.scene.md";

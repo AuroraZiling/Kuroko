@@ -5,19 +5,22 @@ import type { Studio } from "../studio";
 import { Tabs } from "../ui";
 import { t } from "../words";
 import { Again } from "./Again";
+import type { Arranging } from "./arranging";
 import { HudPanel } from "./Hud";
 import { Screens } from "./Screens";
 import { Theme } from "./Theme";
 import { TitleScreen } from "./TitleScreen";
 
-/** How the game looks to its players. The stage beside it shows every change. */
-export function Look(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Element {
+/** What the look of the game is set with. Beside it is what players see, and every change at once. */
+export function Look(props: { studio: Studio; rehearsal: Rehearsal; arranging: Arranging }): JSX.Element {
   const { studio, rehearsal } = props;
   const { lookPart: part } = studio;
   return (
     <View class="flex-1">
-      <View class="h-12 flex-row items-center border-b border-border px-3">
+      <View class="h-11 justify-center px-3">
         <Tabs
+          fill
+          size="sm"
           label={t("Part of the look")}
           value={part()}
           onChange={part.set}
@@ -25,7 +28,7 @@ export function Look(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Eleme
             { value: "theme", label: t("Theme") },
             { value: "title", label: t("Title screen") },
             { value: "screens", label: t("Arrangement") },
-            { value: "screen", label: t("Values on screen") },
+            { value: "screen", label: t("HUD") },
             { value: "again", label: t("Reading again") },
           ]}
         />
@@ -34,10 +37,10 @@ export function Look(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Eleme
         <Theme studio={studio} rehearsal={rehearsal} />
       </If>
       <If when={part() === "title"}>
-        <TitleScreen studio={studio} rehearsal={rehearsal} />
+        <TitleScreen studio={studio} />
       </If>
       <If when={part() === "screens"}>
-        <Screens studio={studio} />
+        <Screens studio={studio} arranging={props.arranging} />
       </If>
       <If when={part() === "screen"}>
         <HudPanel studio={studio} />

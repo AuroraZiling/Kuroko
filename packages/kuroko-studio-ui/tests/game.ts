@@ -85,6 +85,12 @@ export async function picture(app: App, name: string): Promise<boolean> {
   }
 }
 
+/** Opens a part of the Bible. */
+export async function openBible(app: App, part: string): Promise<void> {
+  await app.press("Bible");
+  await app.press(part);
+}
+
 /** What the stage beside the script says. */
 export function said(app: App): string {
   const words = (node: AccessibilityNode): string => `${node.name} ${node.children.map(words).join(" ")}`;

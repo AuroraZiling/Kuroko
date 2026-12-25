@@ -163,6 +163,8 @@ export function stagePlace(rehearsal: Rehearsal): Place {
       rehearsal.held.set(null);
       rehearsal.targeted.set(false);
       rehearsal.take(item, place);
+      // Out of the Bible, to where it was put.
+      studio.toScript();
     },
   };
 }

@@ -91,6 +91,27 @@ export function CardForm(props: CardFormProps): JSX.Element {
   );
 }
 
+/** One value of a directive by itself, where the directive has it. */
+export function OneValue(props: CardFormProps & { name: string }): JSX.Element {
+  const card = (): Card | null => {
+    const now = readCard(props.source);
+    return typeof now === "string" ? null : now;
+  };
+  const set = (value: string | null) => {
+    try {
+      const next = setField(props.source, props.name, value);
+      if (next !== props.source) props.onChange(next);
+    } catch (error) {
+      complain(t("That does not go there"), error);
+    }
+  };
+  return (
+    <If when={card()?.fields.find(({ key }) => key === props.name)}>
+      {(field) => <Value studio={props.studio} card={card} field={field} onChange={set} />}
+    </If>
+  );
+}
+
 interface ValueProps {
   studio: Studio;
   card: Accessor<Card | null>;

@@ -92,7 +92,7 @@ export function spotOf(theme: ThemeInfo, name: PartName, frame: Pick<Frame, "com
   }
   if (x === "center") {
     const clear = (theme.layout[name] === undefined ? USUAL[name].clear : undefined) ?? EDGE;
-    const width = Math.min(wanted, room.width - 2 * clear);
+    const width = Math.max(0, Math.min(wanted, room.width - 2 * clear));
     const free = (room.width - width) / 2;
     return { x, y: keeps.y, dx: Math.max(-free, Math.min(free, dx)), dy, width };
   }

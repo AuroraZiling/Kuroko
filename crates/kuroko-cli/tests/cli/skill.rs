@@ -352,3 +352,119 @@ fn the_cards_of_models_are_read() {
         );
     }
 }
+
+#[test]
+fn the_settings_of_a_game_are_read() {
+    let [settings] = &blocks("references/project.md", "json")[..] else {
+        panic!("one manifest")
+    };
+    let found = manifest_codes(settings);
+    let sound = found.iter().all(|found| found.starts_with("KRK-W0"));
+    assert!(sound, "{found:#?}");
+    let [lore] = &blocks("references/project.md", "markdown")[..] else {
+        panic!("one page of the lorebook")
+    };
+    let found = codes("world/post_office.md", lore);
+    assert!(found.is_empty(), "{found:#?}");
+}
+
+/// The fields that `file` may have where `text` has a `zzz`, as the engine
+/// lists them when it refuses that one.
+fn fields(file: &str, text: &str) -> Vec<String> {
+    let dir = starter();
+    let path = dir.path().join("game").join(file);
+    fs::create_dir_all(path.parent().expect("a folder")).expect("the folder");
+    fs::write(path, text).expect("the file");
+    let said = kuroko(dir.path(), &["check", "game", "--json"]).json();
+    let said = said.to_string();
+    let known = said.split("unknown field `zzz`, expected ").nth(1);
+    let known = known.unwrap_or_else(|| panic!("{file} takes `{text}`"));
+    let known = known.split(['"', '\\']).next().unwrap_or_default();
+    let known = known.split(" at line").next().unwrap_or_default();
+    known
+        .split('`')
+        .skip(1)
+        .step_by(2)
+        .map(str::to_owned)
+        .collect()
+}
+
+/// The other way around: a directive, an option or a field that the skill does
+/// not know of is one that no agent will use.
+#[test]
+fn what_the_engine_takes_is_described() {
+    let references = fs::read_dir(Path::new(SKILL).join("references")).expect("the pages");
+    let pages = references.map(|page| page.expect("a page").path());
+    let skill: String = pages
+        .map(|page| fs::read_to_string(page).expect("the page"))
+        .collect();
+    let is_word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let names = |name: &str| {
+        skill.match_indices(name).any(|(at, _)| {
+            !skill[..at].ends_with(is_word) && !skill[at + name.len()..].starts_with(is_word)
+        })
+    };
+    let mut missing = Vec::new();
+    for (name, usage) in kuroko_script::directive_usage() {
+        let options = usage.split(['[', ' ', '|']).filter_map(|part| {
+            let (option, _) = part.split_once('=')?;
+            option.chars().all(is_word).then(|| format!("{option}="))
+        });
+        let options = options.filter(|option| option.len() > 2);
+        let all = options.chain([format!("@{name}")]);
+        missing.extend(all.filter(|word| !skill.contains(word.as_str())));
+    }
+    let manifest =
+        r#""schema_version": 1, "id": "a.b", "title": "A", "version": "1.0.0", "entry_scene": "a""#;
+    let manifest = |more: &str| ("kuroko.json", format!("{{ {manifest}, {more} }}"));
+    let theme = |text: &str| ("theme.json", text.to_owned());
+    let card = |more: &str| {
+        (
+            "characters/haru.yaml",
+            format!("id: haru\nname: Haru\n{more}"),
+        )
+    };
+    let calls = |text: &str| {
+        (
+            "ui/extensions.json",
+            format!(r#"{{ "calls": {{ "ui:A": {text} }} }}"#),
+        )
+    };
+    for (file, text) in [
+        manifest(r#""zzz": 1"#),
+        manifest(r#""stage": { "zzz": 1 }"#),
+        manifest(r#""audio": { "zzz": 1 }"#),
+        manifest(r#""gallery": { "groups": [{ "zzz": 1 }] }"#),
+        manifest(r#""music": { "a": { "zzz": 1 } }"#),
+        manifest(r#""flowchart": { "zzz": 1 }"#),
+        manifest(r#""replays": [{ "zzz": 1 }]"#),
+        manifest(r#""export": { "zzz": 1 }"#),
+        manifest(r#""updates": { "zzz": 1 }"#),
+        theme(r#"{ "zzz": 1 }"#),
+        theme(r#"{ "tokens": { "zzz": 1 } }"#),
+        theme(r#"{ "typography": { "zzz": 1 } }"#),
+        theme(r#"{ "menu": { "zzz": 1 } }"#),
+        theme(r#"{ "dialogue": { "zzz": 1 } }"#),
+        theme(r#"{ "boxes": { "zzz": 1 } }"#),
+        theme(r#"{ "layout": { "zzz": 1 } }"#),
+        theme(r#"{ "sounds": { "zzz": 1 } }"#),
+        card("zzz: 1\n"),
+        card("model: { zzz: 1 }\n"),
+        calls(r#"{ "zzz": 1 }"#),
+        ("animations/nod.yaml", "zzz: 1\n".to_owned()),
+        (
+            "animations/nod.yaml",
+            "duration: 1s\ntracks: { zzz: 1 }\n".to_owned(),
+        ),
+        ("assets/particles/ash.yaml", "zzz: 1\n".to_owned()),
+        ("assets/props/lamp.yaml", "zzz: 1\n".to_owned()),
+        ("directives.yaml", "beat: { zzz: 1 }\n".to_owned()),
+        ("locales/ja.json", r#"{ "zzz": 1 }"#.to_owned()),
+    ] {
+        let unknown = fields(file, &text)
+            .into_iter()
+            .filter(|field| !names(field));
+        missing.extend(unknown.map(|field| format!("`{field}` of {file}")));
+    }
+    assert!(missing.is_empty(), "the skill says nothing of {missing:#?}");
+}

@@ -4,6 +4,7 @@ import { Button as Base } from "nsh/base";
 import { phrases } from "../wording";
 import { t, tn } from "../words";
 import { Icon, type IconName } from "./Icon";
+import { shortened } from "./short";
 import { OPEN, RING, SHUT } from "./surface";
 import { Tooltip } from "./Tooltip";
 
@@ -70,54 +71,72 @@ export function Section(props: { title: string; hint?: string; actions?: JSX.Ele
   );
 }
 
+/** Something to know about a row, before its detail. */
+export interface RowSign {
+  /** Without one it is a dot. */
+  icon?: IconName;
+  /** Its color, as a `tint-*` class. */
+  tint?: string;
+  /** What it says, also to who cannot see it. */
+  label: string;
+}
+
 export interface RowProps {
   title: string;
-  /** At its end, quieter. */
+  /** At its end, quieter: a count, which stands under those of the other rows. */
   detail?: string;
   /** What the detail says to who cannot see it, where it is short. */
   detailLabel?: string;
   icon?: IconName;
-  /** A color of the game's in place of an icon. */
-  swatch?: string;
   selected?: boolean;
-  /** How far it is inside others. */
-  depth?: number;
-  /** Something about it asks for attention. */
-  mark?: "error" | "warning" | "unsaved";
-  /** What the mark says to who cannot see it. */
-  markLabel?: string;
-  /** What a tooltip says about it. */
-  hint?: string;
+  /** `title`: it names what follows. `part`: one of its parts, further in and lower. */
+  rank?: "title" | "part";
+  /** Its parts are there. */
+  open?: boolean;
+  /** The caret is in it. */
+  cue?: boolean;
+  signs?: readonly RowSign[];
   onPress: () => void;
 }
 
-const MARKS = { error: "bg-destructive", warning: "bg-warning", unsaved: "bg-accent" } as const;
-
 /** A line of a list that opens something. */
 export function Row(props: RowProps) {
-  const label = () => phrases([props.title, props.detailLabel ?? props.detail, props.markLabel]);
+  const signs = () => props.signs ?? [];
+  const label = () => phrases([props.title, props.detailLabel ?? props.detail, ...signs().map(({ label }) => label)]);
+  const part = () => props.rank === "part";
+  const words = () =>
+    props.selected || props.open ? "font-semibold text-foreground" : part() ? "text-muted-foreground" : `text-foreground ${props.rank === "title" ? "font-medium" : ""}`;
+  const { short, onLayout, onTextLayout } = shortened();
+  /** What cannot be read in the row itself. */
+  const hint = () => [short() && props.title, ...signs().map(({ label }) => label)].filter(Boolean).join("  ·  ");
   return (
     <Base
       accessibilityLabel={label()}
       accessibilityState={{ selected: props.selected ?? false }}
       onPress={props.onPress}
-      class={`h-9 flex-row items-center gap-2.5 rounded-(--radius-control) pr-2.5 transition-colors duration-120 ${RING} ${props.selected ? OPEN : SHUT}`}
-      style={{ paddingLeft: 9 + (props.depth ?? 0) * 18 }}
+      class={`${part() ? "h-8" : "h-9"} flex-row items-center gap-2 rounded-(--radius-control) px-2.25 transition-colors duration-120 ${RING} ${props.selected ? OPEN : SHUT}`}
     >
-      <If when={props.swatch}>
-        {(color) => <View class="size-3 rounded-full" style={{ backgroundColor: color() }} />}
+      <If when={props.icon !== undefined || part()}>
+        <View class="w-4 items-center">
+          <If when={props.cue} else={<If when={props.icon}>{(icon) => <Icon name={icon()} size="sm" class={props.selected || props.open ? "tint-accent" : "tint-faint"} />}</If>}>
+            <Icon name="playhead" size="xs" class="tint-accent" />
+          </If>
+        </View>
       </If>
-      <If when={props.icon}>
-        {(icon) => <Icon name={icon()} size="sm" class={props.selected ? "tint-accent" : "tint-faint"} />}
-      </If>
-      <Text class={`min-w-0 flex-1 truncate text-body text-foreground ${props.selected ? "font-medium" : ""}`}>
+      <Text class={`min-w-0 flex-1 truncate text-body ${part() ? "ml-2" : ""} ${words()}`} onLayout={onLayout} onTextLayout={onTextLayout}>
         {props.title}
       </Text>
+      <Each of={signs()} key={(_, index) => index}>
+        {(sign) => (
+          <If when={sign().icon} else={<View class="size-2 shrink-0 rounded-full bg-accent" />}>
+            {(icon) => <Icon name={icon()} size="xs" class={sign().tint ?? "tint-faint"} />}
+          </If>
+        )}
+      </Each>
       <If when={props.detail}>
-        {(detail) => <Text class="max-w-1/2 shrink-0 truncate text-note text-faint tabular-nums">{detail()}</Text>}
+        {(detail) => <Text class="min-w-5.5 shrink-0 text-right text-note text-faint tabular-nums">{detail()}</Text>}
       </If>
-      <If when={props.mark}>{(mark) => <View class={`size-2 rounded-full ${MARKS[mark()]}`} />}</If>
-      <If when={props.hint}>{(hint) => <Tooltip label={hint()} placement="right" />}</If>
+      <If when={hint() || undefined}>{(hint) => <Tooltip label={hint()} placement="right" />}</If>
     </Base>
   );
 }

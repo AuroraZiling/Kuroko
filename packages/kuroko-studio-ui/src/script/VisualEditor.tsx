@@ -37,7 +37,7 @@ const MARGIN = { handle: 8, playhead: 32 };
 
 const CLASSES = {
   root: "outline-none",
-  content: "min-h-full w-full pt-4 pb-40",
+  content: "min-h-full w-full pt-2 pb-40",
   caret: "bg-accent",
   selection: "bg-accent/20",
   placeholder: "text-faint",

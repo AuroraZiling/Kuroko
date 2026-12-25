@@ -33,7 +33,7 @@ const AUDIO: &str = "kuroko-web-audio";
 /// without one as well, and leave that out.
 const IN_A_WINDOW: &[(&str, &[&str])] = &[
     (PLAYER, &["stage"]),
-    (STUDIO, &["board", "motion", "script", "stage"]),
+    (STUDIO, &["board", "glance", "motion", "script", "stage"]),
 ];
 
 /// The test files of Studio that play a game in a program of its own, for

@@ -2,8 +2,7 @@ import { type JSX, Scroll, View } from "nsh";
 
 import type { LabelInfo, SceneInfo } from "../native/types";
 import type { Studio } from "../studio";
-import { Button, ContextMenu, counted, Row } from "../ui";
-import { phrases } from "../wording";
+import { Button, ContextMenu, counted, Row, type RowSign } from "../ui";
 import { t } from "../words";
 
 const lines = (count: number) => counted(count, "line");
@@ -14,6 +13,9 @@ export function labelMark(label: LabelInfo): string | undefined {
   return label.dead_end ? t("the story stops here") : undefined;
 }
 
+/** Where the line beside the parts of a scene is: under the middle of its icon. */
+const RAIL = 17.5;
+
 /** The scenes in the order of the story, and the parts of the one that is open. */
 export function Outline(props: { studio: Studio }): JSX.Element {
   const { studio } = props;
@@ -21,8 +23,19 @@ export function Outline(props: { studio: Studio }): JSX.Element {
   const open = (scene: SceneInfo) => studio.scene() === scene.file;
   const problems = (scene: SceneInfo) =>
     studio.snapshot().problems.filter((problem) => problem.file === scene.file && problem.severity === "error").length;
-  const mark = (scene: SceneInfo) =>
-    problems(scene) > 0 ? "error" : studio.snapshot().unsaved.includes(scene.file) ? "unsaved" : undefined;
+  // As the story map has them: where it starts, where it ends, what nothing leads to.
+  const signs = (scene: SceneInfo): RowSign[] => [
+    ...(scene.entry ? [{ icon: "play" as const, label: t("The story starts here") }] : []),
+    ...(problems(scene) > 0
+      ? [{ icon: "error" as const, tint: "tint-destructive", label: t("has problems") }]
+      : studio.snapshot().unsaved.includes(scene.file)
+        ? [{ label: t("not saved yet") }]
+        : []),
+  ];
+  const partSigns = (label: LabelInfo): RowSign[] => [
+    ...(label.endings.length > 0 ? [{ icon: "flag" as const, tint: "tint-success", label: t("Ending") }] : []),
+    ...(labelMark(label) === undefined ? [] : [{ icon: "warning" as const, tint: "tint-warning", label: labelMark(label)! }]),
+  ];
   const here = (label: LabelInfo, scene: SceneInfo) => {
     const caret = studio.caret();
     if (caret?.file !== scene.file) return false;
@@ -50,31 +63,37 @@ export function Outline(props: { studio: Studio }): JSX.Element {
                   ]}
                 >
                   <Row
+                    rank="title"
                     title={scene().title}
                     detail={`${scene().beats}`}
                     detailLabel={lines(scene().beats)}
-                    icon={scene().entry ? "play" : "scene"}
+                    icon="scene"
+                    open={open(scene())}
                     selected={open(scene()) && !scene().labels.some((label) => here(label, scene()))}
-                    mark={mark(scene())}
-                    markLabel={{ error: t("has problems"), unsaved: t("not saved yet"), none: undefined }[mark(scene()) ?? "none"]}
+                    signs={signs(scene())}
                     onPress={() => studio.openScene(scene().file)}
                   />
                 </ContextMenu>
-                <Each of={open(scene()) ? scene().labels : []} key={(label) => label.id}>
-                  {(label) => (
-                    <Row
-                      depth={1}
-                      title={label().title ?? label().id}
-                      detail={`${label().beats}`}
-                      detailLabel={phrases([lines(label().beats), labelMark(label())])}
-                      icon={label().endings.length > 0 ? "flag" : "label"}
-                      selected={here(label(), scene())}
-                      mark={labelMark(label()) === undefined ? undefined : "warning"}
-                      hint={labelMark(label())}
-                      onPress={() => studio.go(scene().file, { line: label().line, column: 0 })}
-                    />
-                  )}
-                </Each>
+                <If when={open(scene()) && scene().labels.length > 0}>
+                  <View class="gap-px pb-2">
+                    {/* What hangs on it is all of the scene. */}
+                    <View class="pointer-events-none absolute top-0 bottom-3 w-px bg-input" style={{ left: RAIL }} />
+                    <Each of={scene().labels} key={(label) => label.id}>
+                      {(label) => (
+                        <Row
+                          rank="part"
+                          title={label().title ?? label().id}
+                          detail={`${label().beats}`}
+                          detailLabel={lines(label().beats)}
+                          cue={here(label(), scene())}
+                          selected={here(label(), scene())}
+                          signs={partSigns(label())}
+                          onPress={() => studio.go(scene().file, { line: label().line, column: 0 })}
+                        />
+                      )}
+                    </Each>
+                  </View>
+                </If>
               </View>
             )}
           </Each>

@@ -46,6 +46,12 @@ Everything has one place, and stays there. The window is 1480 × 920 at first an
 pictures and sounds. **The Bible** is where the same things are made and looked after. It has three groups: the story
 (Cast, Notes), the media (Pictures, Sound) and the system (Variables, Languages).
 
+**The outline** has the titles of the scenes in a heavier face and the parts of the open one below it, lower and quieter,
+on a line that hangs from their scene. The triangle that is beside the line on the stage is here at the part the caret is
+in, and that row is the only one that is open. How many lines there are stands in a column of its own at the end; a sign, for
+the start, an ending or something that is wrong, comes before it and moves no number. A title without the room for all of it
+says it in a tooltip.
+
 **The stage is never dark** while the game can be read. Before a caret is anywhere it shows the first line of the open scene. Where a line has no
 picture behind it, a storyboard says so. Where no player sees the line as it is here, the row under the stage says
 "Forced preview", and why if that is known: the conditions of the line are not met, or nothing leads there. The second is
@@ -111,7 +117,7 @@ What is read stands on the page in the size of a book; what is staged stands bes
 
 - **Lines.** Who speaks stands before the line, in one line with the face they show, and above it where the page is narrower
   than 640. A narrator's line has nobody.
-- **The margin** at the left has the handle of a block, a small triangle at the line that the stage shows, and, between two
+- **The margin** at the left has the handle of a block, a small triangle, in the accent, at the line that the stage shows, and, between two
   blocks, a plus: it opens everything that can stand there, with a search. The triangle is there whatever has the keyboard, and
   is the bar at the line's number in the source.
 - **What to put in** is found by its name in the writer's language, or the name of its directive. After `/` the staging and the
@@ -363,7 +369,7 @@ They are defined in `nsh.json` and are the only ones. The stage is no part of th
 Tiles of a list are two in a row, faces three, and one more where the list is drawn wide. Rows with a second line are as
 high as both.
 
-Buttons are 32 (`sm`), 36 (`md`) or 44 (`lg`) points high, fields and rows of lists 36, rows of menus 32, headings of
+Buttons are 32 (`sm`), 36 (`md`) or 44 (`lg`) points high, fields and rows of lists 36, the parts below a row 32, rows of menus 32, headings of
 panels 48, the transport 44, rows of tabs 36, the status bar 26. Icon buttons are 28 or 32. Space is 4, 6, 8, 12, 16, 24. One button of a screen is
 `primary`; beside the bar's Play that is what an empty page asks for.
 
@@ -470,6 +476,7 @@ file's last version stays in `.cache/recovered`.
 | A page of the look, the start screen, a game opens | None: it is there at once | |
 | The example is played, and is left | None: it is there at once, and the keyboard is back on its button | |
 | A first step is done | Its number becomes a tick, fast, and the next one takes the accent | Same |
+| Another part has the caret | None: its row in the outline and the triangle are there at once | |
 | Something of a list is dragged | Its picture and what it will do at the pointer; the bar, the frame or the stage shows it at once | Same |
 | It is held at the edge of the script | The script scrolls, faster nearer to the edge | Same |
 | Somebody's page steps aside | None: the script is there at once | |

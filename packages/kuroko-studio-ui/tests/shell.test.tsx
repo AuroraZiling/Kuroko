@@ -203,7 +203,8 @@ test("the outline and the foot of the window agree on what is saved", async () =
   studio = await openStudio({ reducedMotion: true });
   const { app, read, write } = studio;
   const file = "scenes/ch01_post_office.scene.md";
-  const [scene, dirty] = ["label:/^The Last Day of the Post Office, 26 lines$/", "label:/^The Last Day of the Post Office, 26 lines, not saved yet$/"];
+  const scene = "label:The Last Day of the Post Office, 26 lines, The story starts here";
+  const dirty = `${scene}, not saved yet`;
   await app.waitFor(scene);
   expect(app.shows("label:Not saved yet")).toBe(false);
   await app.press("text:/^Forty years/");

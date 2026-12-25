@@ -24,7 +24,7 @@ export function Guides(props: MarginProps): JSX.Element {
   });
   return (
     <Each of={lines()} key={(_, index) => index}>
-      {(line) => <View class="pointer-events-none absolute w-0.5 bg-border" style={{ left: line().x, top: line().y, height: line().height }} />}
+      {(line) => <View class="pointer-events-none absolute w-0.5 bg-input" style={{ left: line().x, top: line().y, height: line().height }} />}
     </Each>
   );
 }
@@ -76,7 +76,7 @@ export function Playhead(props: MarginProps & { left: number }): JSX.Element {
         class="absolute size-3.5"
         style={{ left: props.left, top: y()! + (FIRST - HEAD) / 2 }}
       >
-        <Icon name="playhead" size="xs" class="tint-muted-foreground" />
+        <Icon name="playhead" size="xs" class="tint-accent" />
         <Tooltip label={t("On the stage now")} placement="right" />
       </View>
     </If>

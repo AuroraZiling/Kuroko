@@ -131,7 +131,7 @@ function Lead(props: { visual: Visual; host: RichNodeViewProps; source: string }
           selected={selected()}
           class={`max-w-full flex-row items-center gap-2 self-start rounded-(--radius-control) border px-2 transition-colors duration-120 ${RING} ${name() === "endif" ? "h-6" : "h-7"} ${selected() ? "border-accent bg-chosen" : "border-transparent hover:bg-hover active:bg-press"}`}
         >
-          <If when={name() !== "endif"} else={<View class="-mt-2.5 mr-0.5 ml-[7px] h-3 w-2 rounded-bl-md border-b-2 border-l-2 border-border" />}>
+          <If when={name() !== "endif"} else={<View class="-mt-2.5 mr-0.5 ml-[7px] h-3 w-2 rounded-bl-md border-b-2 border-l-2 border-input" />}>
             <Icon
               name={sourceIcon(props.source)}
               size="sm"
@@ -177,12 +177,14 @@ function labelView(visual: Visual) {
     const id = () => text(attrs()["label"]);
     const title = () => text(attrs()["title"]);
     const info = () => visual.studio.sceneInfo()?.labels.find((label) => label.id === id());
+    /** Nothing stands between it and the top of the page. */
+    const first = () => visual.studio.sceneInfo()?.labels[0]?.id === id();
     return (
       <FormBeside
         visual={visual}
         at={() => props.getPos()}
         label={title() ? t("Label %{id}: %{title}", { id: id(), title: title() }) : t("Label %{id}", { id: id() })}
-        class={`-mx-2 mt-5 flex-row items-baseline gap-2 border-b border-border px-2 pb-1.5 transition-colors duration-120 hover:bg-hover active:bg-press ${RING} ${props.selected ? "bg-chosen" : ""}`}
+        class={`-mx-2 ${first() ? "mt-1" : "mt-5"} flex-row items-baseline gap-2 border-b border-border px-2 pb-1.5 transition-colors duration-120 hover:bg-hover active:bg-press ${RING} ${props.selected ? "bg-chosen" : ""}`}
       >
         <Text class="shrink text-heading font-semibold text-foreground">{title() || id()}</Text>
         <If when={title() !== ""}>

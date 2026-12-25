@@ -146,7 +146,7 @@ What is read stands on the page in the size of a book; what is staged stands bes
   has none. Neither touches the words around it. Bold and slanted words look it. The bar over selected words offers a font once the theme names one, and an
   explanation once there is a glossary, so that it stays short.
 - **One form.** What is chosen has its form in the details below the stage, and only there. Without the stage it opens
-  beside the chip, and is gone from there once the stage is back. A condition is made of a variable, how it is compared and with what. What cannot be said that way is
+  beside the chip, above it or below it, where there is more room, and never larger than that. It is gone from there once the stage is back. A condition is made of a variable, how it is compared and with what. What cannot be said that way is
   written as text, and stays as it was written.
 
 ## The stage

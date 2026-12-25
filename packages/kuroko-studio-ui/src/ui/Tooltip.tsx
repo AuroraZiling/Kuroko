@@ -14,6 +14,7 @@ export function Tooltip(props: TooltipProps) {
     <Base
       placement={props.placement ?? "bottom"}
       offset={6}
+      margin={12}
       delay={450}
       class="max-w-100 flex-row items-center gap-2 rounded-(--radius-control) bg-tip px-2 py-1 shadow-md transition-opacity duration-120"
       startingClass="opacity-0"

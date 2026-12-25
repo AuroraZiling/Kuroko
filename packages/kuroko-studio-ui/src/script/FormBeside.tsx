@@ -1,4 +1,4 @@
-import { cleanup, type JSX, Scroll, signal, View, windowSize } from "nsh";
+import { cleanup, type JSX, Scroll, signal, View, type ViewRef, windowSize } from "nsh";
 import { Popover as BasePopover } from "nsh/base";
 import { follow } from "kuroko-player-ui";
 
@@ -29,7 +29,20 @@ export interface FormBesideProps {
 export function FormBeside(props: FormBesideProps): JSX.Element {
   const { visual } = props;
   const open = signal(false);
-  cleanup(visual.form(() => props.at() ?? null, () => open.set(true)));
+  /** Where the form has the most room, and how high it can be there. */
+  const room = signal<{ side: "top" | "bottom"; height: number }>({ side: "bottom", height: LEAST });
+  let trigger: ViewRef | undefined;
+  const measure = async () => {
+    const rect = await trigger?.measure().catch(() => null);
+    if (!rect) return;
+    const above = rect.pagePosition.y;
+    const below = windowSize().height - above - rect.bounds.size.height;
+    room.set({ side: below >= Math.min(above, ENOUGH) ? "bottom" : "top", height: Math.max(LEAST, Math.floor(below >= Math.min(above, ENOUGH) ? below : above) - AROUND) });
+  };
+  // It comes where it stays.
+  const show = () => void measure().then(() => open.set(true));
+  follow(() => (open() ? windowSize().height : null), (height) => height !== null && void measure());
+  cleanup(visual.form(() => props.at() ?? null, show));
   const lift = (props.onLift
     ? {
         onMoveShouldSetResponder: (_: unknown, moved: { dx: number; dy: number }) => Math.hypot(moved.dx, moved.dy) > 4,
@@ -46,9 +59,9 @@ export function FormBeside(props: FormBesideProps): JSX.Element {
   return (
     <BasePopover
       open={open()}
-      placement="bottom"
+      placement={room().side}
       align="start"
-      offset={6}
+      offset={OFFSET}
       onOpenChange={({ open: now }) => {
         if (now) {
           if (props.onPress) props.onPress();
@@ -56,36 +69,53 @@ export function FormBeside(props: FormBesideProps): JSX.Element {
           // The details show what the text has at the caret.
           visual.write();
           visual.look();
-          if (visual.studio.staged()) return;
+          if (!visual.studio.staged()) show();
+          return;
         }
-        open.set(now);
-        if (!now) visual.editor.focus();
+        open.set(false);
+        visual.editor.focus();
       }}
       {...POPUP}
       popupClass={`${POPUP.popupClass} p-3`}
       trigger={
-        <View role="button" accessibilityLabel={props.label} accessibilityState={{ selected: props.selected ?? false }} class={props.class} {...lift}>
+        <View
+          ref={(view) => {
+            trigger = view;
+          }}
+          role="button"
+          accessibilityLabel={props.label}
+          accessibilityState={{ selected: props.selected ?? false }}
+          class={props.class}
+          {...lift}
+        >
           {props.children}
         </View>
       }
     >
       <If when={open()}>
-        <Beside studio={visual.studio} onDone={() => open.set(false)} />
+        <View testID="form-beside">
+          <Beside studio={visual.studio} room={room().height} onDone={() => open.set(false)} />
+        </View>
       </If>
     </BasePopover>
   );
 }
 
-/** What of the window's height the popup leaves, and how high it may always be. */
-const AROUND = 200;
-const LEAST = 280;
+/** How far the popup is from what it is about. */
+const OFFSET = 6;
+/** What of the room above or below is not the form's: the distance, the edges of the popup, and a little of the window. */
+const AROUND = OFFSET + 2 * 13 + 10;
+/** How high it is in any window. */
+const LEAST = 160;
+/** As much room below is enough for it to be there. */
+const ENOUGH = 460;
 
 /** The form in the popup. It goes as the stage comes back, which has it as well. */
-function Beside(props: { studio: Studio; onDone: () => void }): JSX.Element {
+function Beside(props: { studio: Studio; room: number; onDone: () => void }): JSX.Element {
   const { studio } = props;
   follow(() => studio.staged(), (staged) => staged && props.onDone());
   return (
-    <Scroll class="-mx-1 w-94" style={{ maxHeight: Math.max(LEAST, windowSize().height - AROUND) }}>
+    <Scroll class="-mx-1 w-94" style={{ maxHeight: props.room }}>
       <View class="px-1 py-0.5">
         <Details studio={studio} />
       </View>

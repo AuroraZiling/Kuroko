@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "nsh/test";
 
-import { type Opened, openBand, windowed } from "./game";
+import { type Opened, openBand, picture, windowed } from "./game";
 
 let studio: Opened;
 afterEach(() => studio.end());
@@ -74,4 +74,26 @@ test("below the stage there is only what the form above it has not", async () =>
   await app.waitFor("Option: Climb the mast with Sena, and see the eleven harbors");
   expect(app.shows("label:Off if: trust.sena is less than 3")).toBe(true);
   await app.waitFor("label:On the stage: Sena: Far right · studio clear");
+});
+
+test("the form beside the script stays in a small window", async () => {
+  studio = await openBand({ reducedMotion: true, width: 1024, height: 640 });
+  const { app } = studio;
+  await app.press("label:/^The Third Night, /");
+  await app.press("text:/^Climb the mast with Sena/");
+  await app.keyboard.press("mod+shift+b");
+  await app.waitUntil(() => !app.shows("id:stage"));
+  await app.keyboard.press("mod+enter");
+  await app.waitFor("label:Leads to");
+  await app.wait(300);
+  await picture(app, "beside-small");
+  const popup = app.layout("id:form-beside")!;
+  expect(popup.y).toBeGreaterThanOrEqual(8);
+  expect(popup.y + popup.height).toBeLessThanOrEqual(632);
+  // Escape leads back into the words, and there is one form again with the stage.
+  await app.keyboard.press("Escape");
+  await app.waitUntil(() => app.count("label:Leads to") === 0);
+  await app.keyboard.press("mod+shift+b");
+  await app.waitFor("id:stage");
+  expect(app.count("label:Leads to")).toBe(1);
 });

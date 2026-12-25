@@ -281,15 +281,15 @@ fn finish(command: &mut Command) -> anyhow::Result<()> {
     Ok(())
 }
 
-/// The program `nsh`, which is copied into the release: it has to be the
-/// version that the players are made with.
-fn nsh() -> anyhow::Result<PathBuf> {
+/// The program `nsh`. It is copied into the release: it has to be the version
+/// that the players are made with.
+pub(crate) fn nsh() -> anyhow::Result<PathBuf> {
     let named = env::var_os("KUROKO_NSH").map(PathBuf::from);
     let path = env::var_os("PATH").unwrap_or_default();
     let name = format!("nsh{}", env::consts::EXE_SUFFIX);
     let mut found = env::split_paths(&path).map(|folder| folder.join(&name));
     let nsh = named.or_else(|| found.find(|file| file.is_file()));
-    nsh.context("a release needs the `nsh` command (https://nsh.dev)")
+    nsh.context("this needs the `nsh` command (https://nsh.dev)")
 }
 
 /// The type checker that `nsh` fetched for itself.

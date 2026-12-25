@@ -1,5 +1,6 @@
 //! `cargo xtask`: work on Kuroko itself.
 
+mod check;
 mod dist;
 mod installer;
 mod notes;
@@ -18,6 +19,15 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// Run the checks that have to pass: the format, the lints and the tests of
+    /// Rust, the core for browsers, and the checks and tests of the NSH
+    /// packages. What they print goes to `target/check/`
+    Check {
+        /// Then also what takes minutes: exports with `nsh`, and the tests that
+        /// open a window or package the player
+        #[arg(long)]
+        all: bool,
+    },
     /// Make a release for this system: Studio with the command, the agents'
     /// server, `nsh` and the players, as an archive and, on Windows, an
     /// installer. Nothing is uploaded
@@ -50,6 +60,7 @@ fn target(name: &str) -> Result<Target, String> {
 
 fn main() -> anyhow::Result<()> {
     match Cli::parse().command {
+        Command::Check { all } => check::run(all),
         Command::Dist {
             out,
             players,

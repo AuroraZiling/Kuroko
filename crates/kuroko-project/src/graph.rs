@@ -7,7 +7,7 @@ use std::{
 
 use kuroko_script::{
     ast::{Block, BlockKind, Choice, Directive, Inline, InlineKind, JumpTarget},
-    format_expr, format_inlines,
+    format_directive, format_expr, format_inlines,
 };
 use serde::{Deserialize, Serialize};
 
@@ -122,6 +122,9 @@ pub struct Edge {
     /// The conditions on the way, outermost first.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub conditions: Vec<String>,
+    /// What the option sets on the way, as the script says it: `trust += 1`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub effects: Vec<String>,
     /// 1-based line of the jump.
     pub line: u32,
     /// Whether the target does not exist.
@@ -299,6 +302,7 @@ impl StoryGraph {
                 scene,
                 from: &id,
                 conditions: Vec::new(),
+                effects: Vec::new(),
                 edges: Vec::new(),
                 endings: Vec::new(),
                 returns: false,
@@ -324,6 +328,7 @@ impl StoryGraph {
                     kind: EdgeKind::Fallthrough,
                     option: None,
                     conditions: Vec::new(),
+                    effects: Vec::new(),
                     line: scene.line_col(next.span.start).0,
                     dangling: false,
                     scenery,
@@ -362,6 +367,8 @@ struct Flow<'a> {
     scene: &'a Scene,
     from: &'a NodeId,
     conditions: Vec<String>,
+    /// What the option that is followed has set so far.
+    effects: Vec<String>,
     edges: Vec<Edge>,
     endings: Vec<EndingRef>,
     /// Whether there is a `@return`.
@@ -481,6 +488,7 @@ impl Flow<'_> {
                 disabled.map(|disabled| format!("!({})", format_expr(&disabled.condition)));
             let outer = self.conditions.len();
             self.conditions.extend(hidden.into_iter().chain(disabled));
+            self.effects.clear();
             let passed = option
                 .actions
                 .iter()
@@ -491,6 +499,7 @@ impl Flow<'_> {
             }
             self.conditions.truncate(outer);
         }
+        self.effects.clear();
         self.scenery = after.unwrap_or(before);
         goes_on
     }
@@ -508,6 +517,7 @@ impl Flow<'_> {
             kind,
             option: option.map(str::to_owned),
             conditions: self.conditions.clone(),
+            effects: self.effects.clone(),
             line,
             dangling: false,
             scenery: self.scenery.clone(),
@@ -532,6 +542,14 @@ impl Flow<'_> {
             }
             Directive::Bg { .. } | Directive::Cg { .. } => {
                 self.backdrop(directive);
+                true
+            }
+            Directive::Set { .. } | Directive::Local { .. } | Directive::Random { .. }
+                if option.is_some() =>
+            {
+                let set = format_directive(directive);
+                let set = set.strip_prefix("@set ").unwrap_or(&set);
+                self.effects.push(set.to_owned());
                 true
             }
             Directive::Ending { id, title } => {

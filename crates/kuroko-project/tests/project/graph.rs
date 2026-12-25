@@ -36,6 +36,7 @@ fn choices_conditions_and_endings() {
     let stay = &graph.edges[0];
     assert_eq!(stay.option.as_deref(), Some("Stay"));
     assert_eq!(stay.conditions, ["affection.rin > 0"]);
+    assert_eq!(stay.effects, ["met = true"]);
     assert_eq!(graph.edges[1].conditions, ["!(met)"]);
     assert_eq!(graph.edges[3].conditions, ["else"]);
     let endings: Vec<_> = graph.endings().into_iter().collect();

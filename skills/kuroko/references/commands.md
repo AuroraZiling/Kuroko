@@ -63,7 +63,8 @@ rather than calling the screens checked.
 `entry` is where the story begins. Each of `nodes` is a label with its `scene`, `label`, `title`, `file` and `line`, how
 many `beats` it has, its `endings`, and whether it is `reachable`, a `dead_end`, or `returns` to a call. Each of `edges`
 leads `from` one `to` another, and `kind` says how: `jump`, `choice` with the `option`, `call`, or `fallthrough` where a
-label goes on into the next. `conditions` are those on the way, the outermost first.
+label goes on into the next. `conditions` are those on the way, the outermost first, and `effects` what the option sets
+before it leads there.
 
 ## `playtest --json`
 

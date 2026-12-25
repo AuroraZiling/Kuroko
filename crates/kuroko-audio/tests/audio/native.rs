@@ -37,6 +37,16 @@ impl Backend for Memory {
 
 type Native = NativeOutput<Memory>;
 
+/// Time for the threads that decode, which are ahead by two seconds then. On a
+/// busy computer they have to wait for their turn, as the threads that begin
+/// here do.
+fn decode() {
+    for _ in 0..16 {
+        let turn = std::thread::spawn(|| std::thread::sleep(Duration::from_millis(1)));
+        turn.join().unwrap();
+    }
+}
+
 /// The left channel of the next `ms` milliseconds.
 fn render(output: &mut Native, ms: usize) -> Vec<f32> {
     let both = render_both(output, ms);
@@ -46,7 +56,10 @@ fn render(output: &mut Native, ms: usize) -> Vec<f32> {
 /// Both channels of the next `ms` milliseconds, one after the other.
 fn render_both(output: &mut Native, ms: usize) -> Vec<f32> {
     let mut out = Vec::new();
-    for _ in 0..ms / 10 {
+    for block in 1..=ms / 10 {
+        if block % 50 == 0 {
+            decode();
+        }
         // Streams are decoded on threads of their own, which wait 1 ms when
         // they are ahead. A real device takes 10 ms for a block.
         std::thread::sleep(Duration::from_micros(500));
@@ -115,8 +128,7 @@ impl Player {
         let ops = self.mixer.run(command);
         self.apply(&ops);
         if matches!(ops.first(), Some(Op::Start { .. }) | Some(Op::Stop { .. })) {
-            // Time to decode the beginning.
-            std::thread::sleep(Duration::from_millis(20));
+            decode();
         }
     }
 }
@@ -145,7 +157,7 @@ fn an_intro_plays_once_and_its_loop_repeats_to_the_sample() {
     };
     let ops = kuroko_audio::Mixer::new(AudioBusConfig::default()).run(&command);
     output.run(&ops[0]).unwrap();
-    std::thread::sleep(Duration::from_millis(20));
+    decode();
     let rendered = render(&mut output, 500);
     let first = rendered.iter().position(|sample| *sample != 0.0).unwrap();
     let position = |i: usize| {
@@ -504,7 +516,7 @@ fn the_folder_of_playing_music_can_be_moved() {
     player.run(&bgm("theme.wav", 0));
     let before = render(&mut player.output, 100);
     std::fs::rename(&old, &new).unwrap();
-    std::thread::sleep(Duration::from_millis(20));
+    decode();
     let after = render(&mut player.output, 2000);
     assert!(before.last().unwrap().abs() > 0.1);
     near(*after.last().unwrap(), *before.last().unwrap());

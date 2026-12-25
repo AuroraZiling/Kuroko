@@ -66,7 +66,10 @@ fn an_agent_edits_and_looks() {
     let game = starter();
     let studio = Studio::open(game.path());
     let mut client = Client::new(game.path());
-    assert!(wait(|| client.tools().len() == 18), "Studio never listened");
+    assert!(
+        wait(|| client.tools().len() == OFFLINE.len() + 4),
+        "Studio never listened"
+    );
 
     // Studio opens the first scene a moment after it listens.
     let mut focus = Value::Null;

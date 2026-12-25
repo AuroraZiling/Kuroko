@@ -145,7 +145,7 @@ test("menus and tooltips open above the stage", async () => {
   await app.press("label:Ways to play");
   await app.wait(300);
   await picture(app, "above-menu");
-  const menu = app.layout("text:In a window of its own, from the title")!;
+  const menu = app.layout("label:In a window of its own, from the title")!;
   expect(menu.x + menu.width > stage.x && menu.y + menu.height > stage.y).toBe(true);
 });
 
@@ -160,6 +160,6 @@ test("a problem in a translation says where it is", async () => {
   // Nothing can be typed there: it would be written over what is in the file.
   await app.waitFor("locales/ja.json cannot be read");
   await writeFile(`${folder}/locales/ja.json`, `{ "schema_version": 1, "language": "ja" }`);
-  await app.waitFor("text:/^0 of \\d+$/", { timeout: 15000 });
+  await app.waitFor("label:Texts in 日本語", { timeout: 15000 });
   expect(app.texts().includes("locales/ja.json cannot be read")).toBe(false);
 });

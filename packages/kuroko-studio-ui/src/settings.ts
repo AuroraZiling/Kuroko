@@ -11,7 +11,7 @@ export interface Recent {
 }
 
 /** The panes whose size the writer sets: widths, and the heights of what opens below. */
-export type Pane = "drawer" | "parts" | "list" | "page" | "controls" | "stage" | "problems" | "motion";
+export type Pane = "drawer" | "parts" | "list" | "page" | "controls" | "stage" | "script" | "theater" | "queue" | "review" | "problems" | "motion";
 
 /** What Studio remembers on this computer; a game's own files hold none of it. */
 export interface Settings {
@@ -24,11 +24,19 @@ export interface Settings {
   drawer: boolean;
   /** The stage stands beside the page. */
   stage: boolean;
+  /** The stage stands over a translation, or a line to be recorded. It is not that of Write. */
+  preview: boolean;
+  /** Write is arranged for the rehearsal: the stage has more room than the page. */
+  theater: boolean;
+  /** Which parts of the forms are open, where the writer opened or closed them. */
+  folds: { [part: string]: boolean };
   /** In points, where the writer changed them. */
   sizes: { [pane in Pane]?: number };
   /** The rehearsal is heard. */
   sound: boolean;
   safeArea: boolean;
+  /** The empty game that was made last, while its first steps are shown; whether it was played from them. */
+  first: { folder: string; played: boolean } | null;
   /** Where each game was exported to last, by its folder and the target. */
   exports: { [game: string]: { [target: string]: string } };
 }
@@ -41,9 +49,13 @@ const NONE: Settings = {
   language: null,
   drawer: true,
   stage: true,
+  preview: true,
+  theater: false,
+  folds: {},
   sizes: {},
   sound: false,
   safeArea: false,
+  first: null,
   exports: {},
 };
 

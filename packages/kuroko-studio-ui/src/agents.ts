@@ -1,8 +1,8 @@
 import type { ViewRef } from "nsh";
 import type { WindowRef } from "nsh/desktop";
 
+import { openStage } from "./arrangement";
 import type { Position } from "./native/types";
-import { remember, settings } from "./settings";
 import type { Play } from "./stage/play";
 import type { Rehearsal } from "./stage/rehearsal";
 import type { Studio } from "./studio";
@@ -112,8 +112,8 @@ export class Agents {
       this.#introduced = true;
       say({ title: t("An agent opened a place in the script"), detail: t("It does so to look at the stage with you.") });
     }
-    if (!settings().stage) remember({ stage: true });
     studio.lead(file, at);
+    openStage(studio);
     const shown = this.#rehearsal.show(file, at);
     if (!shown) throw new Error("the stage does not show this place: the problems of `scene_validate` say why");
     return studio.project.describePlace(file, at.line, at.column);

@@ -1,16 +1,17 @@
-import { cleanup, computed, effect, keymap, type JSX, signal, Text, View } from "nsh";
+import { cleanup, computed, effect, keymap, type JSX, signal, Text, View, windowSize } from "nsh";
 import { ResizablePanel, TitleBar } from "nsh/base";
 import { currentWindow, revealPath } from "nsh/desktop";
 import { follow, loadFonts, PlayerView } from "kuroko-player-ui";
 
 import { Agents } from "../agents";
-import { sourceOf } from "../library/items";
+import { drawerOpen, toggleDrawer, toggleFocus, toggleStage } from "../arrangement";
+import { sourceOf, spaced } from "../library/items";
 import { Held } from "../library/Lift";
 import { Timeline } from "../motion/Timeline";
 import { writeBelow } from "../script/passage";
 import { remember, settings } from "../settings";
 import type { Caret, Studio, View as StudioView } from "../studio";
-import { type Commands, complain, Icon, IconButton, Menu, RING, Tabs, type TabItem } from "../ui";
+import { type Commands, complain, Icon, IconButton, keepTyped, Menu, RING, Tabs, type TabItem, type TabsRef } from "../ui";
 import { Board } from "../board/Board";
 import { Play } from "../stage/play";
 import { Playtest } from "../stage/playtest";
@@ -23,7 +24,7 @@ import { toggleChecks } from "./diagnosis";
 import { Finder } from "./Finder";
 import { Kept } from "./Kept";
 import { Making } from "./Making";
-import { Pane, Panes } from "./Panes";
+import { Pane, Panes, squeezed } from "./Panes";
 import { PlayBar } from "./PlayBar";
 import { PlayButton } from "./PlayButton";
 import { PlayValues } from "./PlayValues";
@@ -39,6 +40,11 @@ const VIEWS: readonly TabItem<StudioView>[] = [
   { value: "bible", label: w("Bible") },
   { value: "look", label: w("Look") },
 ];
+
+/** The bar at the top and the one at the foot. */
+const BARS = 48 + 27;
+/** What the workspace needs above what opens below it. */
+const WORK_MIN = 320;
 
 /** Shorter than anybody notices, and longer than a key repeats. */
 const REST_MS = 40;
@@ -73,6 +79,7 @@ export function Shell(props: ShellProps): JSX.Element {
   rehearsal.hushed = () => playing() || playtest.state() !== "off" || studio.listener.heard() !== null;
   const { hand } = studio;
   hand.scenery = () => rehearsal.scene()?.backdrop ?? null;
+  hand.aim = (item) => rehearsal.aim(item);
   hand.put = (item) => {
     if (!rehearsal.take(item)) writeBelow(studio, sourceOf(studio, item));
     // Out of the Bible, to where it can be seen.
@@ -87,6 +94,14 @@ export function Shell(props: ShellProps): JSX.Element {
     void play.start(from);
   };
   const start = (here = false) => startAt(here ? studio.caret() : null);
+  /** Where the caret is, as the writer calls it. */
+  const here = () => {
+    const beat = rehearsal.beat();
+    const scene = beat && studio.snapshot().scenes.find(({ id }) => id === beat.scene);
+    if (!beat || !scene) return null;
+    const part = scene.labels.find(({ id }) => id === beat.label)?.title ?? spaced(beat.label);
+    return [scene.title, part, t("Beat %{number}", { number: beat.number })].join(" · ");
+  };
   follow(playtest.state, (state) => state === "running" && play.stop());
   // The rehearsal shows the beat at the caret, once the caret rests for a moment.
   let rest: number | undefined;
@@ -107,20 +122,46 @@ export function Shell(props: ShellProps): JSX.Element {
     void loadFonts(files, (file) => studio.project.registerFont(file)).then(() => wear(studio.snapshot().look, playing()));
   });
   const writing = () => studio.view() === "write";
-  const toggleDrawer = () => remember({ drawer: !settings().drawer });
   const { full } = rehearsal;
   // The stage fills the screen, and not only the window.
   const window = currentWindow();
-  follow(full, (on) => window.setMode(on ? "fullScreen" : "normal"));
+  follow(full, (on) => {
+    window.setMode(on ? "fullScreen" : "normal");
+    // What had the keyboard is under the rest again, or gone.
+    if (!on) requestAnimationFrame(arrive);
+  });
   effect(() => {
     if (full()) cleanup(keymap.bind({ escape: () => full.set(false) }, { scope: "window" }));
   });
+  // It fills the screen only while it is what the writer looks at: whoever goes somewhere else sees that.
+  follow(studio.view, () => full.set(false));
+  follow(() => studio.staged(), (on) => void (on || full.set(false)));
+  follow(studio.checking, (on) => void (on && full.set(false)));
+  follow(studio.visit, (visit) => void (visit?.focus && full.set(false)));
+  /** How much room what stands at the end of the title bar takes. */
+  const tools = signal(0);
+  let workspaces: TabsRef | undefined;
+  /** Gives the keyboard to where the writer is now: the script at its caret, else the name of the workspace. */
+  const arrive = () => {
+    if (writing() && studio.caret() !== null) studio.toCaret();
+    else workspaces?.focus();
+  };
+  const turnTo = (view: StudioView) => {
+    studio.view.set(view);
+    arrive();
+  };
+  const save = () => {
+    // Also what is still being typed.
+    keepTyped();
+    studio.save();
+  };
   studio.shortcuts = {
-    "mod+s": () => void studio.save(),
+    "mod+s": save,
     "mod+k": () => finding.set(true),
-    ...Object.fromEntries(VIEWS.map(({ value }, index) => [`mod+${index + 1}`, () => studio.view.set(value)])),
-    "mod+b": () => writing() && toggleDrawer(),
-    "mod+shift+b": () => remember({ stage: !settings().stage }),
+    ...Object.fromEntries(VIEWS.map(({ value }, index) => [`mod+${index + 1}`, () => turnTo(value)])),
+    "mod+b": () => writing() && !full() && toggleDrawer(studio),
+    "mod+shift+b": () => toggleStage(studio),
+    "mod+shift+f": () => writing() && !full() && toggleFocus(studio),
     "mod+shift+m": () => toggleChecks(studio),
     f5: () => start(),
     "shift+f5": () => start(true),
@@ -139,7 +180,7 @@ export function Shell(props: ShellProps): JSX.Element {
     );
   });
   const game = (): Commands => [
-    { label: t("Save everything"), icon: "save", keys: "mod+s", run: () => studio.save() },
+    { label: t("Save everything"), icon: "save", keys: "mod+s", run: save },
     {
       label: t("Show in the file manager"),
       icon: "folder",
@@ -159,6 +200,10 @@ export function Shell(props: ShellProps): JSX.Element {
   ];
   /** A movement is open below the stage, which shows it. */
   const moving = () => studio.motion.opened() !== null && writing();
+  // Whoever asks for the problems sees them. The movement is under them as it was left.
+  const timing = () => moving() && !studio.checking() && !full();
+  const checking = () => studio.checking() && !full();
+  const below = computed(() => squeezed([timing() ? "motion" : "problems"], windowSize().height - BARS - WORK_MIN));
   return (
     <>
       <View class={playing() ? "hidden" : "flex-1 bg-background"}>
@@ -174,40 +219,52 @@ export function Shell(props: ShellProps): JSX.Element {
               }
             />
           </View>
-          <Tabs label={t("Workspace")} items={told(VIEWS)} value={studio.view()} onChange={studio.view.set} />
-          <View class="flex-1 flex-row items-center justify-end gap-2 pr-3">
-            <If when={writing()}>
-              <IconButton
-                icon="panelLeft"
-                label={settings().drawer ? t("Hide the drawer") : t("Show the drawer")}
-                keys="mod+b"
-                onPress={toggleDrawer}
-              />
-            </If>
-            <IconButton icon="search" label={t("Find anything")} keys="mod+k" onPress={() => finding.set(true)} />
-            <Share studio={studio} />
-            <PlayButton playtest={playtest} onPlay={start} />
+          <Tabs
+            ref={(tabs) => {
+              workspaces = tabs;
+            }}
+            look="line"
+            label={t("Workspace")}
+            items={told(VIEWS)}
+            value={studio.view()}
+            onChange={studio.view.set}
+          />
+          {/* The workspaces stand in the middle until there is no room for that: these give none of theirs. */}
+          <View class="flex-1 flex-row justify-end pr-3" style={{ minWidth: tools() }}>
+            <View class="shrink-0 flex-row items-center gap-2" onLayout={({ bounds }) => tools.set(Math.ceil(bounds.size.width) + 12)}>
+              <If when={writing()}>
+                <IconButton
+                  icon="panelLeft"
+                  label={drawerOpen(studio) ? t("Hide the drawer") : t("Show the drawer")}
+                  keys="mod+b"
+                  onPress={() => toggleDrawer(studio)}
+                />
+              </If>
+              <IconButton icon="search" label={t("Find anything")} keys="mod+k" onPress={() => finding.set(true)} />
+              <Share studio={studio} />
+              <PlayButton playtest={playtest} onPlay={start} here={here} />
+            </View>
           </View>
         </TitleBar>
         <View class={`flex-1 bg-panel ${full() ? "" : "border-t border-border"}`}>
           <Conflicts studio={studio} />
           <Panes axis="vertical" label={t("Resize the problems")}>
-            <ResizablePanel minSize={320}>
+            <ResizablePanel minSize={WORK_MIN}>
               <Kept shown={studio.view() !== "map"}>{() => <Workbench studio={studio} rehearsal={rehearsal} playtest={playtest} />}</Kept>
               <Kept shown={studio.view() === "map"}>{() => <Board studio={studio} onPlay={startAt} />}</Kept>
             </ResizablePanel>
-            <Pane name="motion" fixed visible={moving() && !full()}>
+            <Pane name="motion" fixed most={below().motion} visible={timing()}>
               <If when={moving()}>
                 <Timeline studio={studio} />
               </If>
             </Pane>
-            <Pane name="problems" fixed visible={studio.checking() && !moving() && !full()}>
+            <Pane name="problems" fixed most={below().problems} visible={checking()}>
               <Checks studio={studio} />
             </Pane>
           </Panes>
         </View>
         <View class={full() ? "hidden" : ""}>
-          <StatusBar studio={studio} rehearsal={rehearsal} />
+          <StatusBar studio={studio} rehearsal={rehearsal} playtest={playtest} onSave={save} />
         </View>
         <Finder studio={studio} open={finding()} onClose={() => finding.set(false)} />
         <Making studio={studio} />
@@ -220,7 +277,11 @@ export function Shell(props: ShellProps): JSX.Element {
       <If when={play.player()}>
         {(player) => {
           const bar = () => (
-            <PlayBar title={studio.snapshot().manifest.title} onStop={() => play.stop()}>
+            <PlayBar
+              title={studio.snapshot().manifest.title}
+              about={t("Instant Play: stand-ins for the screens of your own code")}
+              onStop={() => play.stop()}
+            >
               <PlayValues studio={studio} play={play} />
             </PlayBar>
           );

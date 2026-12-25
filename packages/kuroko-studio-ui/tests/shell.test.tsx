@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from "fs/promises";
 import { afterEach, expect, test } from "nsh/test";
 
+import { TABLES } from "../src/words";
 import { openBible, type Opened, openStudio, picture, said, twice, until } from "./game";
 
 let studio: Opened;
@@ -9,7 +10,7 @@ afterEach(() => studio.end());
 test("the keys lead to every part of the game", async () => {
   studio = await openStudio({ reducedMotion: true });
   const { app } = studio;
-  const parts = [["2", "2 endings"], ["3", "label:New character"], ["4", "label:Noir"], ["1", "label:Scene"]];
+  const parts = [["2", "Endings 2"], ["3", "label:New character"], ["4", "label:Noir"], ["1", "label:Scene"]];
   for (const [key, shows] of parts) {
     await app.keyboard.press(`mod+${key}`);
     await app.waitFor(shows!);
@@ -25,6 +26,18 @@ test("the keys lead to every part of the game", async () => {
   await app.waitFor("label:What to look at");
   await app.keyboard.press("mod+shift+m");
   await app.waitUntil(() => !app.shows("label:What to look at"));
+});
+
+test("no name of a workspace is under a button, in any language and at the smallest size", async () => {
+  for (const language of ["en", "zh-CN", "ja"] as const) {
+    if (language !== "en") await studio.end();
+    studio = await openStudio({ reducedMotion: true, width: 1024, height: 640 }, { language });
+    const { app } = studio;
+    const t = (words: string) => (language === "en" ? words : TABLES[language][words]!);
+    const [left, last, first] = [`text:/Lantern Hill$/ >> nth=0`, `role:tab[${t("Look")}]`, `label:${t("Hide the drawer")}`].map((part) => app.layout(part)!);
+    const tabs = app.layout(`role:tab[${t("Write")}]`)!;
+    expect({ language, clear: left!.x + left!.width <= tabs.x && last!.x + last!.width <= first!.x }).toEqual({ language, clear: true });
+  }
 });
 
 test("the stage is lit from the start, and says where it is", async () => {
@@ -149,4 +162,64 @@ test("a file that is no text is a problem of its own", async () => {
   await picture(app, "no-text");
   await write("scenes/ch03.scene.md", "## a\n@ending done\n");
   await app.waitUntil(() => !app.shows(problem));
+});
+
+test("a stage that fills the window makes room for where the writer goes", async () => {
+  studio = await openStudio({ reducedMotion: true }, { sizes: { drawer: 260, page: 640, stage: 580 } });
+  const { app } = studio;
+  const sizes = () => JSON.parse(app.storage()["studio"]!).sizes;
+  await app.press("text:/^Forty years/");
+  await app.waitUntil(() => said(app).includes("Forty years"));
+  const place = () => app.texts().find((text) => / · Beat \d+$/.test(text));
+  const caret = place();
+  const script = app.layout("role:tablist[Editor]");
+  const parts = [["2", "Endings 2"], ["3", "label:New character"], ["4", "label:Noir"], ["1", "label:Scene"]];
+  for (const [key, shows] of parts) {
+    if (key !== "2") await app.keyboard.press("mod+1");
+    await app.press("label:Full screen");
+    await app.waitUntil(() => !app.shows("label:Workspace"));
+    await app.keyboard.press(`mod+${key}`);
+    await app.waitFor("label:Workspace");
+    await app.waitFor(shows!);
+    expect(app.shows("label:Leave the full screen")).toBe(false);
+  }
+  // Without the stage there is nothing to fill it with: the script is there again.
+  await app.press("label:Full screen");
+  await app.waitUntil(() => !app.shows("label:Workspace"));
+  await app.keyboard.press("mod+shift+b");
+  await app.waitFor("label:Scene");
+  await app.waitFor("label:Show the stage");
+  await app.keyboard.press("mod+shift+b");
+  await app.press("label:Full screen");
+  await app.waitUntil(() => !app.shows("label:Workspace"));
+  await app.keyboard.press("Escape");
+  await app.waitFor("label:Scene");
+  expect(app.layout("role:tablist[Editor]")).toEqual(script);
+  expect(place()).toBe(caret);
+  expect(sizes()).toEqual({ drawer: 260, page: 640, stage: 580 });
+});
+
+test("the outline and the foot of the window agree on what is saved", async () => {
+  studio = await openStudio({ reducedMotion: true });
+  const { app, read, write } = studio;
+  const file = "scenes/ch01_post_office.scene.md";
+  const [scene, dirty] = ["label:/^The Last Day of the Post Office, 26 lines$/", "label:/^The Last Day of the Post Office, 26 lines, not saved yet$/"];
+  await app.waitFor(scene);
+  expect(app.shows("label:Not saved yet")).toBe(false);
+  await app.press("text:/^Forty years/");
+  await app.keyboard.press("end");
+  await app.keyboard.press("x");
+  await app.waitFor(dirty);
+  await app.waitFor("label:Not saved yet");
+  await app.keyboard.press("mod+s");
+  await app.waitFor(scene);
+  expect(app.shows("label:Not saved yet")).toBe(false);
+  // Another program was there first: nothing is written over, and both say so.
+  await app.keyboard.press("y");
+  await app.waitFor(dirty);
+  await write(file, `${await read(file)}\n`);
+  await app.keyboard.press("mod+s");
+  await app.wait(300);
+  await app.waitFor(dirty);
+  await app.waitFor("label:Not saved yet");
 });

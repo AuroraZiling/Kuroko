@@ -61,7 +61,7 @@ test("no word of Studio's is left in English", async () => {
   await close();
   await open(`label:${t("Find anything")}`);
   await close();
-  await open(t("Share"));
+  await open(t("Export"));
   await close();
   await open(`label:${t("Ways to play")}`);
   await close();
@@ -69,7 +69,7 @@ test("no word of Studio's is left in English", async () => {
   await open(t("Variables"), `label:${t("New variable")}`);
   await close();
   await open(t("Look"), t("Title screen"), t("Arrangement"), t("Dialogue"), t("Choices"), t("Menu"), t("HUD"), t("Reading again"));
-  await open(t("Bible"), t("Languages"), `label:${t("Add a language")}`);
+  await open(t("Bible"), t("Languages"), `text:${t("Add a language")}`);
   await close();
   await open(t("Story Map"), t("Write"));
   await picture(app, "studio-zh");

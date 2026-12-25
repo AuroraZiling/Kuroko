@@ -111,7 +111,7 @@ test("a game from nothing to its exports", async () => {
   // And out.
   await app.press("Look");
   await app.press("label:Paper");
-  await app.press("Share");
+  await app.press("Export");
   await app.press("Export for Web");
   await app.waitUntil(() => app.texts().some((line) => /^(Exported:|\d+ problems? to solve)/.test(line)), { timeout: 600000 });
   await shot("8-exported");

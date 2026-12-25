@@ -65,11 +65,9 @@ function About(props: { studio: Studio; onLeave: () => void }): JSX.Element {
           value={manifest().title}
           onChange={(title) => title.trim() !== "" && studio.setManifest(["title"], title.trim())}
         />
-        <View class="w-44">
-          <Field layout="row" label={t("Version")}>
-            <TextInput label={t("Version")} value={manifest().version} onChange={(version) => studio.setManifest(["version"], version.trim())} />
-          </Field>
-        </View>
+        <Field layout="row" label={t("Version")}>
+          <TextInput label={t("Version")} value={manifest().version} onChange={(version) => studio.setManifest(["version"], version.trim())} />
+        </Field>
       </View>
     </View>
   );
@@ -106,12 +104,12 @@ function Ready(props: { studio: Studio; onLeave: () => void }): JSX.Element {
     </View>
   );
   return (
-    <View role="group" accessibilityLabel={t("Before you share it")} class="gap-0.5 rounded-(--radius-card) border border-border bg-muted py-2 pr-1.5 pl-3.5">
+    <View role="group" accessibilityLabel={t("Before you export it")} class="gap-0.5 rounded-(--radius-card) border border-border bg-muted py-2 pr-1.5 pl-3.5">
       <If when={errors() > 0}>
         {line("error", "tint-destructive", tn(errors(), "%{count} problem to solve before it can be exported", "%{count} problems to solve before it can be exported"), wrong(errors()))}
       </If>
       <If when={warnings() > 0}>
-        {line("warning", "tint-warning", tn(warnings(), "%{count} thing to look at", "%{count} things to look at"), wrong(warnings()))}
+        {line("warning", "tint-warning", tn(warnings(), "%{count} thing to check", "%{count} things to check"), wrong(warnings()))}
       </If>
       <If when={missing() > 0}>
         {line("image", "tint-muted-foreground", tn(missing(), "%{count} file is still to be made. Players see a storyboard instead", "%{count} files are still to be made. Players see a storyboard instead"), {

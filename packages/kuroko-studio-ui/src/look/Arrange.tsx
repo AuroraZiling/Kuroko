@@ -1,7 +1,8 @@
-import { type GestureResponderEvent, Image, type JSX, type KeyEvent, signal, View, type ViewRef } from "nsh";
+import { cleanup, type GestureResponderEvent, Image, type JSX, type KeyEvent, signal, Text, View, type ViewRef } from "nsh";
 import {
   ArrangeContext,
   type Arranging as Over,
+  follow,
   FrameContext,
   gameTheme,
   type PartName,
@@ -18,12 +19,14 @@ import type { Studio } from "../studio";
 import { storyFont } from "../theme";
 import { RING } from "../ui";
 import { t } from "../words";
-import type { Arranging, Hold, ScreenName } from "./arranging";
+import { type Arranging, type Hold, type ScreenName, UPRIGHT } from "./arranging";
 
 /** How far an arrow key moves a part, in points, and with Shift. */
 const [NUDGE, STRIDE] = [1, 10];
 /** How wide the sides are that a part is pulled at, in points of Studio's window. */
-const GRIP = 12;
+const GRIP = 14;
+/** How far the frame is around the part, so that it covers nothing of it. */
+const AROUND = 4;
 
 export const partName = (part: PartName): string =>
   ({
@@ -40,28 +43,40 @@ export interface ShotProps {
   player: Player;
   arranging: Arranging;
   screen: ScreenName;
-  /** The upright one follows: only the other is arranged. */
+  /** An upright window. */
   narrow?: boolean;
+  /** How large it is drawn. */
+  width: number;
+  height: number;
 }
+
+/** The width that a window is laid out in. */
+const LAID = { wide: 1280, upright: 640 } as const;
 
 /** A screen of the game as its players see it, with a frame around each part that can be moved. */
 export function Shot(props: ShotProps): JSX.Element {
   const { player, arranging } = props;
   const room = signal({ width: 0, height: 0 });
-  const over: Over | null = props.narrow ? null : { over: (part, room) => <Frame arranging={arranging} part={part} room={room} /> };
-  /** The middle that the part is caught by. */
-  const caught = () => {
-    const now = arranging.moving();
-    if (now === null || now.part === "nameplate") return { x: false, y: false };
-    const { anchor, offset } = wholePart(arranging.look(), now.part);
-    return { x: !/left|right/.test(anchor) && offset[0] === 0, y: !/top|bottom/.test(anchor) && offset[1] === 0 };
+  const upright = props.narrow ?? false;
+  const over: Over = {
+    over: (part, room) => (
+      <If when={!arranging.clean()}>
+        <Frame arranging={arranging} part={part} room={room} upright={upright} />
+      </If>
+    ),
+  };
+  /** A line that the part holds on to, in points of what is drawn. */
+  const guide = (axis: "x" | "y"): number | null => {
+    const now = arranging.guides();
+    const at = now?.upright === upright ? now[axis] : null;
+    return at === null ? null : (at * room().width) / LAID[upright ? "upright" : "wide"];
   };
   return (
     <View
       role="group"
       accessibilityLabel={props.narrow ? t("In an upright window") : t("In a wide window")}
       class={`overflow-hidden rounded-(--radius-card) ${props.screen === "menu" ? "" : "bg-stage"} ${storyFont(player.game().theme)}`}
-      style={{ aspectRatio: props.narrow ? 9 / 16 : 16 / 9 }}
+      style={{ width: props.width, height: props.height }}
       onLayout={({ bounds }) => room.set({ width: bounds.size.width, height: bounds.size.height })}
     >
       <If when={room().width > 0}>
@@ -78,25 +93,41 @@ export function Shot(props: ShotProps): JSX.Element {
           </If>
         </ArrangeContext.Provider>
       </If>
-      <If when={!props.narrow && caught().x}>
-        <View class="pointer-events-none absolute inset-y-0 left-1/2 w-px bg-accent" />
+      <If when={guide("x") !== null}>
+        <View class="pointer-events-none absolute inset-y-0 w-px bg-accent" style={{ left: guide("x")! }} />
       </If>
-      <If when={!props.narrow && caught().y && props.screen === "title"}>
-        <View class="pointer-events-none absolute inset-x-0 top-1/2 h-px bg-accent" />
+      <If when={guide("y") !== null}>
+        <View class="pointer-events-none absolute inset-x-0 h-px bg-accent" style={{ top: guide("y")! }} />
       </If>
     </View>
   );
 }
 
-/** The frame a part is moved by, and its sides that make it wider. */
-function Frame(props: { arranging: Arranging; part: PartName; room: () => Room }): JSX.Element {
-  const { arranging, part } = props;
+/** The frame a part is moved by, with its name, and its sides that make it wider. */
+function Frame(props: { arranging: Arranging; part: PartName; room: () => Room; upright: boolean }): JSX.Element {
+  const { arranging, part, upright } = props;
+  const free = upright ? UPRIGHT[part] : { place: true, width: part !== "nameplate" };
   const frame = FrameContext();
   const size = signal({ width: 0, height: 0 });
   const chosen = () => arranging.part() === part;
   let grip: ViewRef | undefined;
   let from = { pageX: 0, pageY: 0, x: 0, y: 0, width: 0, height: 0 };
-  const here = () => arranging.rect(part, size(), props.room());
+  const over = signal(false);
+  const here = () => arranging.rect(part, size(), props.room(), upright);
+  cleanup(arranging.place(part, upright, here));
+  // As large as it is only some of a window is in view: the part that is chosen is.
+  follow(
+    () => arranging.zoom(),
+    (zoom) => zoom === "actual" && chosen() && grip?.reveal({ vertical: "nearest", horizontal: "nearest" }),
+  );
+  const moves = () => arranging.moving()?.part === part;
+  /** Where it is, or how wide, while that changes. */
+  const told = () => {
+    if (!moves()) return partName(part);
+    const { offset, width } = wholePart(arranging.look(), part);
+    return pulled() ? `${width} pt` : offset.join(", ");
+  };
+  const pulled = signal(false);
   const lift = ({ pageX, pageY }: GestureResponderEvent) => {
     arranging.choose(part);
     from = { pageX, pageY, ...here() };
@@ -104,11 +135,13 @@ function Frame(props: { arranging: Arranging; part: PartName; room: () => Room }
     return true;
   };
   const drag = (hold: Hold) => ({ pageX, pageY }: GestureResponderEvent) => {
+    if (!free.place) return;
     const { scale } = frame();
     const by = { x: (pageX - from.pageX) / scale, y: (pageY - from.pageY) / scale };
     // A press is no move.
     if (arranging.moving() === null && Math.hypot(by.x, by.y) * scale < 3) return;
-    arranging.drag(part, hold, from, by, props.room());
+    pulled.set(hold !== "all");
+    arranging.drag(part, hold, from, by, props.room(), { upright });
   };
   const nudge = (event: KeyEvent) => {
     const by = event.modifiers.shift ? STRIDE : NUDGE;
@@ -119,8 +152,9 @@ function Frame(props: { arranging: Arranging; part: PartName; room: () => Room }
       ArrowDown: { x: 0, y: by },
     };
     const step = steps[event.key];
-    if (step === undefined) return;
-    arranging.drag(part, "all", here(), step, props.room(), true);
+    if (step === undefined || !free.place) return;
+    pulled.set(false);
+    arranging.drag(part, "all", here(), step, props.room(), { upright, exactly: true });
     arranging.dropSoon();
   };
   const responder = (hold: Hold) => ({
@@ -131,8 +165,9 @@ function Frame(props: { arranging: Arranging; part: PartName; room: () => Room }
     onResponderRelease: () => arranging.drop(),
     onResponderTerminate: () => arranging.letGo(),
   });
-  const line = () => 1.5 / frame().scale;
-  const wide = () => GRIP / frame().scale;
+  const points = (value: number) => value / frame().scale;
+  /** There is room for its name above it. */
+  const above = () => part === "nameplate" || here().y * frame().scale > 30;
   return (
     <View
       ref={(view) => {
@@ -140,26 +175,45 @@ function Frame(props: { arranging: Arranging; part: PartName; room: () => Room }
       }}
       focusable
       role="button"
-      accessibilityLabel={t("Move: %{part}", { part: partName(part) })}
-      accessibilityHint={t("Drag it, or press the arrow keys")}
+      accessibilityLabel={upright ? t("Move in the upright window: %{part}", { part: partName(part) }) : t("Move: %{part}", { part: partName(part) })}
+      accessibilityHint={free.place ? t("Drag it, or press the arrow keys") : t("An upright window has it in its own place")}
       accessibilityState={{ selected: chosen() }}
-      class={`absolute inset-0 rounded-sm outline-none ${chosen() ? "border-accent" : "border-transparent hover:border-accent/60"} ${arranging.moving()?.part === part ? "cursor-grabbing" : "cursor-grab"} focus-visible:bg-accent/15`}
-      style={{ borderWidth: line() }}
+      class={`absolute inset-0 outline-none ${!free.place ? "cursor-pointer" : moves() ? "cursor-grabbing" : "cursor-grab"} focus-visible:bg-accent/15`}
+      onMouseEnter={() => over.set(true)}
+      onMouseLeave={() => over.set(false)}
       onLayout={({ bounds }) => size.set({ width: bounds.size.width, height: bounds.size.height })}
       onFocus={() => arranging.part() !== part && arranging.choose(part)}
+      onPress={() => arranging.choose(part)}
       onKeyDown={nudge}
       {...responder("all")}
     >
-      <If when={chosen() && part !== "nameplate"}>
+      <View
+        class={`pointer-events-none absolute rounded-sm transition-colors duration-120 ${chosen() ? "border-accent" : over() ? "border-accent/60" : "border-transparent"} ${free.place ? "" : "border-dashed"}`}
+        style={{ left: points(-AROUND), right: points(-AROUND), top: points(-AROUND), bottom: points(-AROUND), borderWidth: points(1.5) }}
+      />
+      <If when={arranging.moving() === null ? over() : moves() && arranging.guides()?.upright === upright}>
+        <View
+          class="pointer-events-none absolute left-0 items-start"
+          style={{ ...(above() ? { bottom: "100%", marginBottom: points(AROUND + 2) } : { top: "100%", marginTop: points(AROUND + 2) }), width: points(200) }}
+        >
+          <View class="bg-accent" style={{ borderRadius: points(5), paddingHorizontal: points(6), paddingVertical: points(2) }}>
+            <Text class="font-[family-name:sans-serif] font-medium text-accent-foreground tabular-nums" style={{ fontSize: points(12), lineHeight: points(16) }}>{told()}</Text>
+          </View>
+        </View>
+      </If>
+      <If when={chosen() && free.width}>
         <Each of={["left", "right"] as const} key={(side) => side}>
           {(side) => (
             <View
               accessibilityElementsHidden
               class="absolute inset-y-0 cursor-ew-resize items-center justify-center"
-              style={{ width: wide(), [side()]: -wide() / 2 }}
+              style={{ width: points(GRIP), [side()]: points(-AROUND - GRIP / 2) }}
               {...responder(side())}
             >
-              <View class="rounded-full bg-accent" style={{ width: 4 / frame().scale, height: 20 / frame().scale }} />
+              <View
+                class="rounded-full border-accent bg-accent-foreground"
+                style={{ width: points(7), height: points(20), borderWidth: points(1.5) }}
+              />
             </View>
           )}
         </Each>

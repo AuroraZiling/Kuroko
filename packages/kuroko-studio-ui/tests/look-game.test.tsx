@@ -103,7 +103,7 @@ test("players get a map of the story, and scenes to play again", async () => {
 
 test("sharing says what players would come across", async () => {
   const { app, read, write } = studio;
-  await app.press("Share");
+  await app.press("Export");
   await app.waitFor("text:/^11 files are still to be made/");
   await picture(app, "share");
   expect(app.accessibility("role:button[Export for Web]")!.disabled).toBe(false);
@@ -113,14 +113,14 @@ test("sharing says what players would come across", async () => {
   // A game that is broken is not exported.
   const scene = "scenes/ch01_post_office.scene.md";
   await write(scene, `${(await read(scene)).trimEnd()}\n\n@jump nowhere_at_all\n`);
-  await app.press("Share");
+  await app.press("Export");
   await app.waitFor("text:/to solve before it can be exported/");
   expect(app.accessibility("role:button[Export for Web]")!.disabled).toBe(true);
   await picture(app, "share-broken");
   await app.press("See it");
   await app.waitUntil(() => missing() === false);
   // From the cover it is one step to the title screen.
-  await app.press("Share");
+  await app.press("Export");
   await app.press("label:Change the title screen");
   await app.waitFor("label:/^Title screen: /");
   expect(app.shows("label:Title of the game")).toBe(false);
@@ -129,7 +129,7 @@ test("sharing says what players would come across", async () => {
 test("how the files of an export travel", async () => {
   const { app } = studio;
   const settings = async () => JSON.parse(await studio.read("kuroko.json")).export ?? {};
-  await app.press("Share");
+  await app.press("Export");
   await app.press("role:switch[Smaller pictures]");
   await app.press("role:switch[All files in one]");
   await app.wait(200);
@@ -142,7 +142,7 @@ test("how the files of an export travel", async () => {
 
 test("the title of the game", async () => {
   const { app } = studio;
-  await app.press("Share");
+  await app.press("Export");
   await app.waitFor("label:Title of the game");
   await app.clear("label:Title of the game");
   await app.type("label:Title of the game", "The First Lamp");
@@ -153,7 +153,7 @@ test("the title of the game", async () => {
 
 test("a field that is not typed in shows what changes elsewhere", async () => {
   const { app, read, write } = studio;
-  await app.press("Share");
+  await app.press("Export");
   const title = "label:Title of the game";
   await app.waitFor(title);
   await app.type(title, "");

@@ -4,6 +4,7 @@ import { revealPath } from "nsh/desktop";
 import { settings } from "../settings";
 import type { Studio } from "../studio";
 import { complain, counted, type IconName, say } from "../ui";
+import { listed } from "../wording";
 import { t, tn, w } from "../words";
 
 export const TARGETS: { readonly [target: string]: { title: string; hint: string; icon: IconName } } = {
@@ -71,8 +72,8 @@ export function leftOut(report: Report): string | null {
   if (files.length === 0) return null;
   const names = files.slice(0, 3).map((file) => file.slice(file.lastIndexOf("/") + 1));
   const more = files.length - names.length;
-  const listed = more > 0 ? t("%{names} and %{more} more", { names: names.join(", "), more }) : names.join(", ");
-  return tn(files.length, "Left out, because no scene uses it: %{names}", "Left out, because no scene uses them: %{names}", { names: listed });
+  const these = more > 0 ? t("%{names} and %{more} more", { names: listed(names), more }) : listed(names);
+  return tn(files.length, "Left out, because no scene uses it: %{names}", "Left out, because no scene uses them: %{names}", { names: these });
 }
 
 /** What came of an export, in words. */

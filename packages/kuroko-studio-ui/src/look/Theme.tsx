@@ -12,6 +12,7 @@ import { storyFont, wear } from "../theme";
 import {
   Button,
   Choice,
+  ChoiceTitle,
   Choose,
   ColorInput,
   Field,
@@ -25,6 +26,7 @@ import {
   Suggest,
   Tabs,
 } from "../ui";
+import { listed } from "../wording";
 import { t, told, w } from "../words";
 import { colorsOf, hardToRead } from "./colors";
 import { Own } from "./Own";
@@ -217,7 +219,7 @@ export function Theme(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Elem
           <If when={changed().length > 0}>
             <View class="flex-row items-center gap-3">
               <Text class="flex-1 text-note text-muted-foreground">
-                {t("Your own, whichever you take: %{changed}.", { changed: changed().map(called).join(", ") })}
+                {t("Your own, whichever you take: %{changed}.", { changed: listed(changed().map(called)) })}
               </Text>
               <Button size="sm" variant="ghost" icon="restart" onPress={drop}>{t("Use the preset's")}</Button>
             </View>
@@ -574,12 +576,7 @@ function Preset(props: PresetProps): JSX.Element {
           <Text class="line-clamp-2 text-note" style={{ color: props.look.dialogue_text }}>{line().words}</Text>
         </View>
       </View>
-      <View class="flex-row items-center gap-1.5 px-1">
-        <Text class={`flex-1 text-note text-foreground ${props.chosen ? "font-semibold" : "font-medium"}`}>{title()}</Text>
-        <If when={props.chosen}>
-          <Icon name="check" size="sm" class="tint-accent" />
-        </If>
-      </View>
+      <ChoiceTitle chosen={props.chosen} class="px-1 text-note">{title()}</ChoiceTitle>
     </Choice>
   );
 }

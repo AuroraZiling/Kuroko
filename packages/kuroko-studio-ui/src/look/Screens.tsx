@@ -1,14 +1,14 @@
-import { cleanup, type JSX, Text, View } from "nsh";
+import { cleanup, type JSX, Scroll, signal, Text, View, type ViewRef } from "nsh";
 import { type Anchor, follow, keepsOf, type PartName, type ThemeInfo, wholePart } from "kuroko-player-ui";
 
 import type { Json } from "../native/types";
 import { AssetSelect } from "../script/CardForm";
 import { Dark } from "../stage/Stage";
 import type { Studio } from "../studio";
-import { Button, Choice, Choose, ColorInput, NumberInput, Section, Sheet, Slider, Tabs, Tooltip } from "../ui";
+import { Button, Choice, ChoiceTitle, Choose, ColorInput, IconButton, NumberInput, Section, Sheet, Slider, Tabs, Tooltip } from "../ui";
 import { t } from "../words";
 import { partName, Shot } from "./Arrange";
-import { Arranging, READY, SCREENS, type ScreenName, WIDTHS, WINDOW } from "./arranging";
+import { Arranging, READY, SCREENS, type ScreenName, UPRIGHT, WIDTHS, WINDOW } from "./arranging";
 import { colorsOf } from "./colors";
 import { Own } from "./Own";
 import { Sample } from "./sample";
@@ -29,6 +29,11 @@ const anchorName = (anchor: Anchor): string =>
     "bottom-right": t("Bottom right"),
   })[anchor];
 
+/** How wide the two windows are for their height, and how high both are drawn as large as they are. */
+const [WIDE, TALL, ACTUAL] = [16 / 9, 9 / 16, WINDOW.height];
+/** The room between them, and around them. */
+const [BETWEEN, AROUND] = [12, 16];
+
 /** The screens of the game as they are arranged, in a wide window and in an upright one. Parts are dragged on them. */
 export function ScreensPreview(props: { studio: Studio; arranging: Arranging }): JSX.Element {
   const { studio, arranging } = props;
@@ -46,27 +51,66 @@ export function ScreensPreview(props: { studio: Studio; arranging: Arranging }):
   follow(arranging.screen, show);
   follow(arranging.look, (look) => player.dress(look));
   player.dress(arranging.look());
-  const { screen } = arranging;
+  const { screen, shape, zoom, snapping, clean } = arranging;
+  const room = signal({ width: 0, height: 0 });
+  /** How high the windows are drawn. */
+  const high = () => {
+    if (zoom() === "actual") return ACTUAL;
+    const [width, height] = [room().width - 2 * AROUND, room().height];
+    const across = shape() === "both" ? (width - BETWEEN) / (WIDE + TALL) : width / (shape() === "wide" ? WIDE : TALL);
+    return Math.max(0, Math.min(across, height));
+  };
+  /** What can be done on the picture. */
+  const hint = () => {
+    if (own() !== undefined) return t("The game draws its own with %{file}. This is the player's.", { file: own()! });
+    if (screen() === "menu") return t("A drawing of the pages for saves, settings and the others. On an upright phone the list of pages is always over them.");
+    if (clean()) return t("This is what players see. Nothing on it can be moved.");
+    if (shape() === "upright" && !UPRIGHT[arranging.part()].place) return t("An upright window has it in its own place.");
+    return t("Drag a part to where it is to be, or pull it at its sides. Both windows share one arrangement.");
+  };
   /** A screen that the game draws itself. */
   const own = () => studio.snapshot().ui_parts[screen() === "choices" ? "choices" : screen()];
   return (
-    <View class="flex-1 gap-3 p-4">
-      <View class="flex-row items-start gap-3">
-        {/* Both are as high: 16:9 beside 9:16. */}
-        <View style={{ flexGrow: 256, flexShrink: 1, flexBasis: 0 }}>
-          <Shot studio={studio} player={player} arranging={arranging} screen={screen()} />
-        </View>
-        <View style={{ flexGrow: 81, flexShrink: 1, flexBasis: 0 }}>
-          <Shot studio={studio} player={player} arranging={arranging} screen={screen()} narrow />
-        </View>
+    <View class="flex-1">
+      <View role="toolbar" accessibilityLabel={t("The picture of the screens")} class="h-11 flex-row items-center gap-1.5 px-4">
+        <Tabs
+          size="sm"
+          label={t("Windows||the game's")}
+          value={shape()}
+          onChange={shape.set}
+          items={[
+            { value: "both", label: t("Both") },
+            { value: "wide", label: t("Wide") },
+            { value: "upright", label: t("Upright") },
+          ]}
+        />
+        <View class="flex-1" />
+        <Tabs
+          size="sm"
+          label={t("Size of the picture")}
+          value={zoom()}
+          onChange={zoom.set}
+          items={[
+            { value: "fit", label: t("Fit") },
+            { value: "actual", label: t("Actual size") },
+          ]}
+        />
+        <IconButton size="sm" icon="magnet" label={t("Hold on to middles and to other parts")} pressed={snapping()} onPress={() => snapping.update((on) => !on)} />
+        <IconButton size="sm" icon="eye" label={t("Only what players see")} pressed={clean()} onPress={() => clean.update((on) => !on)} />
       </View>
-      <Text class="text-note text-pretty text-muted-foreground">
-        {own() !== undefined
-          ? t("The game draws its own with %{file}. This is the player's.", { file: own()! })
-          : screen() === "menu"
-            ? t("A drawing of the pages for saves, settings and the others. On an upright phone the list of pages is always over them.")
-            : t("Drag a part to where it is to be, or pull it at its sides. An upright window follows by itself.")}
-      </Text>
+      <View class="flex-1" onLayout={({ bounds }) => room.set({ width: bounds.size.width, height: bounds.size.height })}>
+        <Scroll class="flex-1" contentClass="grow justify-center" scrollable={zoom() === "actual"}>
+          <Scroll horizontal scrollable={zoom() === "actual"} contentClass="grow flex-row items-start justify-center gap-3 px-4">
+            <If when={room().width > 0 && shape() !== "upright"}>
+              <Shot studio={studio} player={player} arranging={arranging} screen={screen()} width={high() * WIDE} height={high()} />
+            </If>
+            <If when={room().width > 0 && shape() !== "wide"}>
+              <Shot studio={studio} player={player} arranging={arranging} screen={screen()} width={high() * TALL} height={high()} narrow />
+            </If>
+          </Scroll>
+        </Scroll>
+      </View>
+      <Text class="px-4 py-3 text-note text-pretty text-muted-foreground">{hint()}</Text>
     </View>
   );
 }
@@ -75,6 +119,9 @@ export function ScreensPreview(props: { studio: Studio; arranging: Arranging }):
 export function Screens(props: { studio: Studio; arranging: Arranging }): JSX.Element {
   const { studio, arranging } = props;
   const { screen, part } = arranging;
+  let form: ViewRef | undefined;
+  // A part that is chosen on the picture shows what it has here.
+  follow(part, () => form?.reveal({ vertical: "nearest" }));
   return (
     <Sheet>
       <Section title={t("Screen")}>
@@ -105,16 +152,22 @@ export function Screens(props: { studio: Studio; arranging: Arranging }): JSX.El
           </If>
         }
       >
-        <Each of={[part()]} key={(name) => name}>
-          {(name) => <PartForm studio={studio} arranging={arranging} part={name()} />}
-        </Each>
+        <View
+          ref={(view) => {
+            form = view;
+          }}
+        >
+          <Each of={[part()]} key={(name) => name}>
+            {(name) => <PartForm studio={studio} arranging={arranging} part={name()} />}
+          </Each>
+        </View>
       </Section>
       <Ready studio={studio} />
     </Sheet>
   );
 }
 
-/** Where a part is, how wide, and what it is drawn with. */
+/** Where a part is, how wide, and what it is drawn with: its place, its size, its letters, its color and what is behind it. */
 function PartForm(props: { studio: Studio; arranging: Arranging; part: PartName }): JSX.Element {
   const { studio, arranging, part } = props;
   const now = () => wholePart(arranging.look(), part);
@@ -137,7 +190,7 @@ function PartForm(props: { studio: Studio; arranging: Arranging; part: PartName 
   return (
     <View class="gap-2.5">
       <If when={part !== "menu"} else={<Rail arranging={arranging} undo={undo} />}>
-        <Own label={t("Place")} own={given()?.anchor !== undefined || given()?.offset !== undefined} undo={undo} onReset={() => arranging.set(part, null)}>
+        <Own label={t("Place")} own={given()?.anchor !== undefined || given()?.offset !== undefined} undo={undo} onReset={() => arranging.forget(part, ["anchor", "offset"])}>
           <View class="flex-row flex-wrap items-center gap-x-5 gap-y-2">
             <Choose label={t("What it keeps to")} class="grid w-27 grid-cols-3 gap-1">
               <Each of={places} key={(anchor) => anchor}>
@@ -163,10 +216,7 @@ function PartForm(props: { studio: Studio; arranging: Arranging; part: PartName 
             hint={t("Where the window has room for it.")}
             own={given()?.width !== undefined}
             undo={t("%{part}: as wide as the player has it", { part: partName(part) })}
-            onReset={() => {
-              const { width: _, ...rest } = given() ?? {};
-              arranging.set(part, Object.keys(rest).length > 0 ? rest : null);
-            }}
+            onReset={() => arranging.forget(part, ["width"])}
           >
             <Slider
               label={t("Width")}
@@ -204,7 +254,7 @@ function Rail(props: { arranging: Arranging; undo: string }): JSX.Element {
   const given = () => arranging.given("menu");
   return (
     <>
-      <Own label={t("Place")} own={given()?.anchor !== undefined} undo={props.undo} onReset={() => arranging.set("menu", null)}>
+      <Own label={t("Place")} own={given()?.anchor !== undefined} undo={props.undo} onReset={() => arranging.forget("menu", ["anchor", "offset"])}>
         <View class="flex-row">
           <Tabs
             label={t("Place of the list")}
@@ -223,7 +273,7 @@ function Rail(props: { arranging: Arranging; undo: string }): JSX.Element {
           label={t("Width")}
           own={given()?.width !== undefined}
           undo={t("%{part}: as wide as the player has it", { part: partName("menu") })}
-          onReset={() => arranging.set("menu", given()?.anchor ? { anchor: given()!.anchor } : null)}
+          onReset={() => arranging.forget("menu", ["width"])}
         >
           <Slider
             label={t("Width")}
@@ -240,7 +290,7 @@ function Rail(props: { arranging: Arranging; undo: string }): JSX.Element {
   );
 }
 
-/** The pictures and colors of a part. */
+/** The letters, the colors and the pictures of a part. */
 function Drawn(props: { studio: Studio; part: PartName }): JSX.Element {
   const { studio, part } = props;
   const look = () => studio.snapshot().look;
@@ -255,7 +305,19 @@ function Drawn(props: { studio: Studio; part: PartName }): JSX.Element {
       </Own>
     );
   };
-  const color = (label: string, name: "title_text" | "choice_bg" | "choice_text", usual: () => string, alpha = false) => (
+  /** A number of the theme, with what it is as long as the theme says nothing. */
+  const number = (label: string, path: readonly [string, string], value: () => number, range: { min: number; max: number; step?: number }, format: (value: number) => string) => (
+    <Own
+      label={label}
+      own={(theme() as unknown as { [part: string]: { [key: string]: unknown } | undefined })[path[0]]?.[path[1]] !== undefined}
+      undo={t("%{what}: as it would be", { what: label })}
+      onReset={() => studio.setTheme(path, null)}
+    >
+      <Slider label={label} {...range} format={format} value={value()} onChange={(value) => studio.setTheme(path, Math.round(value * 100) / 100)} />
+    </Own>
+  );
+  const points = (value: number) => `${value} pt`;
+  const color = (label: string, name: "title_text" | "choice_bg" | "choice_text" | "dialogue_text" | "dialogue_bg" | "nameplate_bg", usual: () => string, alpha = false) => (
     <Own label={label} own={theme().tokens[name] !== undefined} undo={t("%{what}: as it would be", { what: label })} onReset={() => studio.setTheme(["tokens", name], null)}>
       <ColorInput label={label} alpha={alpha} swatches={swatches()} value={look()[name] ?? usual()} onChange={(value) => studio.setTheme(["tokens", name], value)} />
     </Own>
@@ -264,38 +326,38 @@ function Drawn(props: { studio: Studio; part: PartName }): JSX.Element {
     case "title":
       return (
         <>
-          {picture(t("Logo"), ["boxes", "logo"], () => look().boxes.logo, t("The title as text"), t("A picture in the place of the title, as wide as the part."))}
           <If when={look().boxes.logo === undefined}>
-            <Own
-              label={t("Text size")}
-              own={theme().typography.title_font_size !== undefined}
-              undo={t("%{what}: as it would be", { what: t("Text size") })}
-              onReset={() => studio.setTheme(["typography", "title_font_size"], null)}
-            >
-              <Slider
-                label={t("Size of the title")}
-                min={24}
-                max={160}
-                format={(value) => `${value} pt`}
-                value={look().title_font_size ?? 60}
-                onChange={(value) => studio.setTheme(["typography", "title_font_size"], value)}
-              />
-            </Own>
-            {color(t("Color"), "title_text", () => "#f5f5f7")}
+            {number(t("Text size"), ["typography", "title_font_size"], () => look().title_font_size ?? 60, { min: 24, max: 160 }, points)}
+            {color(t("Color of the text"), "title_text", () => "#f5f5f7")}
           </If>
+          {picture(t("Logo"), ["boxes", "logo"], () => look().boxes.logo, t("The title as text"), t("A picture in the place of the title, as wide as the part."))}
         </>
       );
     case "title_menu":
       return <Box studio={studio} name="button" title={t("Picture under each button")} />;
     case "dialogue":
-      return <Box studio={studio} name="dialogue" title={t("Picture of the box")} />;
+      return (
+        <>
+          {number(t("Lines"), ["dialogue", "lines"], () => look().dialogue_lines, { min: 1, max: 8 }, String)}
+          {number(t("Text size"), ["typography", "dialogue_font_size"], () => look().dialogue_font_size, { min: 14, max: 40 }, points)}
+          {number(t("Line height"), ["typography", "line_height"], () => look().line_height, { min: 1, max: 2.4, step: 0.05 }, (value) => `×${value.toFixed(2)}`)}
+          {color(t("Color of the text"), "dialogue_text", () => look().dialogue_text)}
+          {color(t("Color behind it"), "dialogue_bg", () => look().dialogue_bg, true)}
+          <Box studio={studio} name="dialogue" title={t("Picture of the box")} />
+        </>
+      );
     case "nameplate":
-      return <Box studio={studio} name="nameplate" title={t("Picture of the nameplate")} />;
+      return (
+        <>
+          {color(t("Color behind it"), "nameplate_bg", () => look().nameplate_bg)}
+          <Box studio={studio} name="nameplate" title={t("Picture of the nameplate")} />
+        </>
+      );
     case "choices":
       return (
         <>
-          {color(t("Color"), "choice_bg", () => look().dialogue_bg, true)}
           {color(t("Color of the text"), "choice_text", () => look().dialogue_text)}
+          {color(t("Color behind it"), "choice_bg", () => look().dialogue_bg, true)}
           <Box studio={studio} name="choice" title={t("Picture under each option")} />
         </>
       );
@@ -322,7 +384,7 @@ function Ready(props: { studio: Studio }): JSX.Element {
                 class="gap-1.5 p-1.5 pb-2"
               >
                 <Sketch look={{ ...studio.snapshot().look, layout: ready().layout }} />
-                <Text class={`px-1 text-note text-foreground ${chosen() ? "font-semibold" : "font-medium"}`}>{t(ready().name)}</Text>
+                <ChoiceTitle chosen={chosen()} class="px-1 text-note">{t(ready().name)}</ChoiceTitle>
               </Choice>
             );
           }}

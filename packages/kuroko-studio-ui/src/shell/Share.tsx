@@ -14,11 +14,11 @@ export function Share(props: { studio: Studio }): JSX.Element {
   exports.watched = open;
   return (
     <Popover
-      label={t("Share the game")}
+      label={t("Export the game")}
       align="end"
       open={open()}
       onOpenChange={open.set}
-      trigger={<ButtonFace icon="export" size="sm">{exports.doing() === null ? t("Share") : t("Exporting…")}</ButtonFace>}
+      trigger={<ButtonFace icon="export" size="sm">{exports.doing() === null ? t("Export") : t("Exporting…")}</ButtonFace>}
     >
       <Scroll class="max-h-140">
         <View class="w-120 p-1.5">

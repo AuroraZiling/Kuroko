@@ -208,3 +208,35 @@ test("the menus have colors of their own", async () => {
   await app.wait(200);
   expect((await theme()).menu).toEqual({ background: "#2b1d14" });
 });
+
+test("what was changed last is taken back first, whichever file it is in", async () => {
+  const { app } = studio;
+  const map = async () => JSON.parse(await studio.read("kuroko.json")).flowchart;
+  const was = await map();
+  await app.press("label:Paper");
+  await until(app, async () => (await theme()).preset === "paper-novel");
+  await app.press("Reading again");
+  await app.press("label:/^The whole story: /");
+  await until(app, async () => (await map()) === "full");
+  await app.keyboard.press("mod+z");
+  await until(app, async () => (await map()) === was);
+  expect((await theme()).preset).toBe("paper-novel");
+  await app.keyboard.press("mod+z");
+  await until(app, async () => (await theme()).preset !== "paper-novel");
+  await app.keyboard.press("mod+shift+z");
+  await until(app, async () => (await theme()).preset === "paper-novel");
+  expect(await map()).toBe(was);
+  await app.keyboard.press("mod+shift+z");
+  await until(app, async () => (await map()) === "full");
+
+  // What somebody else wrote since stays, and the writer is told of it.
+  const mine = JSON.parse(await studio.read("kuroko.json"));
+  await studio.write("kuroko.json", JSON.stringify({ ...mine, version: "7.0.0" }, null, 2));
+  await pause(app, 600);
+  await app.keyboard.press("mod+z");
+  await app.waitFor("kuroko.json was changed since, somewhere else.");
+  expect(JSON.parse(await studio.read("kuroko.json")).version).toBe("7.0.0");
+  expect(await map()).toBe("full");
+  await app.keyboard.press("mod+z");
+  await until(app, async () => (await theme()).preset !== "paper-novel");
+});

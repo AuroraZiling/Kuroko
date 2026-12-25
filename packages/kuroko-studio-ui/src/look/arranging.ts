@@ -1,5 +1,5 @@
 import { type Accessor, cleanup, computed, signal } from "nsh";
-import { keptAt, type PartLayout, type PartName, rectOf, type Room, spotOf, type ThemeInfo, wholePart } from "kuroko-player-ui";
+import { anchorOf, keepsOf, keptAt, type PartLayout, type PartName, rectOf, type Room, spotOf, type ThemeInfo, wholePart } from "kuroko-player-ui";
 
 import type { Json } from "../native/types";
 import type { Studio } from "../studio";
@@ -20,12 +20,47 @@ export const WINDOW = { width: 1280, height: 720, compact: false } as const;
 /** How wide a part is at least, and at most. */
 export const WIDTHS = [160, 1280] as const;
 
+/** What of a part can be moved in an upright window. The rest of it the player puts there by itself. */
+export const UPRIGHT: { readonly [part in PartName]: { readonly place: boolean; readonly width: boolean } } = {
+  title: { place: true, width: true },
+  title_menu: { place: true, width: true },
+  dialogue: { place: false, width: false },
+  nameplate: { place: true, width: false },
+  choices: { place: true, width: false },
+  menu: { place: false, width: false },
+};
+
+/** Which windows are shown, and how large. */
+export type Shape = "both" | "wide" | "upright";
+export type Zoom = "fit" | "actual";
+
+/** How near a line of another part something is that is meant to be on it, in points. */
+const NEAR = 8;
+
 /** How long the arrow keys rest before the part stays where they brought it. */
 const NUDGED_MS = 400;
 
 interface Size {
   width: number;
   height: number;
+}
+
+interface Rect extends Size {
+  x: number;
+  y: number;
+}
+
+/** The lines that a part holds on to while it moves, in points of the window it is moved in. */
+export interface Guides {
+  upright: boolean;
+  x: number | null;
+  y: number | null;
+}
+
+/** How a part is moved: in which window, and by steps of the keyboard, which nothing catches. */
+export interface Moving {
+  upright?: boolean;
+  exactly?: boolean;
 }
 
 /** A side that is pulled, or all of the part. */
@@ -37,6 +72,15 @@ const between = (value: number, least: number, most: number) => Math.max(least, 
 export class Arranging {
   readonly #studio: Studio;
   readonly screen = signal<ScreenName>("title");
+  readonly shape = signal<Shape>("both");
+  readonly zoom = signal<Zoom>("fit");
+  /** A part that is dragged holds on to middles, and to the sides of the others. */
+  readonly snapping = signal(true);
+  /** The screens are shown without anything to arrange them by. */
+  readonly clean = signal(false);
+  readonly #guides = signal<Guides | null>(null);
+  /** Where the parts of each window are now. */
+  readonly #places = new Map<string, () => Rect>();
   readonly #part = signal<PartName>("title");
   /** What is moved, before it is written. */
   readonly #draft = signal<{ part: PartName; layout: PartLayout } | null>(null);
@@ -73,6 +117,19 @@ export class Arranging {
     return this.#studio.snapshot().look.layout[part];
   }
 
+  get guides(): Accessor<Guides | null> {
+    return this.#guides;
+  }
+
+  /** Tells where a part of a window is, for the others to hold on to. Returns how to stop it. */
+  place(part: PartName, upright: boolean, rect: () => Rect): () => void {
+    const key = `${part} ${upright}`;
+    this.#places.set(key, rect);
+    return () => {
+      if (this.#places.get(key) === rect) this.#places.delete(key);
+    };
+  }
+
   /** The part that moves, and what it keeps to now. */
   get moving(): Accessor<{ part: PartName; layout: PartLayout } | null> {
     return this.#draft;
@@ -81,7 +138,13 @@ export class Arranging {
   set(part: PartName, layout: PartLayout | null): void {
     clearTimeout(this.#rest);
     this.#studio.setTheme(["layout", part], layout as Json);
-    this.#draft.set(null);
+    this.letGo();
+  }
+
+  /** Lets go of some of what the theme says of a part. */
+  forget(part: PartName, what: readonly (keyof PartLayout)[]): void {
+    const rest = Object.entries(this.given(part) ?? {}).filter(([key]) => !what.includes(key as keyof PartLayout));
+    this.set(part, rest.length > 0 ? (Object.fromEntries(rest) as PartLayout) : null);
   }
 
   /** Changes something of a part, and leaves the rest of it as it is. */
@@ -89,11 +152,26 @@ export class Arranging {
     this.set(part, { ...this.given(part), ...change });
   }
 
-  /**
-   * Shows a part that was at `from` moved by so much, or a side of it. `exactly` for steps of the keyboard, which the
-   * middle does not catch.
-   */
-  drag(part: PartName, hold: Hold, from: Size & { x: number; y: number }, by: { x: number; y: number }, room: Room, exactly = false): void {
+  /** How far something with `points` is from the nearest line of another part, and where that line is. */
+  #nearest(part: PartName, upright: boolean, axis: "x" | "y", points: readonly number[]): { by: number; line: number } | null {
+    if (part === "nameplate" || !this.snapping()) return null;
+    let nearest: { by: number; line: number } | null = null;
+    for (const other of SCREENS[this.screen()]) {
+      const rect = other === part || other === "nameplate" ? undefined : this.#places.get(`${other} ${upright}`)?.();
+      if (rect === undefined) continue;
+      const [start, length] = axis === "x" ? [rect.x, rect.width] : [rect.y, rect.height];
+      for (const line of [start, start + length / 2, start + length]) {
+        for (const point of points) {
+          const by = line - point;
+          if (Math.abs(by) <= NEAR && Math.abs(by) < Math.abs(nearest?.by ?? Infinity)) nearest = { by, line };
+        }
+      }
+    }
+    return nearest;
+  }
+
+  /** Shows a part that was at `from` moved by so much, or a side of it. */
+  drag(part: PartName, hold: Hold, from: Rect, by: { x: number; y: number }, room: Room, { upright = false, exactly = !this.snapping() }: Moving = {}): void {
     const given = this.given(part);
     if (part === "nameplate") {
       // It is on the edge of the box: up and down it only leaves the line a little.
@@ -102,19 +180,53 @@ export class Arranging {
       return this.#draft.set({ part, layout: { anchor, offset: [offset[0], Math.round(between(from.y + by.y, -24, 24))] } });
     }
     if (hold === "all") {
-      const x = between(from.x + by.x, 0, room.width - from.width);
-      const y = between(from.y + by.y, room.top ?? 0, room.height - from.height);
-      const layout: PartLayout = { ...given, ...keptAt({ ...from, x, y }, room, exactly) };
-      return this.#draft.set({ part, layout });
+      let x = between(from.x + by.x, 0, room.width - from.width);
+      let y = between(from.y + by.y, room.top ?? 0, room.height - from.height);
+      const lines = exactly ? null : this.#nearest(part, upright, "x", [x, x + from.width / 2, x + from.width]);
+      // Only on the title screen the parts are in one room, from the top down.
+      const rows = exactly || this.screen() !== "title" ? null : this.#nearest(part, upright, "y", [y, y + from.height / 2, y + from.height]);
+      x += lines?.by ?? 0;
+      y += rows?.by ?? 0;
+      const kept = keptAt({ ...from, x, y }, room, exactly);
+      const middle = { x: keepsOf(kept.anchor).x === "center" && kept.offset[0] === 0, y: keepsOf(kept.anchor).y === "center" && kept.offset[1] === 0 };
+      this.#guides.set({
+        upright,
+        x: middle.x ? room.width / 2 : (lines?.line ?? null),
+        y: this.screen() !== "title" ? null : middle.y ? room.height / 2 : (rows?.line ?? null),
+      });
+      return this.#draft.set({ part, layout: { ...given, ...(upright ? this.#fromUpright(part, kept, by, room) : kept) } });
     }
     // Pulled at a side, one in the middle grows to both.
     const whole = wholePart(this.#studio.snapshot().look, part);
     const middle = !/left|right/.test(whole.anchor) && whole.offset[0] === 0;
-    const more = Math.round(hold === "right" ? by.x : -by.x);
+    const side = hold === "right" ? from.x + from.width : from.x;
+    const line = exactly ? null : this.#nearest(part, upright, "x", [side + by.x]);
+    this.#guides.set({ upright, x: line?.line ?? null, y: null });
+    const pulled = by.x + (line?.by ?? 0);
+    const more = Math.round(hold === "right" ? pulled : -pulled);
     const width = between(from.width + (middle ? 2 * more : more), WIDTHS[0], Math.min(WIDTHS[1], room.width));
     const grown = width - from.width;
     const x = middle ? from.x - grown / 2 : hold === "left" ? from.x - grown : from.x;
-    this.#draft.set({ part, layout: { ...given, ...(middle ? {} : keptAt({ ...from, x, width }, room, exactly)), width: Math.round(width) } });
+    this.#draft.set({ part, layout: { ...given, ...(middle || upright ? {} : keptAt({ ...from, x, width }, room, exactly)), width: Math.round(width) } });
+  }
+
+  /**
+   * What a part keeps to that was moved in an upright window. Both windows share one arrangement: there the distances to
+   * the sides are as much smaller as the window is, and what was not moved stays as it is.
+   */
+  #fromUpright(part: PartName, { anchor, offset }: Required<Pick<PartLayout, "anchor" | "offset">>, by: { x: number; y: number }, room: Room): PartLayout {
+    const now = wholePart(this.look(), part);
+    const [next, before] = [keepsOf(anchor), keepsOf(now.anchor)];
+    const smaller = Math.min(1, room.width / WINDOW.width);
+    // The options are always in the middle there.
+    const [across, down] = [by.x !== 0 && part !== "choices", by.y !== 0];
+    return {
+      anchor: anchorOf({ x: across ? next.x : before.x, y: down ? next.y : before.y }),
+      offset: [
+        across ? (next.x === "center" ? 0 : Math.round(offset[0] / smaller)) : now.offset[0],
+        down ? (next.y === "center" ? Math.round(offset[1] / smaller) : offset[1]) : now.offset[1],
+      ],
+    };
   }
 
   /** Writes what was moved. */
@@ -131,6 +243,7 @@ export class Arranging {
 
   letGo(): void {
     this.#draft.set(null);
+    this.#guides.set(null);
   }
 
   #settle(): void {
@@ -139,8 +252,8 @@ export class Arranging {
   }
 
   /** Where a part of this size is. */
-  rect(part: PartName, size: Size, room: Room, compact = false) {
-    return rectOf(spotOf(this.look(), part, { compact }, room), size, room);
+  rect(part: PartName, size: Size, room: Room, upright = false): Rect {
+    return rectOf(spotOf(this.look(), part, { compact: upright && part !== "nameplate" }, room), size, room);
   }
 }
 

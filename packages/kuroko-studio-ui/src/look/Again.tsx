@@ -2,7 +2,8 @@ import { type JSX, Text, View } from "nsh";
 
 import type { Flowchart, FlowchartView, Replay, SceneInfo } from "../native/types";
 import type { Studio } from "../studio";
-import { Button, Choice, Choose, Field, IconButton, type Option, Section, Select, Sheet, TextInput } from "../ui";
+import { Button, Choice, ChoiceTitle, Choose, Field, IconButton, type Option, Section, Select, Sheet, TextInput } from "../ui";
+import { pair } from "../wording";
 import { t, told, w } from "../words";
 import { Gallery } from "./Gallery";
 
@@ -48,12 +49,12 @@ function MapForm(props: { studio: Studio; places: readonly Option[] }): JSX.Elem
         <Each of={told(VIEWS)} key={({ value }) => value}>
           {(view) => (
             <Choice
-              label={`${view().title}: ${view().about}`}
+              label={pair(view().title, view().about)}
               chosen={now().show === view().value}
               class="min-w-40 flex-1 gap-0.5 px-3 py-2.5"
               onChoose={() => write({ ...now(), show: view().value })}
             >
-              <Text class="text-body font-medium text-foreground">{view().title}</Text>
+              <ChoiceTitle chosen={now().show === view().value} class="text-body">{view().title}</ChoiceTitle>
               <Text class="text-note text-faint">{view().about}</Text>
             </Choice>
           )}

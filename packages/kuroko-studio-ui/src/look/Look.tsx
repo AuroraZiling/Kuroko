@@ -17,9 +17,9 @@ export function Look(props: { studio: Studio; rehearsal: Rehearsal; arranging: A
   const { lookPart: part } = studio;
   return (
     <View class="flex-1">
-      <View class="h-11 justify-center px-3">
+      <View class="h-9 flex-row border-b border-border px-3">
         <Tabs
-          fill
+          look="line"
           size="sm"
           label={t("Part of the look")}
           value={part()}

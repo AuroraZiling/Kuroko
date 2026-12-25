@@ -12,7 +12,7 @@ import type { CharacterCard, Described } from "../native/types";
 import { Names } from "../stage/Person";
 import { PictureOption } from "../stage/PictureOption";
 import type { Studio } from "../studio";
-import { Button, type Commands, ContextMenu, Dialog, Field, Icon, IconButton, Menu, RING, TextInput } from "../ui";
+import { Button, type Commands, ContextMenu, Dialog, Field, Icon, IconButton, MoreButton, RING, TextInput } from "../ui";
 import { t } from "../words";
 import type { Looking } from "./looking";
 
@@ -252,23 +252,5 @@ function Figure(props: FigureProps): JSX.Element {
         <MoreButton label={t("What to do with %{face}", { face: props.face })} commands={props.commands} />
       </View>
     </View>
-  );
-}
-
-/** The button that opens the commands of one thing. */
-export function MoreButton(props: { label: string; commands: Commands }): JSX.Element {
-  return (
-    <Menu
-      align="end"
-      commands={props.commands}
-      trigger={
-        <View
-          accessibilityLabel={props.label}
-          class={`size-8 items-center justify-center rounded-(--radius-control) hover:bg-hover active:bg-press ${RING}`}
-        >
-          <Icon name="more" />
-        </View>
-      }
-    />
   );
 }

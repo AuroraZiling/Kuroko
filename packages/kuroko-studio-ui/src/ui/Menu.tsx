@@ -2,7 +2,7 @@ import { type JSX, keymap, Text, View } from "nsh";
 import { ContextMenu as BaseContextMenu, Menu as BaseMenu, MenuItem, MenuSeparator, Submenu } from "nsh/base";
 
 import { Icon, type IconName } from "./Icon";
-import { POPUP, POPUP_ROW } from "./surface";
+import { POPUP, POPUP_ROW, RING } from "./surface";
 
 /** A command of a menu; `null` is a line between two groups. */
 export interface Command {
@@ -98,6 +98,24 @@ export function Menu(props: MenuProps) {
     >
       <Rows commands={props.commands} />
     </BaseMenu>
+  );
+}
+
+/** The button with three dots, which opens the commands of one thing. */
+export function MoreButton(props: { label: string; commands: Commands }) {
+  return (
+    <Menu
+      align="end"
+      commands={props.commands}
+      trigger={
+        <View
+          accessibilityLabel={props.label}
+          class={`size-8 items-center justify-center rounded-(--radius-control) hover:bg-hover active:bg-press ${RING}`}
+        >
+          <Icon name="more" />
+        </View>
+      }
+    />
   );
 }
 

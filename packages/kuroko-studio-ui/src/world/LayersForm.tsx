@@ -10,9 +10,8 @@ import { Picture } from "../library/Lift";
 import { fitted, Stack } from "../library/Stack";
 import type { CharacterCard, Drawn, Naming } from "../native/types";
 import type { Studio } from "../studio";
-import { Button, ButtonFace, type Commands, ContextMenu, Field, Icon, IconButton, Menu, NumberInput, RING, say, Section, Select, Switch } from "../ui";
+import { Button, ButtonFace, type Commands, ContextMenu, Field, Icon, IconButton, Menu, MoreButton, NumberInput, RING, say, Section, Select, Switch } from "../ui";
 import { t, tn } from "../words";
-import { MoreButton } from "./Expressions";
 import { closed, type Look, NAMINGS, namesOf, type Opened, opened, pictureOf, reordered, shows, titleOf, varies, wordFor, wordsAbout } from "./stacking";
 import type { Looking } from "./looking";
 

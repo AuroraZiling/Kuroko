@@ -8,7 +8,7 @@ export { Dialog, type DialogProps } from "./Dialog";
 export { focusNext } from "./focus";
 export { Icon, type IconName, type IconProps } from "./Icon";
 export { Field, type FieldProps, TextInput, type TextInputProps } from "./Input";
-export { type Command, type Commands, ContextMenu, Menu } from "./Menu";
+export { type Command, type Commands, ContextMenu, Menu, MoreButton } from "./Menu";
 export { NumberInput, type NumberInputProps, Slider, type SliderProps } from "./Number";
 export { counted, Empty, Heading, Row, type RowProps, Section, Sheet } from "./Panel";
 export { Popover, type PopoverProps } from "./Popover";

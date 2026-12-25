@@ -5,7 +5,7 @@ import { follow } from "kuroko-player-ui";
 import { pickExchanged, pickPlace } from "../files";
 import type { GameLanguage, Taken, TextRow } from "../native/types";
 import type { Studio } from "../studio";
-import { Button, Empty, focusNext, Icon, IconButton, Menu, say, Table, Tabs, TextInput } from "../ui";
+import { Button, Empty, focusNext, Icon, IconButton, MoreButton, say, Table, Tabs, TextInput } from "../ui";
 import { t, tn, w } from "../words";
 import { offer } from "./tongues";
 import { Unnamed } from "./Unnamed";
@@ -249,8 +249,8 @@ function Exchange(props: { studio: Studio; language: GameLanguage }): JSX.Elemen
     if (from !== null) takeTexts(studio, tag, from);
   };
   return (
-    <Menu
-      align="end"
+    <MoreButton
+      label={t("What to do with these texts")}
       commands={[
         { label: t("Write a table for a spreadsheet…"), icon: "export", run: () => void write("csv") },
         { label: t("Write a PO file for translators…"), icon: "export", run: () => void write("po") },
@@ -258,11 +258,6 @@ function Exchange(props: { studio: Studio; language: GameLanguage }): JSX.Elemen
         null,
         { label: t("Players can choose %{name}", { name }), checked: props.language.offered, run: () => offer(studio, tag, !props.language.offered) },
       ]}
-      trigger={
-        <View accessibilityLabel={t("What to do with these texts")} class="size-8 items-center justify-center rounded-(--radius-control) transition-colors duration-120 hover:bg-hover active:bg-press">
-          <Icon name="more" />
-        </View>
-      }
     />
   );
 }

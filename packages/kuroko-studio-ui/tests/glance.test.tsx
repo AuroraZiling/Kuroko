@@ -39,3 +39,39 @@ test("the outline tells a scene from its parts, and where the caret is", async (
   await app.wait(900);
   expect(app.count("text:boxes")).toBe(titles);
 });
+
+test("below the stage there is only what the form above it has not", async () => {
+  studio = await openBand({ reducedMotion: true });
+  const { app } = studio;
+  const DETAILS = "label:Details";
+  // Narration with nobody there takes one row. What is behind it is changed right there.
+  await app.press("text:/^You had to read it twice/");
+  await app.waitFor(`${DETAILS} >> text:Narration`);
+  expect(app.shows(`${DETAILS} >> text:Nobody is there`)).toBe(true);
+  expect(app.count(`${DETAILS} >> text:People`)).toBe(0);
+  expect(app.shows("label:Picture behind everyone")).toBe(true);
+  expect(app.shows(`${DETAILS} >> text:Transition`)).toBe(true);
+
+  // Closed, the summary has what the form of the line has not: where they stand, and before what.
+  await app.press("text:/^You're early/");
+  await app.waitFor("label:On the stage: Sena: Far right · studio clear");
+  await app.press("label:/^On the stage: /");
+  await app.waitFor("label:Sena: place");
+  expect(app.count("label:Sena: expression")).toBe(0);
+  expect(app.count("label:Expression")).toBe(1);
+
+  // It stays open, and the form of the picture is the only one that asks for it.
+  await app.press("label:/^Background.*studio clear/");
+  await app.waitFor("label:File");
+  expect(app.count("label:Picture behind everyone")).toBe(0);
+  expect(app.count(`${DETAILS} >> text:Transition`)).toBe(1);
+  await app.press("label:On the stage: From this line on.");
+  await app.waitFor("label:On the stage: Nobody is there");
+
+  // Whatever an option has of its own is seen without opening anything.
+  await app.press("label:/^The Third Night, /");
+  await app.press("text:/^Climb the mast with Sena/");
+  await app.waitFor("Option: Climb the mast with Sena, and see the eleven harbors");
+  expect(app.shows("label:Off if: trust.sena is less than 3")).toBe(true);
+  await app.waitFor("label:On the stage: Sena: Far right · studio clear");
+});

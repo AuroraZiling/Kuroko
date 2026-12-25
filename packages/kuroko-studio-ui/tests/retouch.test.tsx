@@ -194,7 +194,9 @@ test("who and what is on the stage is changed below it", async () => {
   // Beside the form of the line it is one row, until it is opened. Then it stays so.
   expect(app.shows("label:Picture behind everyone")).toBe(false);
   await app.press("label:/^On the stage: Rin/");
-  await app.press("label:Rin: expression");
+  // The form of the line has how the speaker looks: that is not asked for twice.
+  expect(app.count("label:Rin: expression")).toBe(0);
+  await app.press("label:Expression");
   await app.press("shy");
   await app.waitFor("id:stage >> label:Rin, shy");
   await app.press("label:Rin: place");

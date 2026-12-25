@@ -2,6 +2,8 @@ import { type JSX, Text, View } from "nsh";
 import { Button as Base } from "nsh/base";
 import type { CharacterSnapshot } from "kuroko-player-ui";
 
+import { directiveName } from "../script/directives";
+import { characterOf } from "../script/glance";
 import { layersOf } from "../library/faces";
 import { spaced } from "../library/items";
 import { Picture } from "../library/Lift";
@@ -11,7 +13,7 @@ import { Folded } from "../script/Folded";
 import { change, lastAbove, passage } from "../script/passage";
 import type { Studio } from "../studio";
 import { Field, type Option, RING, Select, Tooltip } from "../ui";
-import { listed } from "../wording";
+import { listed, pair } from "../wording";
 import { t } from "../words";
 import type { Rehearsal } from "./rehearsal";
 import { PLACES } from "./space";
@@ -20,21 +22,35 @@ import { PLACES } from "./space";
 const ELSEWHERE = "elsewhere";
 const round = (part: number) => Math.round(part * 100) / 100;
 
+/** One of the script's places, where somebody stands on it. */
+const placeOf = ({ x, y }: CharacterSnapshot) => (y === 1 ? PLACES.find((place) => place.x === x) : undefined);
+
 /**
  * The beat on the stage at a glance, whatever the caret is in: who speaks, who stands where and with which face, and the
- * picture behind them. What is chosen here holds from this line on.
+ * picture behind them. What is chosen here holds from this line on. What the form of the passage has is not here again.
  */
 export function Now(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Element {
   const { studio, rehearsal } = props;
   const scene = () => rehearsal.scene();
   const beat = () => rehearsal.player()?.view()?.beat ?? null;
-  /** The form of the line says who speaks already. */
-  const formed = () => passage(studio)?.block.type === "dialogue_block";
+  const block = () => passage(studio)?.block;
+  const kind = () => kindOf(passage(studio));
+  /** The form of a line says who speaks already, that of an option that the player chooses. */
+  const formed = () => kind() === "line" || kind() === "option";
+  /** Whoever the form of the line has with their expression. */
+  const speaker = () => (kind() === "line" ? characterOf(studio, String(block()?.content?.[0]?.attrs?.["speaker"] ?? ""))?.id : undefined);
+  /** The form is that of a picture behind everyone. */
+  const pictured = () => kind() === "card" && ["bg", "cg"].includes(directiveName(String(block()?.attrs?.["source"] ?? "")));
   /** What is at the caret has a form of its own: that comes first. */
-  const beside = () => kindOf(passage(studio)) !== null;
+  const beside = () => kind() !== null;
+  const nobody = () => scene()?.characters.length === 0;
   const glance = () => {
     const { characters = [], backdrop } = scene() ?? {};
-    return [listed(characters.map(({ name }) => name)) || t("Nobody is there"), backdrop && spaced(backdrop.key)].filter(Boolean).join(" · ");
+    const people = characters.map((character) => {
+      const place = placeOf(character);
+      return place === undefined ? character.name : pair(character.name, t(place.name));
+    });
+    return [listed(people) || t("Nobody is there"), !pictured() && backdrop && spaced(backdrop.key)].filter(Boolean).join(" · ");
   };
   const speaks = () => {
     const now = beat();
@@ -83,34 +99,45 @@ export function Now(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Elemen
         <If when={!formed()}>
           <Field layout="row" label={t("Speaker")}>
             <View class="min-h-9 justify-center gap-0.5">
-              <Text class="text-body text-foreground">{speaks() ?? ""}</Text>
+              <View class="flex-row flex-wrap items-baseline gap-x-2">
+                <Text class="text-body text-foreground">{speaks() ?? ""}</Text>
+                <If when={nobody()}>
+                  <Text class="text-note text-faint">{t("Nobody is there")}</Text>
+                </If>
+              </View>
               <If when={voice()}>{(voice) => <Text class="truncate text-note text-faint">{t("Voice: %{key}", { key: voice().key })}</Text>}</If>
             </View>
           </Field>
         </If>
-        <Field layout="row" label={t("People")}>
-          <View class="gap-1">
-            <Each of={scene()?.characters ?? []} key={({ id }) => id}>
-              {(character) => <Standing studio={studio} rehearsal={rehearsal} character={character()} />}
-            </Each>
-            <If when={scene()?.characters.length === 0}>
-              <View class="min-h-9 justify-center">
-                <Text class="text-body text-faint">{t("Nobody is there")}</Text>
-              </View>
-            </If>
-          </View>
-        </Field>
-        <Field layout="row" label={scene()?.backdrop?.kind === "cg" ? t("Event picture") : t("Background")}>
-          <AssetSelect
-            studio={studio}
-            label={t("Picture behind everyone")}
-            kind={scene()?.backdrop?.kind ?? "bg"}
-            value={scene()?.backdrop?.key ?? null}
-            placeholder={t("none")}
-            onChange={(key) => key !== null && key.trim() !== "" && rehearsal.backdrop(scene()?.backdrop?.kind ?? "bg", key.trim())}
-          />
-        </Field>
-        <If when={brought()}>
+        <If when={formed() || !nobody()}>
+          <Field layout="row" label={t("People")}>
+            <View class="gap-1">
+              <Each of={scene()?.characters ?? []} key={({ id }) => id}>
+                {(character) => (
+                  <Standing studio={studio} rehearsal={rehearsal} character={character()} faced={character().speaking && character().id === speaker()} />
+                )}
+              </Each>
+              <If when={nobody()}>
+                <View class="min-h-9 justify-center">
+                  <Text class="text-body text-faint">{t("Nobody is there")}</Text>
+                </View>
+              </If>
+            </View>
+          </Field>
+        </If>
+        <If when={!pictured()}>
+          <Field layout="row" label={scene()?.backdrop?.kind === "cg" ? t("Event picture") : t("Background")}>
+            <AssetSelect
+              studio={studio}
+              label={t("Picture behind everyone")}
+              kind={scene()?.backdrop?.kind ?? "bg"}
+              value={scene()?.backdrop?.key ?? null}
+              placeholder={t("none")}
+              onChange={(key) => key !== null && key.trim() !== "" && rehearsal.backdrop(scene()?.backdrop?.kind ?? "bg", key.trim())}
+            />
+          </Field>
+        </If>
+        <If when={pictured() ? null : brought()}>
           {(at) => (
             <OneValue
               studio={studio}
@@ -125,8 +152,16 @@ export function Now(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Elemen
   );
 }
 
+interface StandingProps {
+  studio: Studio;
+  rehearsal: Rehearsal;
+  character: CharacterSnapshot;
+  /** The form of their line has their expression. */
+  faced: boolean;
+}
+
 /** Somebody on the stage: their face, and where they stand. */
-function Standing(props: { studio: Studio; rehearsal: Rehearsal; character: CharacterSnapshot }): JSX.Element {
+function Standing(props: StandingProps): JSX.Element {
   const { studio, rehearsal } = props;
   const card = () => studio.character(props.character.id);
   const faces = (): Option[] => {
@@ -134,7 +169,7 @@ function Standing(props: { studio: Studio; rehearsal: Rehearsal; character: Char
     const now = props.character.expression;
     return (known.includes(now) ? known : [...known, now]).map((value) => ({ value, title: spaced(value) }));
   };
-  const place = () => (props.character.y === 1 ? PLACES.find(({ x }) => x === props.character.x) : undefined);
+  const place = () => placeOf(props.character);
   const places = (): Option[] => [
     ...PLACES.map(({ name }) => ({ value: name, title: t(name) })),
     ...(place() === undefined ? [{ value: ELSEWHERE, title: `${round(props.character.x)}, ${round(props.character.y)}` }] : []),
@@ -157,13 +192,15 @@ function Standing(props: { studio: Studio; rehearsal: Rehearsal; character: Char
           <Text class={`min-w-0 flex-1 truncate text-body text-foreground ${props.character.speaking ? "font-semibold" : ""}`}>{props.character.name}</Text>
           <Tooltip label={t("Open %{name}'s card", { name: props.character.name })} placement="top" />
         </Base>
-        <Select
-          class="flex-1 @min-[300px]:w-28 @min-[300px]:flex-none @min-[380px]:w-34"
-          label={t("%{name}: expression", { name: props.character.name })}
-          options={faces()}
-          value={props.character.expression}
-          onChange={(face) => face !== null && rehearsal.express(props.character.id, face)}
-        />
+        <If when={!props.faced}>
+          <Select
+            class="flex-1 @min-[300px]:w-28 @min-[300px]:flex-none @min-[380px]:w-34"
+            label={t("%{name}: expression", { name: props.character.name })}
+            options={faces()}
+            value={props.character.expression}
+            onChange={(face) => face !== null && rehearsal.express(props.character.id, face)}
+          />
+        </If>
         <Select
           class="flex-1 @min-[300px]:w-28 @min-[300px]:flex-none @min-[380px]:w-34"
           label={t("%{name}: place", { name: props.character.name })}

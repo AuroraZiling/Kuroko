@@ -74,9 +74,9 @@ export function ConditionInput(props: ConditionInputProps): JSX.Element {
                 </View>
               )}
             </Each>
-            <View class="flex-row flex-wrap items-center gap-1.5">
+            <View class={`flex-row flex-wrap items-center gap-1.5 ${tests().length === 0 ? "min-h-9" : ""}`}>
               <If when={tests().length === 0}>
-                <Text class="pr-1 text-body text-faint">{props.none}</Text>
+                <Text class="grow whitespace-nowrap text-body text-faint">{props.none}</Text>
               </If>
               <Button size="sm" icon="plus" onPress={add}>
                 {tests().length === 0 ? t("Add a condition") : t("Add another")}

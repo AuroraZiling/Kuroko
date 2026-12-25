@@ -6,7 +6,7 @@ import { pickAsset } from "../files";
 import { actionsOf } from "../native/script";
 import type { DocNode, Json } from "../native/types";
 import type { Studio } from "../studio";
-import { Button, Field, Icon, IconButton, type IconName, NumberInput, Select, Suggest, Switch, TextInput } from "../ui";
+import { Button, Field, Icon, IconButton, type IconName, NumberInput, Select, shortened, Suggest, Switch, TextInput, Tooltip } from "../ui";
 import { t } from "../words";
 import { Actions, OPTION_ACTIONS } from "./Actions";
 import { CardForm, ExpressionSelect } from "./CardForm";
@@ -111,10 +111,16 @@ export function Details(props: DetailsProps): JSX.Element {
 }
 
 function Title(props: { icon: IconName; title: string; children?: JSX.Element }): JSX.Element {
+  const { short, onLayout, onTextLayout } = shortened();
   return (
     <View class="h-7 flex-row items-center gap-2">
       <Icon name={props.icon} size="sm" class="tint-muted-foreground" />
-      <Text role="header" class="flex-1 text-body font-semibold text-foreground">{props.title}</Text>
+      <View class="min-w-0 flex-1">
+        <Text role="header" class="truncate text-body font-semibold text-foreground" onLayout={onLayout} onTextLayout={onTextLayout}>{props.title}</Text>
+        <If when={short()}>
+          <Tooltip label={props.title} />
+        </If>
+      </View>
       {props.children}
     </View>
   );
@@ -304,7 +310,8 @@ function OptionForm(props: FormProps): JSX.Element {
       <If when={back()}>
         {(source) => <CardForm studio={studio} source={source()} onChange={(next) => does(others().join("; "), next)} />}
       </If>
-      <Field label={t("Changes")}>
+      {/* What there is none of takes one row. */}
+      <Field layout={others().length === 0 ? "row" : "column"} label={t("Changes")}>
         <Actions
           studio={studio}
           source={others().join("; ")}
@@ -313,7 +320,7 @@ function OptionForm(props: FormProps): JSX.Element {
           onChange={(source) => does(source, last())}
         />
       </Field>
-      <Field label={t("Only if")}>
+      <Field layout={value("condition") === "" ? "row" : "column"} label={t("Only if")}>
         <ConditionInput studio={studio} label={t("Only if")} none={t("Always there")} value={value("condition")} onChange={(condition) => set({ condition })} />
       </Field>
       <Folded id="option:off" title={t("Off if")} says={value("disabled_if") === "" ? t("Never") : conditionWords(value("disabled_if"))}>

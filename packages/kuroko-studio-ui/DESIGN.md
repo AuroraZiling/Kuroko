@@ -59,7 +59,12 @@ said only of a part that no way of the story map reaches. A narrow stage has the
 
 **The details below the stage** are the form of what the caret is on, and then what is on the stage: who speaks, who
 stands where with which face, the picture behind them and how it came. That part is there whatever the caret is on. Below a
-form it is one row that says who is there and before what, until it is opened.
+form it is one row that says who is where and before what, until it is opened. Nothing is asked for twice: what the form
+above has, who speaks, how they look, which picture, is not in it again. A narrator before whom nobody stands is one row. What
+is left of the room below stays empty.
+
+In a form, what there is none of takes one row: a name, "Always there", and the button that begins one. In a narrow pane
+the button stands below.
 
 **A fold** keeps what is seldom changed: the other settings of a card, when an option is off, the time of a whole choice. Its
 row says what in it is not as usual, so that nobody opens it to find out. Whether it is open is kept, for each kind of form.

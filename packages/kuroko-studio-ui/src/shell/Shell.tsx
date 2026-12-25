@@ -133,8 +133,12 @@ export function Shell(props: ShellProps): JSX.Element {
   effect(() => {
     if (full()) cleanup(keymap.bind({ escape: () => full.set(false) }, { scope: "window" }));
   });
-  // It fills the screen only while it is what the writer looks at: whoever goes somewhere else sees that.
-  follow(studio.view, () => full.set(false));
+  // It fills the screen only while it is what the writer looks at: whoever goes somewhere else sees that. What was done
+  // there last is written by then.
+  follow(studio.view, () => {
+    studio.settle();
+    full.set(false);
+  });
   follow(() => studio.staged(), (on) => void (on || full.set(false)));
   follow(studio.checking, (on) => void (on && full.set(false)));
   follow(studio.visit, (visit) => void (visit?.focus && full.set(false)));

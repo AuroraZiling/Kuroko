@@ -7,6 +7,7 @@ import { Buffer, type Origin } from "./buffer";
 import { urlOf } from "./files";
 import { reviewed } from "./languages/tongues";
 import type { Dress } from "./library/faces";
+import { writeWaiting } from "./later";
 import { Hand } from "./library/hand";
 import { Listener } from "./library/listener";
 import { Motion } from "./motion/motion";
@@ -222,8 +223,9 @@ export class Studio {
     return [...this.#buffers.values()].some((buffer) => buffer.pending);
   }
 
-  /** Tells the project what was written since. */
+  /** Tells the project what was written since, also what still waits to be. */
   settle(): void {
+    writeWaiting();
     let changed = false;
     for (const buffer of this.#buffers.values()) {
       buffer.collect();
@@ -269,6 +271,8 @@ export class Studio {
 
   /** Takes the last change to what is in view back, or does it `again`, wherever the keyboard is. */
   retrace(again: boolean): void {
+    // What was done last may still be waiting.
+    this.settle();
     if (this.motion.retrace(again)) return;
     if (this.view() === "look") return this.#retake("look", again);
     if (this.view() === "bible" && this.section() === "cast") return this.#retake(`characters/${this.person()}.yaml`, again);

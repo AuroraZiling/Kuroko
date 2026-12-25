@@ -10,13 +10,14 @@ import {
   type StageState,
 } from "kuroko-player-ui";
 
+import { Later } from "../later";
 import type { Aim, Point } from "../library/hand";
 import { type Item, sourceOf } from "../library/items";
 import type { Json, Position, Range } from "../native/types";
 import { writeBelow } from "../script/passage";
 import { settings } from "../settings";
 import type { Caret, Studio } from "../studio";
-import { complain } from "../ui";
+import { complain, say } from "../ui";
 import { t } from "../words";
 import { aimOf, below } from "./aim";
 import { type Anchor, type Native, sessionOf } from "./session";
@@ -72,6 +73,8 @@ export interface Aside {
 }
 
 const keyOf = (anchor: Anchor) => `${anchor.scene}#${anchor.label}:${anchor.ordinal}`;
+/** Whether both are one beat: by its id, or else by its words. */
+const same = (a: Anchor, b: Anchor) => (a.beat_id === undefined ? a.text_hash === b.text_hash : a.beat_id === b.beat_id);
 
 /** How long the caret takes, at most, to be where the rehearsal sent it. */
 const ECHO_MS = 1000;
@@ -125,9 +128,10 @@ export class Rehearsal {
   /** Something is over it that would not be seen there: a sound. */
   readonly targeted: Signal<boolean> = signal(false);
   readonly #aside = signal<Aside | null>(null);
-  /** A place that the arrow keys led to and that is not written yet. */
-  #owed: (() => void) | null = null;
-  #rest: number | undefined;
+  /** Where the arrow keys led somebody to, until that is written. */
+  readonly #steps = new Later(NUDGED_MS);
+  /** Who that is, and the beat it began at. */
+  #nudged: { id: string; anchor: Anchor } | null = null;
   readonly #draft = signal<StageState | null>(null);
   readonly #ended = signal(false);
   /** The stage with the movement that is open below it. */
@@ -183,8 +187,7 @@ export class Rehearsal {
    */
   #wanted(): Anchor | null {
     const { project } = this.studio;
-    const caret = this.studio.caret();
-    const at = caret && (project.beatAt(caret.file, caret.at.line, caret.at.column) as Anchor | null);
+    const at = this.#pointed();
     const scene = this.studio.sceneInfo();
     if (at !== null || scene === null || this.#anchor()?.scene === scene.id) return at;
     const first = scene.labels.find(({ beats }) => beats > 0);
@@ -420,24 +423,29 @@ export class Rehearsal {
     this.#sketch(id, { x, y });
   }
 
-  /** Moves a character or a prop by a step. The place is written once the keys rest. */
+  /**
+   * Moves a character or a prop by a step. The place is written once the keys rest, at the beat the first step was made
+   * at: the story may be somewhere else by then.
+   */
   nudge(id: string, x: number, y: number): void {
     if (!this.retouched()) return;
+    if (this.#nudged !== null && this.#nudged.id !== id) this.finish();
+    const anchor = this.#nudged?.anchor ?? this.#anchor();
+    if (anchor === null) return;
+    this.#nudged = { id, anchor };
     this.held.set(id);
     this.carry(id, x, y);
-    clearTimeout(this.#rest);
-    this.#owed = () => this.#put(id, x, y);
-    this.#rest = setTimeout(() => this.finish(), NUDGED_MS);
+    this.#steps.put(() => {
+      this.#nudged = null;
+      this.held.set(null);
+      const { failure, write } = this.#placing(id, x, y);
+      this.#change(failure, write, anchor);
+    });
   }
 
   /** Writes the place the arrow keys led to, without waiting for them to rest. */
   finish(): void {
-    const owed = this.#owed;
-    if (owed === null) return;
-    clearTimeout(this.#rest);
-    this.#owed = null;
-    this.held.set(null);
-    owed();
+    this.#steps.now();
   }
 
   /** Shows a prop in another size, before it is written: `scale` as the stage has it. */
@@ -585,12 +593,8 @@ export class Rehearsal {
 
   /** Writes where a character or a prop stands into the script. */
   put(id: string, x: number, y: number): boolean {
-    return this.#mine() && this.#put(id, x, y);
-  }
-
-  #put(id: string, x: number, y: number): boolean {
     const { failure, write } = this.#placing(id, x, y);
-    return this.#change(failure, write);
+    return this.#mine() && this.#change(failure, write);
   }
 
   #placing(id: string, x: number, y: number): Writing {
@@ -644,13 +648,15 @@ export class Rehearsal {
     return this.retouched();
   }
 
-  /** Writes what is changed at the beat on the stage into the script. Whether there is a beat. */
-  #change(failure: string, change: (anchor: Anchor) => unknown): boolean {
+  /** Writes what is changed at a beat into the script: at the one on the stage, or an `earlier` one. Whether there is one. */
+  #change(failure: string, change: (anchor: Anchor) => unknown, earlier: Anchor | null = null): boolean {
     this.#stop();
     this.studio.settle();
-    const anchor = this.#anchor();
+    const anchor = earlier ?? this.#anchor();
     try {
-      if (anchor !== null) this.#write(change(anchor), anchor);
+      // Another program may have written over the line since. What stands in its place now is not what was meant.
+      if (earlier !== null && !this.#remains(earlier)) say({ kind: "problem", title: failure, detail: t("The line was changed since, somewhere else.") });
+      else if (anchor !== null) this.#write(change(anchor), anchor, earlier === null);
     } catch (error) {
       complain(failure, error);
     }
@@ -658,17 +664,32 @@ export class Rehearsal {
     return anchor !== null;
   }
 
-  #write(changed: unknown, anchor: Anchor): void {
+  /** Whether the script still has the beat, wherever it is now. */
+  #remains(anchor: Anchor): boolean {
+    const { project } = this.studio;
+    const place = project.placeOf(anchor) as Place | null;
+    const now = place && (project.beatAt(place.file, place.range.start.line, place.range.start.column) as Anchor | null);
+    return now !== null && same(anchor, now);
+  }
+
+  /** The beat at the caret. */
+  #pointed(): Anchor | null {
+    const caret = this.studio.caret();
+    return caret && (this.studio.project.beatAt(caret.file, caret.at.line, caret.at.column) as Anchor | null);
+  }
+
+  /** The caret goes to the beat with it, or only stays there: without `leads`, who has gone elsewhere is not brought back. */
+  #write(changed: unknown, anchor: Anchor, leads = true): void {
     const { studio } = this;
-    const { project } = studio;
     const { file, text } = changed as { file: string; text: string };
+    const before = this.#pointed();
     studio.write(file, text, "tool");
     studio.settle();
     // An editor that is not in view leaves the caret where the beat was.
-    const caret = studio.caret();
-    const now = caret && (project.beatAt(caret.file, caret.at.line, caret.at.column) as Anchor | null);
-    if (now !== null && keyOf(now) !== keyOf(anchor)) {
-      const place = project.placeOf(anchor) as Place | null;
+    const now = this.#pointed();
+    const there = leads || (before !== null && keyOf(before) === keyOf(anchor));
+    if (there && now !== null && keyOf(now) !== keyOf(anchor)) {
+      const place = studio.project.placeOf(anchor) as Place | null;
       if (place !== null) studio.look(place.file, place.range.start);
     }
     this.attend();

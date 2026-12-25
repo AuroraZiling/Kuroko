@@ -1,6 +1,6 @@
 import { type Accessor, cleanup, type GestureResponderEvent, type JSX, type KeyEvent, signal, Text, View, type ViewRef } from "nsh";
 import { Button as Base } from "nsh/base";
-import { type Layer, sizeOf } from "kuroko-player-ui";
+import { follow, type Layer, sizeOf } from "kuroko-player-ui";
 
 import { pickAsset, pickDrawing, split } from "../files";
 import { type Dress, spriteOf } from "../library/faces";
@@ -8,6 +8,7 @@ import { FileDrop } from "../library/Files";
 import { spaced } from "../library/items";
 import { Picture } from "../library/Lift";
 import { fitted, Stack } from "../library/Stack";
+import { Later } from "../later";
 import type { CharacterCard, Drawn, Naming } from "../native/types";
 import type { Studio } from "../studio";
 import { Button, ButtonFace, type Commands, ContextMenu, Field, Icon, IconButton, Menu, MoreButton, NumberInput, OPEN, RING, say, Section, Select, Switch } from "../ui";
@@ -150,7 +151,7 @@ export function LayersForm(props: LayersProps): JSX.Element {
                 missing={missing()}
                 url={(file) => studio.url(file)}
                 onChoose={seen.set}
-                onMove={(offset) => change(chosen(), { offset })}
+                onMove={(at, offset) => change(at, { offset })}
                 onFiles={add}
               />
               <Looks character={character()} faces={faces()} look={look()} looking={looking} />
@@ -375,7 +376,7 @@ interface FigureProps {
   missing: readonly string[];
   url: (file: string) => string;
   onChoose: (at: number) => void;
-  onMove: (offset: [number, number]) => void;
+  onMove: (at: number, offset: [number, number]) => void;
   onFiles: (files: string[]) => void;
 }
 
@@ -411,6 +412,7 @@ function Figure(props: FigureProps): JSX.Element {
   let from = { pageX: 0, pageY: 0, x: 0, y: 0 };
   const start = () => chosen()?.picture.offset ?? ([0, 0] as const);
   const lift = ({ pageX, pageY }: GestureResponderEvent) => {
+    steps.now();
     const [x, y] = start();
     from = { pageX, pageY, x, y };
     grip?.focus();
@@ -422,24 +424,28 @@ function Figure(props: FigureProps): JSX.Element {
   };
   const drop = () => {
     const to = held();
-    if (to !== null && (to[0] !== from.x || to[1] !== from.y)) props.onMove(to);
+    if (to !== null && (to[0] !== from.x || to[1] !== from.y)) props.onMove(props.chosen, to);
     held.set(null);
   };
-  let rest: number | undefined;
-  cleanup(() => clearTimeout(rest));
+  const steps = new Later(NUDGED_MS);
+  cleanup(() => steps.now());
+  follow(
+    () => props.chosen,
+    () => steps.now(),
+  );
   const nudge = (event: KeyEvent) => {
     const by = event.modifiers.shift ? STRIDE : NUDGE;
-    const steps: { [key: string]: [number, number] } = { ArrowLeft: [-by, 0], ArrowRight: [by, 0], ArrowUp: [0, -by], ArrowDown: [0, by] };
-    const step = steps[event.key];
-    if (step === undefined || props.chosen === 0) return;
+    const ways: { [key: string]: [number, number] } = { ArrowLeft: [-by, 0], ArrowRight: [by, 0], ArrowUp: [0, -by], ArrowDown: [0, by] };
+    const [step, at] = [ways[event.key], props.chosen];
+    if (step === undefined || at === 0) return;
     const [x, y] = held() ?? start();
-    held.set([x + step[0], y + step[1]]);
-    clearTimeout(rest);
-    rest = setTimeout(() => {
-      const to = held();
-      if (to !== null) props.onMove(to);
+    const to: [number, number] = [x + step[0], y + step[1]];
+    held.set(to);
+    // It is this layer that was moved, and not the one that is chosen by then.
+    steps.put(() => {
       held.set(null);
-    }, NUDGED_MS);
+      props.onMove(at, to);
+    });
   };
   return (
     <FileDrop class="h-84 overflow-hidden rounded-(--radius-card) border bg-muted @min-[620px]:h-108" over={FILES} idle="border-border" onFiles={props.onFiles}>
@@ -478,6 +484,7 @@ function Figure(props: FigureProps): JSX.Element {
                 onResponderRelease={drop}
                 onResponderTerminate={() => held.set(null)}
                 onKeyDown={nudge}
+                onBlur={() => steps.now()}
               />
             </If>
           )}

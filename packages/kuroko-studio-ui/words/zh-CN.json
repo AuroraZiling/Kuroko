@@ -1097,6 +1097,7 @@
   "The line goes on after a moment": "片刻后继续这一句",
   "The line goes on when the player does": "玩家按下后继续这一句",
   "The line on the stage": "舞台上的这一行",
+  "The line was changed since, somewhere else.": "这一行之后又在别处被改动过。",
   "The lines below are for when nothing above it holds.": "上面的条件都不成立时，显示下面的行。",
   "The lines below, only if": "仅在满足条件时显示下面的行",
   "The lines got no ids": "台词没有获得 ID",

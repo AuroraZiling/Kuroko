@@ -1097,6 +1097,7 @@
   "The line goes on after a moment": "少し待って続きます",
   "The line goes on when the player does": "プレイヤーが押すと続きます",
   "The line on the stage": "ステージの行",
+  "The line was changed since, somewhere else.": "この行はそのあと別の場所で変更されています。",
   "The lines below are for when nothing above it holds.": "上のどれも当てはまらないときの行です。",
   "The lines below, only if": "次の条件のときだけ下の行を出す",
   "The lines got no ids": "行に ID を付けられませんでした",

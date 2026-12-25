@@ -2,6 +2,7 @@ import { type Accessor, cleanup, type Edges, type JSX, signal, View, type ViewRe
 import { Button, Input } from "nsh/base";
 import { follow, FrameContext, type Player, type Retouch } from "kuroko-player-ui";
 
+import { Later } from "../later";
 import { say, RING } from "../ui";
 import { t } from "../words";
 import type { Rehearsal, Words } from "./rehearsal";
@@ -20,7 +21,7 @@ export class Writing implements Retouch {
   #words: Words | null = null;
   /** What the script has. */
   #written = "";
-  #rest: number | undefined;
+  readonly #typing = new Later(REST_MS);
 
   constructor(rehearsal: Rehearsal, player: Player, font: Accessor<string>) {
     this.#rehearsal = rehearsal;
@@ -57,8 +58,7 @@ export class Writing implements Retouch {
   type(words: string): void {
     this.#draft.set(words);
     this.#wrong.set(null);
-    clearTimeout(this.#rest);
-    this.#rest = setTimeout(() => this.#write(true), REST_MS);
+    this.#typing.put(() => void this.#write(true));
   }
 
   /** Stops typing: what was typed stays, or what was there comes back. Whether it could. */
@@ -73,7 +73,7 @@ export class Writing implements Retouch {
   }
 
   #leave(): void {
-    clearTimeout(this.#rest);
+    this.#typing.drop();
     this.#words = null;
     this.#draft.set(null);
     this.#wrong.set(null);
@@ -81,7 +81,7 @@ export class Writing implements Retouch {
 
   /** Writes the draft into the script. While it is being typed a tag may still be open. */
   #write(typing: boolean): boolean {
-    clearTimeout(this.#rest);
+    this.#typing.drop();
     const draft = this.#draft();
     if (this.#words === null || draft === null || draft === this.#written) return true;
     if (typing && draft.trim() === "") return true;

@@ -6,6 +6,10 @@ export interface Anchor {
   scene: string;
   label: string;
   ordinal: number;
+  /** A fingerprint of its words. */
+  text_hash: string;
+  /** Its own id, where the script gives it one. */
+  beat_id?: string;
 }
 
 export type Native = ReturnType<StudioProject["rehearse"]>;

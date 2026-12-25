@@ -125,6 +125,8 @@ function Handle(props: HandleProps): JSX.Element {
     return Math.hypot(dx, dy) > SLACK;
   };
   const lift = ({ pageX, pageY }: GestureResponderEvent) => {
+    // The keys may have moved them a moment ago.
+    rehearsal.finish();
     from = { pageX: pageX - way.dx, pageY: pageY - way.dy, x: props.character.x, y: props.character.y };
     open.set(false);
     props.onHold(true);
@@ -184,6 +186,7 @@ function Handle(props: HandleProps): JSX.Element {
             rehearsal.letGo();
           }}
           onKeyDown={nudge}
+          onBlur={() => rehearsal.finish()}
         >
           {/* A small prop has a name all the same. */}
           <View class="pointer-events-none absolute left-1 top-1 w-60 items-start">

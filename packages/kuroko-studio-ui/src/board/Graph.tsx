@@ -226,6 +226,7 @@ export function Graph(props: GraphProps): JSX.Element {
     clearTimeout(settling);
     chosen.set(key);
     settling = setTimeout(() => {
+      settling = undefined;
       const still = props.flow.parts.find(({ id }) => id === part.id);
       if (!still) return;
       pick(still);
@@ -252,21 +253,41 @@ export function Graph(props: GraphProps): JSX.Element {
     const ends = links().filter((link) => link.from.id === picked() || link.to.id === picked());
     return new Set(ends.flatMap(({ from, to }) => [from.id, to.id]));
   });
-  const faded = (part: Part) => props.found !== null && !props.found.has(part.id) && !beside().has(part.id);
+  /** Where the writer is can always be read, whatever is looked for. */
+  const current = computed(() => here()?.id);
+  const faded = (part: Part) => props.found !== null && !props.found.has(part.id) && !beside().has(part.id) && part.id !== current();
   // It is gone from the story, or its scene is one card now.
   follow(route, () => {
     if (picked() !== null && route() === null) leave();
   });
+  /** Where the caret was when the map was left, and whether nobody looked at it since. */
+  let [left, away]: [Caret | null, boolean] = [null, false];
+  const moved = () => {
+    const now = studio.caret();
+    return now?.file !== left?.file || now?.at.line !== left?.at.line || now?.at.column !== left?.at.column;
+  };
+  /** Somebody comes to the map: it shows where they are in the script, or what they looked at when they left it. */
   const look = () => {
     if (!props.shown || camera.view.width === 0) return;
-    const part = here();
     if (!looked) camera.show(bounds(), READABLE, false);
     looked = true;
+    const told = moved() ? null : route();
+    if (told !== null) return camera.reveal(boxOf(told));
+    leave();
+    const part = here();
     if (part) choose(part);
   };
   follow(
     () => props.shown,
-    () => queueMicrotask(look),
+    (shown) => {
+      if (shown) return queueMicrotask(look);
+      [left, away] = [studio.caret(), true];
+      // A press that a second one could still have followed chose nothing yet.
+      if (settling === undefined) return;
+      clearTimeout(settling);
+      settling = undefined;
+      chosen.set(picked());
+    },
   );
   props.ref({
     zoomBy: (factor) => camera.zoomBy(factor),
@@ -385,8 +406,11 @@ export function Graph(props: GraphProps): JSX.Element {
         const changed = width !== camera.view.width || height !== camera.view.height;
         camera.view = { width, height };
         const part = route();
-        if (!looked) look();
-        else if (changed && part) pick(part);
+        // It may be another size than when it was left.
+        if (!looked || away) {
+          away = false;
+          look();
+        } else if (changed && part) pick(part);
         else if (changed && props.found) bring(props.flow.parts.filter(({ id }) => props.found!.has(id)));
       }}
       onWheel={(event) => camera.wheel(event)}

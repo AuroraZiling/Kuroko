@@ -22,7 +22,7 @@ export const slashes = (path: string) => path.replaceAll("\\", "/");
 export const GAMES = `${slashes(homedir())}/${platform() === "windows" ? "AppData/Local/Temp" : ".cache"}/kuroko-studio`;
 const REPOSITORY = slashes(fileURLToPath(import.meta.url)).replace(/\/packages\/.*$/, "");
 export const STARTER = `${REPOSITORY}/templates/starter-game`;
-const BAND = `${REPOSITORY}/examples/midnight-band`;
+export const BAND = `${REPOSITORY}/examples/midnight-band`;
 
 /** Pictures that the player is tested with. */
 export const PICTURES = `${REPOSITORY}/packages/kuroko-player-ui/tests/stage`;

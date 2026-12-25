@@ -110,6 +110,7 @@ export function Card(props: CardProps): JSX.Element {
           role="button"
           ref={props.ref}
           accessibilityLabel={label()}
+          accessibilityState={{ selected: props.chosen }}
           accessibilityHint={t("Enter opens it in the script, the arrow keys go to its neighbours, with Alt they move it")}
           pan={props.drag}
           onPanStart={props.onHold}

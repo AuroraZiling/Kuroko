@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from "fs/promises";
 import { type App, afterEach, expect, test } from "nsh/test";
 
-import { type Opened, openBand, openStudio, picture, STARTER, twice, until, windowed } from "./game";
+import { BAND, type Opened, openBand, openStudio, picture, STARTER, twice, until, windowed } from "./game";
 
 let studio: Opened;
 afterEach(() => studio.end());
@@ -303,4 +303,90 @@ test("a scene is one card, and its parts are back where they were", async () => 
   await app.press("label:Show every part");
   await app.waitFor(card("Closing Time"));
   expect(await studio.read(KEPT)).toBe(kept);
+});
+
+test("the map comes back to the caret where that moved, and else to what was looked at", async () => {
+  studio = await openBand({ reducedMotion: true });
+  const { app, read } = studio;
+  await app.setViewport(1480, 920);
+  const caret = () => app.texts().find((text) => /^night\d ·/.test(text));
+  await app.waitUntil(() => caret() !== undefined);
+  await app.press("Story Map");
+  await app.waitFor("45%");
+  const [first, third] = ["Four Nights Left", "One Night Left"];
+  /** The cards that are marked. Where one is cannot be asked: what is laid out knows nothing of the zoom. */
+  const marked = (node = app.accessibility()!): string[] => [
+    ...(node.selected && /, leads to /.test(node.name) ? [node.name.split(",")[0]!] : []),
+    ...node.children.flatMap((child) => marked(child)),
+  ];
+  const drawn = await picture(app, "board-caret");
+  /** Presses another card than the one that is told of. In a window none can be found that only the zoom brings into view. */
+  const another = async () => {
+    if (!drawn) await app.press(card("How It Is Done"));
+    await app.wait(100);
+  };
+  const away = async (then?: () => Promise<void>) => {
+    await app.press("Write");
+    await app.waitFor("label:Scene");
+    await then?.();
+    await app.wait(300);
+    await app.press("Story Map");
+    await app.wait(300);
+  };
+  await app.type("label:Find a part", "ship channel");
+  await app.waitFor("1 part");
+  await app.keyboard.press("Enter");
+  await app.waitFor("id:route >> text:One Night Left");
+  const begun = caret();
+
+  // Nothing moved: it is as it was left.
+  await away();
+  expect(app.shows("id:route >> text:One Night Left")).toBe(true);
+  expect(marked()).toEqual([third]);
+  expect(caret()).toBe(begun);
+
+  // Whoever goes away before a press counts has not chosen anything.
+  const way = "id:route >> label:/^4, Go home early/";
+  expect(app.shows(way)).toBe(true);
+  await another();
+  await away();
+  expect(app.shows("id:route >> text:One Night Left")).toBe(true);
+  expect(app.shows(way)).toBe(true);
+  expect(marked()).toEqual([third]);
+
+  // The caret went on, also within the part it was in: the map shows where, and tells of nothing.
+  await away(() => app.press("text:/^The last bus leaves you/"));
+  expect(caret()).toBe("night1 · #start · Beat 2");
+  expect(app.shows("id:route")).toBe(false);
+  expect(marked()).toEqual([first]);
+  await picture(app, "board-return");
+  expect(app.shows("45%")).toBe(true);
+  expect(app.value("label:Find a part")).toBe("ship channel");
+
+  // Found again, and left in the middle of a press with the caret on another line.
+  await app.press("label:The next one");
+  await app.waitFor("id:route >> text:One Night Left");
+  await another();
+  await away(() => app.press("text:/^Above the roofs there is a hill/"));
+  expect(app.shows("id:route")).toBe(false);
+  expect(marked()).toEqual([first]);
+  expect(await read("scenes/night1.scene.md")).toBe(await readFile(`${BAND}/scenes/night1.scene.md`, "utf8").then((text) => text.replaceAll("\r\n", "\n")));
+});
+
+test("where a part was put by hand stays, whatever is looked for", async () => {
+  studio = await openBand({ reducedMotion: true });
+  const { app, read } = studio;
+  await app.press("Story Map");
+  await app.waitFor("45%");
+  await app.drag(card("Four Nights Left"), { x: 40, y: 30 });
+  await until(app, async () => (await read(KEPT).catch(() => "")).includes("night1#start"));
+  const kept = await read(KEPT);
+  await app.type("label:Find a part", "ship channel");
+  await app.keyboard.press("Enter");
+  await app.waitFor("id:route");
+  await app.press("Write");
+  await app.press("text:/^The last bus leaves you/");
+  await app.press("Story Map");
+  await app.wait(300);
+  expect(await read(KEPT)).toBe(kept);
 });

@@ -141,28 +141,59 @@ test("what was changed on the stage is taken back from there", async () => {
   }
 });
 
-test("the stage is changed beside the look as well", async () => {
+test("beside the look the stage is only looked at, and leads to the script at the same line", async () => {
   const { app } = studio;
+  const before = await saved();
   await leadTo(app, "I had you down");
   await app.press("Look");
-  for (const [now, next] of [["normal", "smile"], ["smile", "shy"]]) {
-    await app.press(`id:stage >> label:Rin, ${now}`);
-    await app.waitFor("id:person");
-    await app.press(`id:person >> label:/^${next}/`);
-    await app.waitFor(`id:stage >> label:Rin, ${next}`);
-    await app.keyboard.press("escape");
-    await app.waitUntil(() => app.count("id:person") === 0);
-    expect(said(app)).toContain("I had you down");
+  await app.waitFor("Edit in Write");
+  expect(app.count("id:stage >> label:Rin, normal")).toBe(0);
+  expect(app.count("id:stage >> label:Change the words")).toBe(0);
+  // A press is one in the game: it finishes the line, and goes on. The arrows move nobody.
+  for (let press = 0; press < 2; press++) {
+    await app.press("id:stage", { position: { x: 60, y: 200 } });
+    await app.wait(100);
   }
-  expect(await written("**Rin** (shy): You came.")).toContain("I had you down");
+  expect(said(app)).toContain("The register needs a name");
+  await app.press("label:Back one line");
+  await app.waitUntil(() => said(app).includes("I had you down"));
+  await app.keyboard.press("arrowleft");
+  await app.wait(700);
+  expect(await saved()).toBe(before);
+
+  await app.press("Edit in Write");
+  await app.waitFor("label:Scene");
+  expect(said(app)).toContain("I had you down");
+  await app.press("id:stage >> label:Rin, normal");
+  await app.waitFor("id:person");
+  await app.press("id:person >> label:/^smile/");
+  await app.waitFor("id:stage >> label:Rin, smile");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => app.count("id:person") === 0);
+  expect(await written("**Rin** (smile): You came.")).toContain("I had you down");
+});
+
+test("what was begun on the stage is written where it was begun", async () => {
+  const { app } = studio;
+  await leadTo(app, "I had you down");
+  await app.press("label:Change the words");
+  await app.waitFor("label:The words");
+  await app.type("label:The words", " Really.");
+  await app.keyboard.press("mod+4");
+  await app.waitFor("Edit in Write");
+  expect(app.count("label:The words")).toBe(0);
+  expect(await written("**Rin** (normal): You came.")).toContain("{/wave} to come. Really.");
 });
 
 test("who and what is on the stage is changed below it", async () => {
   const { app } = studio;
   // Before a caret is anywhere, it tells of the first line.
-  await app.waitFor("Nobody: this is told");
+  await app.waitFor("Narration");
   await app.waitFor("label:Picture behind everyone");
   await leadTo(app, "I had you down");
+  // Beside the form of the line it is one row, until it is opened. Then it stays so.
+  expect(app.shows("label:Picture behind everyone")).toBe(false);
+  await app.press("label:/^On the stage: Rin/");
   await app.press("label:Rin: expression");
   await app.press("shy");
   await app.waitFor("id:stage >> label:Rin, shy");

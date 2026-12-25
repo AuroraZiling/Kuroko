@@ -7,7 +7,7 @@ import { complain, counted, say } from "../ui";
 import { t, tn } from "../words";
 
 type Said =
-  | { event: "beat"; anchor: unknown; exact: boolean; by_hand: boolean }
+  | { event: "beat"; anchor: unknown; exact: boolean; barred: boolean; by_hand: boolean }
   | { event: "ended"; ok: boolean; code: number | null; log: string[] };
 
 /** `preparing`: its program is put together. `leaving`: it was asked to close. */

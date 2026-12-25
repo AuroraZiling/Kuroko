@@ -1,7 +1,7 @@
 import { computed, type Accessor, type Signal, signal, untracked } from "nsh";
 import { type CharacterSnapshot, type Keyframes, poseAt, rgb, type Rgb, spritesOf, type StageSnapshot } from "kuroko-player-ui";
 
-import { remember, settings } from "../settings";
+import { openStage } from "../arrangement";
 import type { Studio } from "../studio";
 import { moves, type TrackName } from "./tracks";
 
@@ -119,9 +119,11 @@ export class Motion {
     this.time.set(0);
     this.who.set(who ?? (there && spritesOf(there)[0]?.id) ?? "camera");
     this.#open.set({ name, from: who });
-    // It is judged by looking at it.
-    if (!untracked(settings).stage) remember({ stage: true });
+    // It takes the place of the problems: one of them may have led here.
+    this.#studio.checking.set(false);
     if (!untracked(() => this.#studio.scripting())) this.#studio.toScript();
+    // It is judged by looking at it.
+    openStage(this.#studio);
   }
 
   close(): void {

@@ -30,11 +30,13 @@ export class Writing implements Retouch {
     follow(player.view, () => {
       if (this.#words !== null && !this.#words.here()) this.#leave();
     });
+    // Whoever leaves the script has written what they typed.
+    follow(() => rehearsal.retouched(), (mine) => void (mine || this.end(true)));
     cleanup(() => this.end(true));
   }
 
   get draft(): Accessor<string | null> {
-    return this.#draft;
+    return () => (this.#rehearsal.retouched() ? this.#draft() : null);
   }
   get wrong(): Accessor<string | null> {
     return this.#wrong;
@@ -111,6 +113,9 @@ function Layer(props: LayerProps): JSX.Element {
   const scale = () => frame().scale;
   const theme = () => player.game().theme;
   const said = () => ["line", "choice"].includes(player.view()?.beat.type ?? "");
+  const mine = () => rehearsal.retouched();
+  /** Beside anything but the script a press leads to what has the words there, or is one on the stage. */
+  const pressed = () => mine() || rehearsal.aside() !== null;
   let button: ViewRef | undefined;
   const end = (keep: boolean) => {
     if (writing.end(keep)) requestAnimationFrame(() => button?.focus());
@@ -121,7 +126,7 @@ function Layer(props: LayerProps): JSX.Element {
       style={{ pointerEvents: "box-none" }}
       onLayout={({ bounds }) => room.set({ width: bounds.size.width, height: bounds.size.height })}
     >
-      <If when={room().width > 0 && !rehearsal.playing() && said()}>
+      <If when={room().width > 0 && !rehearsal.playing() && said() && pressed()}>
         <View
           class="absolute top-0 left-0"
           style={{
@@ -139,11 +144,11 @@ function Layer(props: LayerProps): JSX.Element {
                 ref={(view) => {
                   button = view;
                 }}
-                accessibilityLabel={t("Change the words")}
-                onPress={() => writing.begin()}
-                class={`group flex-1 cursor-text items-end rounded-(--radius-card) p-1 ${edge(false)} ${RING}`}
+                accessibilityLabel={mine() ? t("Change the words") : rehearsal.aside()?.does()}
+                onPress={() => (mine() ? writing.begin() : rehearsal.press())}
+                class={`group flex-1 items-end rounded-(--radius-card) p-1 ${mine() ? "cursor-text" : ""} ${edge(false)} ${RING}`}
               >
-                <Tag label={t("Type here")} />
+                <Tag label={mine() ? t("Type here") : (rehearsal.aside()?.does() ?? "")} />
               </Button>
             }
           >

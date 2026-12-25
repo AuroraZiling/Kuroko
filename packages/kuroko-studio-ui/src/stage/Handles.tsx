@@ -1,4 +1,4 @@
-import { computed, type GestureResponderEvent, Image, type JSX, type KeyEvent, resource, signal, untracked, View } from "nsh";
+import { cleanup, computed, type GestureResponderEvent, Image, type JSX, type KeyEvent, resource, signal, untracked, View } from "nsh";
 import { type CharacterSnapshot, type Lens, shapeOf, spritesOf, stageRect, type StageSnapshot } from "kuroko-player-ui";
 
 import { spaced } from "../library/items";
@@ -17,8 +17,6 @@ const THING_ASPECT = 1;
 /** The pointer has moved, and not only pressed. */
 const SLACK = 3;
 const NUDGE = 0.01;
-/** How long the arrow keys rest before the place is written. */
-const NUDGED_MS = 500;
 
 export interface HandlesProps {
   rehearsal: Rehearsal;
@@ -33,6 +31,15 @@ export interface HandlesProps {
 /** Everyone and everything on the stage, to change how they look and to take by the hand. */
 export function Handles(props: HandlesProps): JSX.Element {
   const { held } = props.rehearsal;
+  // Whoever goes away with somebody in hand puts them back.
+  const { rehearsal } = props;
+  cleanup(() =>
+    queueMicrotask(() => {
+      rehearsal.finish();
+      held.set(null);
+      rehearsal.letGo();
+    }),
+  );
   const lens = computed(() => lensOf(props.snapshot, props));
   const stage = () => stageRect(props.width, props.height, props.snapshot.width / props.snapshot.height);
   const at = (x: number, y: number) => lens().seen({ x, y });
@@ -134,7 +141,6 @@ function Handle(props: HandleProps): JSX.Element {
     else rehearsal.put(props.character.id, props.character.x, props.character.y);
   };
 
-  let rest: number | undefined;
   const nudge = (event: KeyEvent) => {
     const by = event.modifiers.shift ? NUDGE * 5 : NUDGE;
     const steps: { [key: string]: [number, number] } = {
@@ -145,14 +151,7 @@ function Handle(props: HandleProps): JSX.Element {
     };
     const step = steps[event.key];
     if (step === undefined) return;
-    const [x, y] = [round(props.character.x + step[0]), round(props.character.y + step[1])];
-    props.onHold(true);
-    rehearsal.carry(props.character.id, x, y);
-    clearTimeout(rest);
-    rest = setTimeout(() => {
-      props.onHold(false);
-      rehearsal.put(props.character.id, x, y);
-    }, NUDGED_MS);
+    rehearsal.nudge(props.character.id, round(props.character.x + step[0]), round(props.character.y + step[1]));
   };
   return (
     <Popover

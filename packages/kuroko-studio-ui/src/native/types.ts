@@ -324,6 +324,8 @@ export interface Part {
   file: string;
   line: number;
   beats: number;
+  /** How many parts it stands for: all of a scene that is one card, whose `id` is that of the scene. 0 for a label. */
+  folds: number;
   /** What is behind everyone as it begins. */
   picture: Picture | null;
   /** The first thing that is said. */
@@ -363,6 +365,8 @@ export interface Way {
   kind: "jump" | "choice" | "fallthrough" | "call";
   option: string | null;
   conditions: string[];
+  /** What the option sets: `trust += 1`. */
+  effects: string[];
   line: number;
   /** The middle of each column it passes. */
   over: [number, number][];
@@ -674,7 +678,7 @@ export interface Anchor {
 }
 
 export type Said =
-  | { event: "beat"; anchor: Anchor | null; exact: boolean; by_hand: boolean }
+  | { event: "beat"; anchor: Anchor | null; exact: boolean; barred: boolean; by_hand: boolean }
   | { event: "ended"; ok: boolean; code: number | null; log: string[] };
 
 /** What the exporter and the playtest say is wrong; lines and columns from 1. */

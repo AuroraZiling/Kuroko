@@ -17,7 +17,10 @@ export function Scenery(props: { rehearsal: Rehearsal; snapshot: StageSnapshot }
   const now = () => props.snapshot.backdrop;
   // A page of text blurs what is behind it.
   const paged = () => ["nvl", "chat"].includes(props.rehearsal.player()?.view()?.mode ?? "");
-  const name = () => `${now()?.kind === "cg" ? t("Event picture") : t("Background")}: ${now()?.key ?? "none"}`;
+  const name = () => {
+    const values = { name: now()?.key ?? t("none") };
+    return now()?.kind === "cg" ? t("Event picture: %{name}", values) : t("Background: %{name}", values);
+  };
   return (
     <Popover
       label={t("Background")}

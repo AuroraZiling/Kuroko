@@ -87,3 +87,48 @@ test("a line of the script leads to its movement, and the stage shows it", async
     await studio.end();
   }
 });
+
+test("the problems show over a movement, which is as it was after them", async () => {
+  const studio = await openStudio({ reducedMotion: true });
+  const { app } = studio;
+  try {
+    await app.waitFor("id:stage");
+    await openBible(app, "Pictures");
+    await app.press("label:New movement");
+    await app.type("label:Title", "Small nod");
+    await app.press("Create");
+    await app.waitFor("id:timeline");
+    await app.press("label:Up and down, 3% at 0.20 s");
+    await app.press("label:New key: Size");
+    await app.press("label:Size, 100% at 0.20 s");
+    const asked = [
+      () => app.press("label:/missing assets$/"),
+      () => app.keyboard.press("mod+shift+m"),
+      async () => {
+        await app.press("Export");
+        await app.press("See which");
+      },
+    ];
+    for (const ask of asked) {
+      await ask();
+      await app.waitFor("label:What to look at");
+      expect(app.shows("id:timeline")).toBe(false);
+      await app.press("Back to the movement");
+      await app.waitFor("id:timeline");
+      // The key is the chosen one still, and the line stands where it did.
+      expect(app.value("id:timeline >> label:Value")).toBe("100");
+      await app.waitFor("text:/^0.20/");
+    }
+    await picture(app, "motion-again");
+    // At the smallest window as well there is room for the script above it.
+    app.setViewport(1024, 640);
+    await app.wait(100);
+    const { y, height } = app.layout("id:timeline")!;
+    expect(y + height <= 640).toBe(true);
+    await app.keyboard.press("mod+shift+m");
+    await app.waitFor("label:What to look at");
+    await picture(app, "checks-small");
+  } finally {
+    await studio.end();
+  }
+});

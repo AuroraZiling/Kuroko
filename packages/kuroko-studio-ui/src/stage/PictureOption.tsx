@@ -2,7 +2,9 @@ import { type JSX, Text, untracked, View } from "nsh";
 import { Radio } from "nsh/base";
 import type { Layer } from "kuroko-player-ui";
 
+import { Closeup } from "../library/Closeup";
 import { Stack } from "../library/Stack";
+import type { CharacterCard } from "../native/types";
 import { Icon, RING } from "../ui";
 import { t } from "../words";
 
@@ -10,6 +12,8 @@ export interface PictureOptionProps {
   /** What the script calls it. */
   name: string;
   shape: "face" | "scene" | "portrait";
+  /** Whose face it is: it is seen from near by. */
+  character?: CharacterCard;
   /** Where to load it from, from the lowest layer to the highest. None: it is still to be drawn. */
   layers: readonly Layer[];
   /** What it is to show. */
@@ -24,7 +28,7 @@ export interface PictureOptionProps {
 
 const SIZES = {
   face: { option: "w-19", picture: "h-20", words: "line-clamp-4" },
-  portrait: { option: "w-25", picture: "h-28", words: "line-clamp-5" },
+  portrait: { option: "w-26", picture: "h-24", words: "line-clamp-4" },
   scene: { option: "w-31", picture: "h-16.5", words: "line-clamp-3" },
 } as const;
 
@@ -58,7 +62,9 @@ export function PictureOption(props: PictureOptionProps): JSX.Element {
             </If>
           }
         >
-          <Stack layers={props.layers} fit="cover" at={props.shape === "scene" ? "center" : "top"} />
+          <If when={props.shape === "scene"} else={<Closeup character={props.character} layers={props.layers} />}>
+            <Stack layers={props.layers} fit="cover" at="center" />
+          </If>
         </If>
       </View>
       <Text class="truncate text-center text-note text-muted-foreground group-checked:font-semibold group-checked:text-foreground">

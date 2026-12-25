@@ -40,6 +40,7 @@ export function Person(props: { rehearsal: Rehearsal; character: CharacterSnapsh
             {(expression) => (
               <PictureOption
                 shape="face"
+                character={card()}
                 name={expression()}
                 layers={layersOf(studio, card(), expression(), dress())}
                 description={spriteOf(studio, card(), expression(), dress())?.description}

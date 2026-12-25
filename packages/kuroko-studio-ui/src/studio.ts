@@ -2,8 +2,10 @@ import { type Accessor, batch, computed, type Signal, signal } from "nsh";
 import type { Keyframes } from "kuroko-player-ui";
 import { StudioProject } from "kuroko/studio";
 
+import { stageOpen } from "./arrangement";
 import { Buffer, type Origin } from "./buffer";
 import { urlOf } from "./files";
+import { reviewed } from "./languages/tongues";
 import type { Dress } from "./library/faces";
 import { Hand } from "./library/hand";
 import { Listener } from "./library/listener";
@@ -12,6 +14,7 @@ import { takeDirectives } from "./native/script";
 import type { AssetKind, Changes, CharacterCard, Flow, Found, Json, Naming, Position, Saved, SceneInfo, Snapshot } from "./native/types";
 import { settings } from "./settings";
 import { complain, focusNext, say } from "./ui";
+import { listed } from "./wording";
 import { t } from "./words";
 import { opened, shows, varies } from "./world/stacking";
 
@@ -64,6 +67,8 @@ export interface Caret {
 /** A change made with controls: the file as it was, and as it is with it. */
 interface Change {
   file: string;
+  /** What it belongs to: changes of one place are taken back in the order they were made, whatever file they are in. */
+  place: string;
   before: string;
   after: string;
 }
@@ -105,6 +110,12 @@ export class Studio {
   /** The part of the drawer that is open. */
   readonly drawer = signal<DrawerPart>("outline");
   readonly mode = signal<ScriptMode>("visual");
+  /** The page has all of Write to itself, until something is asked for beside it. */
+  readonly alone = signal(false);
+  /** The stage was asked for over a text, in a window that has little room for both. */
+  readonly peeking = signal(false);
+  /** The line that the stage shows; `null` where none is on it. */
+  staging: () => Caret | null = () => null;
   readonly scene: Signal<string | null>;
   readonly caret = signal<Caret | null>(null);
   /** The character whose card is open, by id. */
@@ -137,7 +148,7 @@ export class Studio {
     this.page = signal([...lore, ...snapshot.glossary][0]?.file ?? null);
     const restored = project.restored();
     if (restored.length > 0) {
-      say({ title: t("Unsaved edits are back"), detail: t("Studio ended before they were saved: %{restored}", { restored: restored.join(", ") }) });
+      say({ title: t("Unsaved edits are back"), detail: t("Studio ended before they were saved: %{restored}", { restored: listed(restored) }) });
     }
     void project
       .follow((changes) => this.#take(changes as unknown as Changes))
@@ -164,8 +175,8 @@ export class Studio {
   /** Whether the stage stands beside what is open. */
   staged(): boolean {
     if (this.view() === "look") return ON_STAGE.includes(this.lookPart());
-    const translating = this.view() === "bible" && this.section() === "languages" && this.tongue().part !== "numbers";
-    return settings().stage && (this.scripting() || translating);
+    if (this.view() === "bible") return this.hand.holding() ? settings().stage : reviewed(this) !== null && stageOpen(this);
+    return this.view() === "write" && stageOpen(this);
   }
 
   /** The scene that is open. */
@@ -259,21 +270,26 @@ export class Studio {
   /** Takes the last change to what is in view back, or does it `again`, wherever the keyboard is. */
   retrace(again: boolean): void {
     if (this.motion.retrace(again)) return;
-    if (this.view() === "look") return this.#retake("theme.json", again);
+    if (this.view() === "look") return this.#retake("look", again);
     if (this.view() === "bible" && this.section() === "cast") return this.#retake(`characters/${this.person()}.yaml`, again);
     this.#editing?.retrace(again);
   }
 
-  /** The same for a file that is changed with controls. */
-  #retake(file: string, again: boolean): void {
+  /** The same for what is changed with controls, in one `place`. */
+  #retake(place: string, again: boolean): void {
     this.settle();
     const [from, to] = again ? [this.#undone, this.#done] : [this.#done, this.#undone];
-    const at = from.findLastIndex((change) => change.file === file);
+    const at = from.findLastIndex((change) => change.place === place);
     if (at === -1) return;
     const [change] = from.splice(at, 1) as [Change];
+    const { file } = change;
     const [was, next] = again ? [change.before, change.after] : [change.after, change.before];
-    // Somebody else went on from there: what they wrote stays.
-    if (this.project.text(file) !== was) return;
+    // Somebody else went on from there: what they wrote stays, and what was before it is out of reach.
+    if (this.project.text(file) !== was) {
+      from.splice(0, from.length, ...from.filter((other) => other.file !== file));
+      say({ title: t("It was not taken back"), detail: t("%{file} was changed since, somewhere else.", { file }) });
+      return;
+    }
     this.#do(t("It was not taken back"), () => {
       this.project.edit(file, this.project.version(file) ?? 0, next);
       this.project.save(file);
@@ -282,17 +298,20 @@ export class Studio {
     to.push(change);
   }
 
-  /** Makes a change with controls that can be taken back. */
-  #make(file: string, failure: string, change: () => void): void {
+  /** Makes a change with controls that can be taken back. Whether it was made. */
+  #make(file: string, failure: string, change: () => void): boolean {
     this.settle();
     const before = this.project.text(file) ?? "{}\n";
     const done = this.#do(failure, change);
     this.#reread([file]);
     const after = this.project.text(file);
-    if (!done || after === null || after === before) return;
-    this.#done.push({ file, before, after });
+    if (!done || after === null || after === before) return done;
+    // The look is in two files, and one for whoever changes it.
+    const place = file === "theme.json" || (file === "kuroko.json" && this.view() === "look") ? "look" : file;
+    this.#done.push({ file, place, before, after });
     this.#done.splice(0, this.#done.length - KEPT);
-    this.#undone.splice(0, this.#undone.length, ...this.#undone.filter((undone) => undone.file !== file));
+    this.#undone.splice(0, this.#undone.length, ...this.#undone.filter((undone) => undone.place !== place));
+    return done;
   }
 
   /** Writes a tag into the line at the caret. */
@@ -377,9 +396,7 @@ export class Studio {
   }
 
   setManifest(path: readonly string[], value: Json): boolean {
-    const done = this.#do(t("kuroko.json was not changed"), () => this.project.setManifest([...path], value));
-    this.#reread(["kuroko.json"]);
-    return done;
+    return this.#make("kuroko.json", t("kuroko.json was not changed"), () => this.project.setManifest([...path], value));
   }
 
   setTheme(path: readonly string[], value: Json): void {
@@ -557,11 +574,11 @@ export class Studio {
 
   // The story map
 
-  /** Every part of the story and how they connect, as the script is now. */
-  flow(): Flow {
+  /** Every part of the story and how they connect, as the script is now. The scenes in the files `folded` are one card each. */
+  flow(folded: readonly string[] = []): Flow {
     this.#revision();
     this.#arranged();
-    return this.project.flow() as unknown as Flow;
+    return this.project.flow([...folded]) as unknown as Flow;
   }
 
   /** Keeps where parts of the map were put: `moved` of `flow`, changed. */

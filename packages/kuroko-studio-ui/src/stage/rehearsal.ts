@@ -1,4 +1,4 @@
-import { type Accessor, computed, type Signal, signal, type ViewRef } from "nsh";
+import { type Accessor, computed, type Signal, signal, untracked, type ViewRef } from "nsh";
 import {
   type Backdrop,
   type CharacterSnapshot,
@@ -10,14 +10,15 @@ import {
   type StageState,
 } from "kuroko-player-ui";
 
-import type { Point } from "../library/hand";
+import type { Aim, Point } from "../library/hand";
 import { type Item, sourceOf } from "../library/items";
 import type { Json, Position, Range } from "../native/types";
 import { writeBelow } from "../script/passage";
 import { settings } from "../settings";
-import type { Studio } from "../studio";
+import type { Caret, Studio } from "../studio";
 import { complain } from "../ui";
 import { t } from "../words";
+import { aimOf, below } from "./aim";
 import { type Anchor, type Native, sessionOf } from "./session";
 
 /** Where a beat is written. */
@@ -33,6 +34,8 @@ interface Report {
   anchor: Anchor | null;
   /** Whether the story leads there. */
   exact: boolean;
+  /** Whether it is known that only conditions are in the way there. */
+  barred: boolean;
   /** Whether a variable was set by hand on the way. */
   by_hand: boolean;
 }
@@ -45,6 +48,12 @@ export interface Told {
   of: number;
 }
 
+/** A change of the script at a beat: what to say when it cannot be made, and the file as it is with it. */
+interface Writing {
+  failure: string;
+  write: (anchor: Anchor) => unknown;
+}
+
 /** What is said at a beat, with its tags. */
 export interface Words {
   text: string;
@@ -54,10 +63,20 @@ export interface Words {
   write: (words: string) => void;
 }
 
+/** What has the words on the stage while the script is not beside it. */
+export interface Aside {
+  /** What a press on them does, in a few words. */
+  does: () => string;
+  /** The words that have this key among the texts of the game were pressed; `null` for words without an id. */
+  press: (key: string | null) => void;
+}
+
 const keyOf = (anchor: Anchor) => `${anchor.scene}#${anchor.label}:${anchor.ordinal}`;
 
 /** How long the caret takes, at most, to be where the rehearsal sent it. */
 const ECHO_MS = 1000;
+/** How long the arrow keys rest before the place is written. */
+const NUDGED_MS = 500;
 
 /** What a player keeps on their computer: a rehearsal has no saves and no profile. */
 export const NOTHING_KEPT = {
@@ -105,6 +124,10 @@ export class Rehearsal {
   readonly held: Signal<string | null> = signal<string | null>(null);
   /** Something is over it that would not be seen there: a sound. */
   readonly targeted: Signal<boolean> = signal(false);
+  readonly #aside = signal<Aside | null>(null);
+  /** A place that the arrow keys led to and that is not written yet. */
+  #owed: (() => void) | null = null;
+  #rest: number | undefined;
   readonly #draft = signal<StageState | null>(null);
   readonly #ended = signal(false);
   /** The stage with the movement that is open below it. */
@@ -115,6 +138,17 @@ export class Rehearsal {
   constructor(studio: Studio) {
     this.studio = studio;
     studio.motion.scene = () => this.scene();
+    const line = computed((before: Caret | null | undefined): Caret | null => {
+      // It changes with what the player sees, and with what is written above it.
+      this.#player()?.view();
+      studio.revision();
+      const now = this.#anchor();
+      const place = now && (studio.project.placeOf(now) as Place | null);
+      if (place === null) return null;
+      const { file, range } = place;
+      return before?.file === file && before.at.line === range.start.line ? before : { file, at: range.start };
+    });
+    studio.staging = line;
     this.#moved = computed(() => {
       const now = this.scene();
       const changes = now && !this.playing() ? studio.motion.changes(now) : null;
@@ -161,6 +195,8 @@ export class Rehearsal {
   attend(): void {
     // The project is told soon, and this is called again.
     if (this.#closed || this.studio.writing) return;
+    // What was moved is moved in the line it was moved in.
+    this.finish();
     try {
       const player = this.#player() ?? this.#open();
       const revision = this.studio.revision();
@@ -321,6 +357,49 @@ export class Rehearsal {
     this.listen(false);
   }
 
+  // Who has what is on the stage
+
+  /**
+   * Whether what is on the stage is changed there, in the script. It is while the script is beside it: anywhere else
+   * the stage is looked at, and only what is let go over it out of the lists goes into the script.
+   */
+  retouched(): boolean {
+    return this.studio.scripting();
+  }
+
+  /** What has the words while the stage is only looked at; `null` where nothing does. */
+  get aside(): Accessor<Aside | null> {
+    return () => (this.retouched() ? null : this.#aside());
+  }
+
+  /** Gives the words on the stage to `aside`. Returns what ends that. */
+  lend(aside: Aside): () => void {
+    queueMicrotask(() => this.#aside.set(aside));
+    return () =>
+      queueMicrotask(() => {
+        if (this.#aside() === aside) this.#aside.set(null);
+      });
+  }
+
+  /** The words on the stage were pressed while something else than the script has them. */
+  press(): void {
+    this.#stop();
+    this.studio.settle();
+    const anchor = this.#anchor();
+    if (anchor !== null) this.aside()?.press(this.studio.project.textKey(anchor));
+  }
+
+  /** Opens the script at the beat on the stage, where it can be changed. */
+  open(): void {
+    this.#stop();
+    this.studio.settle();
+    const anchor = this.#anchor();
+    const place = anchor && (this.studio.project.placeOf(anchor) as Place | null);
+    if (place === null) return this.studio.toScript();
+    this.studio.look(place.file, place.range.start);
+    this.studio.go(place.file, place.range.start);
+  }
+
   // Changing the beat on the stage: what is changed holds from there on
 
   /** The stage as the script has it. */
@@ -341,6 +420,26 @@ export class Rehearsal {
     this.#sketch(id, { x, y });
   }
 
+  /** Moves a character or a prop by a step. The place is written once the keys rest. */
+  nudge(id: string, x: number, y: number): void {
+    if (!this.retouched()) return;
+    this.held.set(id);
+    this.carry(id, x, y);
+    clearTimeout(this.#rest);
+    this.#owed = () => this.#put(id, x, y);
+    this.#rest = setTimeout(() => this.finish(), NUDGED_MS);
+  }
+
+  /** Writes the place the arrow keys led to, without waiting for them to rest. */
+  finish(): void {
+    const owed = this.#owed;
+    if (owed === null) return;
+    clearTimeout(this.#rest);
+    this.#owed = null;
+    this.held.set(null);
+    owed();
+  }
+
   /** Shows a prop in another size, before it is written: `scale` as the stage has it. */
   swell(id: string, scale: number): void {
     this.#sketch(id, { scale });
@@ -358,29 +457,8 @@ export class Rehearsal {
 
   /** Writes `item`, out of the lists, into the script; `at` a place of the stage where that matters. Whether it could. */
   take(item: Item, at?: Point): boolean {
-    const { project } = this.studio;
-    const { key } = item;
     switch (item.kind) {
       case "variable":
-        return false;
-      case "bg":
-      case "cg":
-        return this.backdrop(item.kind, key);
-      case "mask": {
-        const shown = this.scene()?.backdrop;
-        if (!shown) return false;
-        return this.#change(t("The transition was not written"), (anchor) => project.reveal(anchor, key, shown.kind, shown.key));
-      }
-      case "character": {
-        const there = this.scene()?.characters.some(({ id }) => id === key);
-        if (there && item.expression !== undefined) return this.express(key, item.expression);
-        if (there) return at === undefined || this.put(key, at.x, at.y);
-        return this.#change(t("Nobody came in"), (anchor) => project.enter(anchor, key, item.expression, at?.x, at?.y));
-      }
-      case "prop": {
-        const { x, y } = at ?? this.scene()?.props?.find((other) => propOf(other.id) === key) ?? { x: 0.5, y: 0.4 };
-        return this.#change(t("The prop was not written"), (anchor) => project.placeProp(anchor, key, x, y));
-      }
       case "font":
       case "ui":
         return false;
@@ -390,8 +468,79 @@ export class Rehearsal {
       case "animation":
         writeBelow(this.studio, sourceOf(this.studio, item));
         return true;
+    }
+    if (this.#stands(item) && at === undefined) return true;
+    const writing = this.#writing(item, at);
+    if (writing === null) return false;
+    this.#stop();
+    this.studio.settle();
+    if (at === undefined && this.#passed()) return false;
+    return this.#change(writing.failure, writing.write);
+  }
+
+  /** What `take` would do without a place, said before it is done. */
+  aim(item: Item): Aim {
+    const { studio } = this;
+    // It changes with the beat, with the caret and with what is written.
+    this.#player()?.view();
+    studio.revision();
+    const anchor = this.#anchor();
+    const writing = this.#writing(item);
+    if (anchor === null || writing === null || this.#passed()) return below(studio, item);
+    if (this.#stands(item)) return { does: "nothing", says: t("On the stage already") };
+    try {
+      const { file, text } = writing.write(anchor) as { file: string; text: string };
+      const before = untracked(() => studio.buffer(file)?.text()) ?? text;
+      return aimOf(studio, item, before, text, (studio.project.words(anchor) as string | null) ?? null);
+    } catch {
+      return below(studio, item);
+    }
+  }
+
+  /** Whether the line on the stage is gone from the script: the stage follows it a moment later. */
+  #passed(): boolean {
+    const anchor = this.#anchor();
+    return anchor !== null && this.studio.project.placeOf(anchor) === null;
+  }
+
+  /** Somebody without a word about their face, who is there. */
+  #stands(item: Item): boolean {
+    return item.kind === "character" && item.expression === undefined && (this.scene()?.characters.some(({ id }) => id === item.key) ?? false);
+  }
+
+  /** The change that puts `item` in at a beat; `null` for what goes below the line. */
+  #writing(item: Item, at?: Point): Writing | null {
+    const { project } = this.studio;
+    const { key } = item;
+    switch (item.kind) {
+      case "variable":
+      case "font":
+      case "ui":
+      case "effect":
+      case "particle":
+      case "transition":
+      case "animation":
+        return null;
+      case "bg":
+      case "cg":
+        return this.#backing(item.kind, key);
+      case "mask": {
+        const shown = this.scene()?.backdrop;
+        if (!shown) return null;
+        return { failure: t("The transition was not written"), write: (anchor) => project.reveal(anchor, key, shown.kind, shown.key) };
+      }
+      case "character": {
+        const there = this.scene()?.characters.some(({ id }) => id === key);
+        if (there && item.expression !== undefined) return this.#expressing(key, item.expression);
+        if (there && at !== undefined) return this.#placing(key, at.x, at.y);
+        return { failure: t("Nobody came in"), write: (anchor) => project.enter(anchor, key, item.expression, at?.x, at?.y) };
+      }
+      case "prop": {
+        const { x, y } = at ?? this.scene()?.props?.find((other) => propOf(other.id) === key) ?? { x: 0.5, y: 0.4 };
+        return { failure: t("The prop was not written"), write: (anchor) => project.placeProp(anchor, key, x, y) };
+      }
       default:
-        return this.#change(t("It was not written"), (anchor) => project.play(anchor, item.kind, key));
+        return { failure: t("It was not written"), write: (anchor) => project.play(anchor, item.kind, key) };
     }
   }
 
@@ -410,13 +559,21 @@ export class Rehearsal {
     this.#player()?.remote({ op: "set", name: variable, value });
   }
 
-  /** How the stage came to be as it is, where a player would not see it like that. */
-  oddity(): "by hand" | "forced" | null {
+  /**
+   * How the stage came to be as it is, where a player would not see it like that: values were set by hand, or the way
+   * here was forced, past conditions that never hold (`barred`), without any way (`cut off`), or for a reason nobody knows.
+   */
+  oddity(): "by hand" | "barred" | "cut off" | "forced" | null {
     // It changes with the beat.
     this.#player()?.view();
     const now = this.#report();
     if (now === null || now.anchor === null) return null;
-    return now.by_hand ? "by hand" : now.exact ? null : "forced";
+    if (now.by_hand) return "by hand";
+    if (now.exact) return null;
+    if (now.barred) return "barred";
+    const { scene, label } = now.anchor;
+    const part = this.studio.snapshot().scenes.find(({ id }) => id === scene)?.labels.find(({ id }) => id === label);
+    return part?.reachable === false ? "cut off" : "forced";
   }
 
   /** Forgets what was set by hand: the stage is as the story leads there. */
@@ -428,36 +585,63 @@ export class Rehearsal {
 
   /** Writes where a character or a prop stands into the script. */
   put(id: string, x: number, y: number): boolean {
+    return this.#mine() && this.#put(id, x, y);
+  }
+
+  #put(id: string, x: number, y: number): boolean {
+    const { failure, write } = this.#placing(id, x, y);
+    return this.#change(failure, write);
+  }
+
+  #placing(id: string, x: number, y: number): Writing {
     const { project } = this.studio;
     const key = propOf(id);
-    return this.#change(t("The place was not written"), (anchor) =>
-      key === null ? project.place(anchor, id, x, y) : project.placeProp(anchor, key, x, y),
-    );
+    const write = (anchor: Anchor) => (key === null ? project.place(anchor, id, x, y) : project.placeProp(anchor, key, x, y));
+    return { failure: t("The place was not written"), write };
   }
 
   /** The prop `key` is `size` of the stage high. */
   resize(key: string, size: number): boolean {
-    return this.#change(t("The size was not written"), (anchor) => this.studio.project.sizeProp(anchor, key, size));
+    return this.#mine() && this.#change(t("The size was not written"), (anchor) => this.studio.project.sizeProp(anchor, key, size));
   }
 
   /** The prop `key` leaves. */
   away(key: string): boolean {
-    return this.#change(t("The prop did not leave"), (anchor) => this.studio.project.clearProp(anchor, key));
+    return this.#mine() && this.#change(t("The prop did not leave"), (anchor) => this.studio.project.clearProp(anchor, key));
   }
 
   /** `character` wears something else, or stands in another way. */
   dress(character: string, what: "outfit" | "pose", name: string): boolean {
-    return this.#change(t("The change was not written"), (anchor) => this.studio.project.dress(anchor, character, what, name));
+    return (
+      this.#mine() &&
+      this.#change(t("The change was not written"), (anchor) => this.studio.project.dress(anchor, character, what, name))
+    );
   }
 
   /** `character` shows another expression. */
   express(character: string, expression: string): boolean {
-    return this.#change(t("The expression was not written"), (anchor) => this.studio.project.express(anchor, character, expression));
+    const { failure, write } = this.#expressing(character, expression);
+    return this.#mine() && this.#change(failure, write);
+  }
+
+  #expressing(character: string, expression: string): Writing {
+    return { failure: t("The expression was not written"), write: (anchor) => this.studio.project.express(anchor, character, expression) };
   }
 
   /** Another picture is behind everyone. */
   backdrop(kind: Backdrop["kind"], key: string): boolean {
-    return this.#change(t("The picture was not written"), (anchor) => this.studio.project.backdrop(anchor, kind, key));
+    const { failure, write } = this.#backing(kind, key);
+    return this.#mine() && this.#change(failure, write);
+  }
+
+  #backing(kind: Backdrop["kind"], key: string): Writing {
+    return { failure: t("The picture was not written"), write: (anchor) => this.studio.project.backdrop(anchor, kind, key) };
+  }
+
+  /** Whether the script is there to be changed from the stage; what was only shown is gone where it is not. */
+  #mine(): boolean {
+    if (!this.retouched()) this.letGo();
+    return this.retouched();
   }
 
   /** Writes what is changed at the beat on the stage into the script. Whether there is a beat. */
@@ -492,6 +676,7 @@ export class Rehearsal {
 
   /** The words of the beat on the stage, to be changed there; `null` where the script has none for it. */
   words(): Words | null {
+    if (!this.retouched()) return null;
     this.#stop();
     this.studio.settle();
     const { project } = this.studio;
@@ -518,6 +703,7 @@ export class Rehearsal {
   }
 
   close(): void {
+    this.finish();
     this.#closed = true;
     this.#player()?.dispose();
     this.#native?.dispose();

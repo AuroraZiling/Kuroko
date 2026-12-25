@@ -5,8 +5,8 @@ import { remember, settings } from "../settings";
 import { openChecks } from "../shell/diagnosis";
 import type { Studio } from "../studio";
 import { storyFont } from "../theme";
-import { Button, Empty, IconButton, RING } from "../ui";
-import { t } from "../words";
+import { Button, Empty, IconButton, RING, Tooltip } from "../ui";
+import { t, w } from "../words";
 import { Handles } from "./Handles";
 import { stagePlace } from "./landing";
 import type { Rehearsal } from "./rehearsal";
@@ -15,20 +15,22 @@ import { Writing } from "./Words";
 
 /** How high its buttons are, with the edge above the stage. */
 const BUTTONS = 60;
-/** What of a high pane is left below them where something is set there. */
-const FORM = 200;
 
 export interface StageProps {
   rehearsal: Rehearsal;
-  /** Nothing else is in its pane: it takes all the room there is. */
-  alone?: boolean;
+  /** What of a high pane is left below it, in points, for the form there. Without one it takes all the room there is. */
+  below?: number;
+  /** How high its pane is. */
+  high: number;
+  /** The way to the script stands somewhere else for this line. */
+  led?: boolean;
 }
 
 /** The stage: the beat at the caret, as a player sees it, as large as its pane is wide. */
 export function Stage(props: StageProps): JSX.Element {
   const { rehearsal } = props;
   const { full } = rehearsal;
-  const room = signal({ width: 0, height: 0 });
+  const wide = signal(0);
   // Sound is for who looks at it.
   effect(() => {
     const [on, heard] = [rehearsal.inView(), settings().sound && !rehearsal.hushed()];
@@ -39,24 +41,19 @@ export function Stage(props: StageProps): JSX.Element {
   /** The stage's shape in its room: a wide pane is not high enough for all of its width. */
   const height = () => {
     const { width, height } = rehearsal.player()?.game().stage ?? { width: 16, height: 9 };
-    const below = BUTTONS + (props.alone ? 0 : FORM);
-    return Math.min((room().width * height) / width, Math.max(room().height - below, 160));
+    const below = BUTTONS + (props.below ?? 0);
+    return Math.min((wide() * height) / width, Math.max(props.high - below, 160));
   };
   return (
     <>
-      <View
-        class="absolute inset-x-4 inset-y-0"
-        style={{ pointerEvents: "none" }}
-        onLayout={({ bounds }) => room.set({ width: bounds.size.width, height: bounds.size.height })}
-      />
       <View class="px-4 pt-4">
-        <View style={{ height: height() }}>
+        <View style={{ height: height() }} onLayout={({ bounds }) => wide.set(bounds.size.width)}>
           <If when={rehearsal.player()} else={<Dark studio={rehearsal.studio} />}>
             {(player) => <Scene rehearsal={rehearsal} player={player()} />}
           </If>
         </View>
       </View>
-      <View role="toolbar" accessibilityLabel={t("Rehearsal")} class="h-11 flex-row items-center gap-0.5 px-3">
+      <View role="toolbar" accessibilityLabel={t("Rehearsal")} class="@container h-11 flex-row items-center gap-0.5 px-3">
         <IconButton size="sm" icon="restart" label={t("From the beginning")} placement="top" onPress={() => rehearsal.restart()} />
         <IconButton
           size="sm"
@@ -92,8 +89,13 @@ export function Stage(props: StageProps): JSX.Element {
               </Text>
             )}
           </If>
-          <Oddity rehearsal={rehearsal} />
+          <If when={rehearsal.playing()} else={<Oddity rehearsal={rehearsal} />}>
+            <Text class="min-w-0 shrink truncate text-note text-muted-foreground">{t("Goes on by itself")}</Text>
+          </If>
         </View>
+        <If when={!rehearsal.retouched() && !props.led && rehearsal.beat() !== null}>
+          <Handoff onPress={() => rehearsal.open()} />
+        </If>
         <IconButton
           size="sm"
           icon={settings().sound ? "sound" : "mute"}
@@ -121,6 +123,22 @@ export function Stage(props: StageProps): JSX.Element {
   );
 }
 
+/** The way to where this line is changed, from beside anything but the script. A narrow stage has only its sign. */
+function Handoff(props: { onPress: () => void }): JSX.Element {
+  return (
+    <>
+      <View class="hidden @min-[460px]:flex">
+        <Button size="sm" variant="ghost" icon="scene" hint={t("Opens the script at this line")} onPress={props.onPress}>
+          {t("Edit in Write")}
+        </Button>
+      </View>
+      <View class="@min-[460px]:hidden">
+        <IconButton size="sm" icon="scene" label={t("Edit in Write")} placement="top" onPress={props.onPress} />
+      </View>
+    </>
+  );
+}
+
 /** Stands behind everyone where the script has no picture yet, and by itself where it has no line: a stage is never black. */
 function lit(state: StageState | null, player: Player): StageState | null {
   if (state !== null && (state.snapshot.backdrop !== null || state.snapshot.video !== null)) return state;
@@ -133,6 +151,13 @@ function lit(state: StageState | null, player: Player): StageState | null {
   const { snapshot, cues, instant } = state ?? { snapshot: empty, cues: [], instant: true };
   return { snapshot: { ...snapshot, backdrop }, cues, instant };
 }
+
+/** Why the way to a line was forced, as far as that is known. */
+const FORCED: { readonly [oddity: string]: string | undefined } = {
+  barred: w("Forced preview: its conditions are not met"),
+  "cut off": w("Forced preview: nothing leads here"),
+  forced: w("Forced preview"),
+};
 
 /** Says that no player sees this line as it is here. */
 export function Oddity(props: { rehearsal: Rehearsal }): JSX.Element {
@@ -151,8 +176,13 @@ export function Oddity(props: { rehearsal: Rehearsal }): JSX.Element {
           {t("By hand")}
         </Button>
       </If>
-      <If when={rehearsal.oddity() === "forced"}>
-        <Text class="shrink truncate text-note text-faint">{t("No way leads here")}</Text>
+      <If when={FORCED[rehearsal.oddity() ?? ""]}>
+        {(why) => (
+          <View tooltip={<Tooltip label={t(why())} placement="top" />} accessibilityLabel={t(why())} class="@container min-w-0 flex-1">
+            <Text class="hidden truncate text-note text-faint @min-[255px]:flex">{t(why())}</Text>
+            <Text class="truncate text-note text-faint @min-[255px]:hidden">{t("Forced||a preview")}</Text>
+          </View>
+        )}
       </If>
     </>
   );
@@ -179,8 +209,11 @@ function Scene(props: { rehearsal: Rehearsal; player: Player }): JSX.Element {
   };
   const stage = () => rehearsal.draft() ?? player.stage();
   const shown = computed(() => lit(stage(), player));
-  /** What is there can be changed: while the story plays, a press is one in the game. */
-  const still = () => !rehearsal.playing() && !rehearsal.ended();
+  /**
+   * What is there can be changed, beside the script: while the story plays, and beside anything else, a press is one in
+   * the game.
+   */
+  const still = () => rehearsal.retouched() && !rehearsal.playing() && !rehearsal.ended();
   const font = () => storyFont(player.game().theme);
   const writing = new Writing(rehearsal, player, font);
   // What is on it hears its own keys.
@@ -201,7 +234,9 @@ function Scene(props: { rehearsal: Rehearsal; player: Player }): JSX.Element {
           role="group"
           testID="stage"
           accessibilityLabel={t("Stage")}
-          accessibilityHint={t("Space goes on, Page Up goes back. What is on it can be changed")}
+          accessibilityHint={
+            rehearsal.retouched() ? t("Space goes on, Page Up goes back. What is on it can be changed") : t("Space goes on, Page Up goes back")
+          }
           class={`absolute overflow-hidden rounded-(--radius-card) bg-stage ${font()} ${RING}`}
           style={{
             left: picture().x,

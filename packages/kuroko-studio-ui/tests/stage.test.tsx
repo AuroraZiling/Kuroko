@@ -85,6 +85,10 @@ test("the arrow keys place a sprite as well", async () => {
   expect(said(app)).toContain("I had you down");
   await app.keyboard.press("escape");
   await app.waitUntil(() => app.count("id:person") === 0);
+  // Whoever goes away before the keys rest has moved them all the same.
+  await app.keyboard.press("right");
+  await app.keyboard.press("mod+4");
+  expect(await written("@show rin")).toContain("at=(0.53, 0.95)");
 });
 
 test("the transport leads the story and the caret", async () => {

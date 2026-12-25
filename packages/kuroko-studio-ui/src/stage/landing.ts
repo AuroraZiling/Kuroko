@@ -162,6 +162,7 @@ export function stagePlace(rehearsal: Rehearsal): Place {
       at = undefined;
       rehearsal.held.set(null);
       rehearsal.targeted.set(false);
+      if (place === undefined) return studio.hand.put(item);
       rehearsal.take(item, place);
       // Out of the Bible, to where it was put.
       studio.toScript();

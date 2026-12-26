@@ -195,6 +195,15 @@ What is read stands on the page in the size of a book; what is staged stands bes
   option is what one can choose. "Add an option" is always at one place, below the last.
 - **Directives of the game's own** are chips and forms as all others, under the name the game gave them. They are defined
   in `directives.yaml`, in the writer's own editor: Studio shows what they do and takes in every change.
+- **A screen of the game's own** has the name the game gives it, in the script, in the menus and over its form; a call by its
+  identity is only for one that has none. Its form asks for each value in the game's words, with the control that fits it:
+  the same choosers, previews and sounds as everywhere. What a script seldom gives is under "More".
+- **How a value is given** is one of three, and the three dots beside it say which: a fixed one, what a variable holds, or worked
+  out from others. A calculation is text, as it was written; Studio never puts its result in its place. Only what is
+  changed is written, and what was left out stays left out until something is chosen.
+- **Simulate result** stands below, on the card itself: what the screen can answer, by name. The stage goes on with it, the
+  card says which variables are others by then, and the caret stays, so that the next answer is one press away. "Back to the
+  call" leaves it. No file, no save and no profile hears of it.
 - **Marks inside a line.** What is read there (a name, a reading, a word of the glossary) has a ground; a pause or a sound
   has none. Neither touches the words around it. Bold and slanted words look it. The bar over selected words offers a font once the theme names one, and an
   explanation once there is a glossary, so that it stays short.
@@ -292,7 +301,8 @@ Controls stand at the left, and the rest of the window shows what they change, a
   copied by the button that says so; Escape, another page or closing the game leaves everything as it was.
 - **A part of the game's own** (`ui/TitleScreen.tsx`, `ui/DialogueBox.tsx`) is named where its look would be set: what is
   shown here is the player's.
-- **The HUD**, the values on screen, take their corner on a small stage, where they will stand.
+- **The HUD**, the values on screen, take their corner on a small stage, where they will stand. Each reads a variable or is
+  worked out from some, as the values of a screen are. It only shows: nothing here can change what it reads.
 - **Reading again** is what players can go back to: how much the map in their menu shows and what it leaves out, and what
   is in their gallery. A scene to play again is a name, where it begins and where it ends; the end offers only the parts of
   the scene it begins in. Pictures that share a place are a row of small pictures with a name over them; pressing one opens
@@ -476,7 +486,7 @@ game has: `popover`, `popover-foreground`, `faint`, `accent` and `accent-foregro
 
 Screens are composed from these only: `Button`, `IconButton`, `ButtonFace`, `TextInput`, `NumberInput`, `Slider`,
 `Switch`, `Select`, `Suggest` (one of a list, or what is typed), `ColorInput` (with the colors the game has), `Choose` and
-`Choice` (cards, one of which is taken by how it looks), `Tabs`, `Fold` (a row that opens what is seldom needed), `Menu`, `ContextMenu`, `Popover`, `Dialog`, `Tooltip`,
+`Choice` (cards, one of which is taken by how it looks), `Several` (any of a few), `Tabs`, `Fold` (a row that opens what is seldom needed), `Menu`, `ContextMenu`, `Popover`, `Dialog`, `Tooltip`,
 `Toaster`, and for panels `Heading`, `Section`, `Sheet`, `Field`, `Row`, `Empty`, and `Table` for what goes on for hundreds of
 lines. A command of a menu can have commands of its own, one level deep. Each wraps its counterpart in `nsh/base`.
 Icons are one family, drawn on 24 points with a stroke of 1.8 and round ends. Two that stand near each other differ by their

@@ -837,6 +837,8 @@ impl ProjectSource for Files<'_> {
 
 #[cfg(test)]
 pub(crate) mod tests {
+    use std::sync::atomic::{AtomicU32, Ordering};
+
     use kuroko_project::ProjectBundle;
 
     use super::*;
@@ -850,7 +852,10 @@ pub(crate) mod tests {
 
     impl Folder {
         pub(crate) fn new(name: &str) -> Self {
-            let name = format!("kuroko-studio-{name}-{}", std::process::id());
+            /// Tests run side by side, and two may ask for the same name.
+            static COUNT: AtomicU32 = AtomicU32::new(0);
+            let count = COUNT.fetch_add(1, Ordering::Relaxed);
+            let name = format!("kuroko-studio-{name}-{}-{count}", std::process::id());
             let folder = std::env::temp_dir().join(name);
             let _ = fs::remove_dir_all(&folder);
             fs::create_dir_all(&folder).expect("a folder");

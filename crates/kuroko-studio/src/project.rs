@@ -39,7 +39,7 @@ use crate::{
     document::{Doc, Placed},
     editor, find,
     flow::{self, Flow, Moved},
-    pictures,
+    manuscript, pictures,
     playtest::{Playtest, Said},
     sample::Sample,
     search::{INDEX, Index},
@@ -598,6 +598,38 @@ impl StudioProject {
         let kind = asset_kind(&kind)?;
         self.sync()?;
         self.whole(|this| uses::rename(&mut this.workspace, kind, &key, &to))
+    }
+
+    /// A text that was written elsewhere, as it could go into the scene `file`:
+    /// `{ pieces, names, lines, taken }`. `each` says whether every line is a
+    /// paragraph, and `own` are the ids of lines that it takes the place of.
+    pub fn manuscript(
+        &self,
+        file: String,
+        text: String,
+        each: Option<bool>,
+        own: Vec<String>,
+    ) -> JsonValue {
+        let around = manuscript::around(self.workspace.project(), &file, &own);
+        json(&manuscript::read(&text, each, &around))
+    }
+
+    /// The frozen ids that the scenes besides `file` have.
+    pub fn other_ids(&self, file: String) -> Vec<String> {
+        let scenes = self.workspace.project().scenes();
+        manuscript::ids(scenes.filter(|scene| scene.file != file)).collect()
+    }
+
+    /// Adds characters, each as `{ name, color }`: all of them, or none. Their
+    /// ids, in the same order.
+    pub fn add_cast(&mut self, people: JsonValue) -> Result<Vec<String>, String> {
+        let people: Vec<Newcomer> = parse(people)?;
+        self.whole(|this| {
+            let people = people.into_iter();
+            people
+                .map(|Newcomer { name, color }| this.add_character(name, color))
+                .collect()
+        })
     }
 
     /// Gives a character an expression that is still to be drawn. One they have
@@ -1483,6 +1515,13 @@ impl StudioProject {
 
 /// How many steps can be taken back.
 const KEPT: u32 = 100;
+
+/// Somebody who is new to the game.
+#[derive(Deserialize)]
+struct Newcomer {
+    name: String,
+    color: String,
+}
 
 /// A file on its way into the game.
 #[derive(Deserialize)]

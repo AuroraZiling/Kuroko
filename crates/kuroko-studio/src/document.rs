@@ -14,7 +14,7 @@
 use kuroko_script::{
     Shorthands,
     ast::{self, BlockKind, Inline, InlineKind, SceneAst},
-    format_directive, format_expr, format_inlines, format_scene, parse_scene_with,
+    format_directive, format_expr, format_inlines, format_scene, parse_scene_with, parse_text_with,
 };
 use serde_json::{Map, Value, json};
 
@@ -998,7 +998,7 @@ fn text(attrs: &Value, key: &str) -> Option<String> {
 }
 
 impl DocBlock {
-    fn to_json(&self) -> Value {
+    pub(crate) fn to_json(&self) -> Value {
         let Self { id, gap, kind } = self;
         match kind {
             Block::Header(raw) => node("scene_header", json!({ "raw": raw }), Vec::new()),
@@ -1158,6 +1158,14 @@ impl DocOption {
         }
         Ok(option)
     }
+}
+
+/// Words as they are written in a script, as nodes; as the plain text they are
+/// where that is no script.
+pub(crate) fn text_nodes(text: &str, own: &Shorthands) -> Vec<Value> {
+    let read = parse_text_with(text, own).ok();
+    let read = read.as_deref().and_then(leaves);
+    read.map_or_else(|| plain_nodes(text), |read| leaf_nodes(&read))
 }
 
 /// Text without marks, its line breaks as nodes.

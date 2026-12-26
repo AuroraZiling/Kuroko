@@ -19,6 +19,7 @@ mod find;
 pub mod flow;
 pub mod language;
 mod listen;
+mod manuscript;
 mod pictures;
 pub mod playtest;
 mod project;

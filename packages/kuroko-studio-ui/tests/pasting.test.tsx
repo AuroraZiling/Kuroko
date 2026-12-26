@@ -1,6 +1,7 @@
+import { mkdir } from "fs/promises";
 import { afterEach, expect, test } from "nsh/test";
 
-import { contents, leadTo, openEmpty, type Opened, openStudio, picture, said } from "./game";
+import { contents, leadTo, openBible, openEmpty, type Opened, openStudio, picture, said } from "./game";
 
 // A text that was written elsewhere becomes lines of the script: what is unclear is asked, nothing is written before the
 // writer says so, and one step takes all of it back.
@@ -253,4 +254,52 @@ test("another program changes the scene while the writer decides", async () => {
   // What they wrote is there. The lines are below the one they were meant for, or nowhere.
   expect(now).toContain("Written by somebody else.\n");
   expect(now).toMatch(/Something happens here\.\n\nThe last train had gone\./);
+});
+
+test("a day of writing: found, heard, kept, said, pasted and opened again", async () => {
+  studio = await openStudio({ reducedMotion: true, clipboard: "Haru: Late again.\nHaru: As ever." });
+  const { app } = studio;
+  const file = "scenes/ch01_post_office.scene.md";
+  await app.waitFor("label:Scene");
+  await mkdir(`${studio.folder}/world`, { recursive: true });
+  await studio.write("world/hill.md", "---\ntitle: The hill\n---\n\n# The hill\n\nIt is steep.\n");
+  await app.press("text:/^Forty years/");
+  await app.keyboard.press("End");
+  await app.type("label:Scene", " So.");
+  // Found and heard, without leaving the line.
+  await app.keyboard.press("mod+k");
+  await app.type("role:dialog >> label:Find anything", "evening");
+  await app.waitFor("role:dialog >> label:What was found");
+  await app.keyboard.press("alt+enter");
+  await app.keyboard.press("Escape");
+  if (app.shows("role:dialog >> label:Find anything")) await app.keyboard.press("Escape");
+  await app.type("label:Scene", " Yes.");
+  // A note that stays there.
+  await openBible(app, "Notes");
+  await app.rightClick("label:/^The hill/");
+  await app.press("Keep beside the script");
+  // A variable from the Bible is said in the line.
+  await openBible(app, "Variables");
+  await app.press("label:/^player\\.name, /");
+  await app.press("role:dialog >> role:button[Say its value in this line]");
+  await app.waitFor("label:Beside the script >> text:It is steep.");
+  await app.wait(300);
+  const before = await saved(file);
+  expect(before).toContain("That seems fair. So. Yes.{{player.name}}\n");
+  // Pasted, and taken back.
+  await paste();
+  await app.press("role:dialog[Paste as dialogue] >> role:button[Paste]");
+  await app.wait(400);
+  expect(await saved(file)).toContain("{{player.name}}\n\n**Haru**: Late again.\n\n**Haru**: As ever.\n");
+  await app.keyboard.press("mod+z");
+  await app.wait(400);
+  expect(await saved(file)).toBe(before);
+  // The next day begins in that line.
+  await app.press("The Last Lamp on Lantern Hill >> nth=0");
+  await app.press("Close the game");
+  await app.press("label:/^Open ?.*Hill$/");
+  await app.waitFor("label:Beside the script >> text:It is steep.");
+  await app.wait(500);
+  await app.type("label:Scene", " Still here.");
+  expect(await saved(file)).toBe(before.replace("Yes.{{player.name}}", "Yes.{{player.name}} Still here."));
 });

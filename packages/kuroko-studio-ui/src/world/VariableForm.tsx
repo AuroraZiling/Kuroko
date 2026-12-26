@@ -1,11 +1,14 @@
 import { type JSX, Scroll, signal, Text, untracked, View } from "nsh";
 import { Button as Base } from "nsh/base";
 
-import type { Json, Snapshot, VariableDecl, VariableType } from "../native/types";
-import { usesOf } from "../script/variables";
+import type { Json, Snapshot, VariableDecl, VariableType, VariableUses } from "../native/types";
+import { Truth } from "../script/ConditionInput";
+import { conditionIn } from "../script/conditions";
+import type { Rehearsal } from "../stage/rehearsal";
 import type { Studio } from "../studio";
-import { Button, Dialog, Field, IconButton, RING, Select, Switch, TextInput } from "../ui";
-import { t, told, w } from "../words";
+import { listed } from "../wording";
+import { Button, Dialog, Field, Icon, IconButton, RING, Select, Switch, TextInput } from "../ui";
+import { t, tn, told, w } from "../words";
 
 export interface Variable {
   /** As scripts write it. */
@@ -142,6 +145,7 @@ export function SetValue(props: SetValueProps): JSX.Element {
 
 interface FormProps {
   studio: Studio;
+  rehearsal: Rehearsal;
   /** The variable to change, or `null` for a new one. */
   asked: { was: Variable | null } | null;
   taken: string[];
@@ -163,7 +167,31 @@ function Fields(props: FormProps & { was: Variable | null }): JSX.Element {
   const type = signal<VariableType>(was?.type ?? "int");
   const text = signal(was ? show(was.value) : "0");
   const kept = signal(was?.kept ?? false);
-  const uses = was ? usesOf(studio, was.path) : [];
+  /** What it would be, to see what holds then. The game never hears of it. */
+  const tried = signal(untracked(() => show(was ? (props.rehearsal.values()[was.path] ?? was.value) : "")));
+  const { places, files, unsure }: VariableUses = was ? untracked(() => studio.usesOf(was.path)) : { places: [], files: [], unsure: false };
+  const titles = untracked(() => new Map(studio.snapshot().scenes.map(({ file, title }) => [file, title])));
+  const titleOf = (file: string) => titles.get(file) ?? file;
+  const unclear = places.filter(({ clear }) => !clear).length;
+  const writes = places.filter((use) => use.writes).length;
+  const holds = (condition: string) => {
+    const value = was && readValue(was.type, tried());
+    return value === undefined || value === null ? null : studio.holds(condition, { [was!.path]: value });
+  };
+  const renamed = () => was !== null && name().trim() !== "" && path() !== was.path;
+  /** What becomes of the places that name it, before anything does. */
+  const impact = () => {
+    if (!renamed() || places.length + files.length === 0) return undefined;
+    const clear = places.length - unclear;
+    return [
+      clear > 0 && tn(clear, "The line that uses it gets the new name.", "%{count} lines that use it get the new name."),
+      files.length > 0 && t("So do %{files}.", { files: listed(files) }),
+      unclear > 0 && tn(unclear, "1 line stays as it is: it is not clear what it means.", "%{count} lines stay as they are: it is not clear what they mean."),
+      unsure && t("Screens of your own may use it too. Look there yourself."),
+    ]
+      .filter(Boolean)
+      .join(" ");
+  };
 
   const path = () => (kept() ? `persistent.${name().trim()}` : name().trim());
   const problem = () => {
@@ -185,13 +213,24 @@ function Fields(props: FormProps & { was: Variable | null }): JSX.Element {
   const save = () => {
     const declared = { type: type(), default: value()! };
     const now = { kept: kept(), name: name().trim() };
-    if (!studio.setManifest(place(now), declared)) return;
-    if (was && was.path !== path()) studio.setManifest(place(was), null);
+    if (!(was && was.path !== path() ? studio.renameVariable(was.path, path(), declared as Json) : studio.setManifest(place(now), declared))) return;
     props.onClose();
   };
   const remove = () => {
-    if (was) studio.setManifest(place(was), null);
+    if (was === null) return;
+    const used = places.length + files.length;
     props.onClose();
+    if (used === 0) return void studio.removeVariable(was.path);
+    studio.question.set({
+      title: t("Remove %{name}?", { name: was.path }),
+      message: [
+        tn(used, "1 place still names it, and will not work without it.", "%{count} places still name it, and will not work without it."),
+        listed([...new Set([...places.map(({ file }) => titleOf(file)), ...files])]),
+      ].join("\n"),
+      action: t("Remove"),
+      cancel: t("Cancel"),
+      mine: () => void studio.removeVariable(was.path),
+    });
   };
 
   return (
@@ -204,7 +243,7 @@ function Fields(props: FormProps & { was: Variable | null }): JSX.Element {
       onConfirm={save}
     >
       <View class="gap-4">
-        <Field label={t("Name")} problem={problem()} hint={was && was.uses > 0 && path() !== was.path ? t("The new name is not written into the scenes that use it.") : undefined}>
+        <Field label={t("Name")} problem={problem()} hint={impact()}>
           <TextInput label={t("Name")} autoFocus={!was} mono value={name()} placeholder="affection.rin" onInput={name.set} />
         </Field>
         <Field label={t("Type")}>
@@ -219,29 +258,66 @@ function Fields(props: FormProps & { was: Variable | null }): JSX.Element {
           checked={kept()}
           onChange={kept.set}
         />
-        <If when={uses.length > 0}>
+        <If when={was}>
+          {(was) => (
+            <Field
+              label={t("At the line on the stage")}
+              problem={readValue(was().type, tried()) === undefined ? notOfType(was().type) : null}
+              hint={places.some(({ words }) => conditionIn(words) !== null) ? t("Try another value to see below what holds then. Nothing is changed.") : undefined}
+            >
+              <View class="flex-row items-center gap-2">
+                <View class="flex-1">
+                  <ValueInput label={t("Value of %{name}", { name: was().path })} type={was().type} text={tried()} onInput={tried.set} />
+                </View>
+                <Button
+                  icon="speech"
+                  onPress={() => {
+                    props.onClose();
+                    studio.type(`{{${was().path}}}`);
+                  }}
+                >
+                  {t("Say its value in this line")}
+                </Button>
+              </View>
+            </Field>
+          )}
+        </If>
+        <If when={places.length > 0}>
           <View class="gap-1">
-            <Text class="text-note font-medium text-muted-foreground">{t("Where it is used")}</Text>
+            <View class="flex-row items-center gap-2">
+              <Text class="flex-1 text-note font-medium text-muted-foreground">{t("Where it is used")}</Text>
+              <Text class="text-note text-faint">{t("read %{reads} · changed %{writes}", { reads: places.length - writes, writes })}</Text>
+            </View>
             <Scroll class="-mx-1 max-h-44">
               <View class="px-1 py-0.5">
-                <Each of={uses} key={({ file, line }) => `${file}:${line}`}>
+                <Each of={places} key={(use) => use}>
                   {(use) => (
                     <Base
-                      accessibilityLabel={t("%{scene}, line %{line}: %{words}", { scene: use().scene, line: use().line + 1, words: use().words })}
+                      accessibilityLabel={t("%{scene}, line %{line}: %{words}", { scene: titleOf(use().file), line: use().line + 1, words: use().words })}
                       onPress={() => {
                         props.onClose();
                         studio.go(use().file, { line: use().line, column: 0 });
                       }}
-                      class={`h-8 flex-row items-center gap-3 rounded-(--radius-control) px-2 hover:bg-hover active:bg-press ${RING}`}
+                      class={`min-h-8 flex-row items-center gap-3 rounded-(--radius-control) px-2 py-1 hover:bg-hover active:bg-press ${RING}`}
                     >
-                      <Text class="min-w-0 flex-1 truncate text-note text-foreground">{use().words}</Text>
-                      <Text class="max-w-32 shrink-0 truncate text-note text-faint">{use().scene}</Text>
+                      <Icon name={use().writes ? "variable" : "eye"} size="xs" class="tint-faint" />
+                      <View class="min-w-0 flex-1">
+                        <Text class="truncate text-note text-foreground">{use().words}</Text>
+                        <If when={conditionIn(use().words)}>{(condition) => <Truth holds={holds(condition())} />}</If>
+                        <If when={renamed() && !use().clear}>
+                          <Text class="text-note text-warning">{t("Stays as it is")}</Text>
+                        </If>
+                      </View>
+                      <Text class="max-w-32 shrink-0 truncate text-note text-faint">{titleOf(use().file)}</Text>
                     </Base>
                   )}
                 </Each>
               </View>
             </Scroll>
           </View>
+        </If>
+        <If when={files.length > 0}>
+          <Text class="text-note text-pretty text-muted-foreground">{t("Named in %{files} too.", { files: listed(files) })}</Text>
         </If>
         <If when={was}>
           <View class="flex-row">

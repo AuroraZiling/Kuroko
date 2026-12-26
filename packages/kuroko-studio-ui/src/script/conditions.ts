@@ -67,6 +67,9 @@ function say(condition: Condition): string {
   return words.join(condition.any ? t(", or ") : t(", and "));
 }
 
+/** The condition that a line of a script asks for; `null` for a line that asks for none. */
+export const conditionIn = (line: string): string | null => (/^\s*@(?:if|elif)\s+(.+)$/.exec(line) ?? /\[if:\s*([^\]]+)\]/.exec(line))?.[1]?.trim() ?? null;
+
 /** What a new comparison is about: the first variable there is. */
 export function firstTest(snapshot: Snapshot): Test | null {
   const { variables, persistent_variables: kept } = snapshot.manifest;

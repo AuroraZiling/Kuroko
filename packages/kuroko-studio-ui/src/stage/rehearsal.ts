@@ -177,6 +177,7 @@ export class Rehearsal {
       return before?.file === file && before.at.line === range.start.line ? before : { file, at: range.start };
     });
     studio.staging = line;
+    studio.values = () => this.values();
     this.#moved = computed(() => {
       const now = this.scene();
       const changes = now && !this.playing() ? studio.motion.changes(now) : null;

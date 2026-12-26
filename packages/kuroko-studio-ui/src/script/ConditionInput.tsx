@@ -2,7 +2,7 @@ import { type JSX, signal, Text, View } from "nsh";
 
 import type { Condition, Test } from "../native/types";
 import type { Studio } from "../studio";
-import { Button, complain, IconButton, NumberInput, Select, Suggest, TextInput } from "../ui";
+import { Button, complain, Icon, IconButton, NumberInput, Select, Suggest, TextInput } from "../ui";
 import { t } from "../words";
 import { COMPARED, expressionProblem, firstTest, numberOf, readCondition, testOf, typeOf, unquoted, writeCondition } from "./conditions";
 import { variableOptions } from "./variables";
@@ -107,6 +107,20 @@ export function ConditionInput(props: ConditionInputProps): JSX.Element {
           </Button>
         </If>
       </If>
+      <If when={props.value !== "" && expressionProblem(props.value) === null}>
+        <Truth holds={studio.holds(props.value)} />
+      </If>
+    </View>
+  );
+}
+
+/** Whether a condition holds, as the game would have it. What cannot be told is said to be that, and not to be false. */
+export function Truth(props: { holds: boolean | null }): JSX.Element {
+  const words = () => (props.holds === null ? t("Cannot be told at this line") : props.holds ? t("Holds at this line") : t("Does not hold at this line"));
+  return (
+    <View class="flex-row items-center gap-1.5">
+      <Icon name={props.holds === null ? "info" : props.holds ? "check" : "close"} size="xs" class={props.holds ? "tint-success" : "tint-faint"} />
+      <Text class="text-note text-muted-foreground">{words()}</Text>
     </View>
   );
 }

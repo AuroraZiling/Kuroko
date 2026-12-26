@@ -692,6 +692,26 @@ export interface WrittenName {
   says: string;
 }
 
+/** Every place that has to do with a variable: `StudioProject.variableUses`. */
+export interface VariableUses {
+  places: VariableUse[];
+  /** The other files that name it. */
+  files: string[];
+  /** The game has screens of its own, which may read it without saying so. */
+  unsure: boolean;
+}
+
+export interface VariableUse {
+  file: string;
+  /** Counted from 0. */
+  line: number;
+  words: string;
+  /** The line gives it a value, and does not only read it. */
+  writes: boolean;
+  /** Its name can be told there from the other words. */
+  clear: boolean;
+}
+
 export interface Placed {
   doc: DocNode;
   /** Where each top-level node is written; `null` for one that is not written. */

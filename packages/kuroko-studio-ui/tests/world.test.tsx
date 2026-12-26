@@ -157,6 +157,80 @@ test("a variable is made, found where it is used, and removed", async () => {
   await app.waitFor("label:Scene");
 });
 
+test("a variable is said in the line that the writer came from", async () => {
+  const { app } = studio;
+  const FILE = "scenes/ch01_post_office.scene.md";
+  // A card has no words to say it among.
+  await app.press("Write");
+  await app.waitFor("label:Scene");
+  await app.press("label:/^Background: post office/");
+  await openBible(app, "Variables");
+  await app.press("label:/^player\\.name, /");
+  await app.press("role:dialog >> role:button[Say its value in this line]");
+  await app.waitFor("The caret is in no line");
+  await app.waitFor("label:Scene");
+  await app.press("text:Haru, sit down. We'll do the shelves.");
+  await app.keyboard.press("Home");
+  for (let step = 0; step < 4; step += 1) await app.keyboard.press("ArrowRight");
+  await app.type("label:Scene", ", ");
+  const say = async () => {
+    await openBible(app, "Variables");
+    await app.press("label:/^player\\.name, /");
+    await app.press("role:dialog >> role:button[Say its value in this line]");
+    await app.wait(300);
+  };
+  await say();
+  await app.waitFor("label:Scene");
+  await app.type("label:Scene", " and");
+  await app.keyboard.press("mod+s");
+  await app.wait(300);
+  expect(await studio.read(FILE)).toContain("Haru, {{player.name}} and, sit down. We'll do the shelves.");
+  // The line is another one by then: nothing is written, and it is said why.
+  await openBible(app, "Variables");
+  const script = await studio.read(FILE);
+  await studio.write(FILE, script.replace("Haru, {{player.name}} and, sit down. We'll do the shelves.", "Nothing of it is left here."));
+  await app.wait(700);
+  await app.press("label:/^player\\.name, /");
+  await app.press("role:dialog >> role:button[Say its value in this line]");
+  await app.waitFor("text:/^The line it was in is another one now/");
+  expect((await studio.read(FILE)).split("{{player.name}}").length).toBe(script.split("{{player.name}}").length - 1);
+});
+
+test("a variable gets another name everywhere, and what holds is tried without changing anything", async () => {
+  const { app } = studio;
+  const FILE = "scenes/ch01_post_office.scene.md";
+  const game = async () => [await studio.read("kuroko.json"), await studio.read(FILE)];
+  const before = await game();
+  await app.press("Variables");
+  await app.press("label:/^persistent\\.evenings, /");
+  await app.waitFor("role:dialog >> text:Does not hold at this line");
+  await app.clear("role:dialog >> label:Value of persistent.evenings");
+  await app.type("role:dialog >> label:Value of persistent.evenings", "2");
+  await app.waitFor("role:dialog >> text:Holds at this line");
+  await picture(app, "variable-uses");
+  expect(await game()).toEqual(before);
+  await app.clear("role:dialog >> label:Name");
+  await app.type("role:dialog >> label:Name", "dusks");
+  await app.waitFor("text:/gets? the new name/");
+  await app.press("Save");
+  await app.waitFor("persistent.evenings is called persistent.dusks now");
+  const [manifest, script] = await game();
+  expect(JSON.parse(manifest!).persistent_variables.dusks).toEqual({ type: "int", default: 0 });
+  expect(JSON.parse(manifest!).persistent_variables.evenings).toBe(undefined);
+  expect(script!).toContain("@if persistent.dusks > 0");
+  expect(script!).not.toContain("persistent.evenings");
+  // One step takes all of it back, in every file.
+  await app.press("Take it back");
+  await app.wait(400);
+  expect(await game()).toEqual(before);
+  // To take one away that the story asks for is asked first.
+  await app.press("label:/^persistent\\.evenings, /");
+  await app.press("label:Remove this variable");
+  await app.waitFor("Remove persistent.evenings?");
+  await app.press("Cancel");
+  expect(await game()).toEqual(before);
+});
+
 test("Escape leaves a field as it was", async () => {
   const { app } = studio;
   const name = app.value("label:Name");

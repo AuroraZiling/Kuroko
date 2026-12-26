@@ -20,7 +20,7 @@ import { Titling } from "./look/titling";
 import { Memory } from "./memory";
 import { Motion } from "./motion/motion";
 import { takeDirectives } from "./native/script";
-import type { AssetKind, AssetUses, Changes, CharacterCard, Compared, DocNode, Flow, Found, Json, Naming, Outcome, Position, Saved, SceneInfo, Snapshot } from "./native/types";
+import type { AssetKind, AssetUses, Changes, CharacterCard, Compared, DocNode, Flow, Found, Json, Naming, Outcome, Position, Saved, SceneInfo, Snapshot, VariableUse, VariableUses } from "./native/types";
 import { found, left, type Mark, NOWHERE, type Place, type Spot, spotAt, type Trail, turned } from "./places";
 import { References } from "./references";
 import { settings } from "./settings";
@@ -204,6 +204,8 @@ export class Studio {
   readonly memory: Memory;
   /** Where the caret was in each text that was open, for when it is opened again. */
   readonly #carets = new Map<string, { at: Position; mark: Mark | null }>();
+  /** Where the caret was in the script when that was left. */
+  #left: Spot | null = null;
   readonly #trail = signal<Trail>(NOWHERE);
   #jumping = false;
   /** When a tab was opened last. */
@@ -231,6 +233,8 @@ export class Studio {
   readonly peeking = signal(false);
   /** The line that the stage shows; `null` where none is on it. */
   staging: () => Caret | null = () => null;
+  /** What the variables are at that line. */
+  values: () => { readonly [variable: string]: Json } = () => ({});
   readonly scene: Signal<string | null>;
   readonly caret = signal<Caret | null>(null);
   /** The character whose card is open, by id. */
@@ -638,10 +642,44 @@ export class Studio {
     return done;
   }
 
-  /** Writes a tag into the line at the caret. */
+  /**
+   * Writes a tag into the line at the caret. From elsewhere that is where the caret was in the script, as long as the line is
+   * still there: the writer is brought back to it.
+   */
   type(tag: string): void {
-    if (this.#editing?.type?.(tag)) return;
-    say({ title: t("The caret is in no line"), detail: t("Press into the words where it is to be, or drag it there.") });
+    if (this.#editing?.type !== undefined) return void (this.#editing.type(tag) || this.#noLine());
+    this.settle();
+    const left = this.#left;
+    const there = left === null || left.file !== this.scene() ? null : this.#placeOf(left);
+    if (left === null || there === null || there.mark === null) return this.#noLine(left !== null);
+    this.jump(() => this.toScript());
+    this.#turnTo(left.file, there.at, true, there.mark);
+    this.#onceThere(() => this.#editing?.type?.(tag) || this.#noLine());
+  }
+
+  /** Once the script is in view with the caret in its place, which takes it a few frames. */
+  #onceThere(run: () => void, frames = 3): void {
+    requestAnimationFrame(() => (frames === 0 ? run() : this.#onceThere(run, frames - 1)));
+  }
+
+  /** There is no line to write in; `gone` where there was one. */
+  #noLine(gone = false): void {
+    const writing = this.view() === "write";
+    say({
+      title: t("The caret is in no line"),
+      detail: gone && !writing ? t("The line it was in is another one now. Press into the words where it is to be.") : t("Press into the words where it is to be, or drag it there."),
+      ...(writing
+        ? {}
+        : {
+            action: {
+              label: t("Go to the script"),
+              run: () => {
+                this.toScript();
+                this.#onceThere(() => this.toCaret());
+              },
+            },
+          }),
+    });
   }
 
   /** `editor` is the one in view. Returns what ends that. */
@@ -651,6 +689,12 @@ export class Studio {
       const caret = editor.caret();
       if (caret !== null) this.#carets.set(editor.file, caret);
       if (this.#editing === editor) this.#editing = null;
+      if (editor.type === undefined) return;
+      queueMicrotask(() => {
+        // What was typed last is part of the line by then.
+        this.buffer(editor.file)?.collect();
+        this.#left = this.#spotIn(editor.file);
+      });
     };
   }
 
@@ -821,6 +865,48 @@ export class Studio {
     if (!done) return;
     this.#buffers.delete(file);
     say({ title: t("%{name} was removed", { name }), detail: text === null ? undefined : t("A copy stays in .cache/recovered.") });
+  }
+
+  // Variables
+
+  /** Every place that has to do with a variable. */
+  usesOf(path: string): VariableUses {
+    this.settle();
+    return this.ask<VariableUses>((project) => project.variableUses(path));
+  }
+
+  /** Whether a condition holds at the line on the stage, with other values where `tried` has them; `null` where that cannot be told. */
+  holds(condition: string, tried: { readonly [variable: string]: Json } = {}): boolean | null {
+    const { variables, persistent_variables: kept } = this.#snapshot().manifest;
+    const first = Object.fromEntries([
+      ...Object.entries(variables).map(([name, { default: value }]) => [name, value]),
+      ...Object.entries(kept).map(([name, { default: value }]) => [`persistent.${name}`, value]),
+    ]);
+    return this.ask<boolean | null>((project) => project.holds(condition, { ...first, ...this.values(), ...tried } as Json));
+  }
+
+  /** Declares a variable as `to`, and writes that name wherever it is clear that the variable is meant. Whether it could. */
+  renameVariable(from: string, to: string, declared: Json): boolean {
+    const left = this.takeIn<readonly VariableUse[]>(t("It was not renamed"), (project) => project.renameVariable(from, to, declared));
+    if (left === null) return false;
+    say({
+      kind: "done",
+      title: t("%{name} is called %{to} now", { name: from, to }),
+      detail: left.length === 0 ? undefined : tn(left.length, "1 line still has the old name", "%{count} lines still have the old name"),
+      action: { label: t("Take it back"), run: this.#backTo() },
+    });
+    return true;
+  }
+
+  /** Takes a variable out of what the story declares, with a way back. */
+  removeVariable(path: string): boolean {
+    const done = this.takeIn<true>(t("%{name} was not removed", { name: path }), (project) => {
+      project.removeVariable(path);
+      return true;
+    });
+    if (done === null) return false;
+    say({ title: t("%{name} was removed", { name: path }), action: { label: t("Put it back"), run: this.#backTo() } });
+    return true;
   }
 
   // Languages and voices
@@ -1162,6 +1248,7 @@ export class Studio {
   /** Goes on where the writer was when the game was closed. Nothing is written or played for it. */
   #takeUp(place: Partial<Place>): void {
     this.#open(place);
+    this.#left = place.spot ?? null;
     for (const spot of [place.leaf, place.spot]) {
       const there = spot && this.#placeOf(spot);
       if (!spot || !there) continue;

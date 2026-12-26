@@ -1,5 +1,6 @@
 import { type JSX, Scroll, signal, Text, View } from "nsh";
 import { Button as Base } from "nsh/base";
+import { follow } from "kuroko-player-ui";
 
 import { Lift } from "../library/Lift";
 import { Puttable } from "../library/Putting";
@@ -17,6 +18,9 @@ export function VariableList(props: { studio: Studio; rehearsal: Rehearsal; play
   const { studio, rehearsal, playtest } = props;
   const { query, ref, clear } = searching();
   const asked = signal<{ was: Variable | null } | null>(null);
+  const { sought } = studio.library;
+  // Who is led to one of them finds it, whatever was looked for before.
+  follow(sought, (to) => void (to?.id.startsWith("variable/") && clear()));
   const all = () => variablesOf(studio.snapshot());
   const found = (kept: boolean) =>
     all().filter((variable) => variable.kept === kept && variable.path.toLowerCase().includes(query().trim().toLowerCase()));
@@ -77,7 +81,7 @@ export function VariableList(props: { studio: Studio; rehearsal: Rehearsal; play
           </View>
         </Scroll>
       </If>
-      <VariableForm studio={studio} asked={asked()} taken={all().map(({ path }) => path)} onClose={() => asked.set(null)} />
+      <VariableForm studio={studio} rehearsal={rehearsal} asked={asked()} taken={all().map(({ path }) => path)} onClose={() => asked.set(null)} />
     </View>
   );
 }
@@ -114,6 +118,7 @@ export function Entry(props: EntryProps): JSX.Element {
     return typeof is === "boolean" ? (is ? t("yes") : t("no")) : show(is) || t("empty");
   };
   const setting = signal(false);
+  const sought = () => props.onPress !== undefined && studio.library.sought()?.id === `variable/${path()}`;
   return (
     <ContextMenu
       commands={[
@@ -129,7 +134,7 @@ export function Entry(props: EntryProps): JSX.Element {
             <Base
               accessibilityLabel={t("%{path}, %{detail}, now %{now}", { path: path(), detail: detail(), now: now() })}
               onPress={() => (props.onPress ? props.onPress() : setting.set(true))}
-              class={`rounded-(--radius-card) px-2 py-1.5 transition-colors duration-120 hover:bg-hover active:bg-press ${RING}`}
+              class={`rounded-(--radius-card) px-2 py-1.5 transition-colors duration-120 hover:bg-hover active:bg-press ${sought() ? "bg-chosen" : ""} ${RING}`}
             >
               <Text class="truncate text-body font-medium text-foreground">{path().replace(/^persistent\./, "")}</Text>
               <Text class="truncate text-note text-faint">{detail()}</Text>

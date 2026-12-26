@@ -1,4 +1,4 @@
-import { type Accessor, batch, computed, type Signal, signal } from "nsh";
+import { type Accessor, batch, computed, type Signal, signal, untracked } from "nsh";
 import type { Keyframes } from "kuroko-player-ui";
 import { StudioProject } from "kuroko/studio";
 
@@ -17,9 +17,11 @@ import { Listener } from "./library/listener";
 import { Library } from "./library/shown";
 import { Viewer } from "./library/looking";
 import { Titling } from "./look/titling";
+import { Memory } from "./memory";
 import { Motion } from "./motion/motion";
 import { takeDirectives } from "./native/script";
 import type { AssetKind, AssetUses, Changes, CharacterCard, Compared, Flow, Found, Json, Naming, Outcome, Position, Saved, SceneInfo, Snapshot } from "./native/types";
+import { found, left, type Mark, NOWHERE, type Place, type Spot, spotAt, type Trail, turned } from "./places";
 import { settings } from "./settings";
 import { complain, focusNext, say } from "./ui";
 import { listed } from "./wording";
@@ -46,6 +48,11 @@ export type ChecksPart = "problems" | "missing";
 export type Made = "scene" | "character" | "page" | "entry" | "movement";
 export type ScriptMode = "visual" | "source";
 
+const VIEWS: readonly View[] = ["write", "map", "bible", "look"];
+const SECTIONS: readonly Section[] = ["cast", "notes", "pictures", "sound", "variables", "languages"];
+const LOOKS: readonly LookPart[] = ["theme", "title", "screens", "screen", "again"];
+const DRAWERS: readonly DrawerPart[] = ["outline", "cast", "assets"];
+
 /** The kinds of files that are pictures. */
 const PICTURED: readonly AssetKind[] = ["bg", "cg", "prop", "mask", "ui", "sprite", "face"];
 
@@ -58,6 +65,9 @@ export interface Editing {
   retrace: (again: boolean) => void;
   /** Writes a tag of a line where the caret is. Whether it is in one. */
   type?: (tag: string) => boolean;
+  /** The text it is for, and where the caret is in that. */
+  file: string;
+  caret: () => { at: Position; mark: Mark | null } | null;
 }
 
 /** A place in a file to look at. `id` tells two visits of one place apart. */
@@ -67,6 +77,8 @@ export interface Visit {
   at: Position;
   /** The keyboard goes there too. */
   focus: boolean;
+  /** Exactly where in the line, for somebody who was there. */
+  mark: Mark | null;
 }
 
 /** A caret in a scene. */
@@ -120,6 +132,20 @@ export interface Question {
 
 /** How long the writer rests before the game is read again. */
 const REST_MS = 200;
+/** Whoever is on another tab again after so many milliseconds only passed the one before. */
+const PASSING_MS = 600;
+
+/** The scene the story starts with. */
+const entryOf = (scenes: readonly SceneInfo[]): string | null => (scenes.find((scene) => scene.entry) ?? scenes[0])?.file ?? null;
+
+/** Whether two places are one to somebody who looks: a caret that only moved is no other place. */
+function same(one: Place, other: Place): boolean {
+  const seen = ({ view, section, lookPart, tongue, scene, person, page }: Place) => {
+    const part = section === "cast" ? person : section === "notes" ? page : section === "languages" ? `${tongue.part} ${tongue.tag}` : "";
+    return view === "write" ? scene : view === "bible" ? `${section} ${part}` : view === "look" ? lookPart : "";
+  };
+  return one.view === other.view && seen(one) === seen(other);
+}
 
 /** The fields that are not what they are to become already, as the project takes them. */
 const changing = (now: Json, fields: readonly Field[]) =>
@@ -163,6 +189,17 @@ export class Studio {
   readonly titling = new Titling(this);
   /** The movement that is open below the stage. */
   readonly motion: Motion;
+
+  /** Where the writer was in each part of the game when it was open last. */
+  readonly memory: Memory;
+  /** Where the caret was in each text that was open, for when it is opened again. */
+  readonly #carets = new Map<string, { at: Position; mark: Mark | null }>();
+  readonly #trail = signal<Trail>(NOWHERE);
+  #jumping = false;
+  /** When a tab was opened last. */
+  #passed = 0;
+  /** The keyboard goes to what is open now. */
+  arrived: () => void = () => {};
 
   /** Files on their way in that the writer has to be asked about. */
   readonly arriving = new Arriving(() => this.#sync());
@@ -210,9 +247,13 @@ export class Studio {
     this.listener = new Listener(snapshot.folder);
     this.motion = new Motion(this);
     const { scenes, characters, lore } = snapshot;
-    this.scene = signal((scenes.find((scene) => scene.entry) ?? scenes[0])?.file ?? null);
+    this.scene = signal(entryOf(scenes));
     this.person = signal(characters[0]?.id ?? null);
     this.page = signal([...lore, ...snapshot.glossary][0]?.file ?? null);
+    this.memory = new Memory(snapshot.folder);
+    const last = this.memory.recall<Place>("place");
+    if (last !== null) this.#takeUp(last);
+    this.memory.attend("place", () => this.here() as unknown as Json);
     const restored = project.restored();
     if (restored.length > 0) {
       say({ title: t("Unsaved edits are back"), detail: t("Studio ended before they were saved: %{restored}", { restored: listed(restored) }) });
@@ -544,8 +585,15 @@ export class Studio {
   inView(editor: Editing): () => void {
     this.#editing = editor;
     return () => {
+      const caret = editor.caret();
+      if (caret !== null) this.#carets.set(editor.file, caret);
       if (this.#editing === editor) this.#editing = null;
     };
+  }
+
+  /** Where the caret is in a text, or was when that was in view last. */
+  caretIn(file: string): { at: Position; mark: Mark | null } | null {
+    return (this.#editing?.file === file ? this.#editing.caret() : null) ?? this.#carets.get(file) ?? null;
   }
 
   /** Calls `heard` with the files other programs changed, once they are taken in. */
@@ -594,7 +642,7 @@ export class Studio {
       this.#revision.update((revision) => revision + 1);
       const { scenes, characters } = snapshot;
       const pages = [...snapshot.lore, ...snapshot.glossary];
-      if (!scenes.some((scene) => scene.file === this.scene())) this.scene.set(scenes[0]?.file ?? null);
+      if (!scenes.some((scene) => scene.file === this.scene())) this.scene.set(entryOf(scenes));
       if (!characters.some((character) => character.id === this.person())) this.person.set(characters[0]?.id ?? null);
       if (!pages.some((page) => page.file === this.page())) this.page.set(pages[0]?.file ?? null);
     });
@@ -987,37 +1035,178 @@ export class Studio {
     if (caret !== null) this.#turnTo(caret.file, caret.at, true);
   }
 
+  /** Where the writer is now. */
+  here(): Place {
+    const [scene, page] = [this.scene(), this.page()];
+    return {
+      view: this.view(),
+      section: this.section(),
+      lookPart: this.lookPart(),
+      tongue: this.tongue(),
+      drawer: this.drawer(),
+      mode: this.mode(),
+      scene,
+      person: this.person(),
+      page,
+      spot: scene === null ? null : this.#spotIn(scene),
+      leaf: page === null ? null : this.#spotIn(page),
+    };
+  }
+
+  #spotIn(file: string): Spot | null {
+    const caret = this.caret();
+    const known = this.caretIn(file);
+    // The editor of a scene that is not in view knows only what was there when it was left.
+    const at = caret?.file === file ? caret.at : known?.at;
+    const text = this.buffer(file)?.text();
+    if (at === undefined || text === undefined) return null;
+    return spotAt(file, text, at, this.#partsOf(file), known?.at.line === at.line ? known.mark : null);
+  }
+
+  #partsOf(file: string): readonly { id: string; line: number }[] {
+    return this.#snapshot().scenes.find((scene) => scene.file === file)?.labels ?? [];
+  }
+
+  /** The place of a spot by now; `null` where its file is gone. */
+  #placeOf(spot: Spot): { at: Position; mark: Mark | null } | null {
+    const text = this.buffer(spot.file)?.text();
+    return text === undefined ? null : found(spot, text, this.#partsOf(spot.file));
+  }
+
+  /** Opens what of a place there still is. */
+  #open(place: Partial<Place>): void {
+    const { scenes, characters, lore, glossary } = this.#snapshot();
+    const { view, section, lookPart, tongue, drawer, mode, scene, person, page } = place;
+    batch(() => {
+      if (VIEWS.includes(view!)) this.view.set(view!);
+      if (SECTIONS.includes(section!)) this.section.set(section!);
+      if (LOOKS.includes(lookPart!)) this.lookPart.set(lookPart!);
+      if (tongue !== undefined) this.tongue.set(tongue);
+      if (DRAWERS.includes(drawer!)) this.drawer.set(drawer!);
+      if (mode === "visual" || mode === "source") this.mode.set(mode);
+      if (scenes.some(({ file }) => file === scene)) this.scene.set(scene!);
+      if (characters.some(({ id }) => id === person)) this.person.set(person!);
+      if ([...lore, ...glossary].some(({ file }) => file === page)) this.page.set(page!);
+    });
+  }
+
+  /** Goes on where the writer was when the game was closed. Nothing is written or played for it. */
+  #takeUp(place: Partial<Place>): void {
+    this.#open(place);
+    for (const spot of [place.leaf, place.spot]) {
+      const there = spot && this.#placeOf(spot);
+      if (!spot || !there) continue;
+      this.#carets.set(spot.file, there);
+      if (spot.file === this.scene()) this.caret.set({ file: spot.file, at: there.at });
+    }
+  }
+
+  /**
+   * Goes somewhere else in the game: the writer can come back to where they were. Where they were is where the caret is in
+   * that moment. `passing` is for what the arrow keys lead through as well.
+   */
+  jump(go: () => void, passing = false): void {
+    if (this.#jumping) return go();
+    untracked(() => {
+      const from = this.here();
+      const visit = this.#visit()?.id;
+      this.#jumping = true;
+      try {
+        batch(go);
+      } finally {
+        this.#jumping = false;
+      }
+      const to = this.#visit();
+      const elsewhere = to !== null && to.id !== visit && to.file === from.scene && from.view === "write" && to.at.line !== from.spot?.line;
+      if (!elsewhere && same(from, this.here())) return;
+      const quick = passing && Date.now() - this.#passed < PASSING_MS;
+      this.#passed = passing ? Date.now() : 0;
+      if (!quick) this.#trail.set(left(this.#trail(), from));
+    });
+  }
+
+  /** Whether there is a place to go back to, or `forth` to. */
+  canTurn(forth: boolean): boolean {
+    const { back, ahead } = this.#trail();
+    return (forth ? ahead : back).length > 0;
+  }
+
+  /** Goes back to where the writer was before the last jump, or `forth` again. */
+  turnBack(forth: boolean): void {
+    this.settle();
+    const { scenes, characters, lore, glossary } = this.#snapshot();
+    // A list that had nothing in it is a place as well.
+    const there = ({ view, section, scene, person, page }: Place) => {
+      if (view === "write") return scene === null || scenes.some(({ file }) => file === scene);
+      if (view !== "bible") return true;
+      if (section === "cast") return person === null || characters.some(({ id }) => id === person);
+      return section !== "notes" || page === null || [...lore, ...glossary].some(({ file }) => file === page);
+    };
+    const next = turned(this.#trail(), forth, this.here(), there);
+    if (next === null) return this.#trail.update(({ back, ahead }) => (forth ? { back, ahead: [] } : { back: [], ahead }));
+    const { to } = next;
+    batch(() => {
+      this.#trail.set(next.trail);
+      this.#open(to);
+      const spot = to.view === "write" ? to.spot : to.view === "bible" && to.section === "notes" ? to.leaf : null;
+      const now = spot && this.#placeOf(spot);
+      if (spot && now) this.#turnTo(spot.file, now.at, true, now.mark);
+      else queueMicrotask(() => this.arrived());
+    });
+  }
+
+  /** Opens one of the workspaces. */
+  turnTo(view: View): void {
+    this.jump(() => this.view.set(view), true);
+  }
+
   /** Opens a part of the Bible. */
   open(section: Section): void {
-    batch(() => {
+    this.jump(() => {
       this.view.set("bible");
       this.section.set(section);
     });
   }
 
   /** Opens a part of the look. */
-  openLook(part: LookPart): void {
-    batch(() => {
+  openLook(part: LookPart, passing = false): void {
+    this.jump(() => {
       this.lookPart.set(part);
       this.view.set("look");
-    });
+    }, passing);
   }
 
   /** Brings the script to the writer. */
   toScript(): void {
-    this.view.set("write");
+    this.jump(() => this.view.set("write"));
   }
 
   /** Opens somebody's card. */
   openPerson(id: string): void {
-    batch(() => {
+    this.jump(() => {
       this.person.set(id);
       this.open("cast");
     });
   }
 
+  /** Opens a page of the notes. */
+  openPage(file: string): void {
+    this.jump(() => {
+      this.page.set(file);
+      this.open("notes");
+    });
+  }
+
+  /** Opens a language. */
+  openTongue(tongue: Tongue): void {
+    this.jump(() => {
+      this.tongue.set(tongue);
+      this.open("languages");
+    });
+  }
+
   openScene(file: string): void {
-    batch(() => {
+    this.jump(() => {
       this.scene.set(file);
       this.toScript();
     });
@@ -1026,10 +1215,7 @@ export class Studio {
   /** Shows a place, whatever kind of file it is in. */
   go(file: string, at: Position = { line: 0, column: 0 }): void {
     const tag = /^locales\/(.+)\.json$/.exec(file)?.[1];
-    if (tag !== undefined) {
-      this.tongue.set({ part: "texts", tag });
-      return this.open("languages");
-    }
+    if (tag !== undefined) return this.openTongue({ part: "texts", tag });
     if (file === "directives.yaml") {
       say({ title: t("The game's own directives are edited outside Studio"), detail: t("%{file}, line %{line}", { file, line: at.line + 1 }) });
       return;
@@ -1048,16 +1234,15 @@ export class Studio {
     }
     const character = characters.find((character) => character.file === file);
     const page = [...lore, ...glossary].find((page) => page.file === file);
-    batch(() => {
+    this.jump(() => {
       if (character) {
         this.openPerson(character.id);
       } else if (page) {
-        this.page.set(page.file);
-        this.open("notes");
+        this.openPage(page.file);
       } else if (file.endsWith(".scene.md")) {
         this.openScene(file);
       } else if (file === "theme.json") {
-        this.view.set("look");
+        this.turnTo("look");
       } else {
         this.open("variables");
       }
@@ -1067,7 +1252,7 @@ export class Studio {
 
   /** Opens a line of a scene for somebody else than the writer. The keyboard stays where it is. */
   lead(file: string, at: Position): void {
-    batch(() => {
+    this.jump(() => {
       this.toScript();
       this.follow(file, at);
       this.look(file, at);
@@ -1082,8 +1267,8 @@ export class Studio {
     });
   }
 
-  #turnTo(file: string, at: Position, focus: boolean): void {
-    this.#visit.set({ id: (this.#visit()?.id ?? 0) + 1, file, at, focus });
+  #turnTo(file: string, at: Position, focus: boolean, mark: Mark | null = null): void {
+    this.#visit.set({ id: (this.#visit()?.id ?? 0) + 1, file, at, focus, mark });
   }
 
   search(query: string): Found[] {
@@ -1093,6 +1278,7 @@ export class Studio {
 
   close(): void {
     this.save();
+    this.memory.write();
     this.#closed = true;
     clearTimeout(this.#rest);
     this.comparing.hush();

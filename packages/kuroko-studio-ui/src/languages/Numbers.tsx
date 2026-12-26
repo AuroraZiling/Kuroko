@@ -91,7 +91,7 @@ export function Numbers(props: { studio: Studio }): JSX.Element {
 /** A language: how much there is in it, and its two lists with how far each is. */
 function Language(props: { studio: Studio; language: GameLanguage; amount: string | undefined }): JSX.Element {
   const { studio } = props;
-  const open = (part: "texts" | "voices") => studio.tongue.set({ part, tag: props.language.tag });
+  const open = (part: "texts" | "voices") => studio.openTongue({ part, tag: props.language.tag });
   return (
     <View
       role="group"

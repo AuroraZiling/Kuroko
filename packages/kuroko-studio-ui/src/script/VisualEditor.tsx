@@ -1,4 +1,4 @@
-import { cleanup, computed, effect, type JSX, Overlay, Scroll, type ScrollRef, signal, Text, View, type ViewRef, windowSize } from "nsh";
+import { cleanup, computed, effect, type JSX, Overlay, Scroll, type ScrollRef, signal, Text, View, untracked, type ViewRef, windowSize } from "nsh";
 import {
   Button as Base,
   deleteRange,
@@ -104,16 +104,23 @@ export function VisualEditor(props: VisualEditorProps): JSX.Element {
   // Coming into view: what others wrote is taken in, and the caret goes where it was in the other editor.
   effect(() => {
     if (!props.shown()) return;
+    // Where in the line it was, if this editor was the last one in it.
+    const last = untracked(() => studio.caretIn(buffer.file));
     queueMicrotask(() => {
       visual.catchUp();
       const caret = studio.caret();
       if (caret?.file !== buffer.file) return visual.look();
-      const start = visual.goTo(caret.at);
+      const start = visual.comeBack(caret.at, last?.at.line === caret.at.line ? last.mark : null);
       requestAnimationFrame(() => ref?.scrollToPosition(start, { block: "center", animated: false }));
     });
   });
   effect(() => {
-    if (props.shown()) cleanup(studio.inView({ retrace: (again) => visual.retrace(again), type: (tag) => visual.type(tag) }));
+    if (!props.shown()) return;
+    const caret = () => {
+      const now = visual.caret();
+      return now && { at: now.at, mark: { ...now.mark, top: top(visual.current().start) } };
+    };
+    cleanup(studio.inView({ file: buffer.file, caret, retrace: (again) => visual.retrace(again), type: (tag) => visual.type(tag) }));
   });
   let visited = 0;
   effect(() => {
@@ -123,10 +130,17 @@ export function VisualEditor(props: VisualEditorProps): JSX.Element {
     letGo();
     queueMicrotask(() => {
       visual.catchUp();
-      const start = visual.goTo(visit.at);
+      const start = visual.comeBack(visit.at, visit.mark);
       requestAnimationFrame(() => {
-        ref?.scrollToPosition(start, { block: "center" });
+        ref?.scrollToPosition(start, { block: "center", animated: visit.mark === null });
         if (visit.focus) editor.focus();
+        const before = visit.mark?.top ?? null;
+        if (before === null) return;
+        // The page is scrolled as it was, too.
+        held = { start, before, height: high };
+        clearTimeout(ending);
+        ending = setTimeout(letGo, HELD_MS);
+        afterLayout(settle);
       });
     });
   });

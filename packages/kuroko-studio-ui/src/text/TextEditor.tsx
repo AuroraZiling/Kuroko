@@ -3,6 +3,7 @@ import { Editor, type EditorCompletionRequest, type EditorDecoration, type Edito
 
 import type { Buffer } from "../buffer";
 import type { CompletionItem, Position } from "../native/types";
+import type { Mark } from "../places";
 import type { Studio } from "../studio";
 
 export interface TextEditorProps {
@@ -15,7 +16,7 @@ export interface TextEditorProps {
   /** Whether it is the one in view, which goes where the writer is sent. */
   shown?: () => boolean;
   onCaret?: (at: Position) => void;
-  /** Where the writer is in the file: the caret goes there when the text comes into view. */
+  /** Where the writer is in the file: the caret goes there when the text comes into view. Without it, where they were in it last. */
   caret?: () => Position | null;
   /** The line that has the mark in the margin; `null` for none. The margin has room for it as soon as it may have one. */
   marked?: () => number | null;
@@ -70,32 +71,41 @@ export function TextEditor(props: TextEditorProps): JSX.Element {
     visited = visit.id;
     // Once the editor is laid out.
     requestAnimationFrame(() => {
-      editor.setSelections([{ anchor: visit.at, head: visit.at }]);
-      editor.revealPosition(visit.at, true);
+      select(visit.at, visit.mark);
       if (visit.focus) editor.focus();
     });
   });
 
-  let caret: Position | null = null;
+  let [caret, anchor]: [Position | null, Position | null] = [null, null];
+  /** Puts the caret at a place, exactly where somebody was, if they say so. */
+  const select = (at: Position, mark: Mark | null) => {
+    const exact = mark?.mode === "source";
+    const head = exact ? { line: at.line, column: mark.head } : at;
+    editor.setSelections([{ anchor: exact ? { line: at.line + mark.lines, column: mark.anchor } : head, head }]);
+    editor.revealPosition(head, true);
+  };
   effect(() => {
-    if (!props.shown?.()) return;
-    const at = untracked(() => props.caret?.() ?? null);
-    if (at === null || (at.line === caret?.line && at.column === caret.column)) return;
+    if (!(props.shown?.() ?? true)) return;
+    const last = untracked(() => studio.caretIn(buffer.file));
+    const at = props.caret === undefined ? (last?.at ?? null) : untracked(props.caret);
+    if (at === null || at.line === caret?.line) return;
     // Once the editor is laid out.
-    requestAnimationFrame(() => {
-      editor.setSelections([{ anchor: at, head: at }]);
-      editor.revealPosition(at, true);
-    });
+    requestAnimationFrame(() => select(at, at.line === last?.at.line ? last.mark : null));
   });
 
   // A page beside the script keeps its keys to itself.
   effect(() => {
-    if (!props.shown?.()) return;
+    if (!(props.shown?.() ?? true)) return;
     const type = (tag: string) => {
       editor.insert(tag);
       return true;
     };
-    cleanup(studio.inView({ retrace: (again) => editor.run(again ? "redo" : "undo"), type: props.code ? type : undefined }));
+    const where = () => {
+      const [at, end] = [caret, anchor ?? caret];
+      return at && end && { at, mark: { mode: "source" as const, head: at.column, anchor: end.column, lines: end.line - at.line, top: null } };
+    };
+    const retrace = (again: boolean) => editor.run(again ? "redo" : "undo");
+    cleanup(studio.inView({ file: buffer.file, caret: where, retrace, type: props.code ? type : undefined }));
   });
 
   const complete = ({ id, position }: EditorCompletionRequest) => {
@@ -128,8 +138,8 @@ export function TextEditor(props: TextEditorProps): JSX.Element {
       onChange={({ value }) => studio.write(buffer.file, value, "source")}
       onSelectionChange={({ selections }) => {
         if (selections[0] === undefined) return;
-        caret = selections[0].head;
-        props.onCaret?.(caret);
+        ({ head: caret, anchor } = selections[0]);
+        props.onCaret?.(selections[0].head);
       }}
       onBlur={() => studio.save(buffer.file)}
       class="flex-1"

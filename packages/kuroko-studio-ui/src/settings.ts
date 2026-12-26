@@ -1,6 +1,7 @@
 import { setColorScheme, signal, Storage } from "nsh";
 
 import type { Habits } from "./library/shown";
+import type { Json } from "./native/types";
 import { type Language, speakStudio } from "./words";
 
 /** A game that was open before. */
@@ -46,6 +47,8 @@ export interface Settings {
   exports: { [game: string]: { [target: string]: string } };
   /** How the library of each game is listed, by the game's folder. */
   library: { readonly [game: string]: Partial<Habits> };
+  /** Where the writer was in each game, by its folder: what `Memory` makes of it. */
+  places: { readonly [game: string]: { readonly [part: string]: Json } };
 }
 
 const KEY = "studio";
@@ -67,6 +70,7 @@ const NONE: Settings = {
   first: null,
   exports: {},
   library: {},
+  places: {},
 };
 
 const state = signal<Settings>(NONE);
@@ -102,5 +106,7 @@ export function rememberGame(folder: string, title: string): void {
 }
 
 export function forgetGame(folder: string): void {
-  remember({ recents: state().recents.filter((recent) => recent.folder !== folder) });
+  const { recents, places } = state();
+  const { [folder]: _, ...others } = places;
+  remember({ recents: recents.filter((recent) => recent.folder !== folder), places: others });
 }

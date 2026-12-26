@@ -19,7 +19,7 @@ export function AddLanguage(props: { studio: Studio }): JSX.Element {
     if (!offer(studio, tag, true)) return;
     open.set(false);
     wanted.set("");
-    studio.tongue.set({ part: "texts", tag });
+    studio.openTongue({ part: "texts", tag });
   };
   return (
     <Popover

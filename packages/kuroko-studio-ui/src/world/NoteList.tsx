@@ -68,7 +68,7 @@ function Entry(props: { studio: Studio; page: LorePage | GlossaryPage }): JSX.El
   const { studio } = props;
   const chosen = () => studio.page() === props.page.file;
   const unsaved = () => studio.snapshot().unsaved.includes(props.page.file);
-  const open = () => studio.page.set(props.page.file);
+  const open = () => studio.openPage(props.page.file);
   const tags = () => ("tags" in props.page ? props.page.tags : []);
   return (
     <ContextMenu

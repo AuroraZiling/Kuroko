@@ -35,7 +35,7 @@ export function Page(props: { studio: Studio; file: string }): JSX.Element {
       <View class="@container flex-1 border-t border-border">
         <View class="flex-1 flex-row @max-[560px]:flex-col">
           <View class={view() === "read" ? "hidden" : "flex-1"}>
-            <TextEditor studio={studio} buffer={buffer} label={t("Page")} language="markdown" shown={() => view() !== "read"} />
+            <TextEditor studio={studio} buffer={buffer} label={t("Page")} language="markdown" shown={() => view() !== "read" && studio.view() === "bible" && studio.section() === "notes"} />
           </View>
           <View class={view() === "edit" ? "hidden" : `flex-1 ${view() === "both" ? "border-border @max-[560px]:border-t @min-[560px]:border-l" : ""}`}>
             <Scroll class="flex-1">

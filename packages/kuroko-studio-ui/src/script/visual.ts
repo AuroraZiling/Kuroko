@@ -28,6 +28,7 @@ import { inPlaceOf, type Item, sourceOf, spaced } from "../library/items";
 import { inDirective, itemIn, othersOf } from "../library/trying";
 import { mergeScene, ownDirectives, readScene } from "../native/script";
 import type { CharacterCard, DocNode, Json, Position, Range } from "../native/types";
+import type { Mark } from "../places";
 import type { Studio } from "../studio";
 import { focusNext } from "../ui";
 import { t } from "../words";
@@ -563,6 +564,28 @@ export class Visual {
       return { line: lineOfOption(lines, range.start.line, this.#option()), column: range.start.column };
     }
     return null;
+  }
+
+  /** The same, and exactly where in the block. */
+  caret(): { at: Position; mark: Mark } | null {
+    const at = this.place();
+    if (at === null) return null;
+    const { start } = this.current();
+    const { anchor, head } = this.editor.selection;
+    return { at, mark: { mode: "visual", head: (head ?? start) - start, anchor: (anchor ?? start) - start, lines: 0, top: null } };
+  }
+
+  /**
+   * Puts the caret where somebody was before: exactly where they were, if they say so, and otherwise in the block that is
+   * written there, unless it is in that already. The start of the block.
+   */
+  comeBack(at: Position, mark: Mark | null): number {
+    const now = this.place();
+    if (mark?.mode !== "visual" && now?.line === at.line && now.column === at.column) return this.current().start;
+    const start = this.goTo(at);
+    // A card is selected whole.
+    if (mark?.mode === "visual" && this.editor.selection.type !== "node") this.editor.run(setTextSelection(start + mark.anchor, start + mark.head));
+    return start;
   }
 
   /** Which option of its menu the caret is in. */

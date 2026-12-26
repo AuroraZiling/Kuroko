@@ -1,11 +1,11 @@
 // What is gone through in a language: its texts or its recordings, one of them at a time. The list of them and the form
 // beside it look at the same one.
 
-import { type Accessor, cleanup, computed, effect, keymap, signal, untracked } from "nsh";
+import { type Accessor, cleanup, computed, effect, keymap, type Signal, signal, untracked } from "nsh";
 import type { DataTableRef } from "nsh/base";
 import { follow } from "kuroko-player-ui";
 
-import type { GameLanguage, TextRow, VoiceLine, VoiceSheet } from "../native/types";
+import type { GameLanguage, Json, TextRow, VoiceLine, VoiceSheet } from "../native/types";
 import type { Rehearsal } from "../stage/rehearsal";
 import type { Studio } from "../studio";
 import { focusNext } from "../ui";
@@ -56,6 +56,9 @@ export class Texts implements Queue {
 
   constructor(studio: Studio, rehearsal: Rehearsal) {
     this.#studio = studio;
+    remembered(studio, "texts", { filter: this.filter, query: this.query, chosen: this.#chosen });
+    // What was open stays in the list, also where it was translated since.
+    this.#kept.set(this.#chosen());
     const here = () => reviewed(studio) === "texts";
     this.rows = computed(() => (here() ? studio.ask<TextRow[]>((project) => project.texts(studio.tongue().tag)) : []));
     this.shown = computed(() => this.rows().filter((row) => (belongs(row, this.filter()) || row.key === this.#kept()) && this.matches(row)));
@@ -141,6 +144,7 @@ export class Recordings implements Queue {
 
   constructor(studio: Studio) {
     this.#studio = studio;
+    remembered(studio, "voices", { missing: this.missing, query: this.query, speaker: this.speaker, chosen: this.#chosen });
     this.sheets = computed(() => {
       if (reviewed(studio) !== "voices") return [];
       const all = studio.ask<VoiceSheet[]>((project) => project.voices(this.language()));
@@ -184,6 +188,16 @@ export class Recordings implements Queue {
     this.choose(next);
     this.table?.select({ row: next });
   }
+}
+
+/** Has values be there again when the game is opened the next time. */
+function remembered(studio: Studio, name: string, values: { readonly [value: string]: Signal<any> }): void {
+  const { memory } = studio;
+  const last = memory.recall<{ [value: string]: Json }>(name) ?? {};
+  for (const [value, kept] of Object.entries(last)) values[value]?.set(kept);
+  const read = () => Object.fromEntries(Object.entries(values).map(([value, now]) => [value, now()])) as Json;
+  cleanup(memory.attend(name, read));
+  follow(() => JSON.stringify(read()), () => memory.touch());
 }
 
 const keyOf = (line: VoiceLine) => line.key ?? `${line.file}:${line.line}`;

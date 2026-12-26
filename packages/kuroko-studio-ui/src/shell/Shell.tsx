@@ -158,9 +158,15 @@ export function Shell(props: ShellProps): JSX.Element {
     else workspaces?.focus();
   };
   const turnTo = (view: StudioView) => {
-    studio.view.set(view);
+    studio.turnTo(view);
     arrive();
   };
+  studio.arrived = arrive;
+  // Where the writer is, for the next time they open the game.
+  follow(
+    () => studio.here(),
+    () => studio.memory.touch(),
+  );
   const save = () => {
     // Also what is still being typed.
     keepTyped();
@@ -241,7 +247,7 @@ export function Shell(props: ShellProps): JSX.Element {
             label={t("Workspace")}
             items={told(VIEWS)}
             value={studio.view()}
-            onChange={studio.view.set}
+            onChange={(view) => studio.turnTo(view)}
           />
           {/* The workspaces stand in the middle until there is no room for that: these give none of theirs. */}
           <View class="flex-1 flex-row justify-end pr-3" style={{ minWidth: tools() }}>

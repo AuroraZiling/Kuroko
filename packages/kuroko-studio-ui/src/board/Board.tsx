@@ -26,8 +26,10 @@ function None(props: { studio: Studio }): JSX.Element {
 export function Board(props: { studio: Studio; onPlay: (from: Caret) => void }): JSX.Element {
   const { studio } = props;
   const shown = () => studio.view() === "map";
+  const { memory } = studio;
+  const was = memory.recall<{ folded: string[]; kind: Kind; query: string }>("map");
   /** The files of the scenes that are one card each. */
-  const folded = signal<ReadonlySet<string>>(new Set());
+  const folded = signal<ReadonlySet<string>>(new Set(was?.folded));
   // It is laid out only for somebody who looks at it.
   let last: Flow | undefined;
   const flow = computed((): Flow => {
@@ -51,8 +53,11 @@ export function Board(props: { studio: Studio; onPlay: (from: Caret) => void }):
 
   // What is looked for. The map goes there, and the caret of the script stays where it is.
   let field: InputRef | undefined;
-  const kind = signal<Kind>("all");
-  const query = signal("");
+  const kind = signal<Kind>(was?.kind ?? "all");
+  const query = signal(was?.query ?? "");
+  const kept = () => ({ folded: [...folded()], kind: kind(), query: query() });
+  cleanup(memory.attend("map", kept));
+  follow(() => JSON.stringify(kept()), () => memory.touch());
   const at = signal<string | null>(null);
   const found = computed(() => foundIn(flow(), kind(), query()));
   const place = () => {

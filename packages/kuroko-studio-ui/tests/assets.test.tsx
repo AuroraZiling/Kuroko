@@ -219,8 +219,7 @@ test("what others write while a name is given is renamed with the rest, and stay
   await app.press("The Midnight Band >> nth=0");
   await app.press("Close the game");
   await app.press("label:Open The Midnight Band");
-  await app.waitFor("label:Scene");
-  await openBible(app, "Pictures");
+  // It opens where it was closed, at the pictures.
   await app.waitFor("label:wet studio");
   expect(await contents(folder)).toEqual(before);
 });

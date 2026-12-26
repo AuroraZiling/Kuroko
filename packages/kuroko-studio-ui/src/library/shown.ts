@@ -2,8 +2,9 @@
 // that they cannot tell different stories.
 
 import { type Accessor, computed, signal, type Signal } from "nsh";
+import { follow } from "kuroko-player-ui";
 
-import type { AssetKind, MissingAsset, Snapshot } from "../native/types";
+import type { AssetKind, Json, MissingAsset, Snapshot } from "../native/types";
 import { remember, settings } from "../settings";
 import type { Studio } from "../studio";
 import { spaced } from "./items";
@@ -44,11 +45,24 @@ const [RECENT, BROUGHT] = [40, 400];
 /** A kind and a name: two of them can have the same name in two kinds. */
 export const idOf = ({ kind, key }: { kind: string; key: string }): string => `${kind}/${key}`;
 
+/** The kind and the name of an id. */
+const parted = (id: string): [string, string] => [id.slice(0, id.indexOf("/")), id.slice(id.indexOf("/") + 1)];
+
 /** How often it is used, in all. */
 export const usesOf = (entry: Entry): number => Object.values(entry.uses).reduce((sum, count) => sum + count, 0);
 
 /** How the format of its file is called. */
 export const formatOf = (entry: Entry): string => /\.([^./]+)$/.exec(entry.file ?? "")?.[1]?.toLowerCase() ?? "";
+
+/** A file of the game by its name, as its list has it; also one that is still to be made. */
+export function entryOf(studio: Studio, kind: string, key: string): Entry | null {
+  const { assets, unresolved } = studio.snapshot();
+  const is = (one: { kind: string | null; key: string }) => one.kind === kind && one.key === key;
+  const there = assets.find(is);
+  if (there !== undefined) return { kind: kind as FileKind, key, file: there.file, missing: null, uses: there.uses };
+  const missing = unresolved.find(is);
+  return missing === undefined ? null : { kind: kind as FileKind, key, file: null, missing, uses: missing.places };
+}
 
 /** The library of a game: what is known of its files on this computer, and what its lists show. */
 export class Library {
@@ -73,7 +87,18 @@ export class Library {
   /** The list called `name`. It is as it was left when it is opened again. */
   list(name: string): Listing {
     let list = this.#lists.get(name);
-    if (list === undefined) this.#lists.set(name, (list = new Listing(this.#studio, this)));
+    if (list !== undefined) return list;
+    this.#lists.set(name, (list = new Listing(this.#studio, this)));
+    // What was looked at last is looked at again. It may be gone by now.
+    const { memory } = this.#studio;
+    const { chosen } = list;
+    const last = memory.recall<{ [list: string]: string }>("asset")?.[name];
+    if (typeof last === "string" && entryOf(this.#studio, ...parted(last)) !== null) chosen.set([last]);
+    memory.attend("asset", () => {
+      const each = [...this.#lists].flatMap(([name, { chosen }]) => (chosen().length === 1 ? [[name, chosen()[0]!]] : []));
+      return Object.fromEntries(each) as Json;
+    });
+    follow(chosen, () => memory.touch());
     return list;
   }
 

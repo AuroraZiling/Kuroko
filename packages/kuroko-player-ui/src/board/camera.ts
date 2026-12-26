@@ -28,6 +28,8 @@ export class Camera {
   view = { width: 0, height: 0 };
   /** How much of its sides something else lies over. */
   covered = { top: 0, right: 0, bottom: 0 };
+  /** Called each time it goes somewhere. */
+  moved: () => void = () => {};
 
   /** What nothing lies over. */
   #open(): { width: number; height: number } {
@@ -41,9 +43,29 @@ export class Camera {
     return { x: (x - this.#at.x) / zoom, y: (y - this.#at.y) / zoom };
   }
 
+  /** Where it looks from, to come back to it. */
+  place(): Point & { zoom: number } {
+    return { ...this.#at, zoom: this.level() };
+  }
+
+  /** Looks from where somebody was before. */
+  comeBack({ x, y, zoom }: Point & { zoom: number }): void {
+    this.steered = true;
+    this.#go({ x, y }, Math.min(NEAREST, Math.max(FARTHEST, zoom)), null);
+  }
+
+  /** Whether some of `box` can be seen. */
+  sees(box: Box): boolean {
+    const [zoom, { x, y }] = [this.level(), this.#at];
+    const { width, height } = this.#open();
+    const [left, top] = [x + box.x * zoom, y + box.y * zoom - this.covered.top];
+    return left < width && top < height && left + box.width * zoom > 0 && top + box.height * zoom > 0;
+  }
+
   #go(at: Point, zoom: number, motion: typeof GLIDE | null): void {
     this.#at = at;
     this.level.set(zoom);
+    this.moved();
     const goals = [[this.x, at.x], [this.y, at.y], [this.zoom, zoom]] as const;
     for (const [value, goal] of goals) {
       // All three take the same way, so that the point under the pointer stays there.

@@ -296,7 +296,7 @@ export function Theme(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Elem
               <Field layout="row" label={t("Place")}>
                 <View class="flex-row items-center gap-3">
                   <Text class="shrink text-body text-muted-foreground">{t("Put there by hand")}</Text>
-                  <Button size="sm" onPress={() => studio.lookPart.set("screens")}>{t("Arrange the screens")}</Button>
+                  <Button size="sm" onPress={() => studio.openLook("screens")}>{t("Arrange the screens")}</Button>
                 </View>
               </Field>
             }

@@ -23,7 +23,7 @@ export function Look(props: { studio: Studio; rehearsal: Rehearsal; arranging: A
           size="sm"
           label={t("Part of the look")}
           value={part()}
-          onChange={part.set}
+          onChange={(part) => studio.openLook(part, true)}
           items={[
             { value: "theme", label: t("Theme") },
             { value: "title", label: t("Title screen") },

@@ -39,7 +39,7 @@ import {
   wordsAt,
 } from "kuroko-player-ui";
 
-import type { Flow, Part, Way } from "../native/types";
+import type { Flow, Json, Part, Way } from "../native/types";
 import { whenWords } from "../script/conditions";
 import type { Caret, Studio } from "../studio";
 import { Icon, RING, Tooltip } from "../ui";
@@ -140,6 +140,10 @@ export function Graph(props: GraphProps): JSX.Element {
 
   /** It was shown to somebody. */
   let looked = false;
+  // Where it was looked at from when the game was open last.
+  const last = studio.memory.recall<ReturnType<Camera["place"]>>("camera");
+  camera.moved = () => studio.memory.touch();
+  cleanup(studio.memory.attend("camera", () => (looked ? camera.place() : last) as Json));
 
   // What moves: a card by hand, or all of them to where they were put
 
@@ -269,8 +273,18 @@ export function Graph(props: GraphProps): JSX.Element {
   /** Somebody comes to the map: it shows where they are in the script, or what they looked at when they left it. */
   const look = () => {
     if (!props.shown || camera.view.width === 0) return;
-    if (!looked) camera.show(bounds(), READABLE, false);
-    looked = true;
+    if (!looked) {
+      looked = true;
+      if ([last?.x, last?.y, last?.zoom].every(Number.isFinite)) {
+        camera.comeBack(last as ReturnType<Camera["place"]>);
+        const part = here();
+        if (part) chosen.set(part.id);
+        // The story may stand somewhere else by now.
+        if (props.flow.parts.some((part) => camera.sees(boxOf(part)))) return;
+        camera.steered = false;
+      }
+      camera.show(bounds(), READABLE, false);
+    }
     const told = moved() ? null : route();
     if (told !== null) return camera.reveal(boxOf(told));
     leave();

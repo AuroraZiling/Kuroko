@@ -17,7 +17,7 @@ const NAMED = 420;
 export function Crumbs(props: { studio: Studio; reviewing: Reviewing; language: GameLanguage | null; width: number }): JSX.Element {
   const { studio, reviewing } = props;
   const { tongue } = studio;
-  const back = () => tongue.set({ part: "numbers", tag: "" });
+  const back = () => studio.openTongue({ part: "numbers", tag: "" });
   const part = () => (props.language === null ? "numbers" : tongue().part);
   return (
     <View role="toolbar" accessibilityLabel={t("Languages")} class="h-12 flex-row items-center gap-1 px-3">
@@ -47,7 +47,7 @@ export function Crumbs(props: { studio: Studio; reviewing: Reviewing; language: 
                 size="sm"
                 label={t("What of it")}
                 value={part() as "texts" | "voices"}
-                onChange={(part) => tongue.set({ part, tag: language().tag })}
+                onChange={(part) => studio.openTongue({ part, tag: language().tag })}
                 items={[
                   { value: "texts", label: t("Texts") },
                   { value: "voices", label: t("Voices") },
@@ -100,7 +100,7 @@ function Switcher(props: { studio: Studio; language: GameLanguage }): JSX.Elemen
         label: language.name,
         about: language.damaged ? t("cannot be read") : language.own ? `${t("The language of the script")} · ${t("Voices")} ${far}` : far,
         checked: language.tag === props.language.tag,
-        run: () => studio.tongue.set({ part: next, tag: language.tag }),
+        run: () => studio.openTongue({ part: next, tag: language.tag }),
       };
     });
   };

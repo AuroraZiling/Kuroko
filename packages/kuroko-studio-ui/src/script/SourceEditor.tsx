@@ -7,7 +7,7 @@ import type { CompletionItem } from "../native/types";
 import type { Studio } from "../studio";
 import { TextEditor } from "../text/TextEditor";
 import { t } from "../words";
-import { writeBelow } from "./passage";
+import { passage, writeBelow } from "./passage";
 
 /** The characters after which something of the game can follow: `complete.rs` knows what. */
 const TRIGGERS = "@/#=*({.: ";
@@ -46,6 +46,12 @@ export function SourceEditor(props: { studio: Studio; buffer: Buffer; shown: () 
         caret={() => {
           const caret = studio.caret();
           return caret?.file === buffer.file ? caret.at : null;
+        }}
+        after={() => {
+          const end = passage(studio)?.range?.end;
+          const lines = buffer.text().split("\n");
+          const line = Math.min(end === undefined ? lines.length - 1 : end.column === 0 && end.line > 0 ? end.line - 1 : end.line, lines.length - 1);
+          return { line, column: lines[line]!.length };
         }}
         marked={() => {
           const on = studio.staged() ? studio.staging() : null;

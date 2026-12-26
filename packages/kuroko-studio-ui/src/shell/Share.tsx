@@ -1,4 +1,4 @@
-import { type JSX, Scroll, signal, View } from "nsh";
+import { type JSX, Scroll, type Signal, View } from "nsh";
 
 import { ExportPanel } from "../look/Export";
 import { Exports } from "../look/exports";
@@ -7,9 +7,8 @@ import { ButtonFace, Popover } from "../ui";
 import { t } from "../words";
 
 /** The way to the players: the game's title, and its exports. They go on while this is closed. */
-export function Share(props: { studio: Studio }): JSX.Element {
-  const { studio } = props;
-  const open = signal(false);
+export function Share(props: { studio: Studio; open: Signal<boolean> }): JSX.Element {
+  const { studio, open } = props;
   const exports = new Exports(studio);
   exports.watched = open;
   return (

@@ -63,6 +63,15 @@ export class Texts implements Queue {
     this.rows = computed(() => (here() ? studio.ask<TextRow[]>((project) => project.texts(studio.tongue().tag)) : []));
     this.shown = computed(() => this.rows().filter((row) => (belongs(row, this.filter()) || row.key === this.#kept()) && this.matches(row)));
     follow(this.filter, () => this.#kept.set(null));
+    // Who was led to one of them has it open, whatever was looked for before.
+    let led = 0;
+    effect(() => {
+      const sought = studio.library.sought();
+      const tag = studio.tongue().tag;
+      if (sought === null || sought.at === led || !sought.id.startsWith(`${tag}/`) || !here()) return;
+      led = sought.at;
+      queueMicrotask(() => untracked(() => this.reveal(sought.id.slice(tag.length + 1))));
+    });
     // Another line is another question.
     follow(rehearsal.beat, () => this.astray.set(null));
     effect(() => {

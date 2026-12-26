@@ -8,6 +8,7 @@ import cameraIcon from "./icons/camera.svg";
 import chartIcon from "./icons/chart.svg";
 import checkIcon from "./icons/check.svg";
 import chevronDownIcon from "./icons/chevron-down.svg";
+import chevronLeftIcon from "./icons/chevron-left.svg";
 import chevronRightIcon from "./icons/chevron-right.svg";
 import choiceIcon from "./icons/choice.svg";
 import clockIcon from "./icons/clock.svg";
@@ -85,6 +86,7 @@ const ICONS = {
   chart: chartIcon,
   check: checkIcon,
   chevronDown: chevronDownIcon,
+  chevronLeft: chevronLeftIcon,
   chevronRight: chevronRightIcon,
   choice: choiceIcon,
   clock: clockIcon,

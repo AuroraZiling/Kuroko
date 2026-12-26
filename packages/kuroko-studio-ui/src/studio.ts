@@ -20,10 +20,10 @@ import { Titling } from "./look/titling";
 import { Memory } from "./memory";
 import { Motion } from "./motion/motion";
 import { takeDirectives } from "./native/script";
-import type { AssetKind, AssetUses, Changes, CharacterCard, Compared, Flow, Found, Json, Naming, Outcome, Position, Saved, SceneInfo, Snapshot } from "./native/types";
+import type { AssetKind, AssetUses, Changes, CharacterCard, Compared, DocNode, Flow, Found, Json, Naming, Outcome, Position, Saved, SceneInfo, Snapshot } from "./native/types";
 import { found, left, type Mark, NOWHERE, type Place, type Spot, spotAt, type Trail, turned } from "./places";
 import { settings } from "./settings";
-import { complain, focusNext, say } from "./ui";
+import { type Commands, complain, focusNext, say } from "./ui";
 import { listed } from "./wording";
 import { t, tn } from "./words";
 import { opened, shows, varies } from "./world/stacking";
@@ -65,6 +65,10 @@ export interface Editing {
   retrace: (again: boolean) => void;
   /** Writes a tag of a line where the caret is. Whether it is in one. */
   type?: (tag: string) => boolean;
+  /** Writes blocks of a scene below what the caret is in. It is one change to take back. */
+  put?: (blocks: readonly DocNode[]) => void;
+  /** What can be done with what the caret is in. */
+  commands?: () => Commands;
   /** The text it is for, and where the caret is in that. */
   file: string;
   caret: () => { at: Position; mark: Mark | null } | null;
@@ -441,6 +445,12 @@ export class Studio {
     this.#editing?.retrace(again);
   }
 
+  /** Writes blocks of a scene below what the caret is in, in the editor that is open. */
+  put(blocks: readonly DocNode[]): void {
+    this.toScript();
+    this.#editing?.put?.(blocks);
+  }
+
   /** What is changed where the writer is. */
   #place(): string {
     if (this.view() === "look") return "look";
@@ -589,6 +599,12 @@ export class Studio {
       if (caret !== null) this.#carets.set(editor.file, caret);
       if (this.#editing === editor) this.#editing = null;
     };
+  }
+
+  /** What can be done with what the caret is in. */
+  commandsHere(): Commands {
+    this.caret();
+    return this.#editing?.commands?.() ?? [];
   }
 
   /** Where the caret is in a text, or was when that was in view last. */

@@ -58,7 +58,7 @@ export async function pause(app: App, ms: number): Promise<void> {
 }
 
 /** What Studio remembers of the last time. */
-export type KeptSettings = { language?: Language; [name: string]: unknown };
+export type KeptSettings = { language?: Language; recents?: { folder: string; title: string }[]; [name: string]: unknown };
 
 /** Opens the Studio with the starter game in a folder of its own. */
 export const openStudio = (options: OpenOptions = {}, kept: KeptSettings = {}): Promise<Opened> => openCopy(STARTER, "Lantern Hill", options, kept);
@@ -66,12 +66,18 @@ export const openStudio = (options: OpenOptions = {}, kept: KeptSettings = {}): 
 /** Opens it with the example, which is as long as a game is, and all of it in Chinese as well. */
 export const openBand = (options: OpenOptions = {}, kept: KeptSettings = {}): Promise<Opened> => openCopy(BAND, "Midnight Band", options, kept);
 
+/** Copies `game` into a folder of its own, in a `place` to be cleared. */
+export async function copied(game: string): Promise<{ place: string; folder: string }> {
+  const place = `${GAMES}/${crypto.randomUUID()}`;
+  await copy(game, `${place}/game`);
+  return { place, folder: `${place}/game` };
+}
+
 /** Opens the Studio with a copy of `game`, whose title ends with `title`. */
 async function openCopy(game: string, title: string, options: OpenOptions, kept: KeptSettings): Promise<Opened> {
-  const place = `${GAMES}/${crypto.randomUUID()}`;
-  const folder = `${place}/game`;
-  await copy(game, folder);
-  const studio: { language: Language; [name: string]: unknown } = { recents: [{ folder, title }], scheme: options.colorScheme ?? "light", language: "en", ...kept };
+  const { place, folder } = await copied(game);
+  const recents = [{ folder, title }, ...(kept.recents ?? [])];
+  const studio: { language: Language; [name: string]: unknown } = { scheme: options.colorScheme ?? "light", language: "en", ...kept, recents };
   const t = (words: string) => (studio.language === "en" ? words : TABLES[studio.language][words]!);
   const app = await openApp({ ...options, storage: { ...options.storage, studio: JSON.stringify(studio) } });
   await app.press(`label:/^${t("Open %{title}").replace("%{title}", ` ?${title}`)}$/`);

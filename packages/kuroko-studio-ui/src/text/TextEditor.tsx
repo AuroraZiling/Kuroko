@@ -2,7 +2,8 @@ import { cleanup, effect, type JSX, signal, untracked } from "nsh";
 import { Editor, type EditorCompletionRequest, type EditorDecoration, type EditorRef } from "nsh/base";
 
 import type { Buffer } from "../buffer";
-import type { CompletionItem, Position } from "../native/types";
+import { mergeScene } from "../native/script";
+import type { CompletionItem, DocNode, Position } from "../native/types";
 import type { Mark } from "../places";
 import type { Studio } from "../studio";
 
@@ -20,6 +21,8 @@ export interface TextEditorProps {
   caret?: () => Position | null;
   /** The line that has the mark in the margin; `null` for none. The margin has room for it as soon as it may have one. */
   marked?: () => number | null;
+  /** Where something of its own would go that belongs to what the caret is in: the end of that. */
+  after?: () => Position;
   /** What can be written at a place. */
   complete?: (text: string, at: Position) => CompletionItem[];
   /** The characters that ask for it. */
@@ -104,8 +107,19 @@ export function TextEditor(props: TextEditorProps): JSX.Element {
       const [at, end] = [caret, anchor ?? caret];
       return at && end && { at, mark: { mode: "source" as const, head: at.column, anchor: end.column, lines: end.line - at.line, top: null } };
     };
+    const { after } = props;
+    const put = (blocks: readonly DocNode[]) => {
+      const end = after!();
+      const written = mergeScene("", { type: "doc", content: [...blocks] }).text.trim();
+      const next = untracked(buffer.text).split("\n")[end.line + 1];
+      editor.edit([{ range: { start: end, end }, text: `\n\n${written}${next === undefined || next.trim() === "" ? "" : "\n"}` }]);
+      const start = { line: end.line + 2, column: 0 };
+      editor.setSelections([{ anchor: start, head: start }]);
+      editor.revealPosition(start, true);
+      editor.focus();
+    };
     const retrace = (again: boolean) => editor.run(again ? "redo" : "undo");
-    cleanup(studio.inView({ file: buffer.file, caret: where, retrace, type: props.code ? type : undefined }));
+    cleanup(studio.inView({ file: buffer.file, caret: where, retrace, type: props.code ? type : undefined, put: after ? put : undefined }));
   });
 
   const complete = ({ id, position }: EditorCompletionRequest) => {

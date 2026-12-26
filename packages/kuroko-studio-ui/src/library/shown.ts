@@ -1,7 +1,7 @@
 // What the lists of the library show. Groups, counts, what is chosen and whether nothing is found all come from here, so
 // that they cannot tell different stories.
 
-import { type Accessor, computed, signal, type Signal } from "nsh";
+import { type Accessor, computed, effect, signal, type Signal, type ViewRef } from "nsh";
 import { follow } from "kuroko-player-ui";
 
 import type { AssetKind, Json, MissingAsset, Snapshot } from "../native/types";
@@ -54,6 +54,22 @@ export const usesOf = (entry: Entry): number => Object.values(entry.uses).reduce
 /** How the format of its file is called. */
 export const formatOf = (entry: Entry): string => /\.([^./]+)$/.exec(entry.file ?? "")?.[1]?.toLowerCase() ?? "";
 
+/** How long what was sought may take to be in its list. */
+const SEEKING_MS = 1500;
+
+/** Brings what somebody was led to into view, once it is there. */
+export function broughtUp(library: Library, id: () => string): (view: ViewRef) => void {
+  let view: ViewRef | undefined;
+  effect(() => {
+    const sought = library.sought();
+    if (sought === null || sought.id !== id() || Date.now() - sought.at > SEEKING_MS) return;
+    requestAnimationFrame(() => requestAnimationFrame(() => view?.reveal({ vertical: "center", animated: false })));
+  });
+  return (ref) => {
+    view = ref;
+  };
+}
+
 /** A file of the game by its name, as its list has it; also one that is still to be made. */
 export function entryOf(studio: Studio, kind: string, key: string): Entry | null {
   const { assets, unresolved } = studio.snapshot();
@@ -70,6 +86,8 @@ export class Library {
   readonly #lists = new Map<string, Listing>();
   /** What the writer looks at the places of, or is asked about before something becomes of it. */
   readonly asked: Signal<Asked | null> = signal<Asked | null>(null);
+  /** What somebody was led to, by its id, and when: its list shows it. */
+  readonly sought: Signal<{ id: string; at: number } | null> = signal<{ id: string; at: number } | null>(null);
 
   constructor(studio: Studio) {
     this.#studio = studio;
@@ -100,6 +118,17 @@ export class Library {
     });
     follow(chosen, () => memory.touch());
     return list;
+  }
+
+  /** Has a list show one of what is in it, whatever was looked for there. */
+  seek(name: "pictures" | "sound" | "variables" | "texts", id: string): void {
+    if (name === "pictures" || name === "sound") {
+      const { query, filter, chosen } = this.list(name);
+      query.set("");
+      filter.set("all");
+      chosen.set([id]);
+    }
+    this.sought.set({ id, at: Date.now() });
   }
 
   pinned(id: string): boolean {

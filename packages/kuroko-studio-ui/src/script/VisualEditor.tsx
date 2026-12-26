@@ -120,7 +120,8 @@ export function VisualEditor(props: VisualEditorProps): JSX.Element {
       const now = visual.caret();
       return now && { at: now.at, mark: { ...now.mark, top: top(visual.current().start) } };
     };
-    cleanup(studio.inView({ file: buffer.file, caret, retrace: (again) => visual.retrace(again), type: (tag) => visual.type(tag) }));
+    const commands = () => commandsOf(visual, visual.current().start);
+    cleanup(studio.inView({ file: buffer.file, caret, commands, retrace: (again) => visual.retrace(again), type: (tag) => visual.type(tag), put: (blocks) => visual.insert(blocks) }));
   });
   let visited = 0;
   effect(() => {
@@ -131,6 +132,7 @@ export function VisualEditor(props: VisualEditorProps): JSX.Element {
     queueMicrotask(() => {
       visual.catchUp();
       const start = visual.comeBack(visit.at, visit.mark);
+      visual.led();
       requestAnimationFrame(() => {
         ref?.scrollToPosition(start, { block: "center", animated: visit.mark === null });
         if (visit.focus) editor.focus();

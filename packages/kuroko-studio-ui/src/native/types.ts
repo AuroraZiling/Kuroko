@@ -550,11 +550,27 @@ export interface Kept {
   size: number;
 }
 
-// `search.rs`
+// `find.rs`
 
+export type FoundKind = "scene" | "label" | "character" | "expression" | "asset" | "animation" | "variable" | "use" | "line" | "lore" | "glossary" | "text";
+
+/** Something of the game, and where it is. */
 export interface Found {
-  hit: { kind: "line" | "label" | "character" | "lore" | "glossary"; file: string; title: string; excerpt: string };
+  kind: FoundKind;
+  /** What the script calls it; for a use what it comes to, and for a translated text what that is known by. */
+  key: string;
+  /** What it is called, or who says it. */
+  title: string;
+  /** The text around what was looked for. */
+  excerpt: string;
+  file: string | null;
   at: Position;
+  /** What a file is to the script. */
+  asset?: AssetKind;
+  /** How many places come to it. */
+  uses?: number;
+  /** The language of a translated text. */
+  language?: string;
 }
 
 // `card.rs`

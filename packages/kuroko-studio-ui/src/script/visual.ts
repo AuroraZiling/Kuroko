@@ -208,6 +208,9 @@ export class Visual {
   readonly #keys = new RichEditorPlugin("depth");
   /** The keys of whole blocks, while some are selected. */
   readonly #blockKeys = new RichEditorPlugin("blocks");
+  /** The card that a jump led to. Until something else is chosen the way back is nearer than another place in its row. */
+  #ledTo: number | null = null;
+  readonly #brought = () => this.#ledTo !== null && this.#ledTo === this.#card();
   /** Tab, after the menus have had it. */
   readonly #tabs = new RichEditorPlugin("speakers");
   #layout: Layout | null = null;
@@ -237,14 +240,19 @@ export class Visual {
     this.buffer = buffer;
     const window = new Map(
       Object.entries(studio.shortcuts)
-        .filter(([keystroke]) => keystroke.startsWith("mod+"))
+        .filter(([keystroke]) => /^(mod|alt)\+/.test(keystroke))
         // As ProseMirror writes them: `Mod-Shift-m`.
-        .map(([keystroke, run]) => [keystroke.replace("mod+", "Mod-").replace("shift+", "Shift-"), run]),
+        .map(([keystroke, run]) => [
+          keystroke.replace("mod+", "Mod-").replace("alt+", "Alt-").replace("shift+", "Shift-").replace("left", "ArrowLeft").replace("right", "ArrowRight"),
+          run,
+        ]),
     );
     this.#keys
       .captureKeys([...new Set(["Mod-Enter", "Alt-Enter", ...Object.keys(MARK_KEYS), ...window.keys()])], (key) => {
         const mark = MARK_KEYS[key];
-        if (mark !== undefined && this.marking()) this.editor.run(toggleMark(mark));
+        // A card changes places with its neighbor in the row.
+        if (key.startsWith("Alt-Arrow") && this.picked() !== null && !this.#brought()) this.moveInRow(key === "Alt-ArrowRight");
+        else if (mark !== undefined && this.marking()) this.editor.run(toggleMark(mark));
         else if (key === "Mod-Enter") this.openCurrent();
         else if (key === "Alt-Enter") this.preview(this.current().start);
         else window.get(key)?.();
@@ -303,8 +311,7 @@ export class Visual {
     if (first >= 0) this.#caret(blocks[first]!, startOf(blocks, first));
     this.editor.on("revision", ({ revision }) => {
       this.#blockKeys.capturing = this.#span() !== null;
-      const { type, anchor } = this.editor.selection;
-      this.picked.set(type === "node" ? (anchor ?? null) : null);
+      this.picked.set(this.#card());
       this.revision.set(revision);
       this.look();
     });
@@ -316,6 +323,9 @@ export class Visual {
       this.#rest = setTimeout(() => this.write(), REST_MS);
     });
     this.editor.on("blur", () => studio.save(buffer.file));
+    this.editor.on("selectionUpdate", () => {
+      if (!this.#brought()) this.#ledTo = null;
+    });
     // Other lines of the text are directives now, or no longer.
     follow(ownDirectives, () => {
       this.write();
@@ -616,6 +626,7 @@ export class Visual {
   choose(start: number | null): void {
     if (start === null) return;
     if (this.picked() !== start) this.goToStart(start);
+    this.#ledTo = null;
     this.editor.focus();
   }
 
@@ -644,6 +655,17 @@ export class Visual {
   move(down: boolean): void {
     this.editor.run(command(down ? "moveBlockDown" : "moveBlockUp"));
     this.editor.focus();
+  }
+
+  /** A jump led to what is at the caret now. */
+  led(): void {
+    this.#ledTo = this.#card();
+  }
+
+  /** Where the card is that is chosen as a whole, in this moment. */
+  #card(): number | null {
+    const { type, anchor } = this.editor.selection;
+    return type === "node" ? (anchor ?? null) : null;
   }
 
   /** Moves the card at the caret past its neighbor in the row. */

@@ -5,6 +5,7 @@ import type { Studio } from "../studio";
 import { Icon, type IconName } from "../ui";
 import type { Point } from "./hand";
 import { type Item, lookOf } from "./items";
+import { broughtUp, idOf } from "./shown";
 import { Stack } from "./Stack";
 
 /** The pointer has moved, and not only pressed. */
@@ -57,6 +58,7 @@ export function Lift(props: LiftedProps): JSX.Element {
   });
   return (
     <View
+      ref={broughtUp(props.studio.library, () => idOf(props.item))}
       class={props.class}
       captureKeys={props.enters ? ["Enter", ...(props.onPreview ? ["space"] : [])] : "none"}
       onKeyDown={({ key, repeat }) => {

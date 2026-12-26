@@ -39,6 +39,8 @@ export interface Settings {
   /** How loud a sound is that is heard by itself, from 0 to 1. */
   loudness: number;
   safeArea: boolean;
+  /** The hints that were given: each is there once. */
+  hinted: readonly string[];
   /** How two versions of a text are shown. */
   comparing: "split" | "unified" | "list";
   /** The empty game that was made last, while its first steps are shown; whether it was played from them. */
@@ -66,6 +68,7 @@ const NONE: Settings = {
   sound: false,
   loudness: 0.8,
   safeArea: false,
+  hinted: [],
   comparing: "split",
   first: null,
   exports: {},

@@ -5,13 +5,14 @@ import { problemsOf } from "../script/Problems";
 import type { Playtest } from "../stage/playtest";
 import type { Rehearsal } from "../stage/rehearsal";
 import type { ChecksPart, Studio } from "../studio";
-import { counted, Icon, type IconName, RING, Tooltip } from "../ui";
+import { counted, Icon, IconButton, type IconName, RING, Tooltip } from "../ui";
 import { t, tn } from "../words";
 import { toggleChecks } from "./diagnosis";
+import type { Finding } from "./finding";
 
 /** The foot of the window: what is wrong, where the writer is, and whether it is saved. Nothing else counts these. */
-export function StatusBar(props: { studio: Studio; rehearsal: Rehearsal; playtest: Playtest; onSave: () => void }): JSX.Element {
-  const { studio, rehearsal, playtest } = props;
+export function StatusBar(props: { studio: Studio; rehearsal: Rehearsal; playtest: Playtest; finding: Finding; onSave: () => void }): JSX.Element {
+  const { studio, rehearsal, playtest, finding } = props;
   const problems = () => problemsOf(studio);
   // The worst come first.
   const broken = () => problems()[0]?.severity === "error" || studio.snapshot().broken !== null;
@@ -61,6 +62,7 @@ export function StatusBar(props: { studio: Studio; rehearsal: Rehearsal; playtes
           </Text>
         </View>
       </If>
+      <If when={finding.going()}>{(going) => <Going finding={finding} {...going()} />}</If>
       <View class="min-w-0 flex-1 flex-row justify-end">
         <If when={place()}>
           {(place) => <Item words={place()} hint={t("Back to this line")} onPress={() => (studio.toScript(), studio.toCaret())} />}
@@ -69,6 +71,20 @@ export function StatusBar(props: { studio: Studio; rehearsal: Rehearsal; playtes
       <If when={unsaved()} else={<Text class="self-center px-2 text-note text-faint">{t("Saved")}</Text>}>
         <Item dot words={t("Not saved yet")} hint={t("Save everything")} keys="mod+s" onPress={props.onSave} />
       </If>
+    </View>
+  );
+}
+
+/** What was looked for, and which of what was found is open: on to the others, and back to all of them. */
+function Going(props: { finding: Finding; query: string; at: number; count: number }): JSX.Element {
+  const { finding } = props;
+  const which = () => (props.at < 0 ? t("%{count} found", { count: props.count }) : t("%{at} of %{count}", { at: props.at + 1, count: props.count }));
+  return (
+    <View role="group" accessibilityLabel={t("What was found")} class="min-w-0 shrink flex-row items-center border-l border-border pl-1">
+      <Item icon="search" tint="tint-faint" words={`“${props.query}” · ${which()}`} hint={t("Back to all that was found")} keys="mod+k" onPress={() => finding.start()} />
+      <IconButton icon="up" size="sm" label={t("The one before of what was found")} keys="shift+f4" placement="top" disabled={!finding.canStep(-1)} onPress={() => finding.step(-1)} />
+      <IconButton icon="down" size="sm" label={t("The next of what was found")} keys="f4" placement="top" disabled={!finding.canStep(1)} onPress={() => finding.step(1)} />
+      <IconButton icon="close" size="sm" label={t("Look for nothing any more")} placement="top" onPress={() => finding.forget()} />
     </View>
   );
 }

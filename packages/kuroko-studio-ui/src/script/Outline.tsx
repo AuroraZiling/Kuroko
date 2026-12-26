@@ -13,8 +13,8 @@ export function labelMark(label: LabelInfo): string | undefined {
   return label.dead_end ? t("the story stops here") : undefined;
 }
 
-/** Where the line beside the parts of a scene is: under the middle of its icon. */
-const RAIL = 17.5;
+/** Where the line beside the parts of a scene is: under the first letter of its title. */
+const RAIL = 12.5;
 
 /** The scenes in the order of the story, and the parts of the one that is open. */
 export function Outline(props: { studio: Studio }): JSX.Element {
@@ -67,7 +67,6 @@ export function Outline(props: { studio: Studio }): JSX.Element {
                     title={scene().title}
                     detail={`${scene().beats}`}
                     detailLabel={lines(scene().beats)}
-                    icon="scene"
                     open={open(scene())}
                     selected={open(scene()) && !scene().labels.some((label) => here(label, scene()))}
                     signs={signs(scene())}

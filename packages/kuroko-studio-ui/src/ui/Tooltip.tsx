@@ -6,6 +6,8 @@ export interface TooltipProps {
   /** The keys that do the same, as `keymap` writes them. */
   keys?: string;
   placement?: "top" | "bottom" | "left" | "right";
+  /** `end` where the control stands at the right edge of the window: the words are over it, and not past the edge. */
+  align?: "center" | "end";
 }
 
 /** What a control without words is called. It goes inside the control. */
@@ -13,6 +15,7 @@ export function Tooltip(props: TooltipProps) {
   return (
     <Base
       placement={props.placement ?? "bottom"}
+      align={props.align ?? "center"}
       offset={6}
       margin={12}
       delay={450}

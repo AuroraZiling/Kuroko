@@ -125,16 +125,16 @@ export function Row(props: RowProps) {
       accessibilityLabel={label()}
       accessibilityState={{ selected: props.selected ?? false }}
       onPress={props.onPress}
-      class={`${part() ? "h-8" : "h-9"} flex-row items-center gap-2 rounded-(--radius-control) px-2.25 transition-colors duration-120 ${RING} ${props.selected ? OPEN : SHUT}`}
+      class={`${part() ? "h-8" : "h-9"} flex-row items-center gap-1.5 rounded-(--radius-control) pr-2.25 ${part() ? "pl-5" : "pl-2.25"} transition-colors duration-120 ${RING} ${props.selected ? OPEN : SHUT}`}
     >
-      <If when={props.icon !== undefined || part()}>
-        <View class="w-4 items-center">
-          <If when={props.cue} else={<If when={props.icon}>{(icon) => <Icon name={icon()} size="sm" class={props.selected || props.open ? "tint-accent" : "tint-faint"} />}</If>}>
-            <Icon name="playhead" size="xs" class="tint-accent" />
-          </If>
-        </View>
+      <If when={props.icon}>
+        {(icon) => (
+          <View class="w-4 items-center">
+            <Icon name={icon()} size="sm" class={props.selected || props.open ? "tint-accent" : "tint-faint"} />
+          </View>
+        )}
       </If>
-      <Text class={`min-w-0 flex-1 truncate text-body ${part() ? "ml-2" : ""} ${words()}`} onLayout={onLayout} onTextLayout={onTextLayout}>
+      <Text class={`min-w-0 flex-1 truncate text-body ${words()}`} onLayout={onLayout} onTextLayout={onTextLayout}>
         {props.title}
       </Text>
       <Each of={signs()} key={(_, index) => index}>
@@ -144,6 +144,9 @@ export function Row(props: RowProps) {
           </If>
         )}
       </Each>
+      <If when={props.cue}>
+        <Icon name="playhead" size="xs" class="tint-accent" />
+      </If>
       <If when={props.detail}>
         {(detail) => <Text class="min-w-5.5 shrink-0 text-right text-note text-faint tabular-nums">{detail()}</Text>}
       </If>

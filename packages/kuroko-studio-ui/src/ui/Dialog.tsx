@@ -1,4 +1,4 @@
-import { type JSX, Text, View } from "nsh";
+import { type JSX, Scroll, Text, View, windowSize } from "nsh";
 import { Dialog as Base } from "nsh/base";
 
 import { t } from "../words";
@@ -22,6 +22,10 @@ export interface DialogProps {
   children?: JSX.Element;
 }
 
+/** What a dialog has around its form: its title, its buttons, and some of the window. What is higher than the rest is scrolled. */
+const AROUND = 220;
+const LEAST = 160;
+
 /** A question, or a short form. */
 export function Dialog(props: DialogProps) {
   return (
@@ -43,7 +47,12 @@ export function Dialog(props: DialogProps) {
             {(message) => <Text class="text-body text-muted-foreground">{message()}</Text>}
           </If>
         </View>
-        {props.children}
+        <If when={props.children !== undefined}>
+          {/* The room around it is for the rings of what has the focus. */}
+          <Scroll class="-mx-1.5 -my-1.5" style={{ maxHeight: Math.max(LEAST, windowSize().height - AROUND) }}>
+            <View class="px-1.5 py-1.5">{props.children}</View>
+          </Scroll>
+        </If>
         <View class="flex-row justify-end gap-2">
           <Button variant="ghost" onPress={props.onClose}>{props.cancel ?? t("Cancel")}</Button>
           <Button

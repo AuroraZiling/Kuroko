@@ -112,6 +112,7 @@ export interface IconButtonProps {
   pressed?: boolean;
   disabled?: boolean;
   placement?: TooltipProps["placement"];
+  align?: TooltipProps["align"];
   onPress: () => void;
 }
 
@@ -128,7 +129,7 @@ export function IconButton(props: IconButtonProps) {
       class={`items-center justify-center rounded-(--radius-control) hover:bg-hover active:bg-press ${PRESSABLE} ${props.size === "sm" ? "size-7" : "size-8"} ${props.pressed ? "border border-accent/45 bg-chosen" : ""}`}
     >
       <Icon name={props.icon} size={props.size === "sm" ? "sm" : "md"} class={tint()} />
-      <Tooltip label={props.label} keys={props.keys} placement={props.placement} />
+      <Tooltip label={props.label} keys={props.keys} placement={props.placement} align={props.align} />
     </Base>
   );
 }

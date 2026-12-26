@@ -116,6 +116,7 @@ export function Stage(props: StageProps): JSX.Element {
           icon={full() ? "shrink" : "expand"}
           label={full() ? t("Leave the full screen") : t("Full screen")}
           placement="top"
+          align="end"
           onPress={() => full.update((on) => !on)}
         />
       </View>

@@ -40,7 +40,6 @@ export function Select(props: SelectProps) {
   const plain = () => props.variant === "plain";
   return (
     <Base
-      ref={focusing()}
       accessibilityLabel={props.label}
       items={props.options as Option[]}
       value={props.value}
@@ -68,7 +67,9 @@ export function Select(props: SelectProps) {
       )}
       class={props.class}
       trigger={
+        // This is what takes the keyboard, and not the view around it.
         <View
+          ref={focusing()}
           class={`h-9 flex-row items-center gap-1.5 focus-visible:outline-2 focus-visible:outline-ring ${plain() ? "rounded-(--radius-control) px-2 hover:bg-hover active:bg-press" : `px-2.5 hover:bg-muted ${FIELD}`}`}
         >
           <Text class={`truncate flex-1 text-body ${props.value === null ? "text-faint" : "text-foreground"}`}>

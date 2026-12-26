@@ -237,7 +237,7 @@ export function VisualEditor(props: VisualEditorProps): JSX.Element {
     afterLayout(settle);
   };
   after(
-    () => `${arrangement(studio)} ${drawerOpen(studio)} ${stageOpen(studio)} ${windowSize().width}`,
+    () => `${arrangement(studio)} ${drawerOpen(studio)} ${stageOpen(studio)} ${studio.references.kept().length} ${windowSize().width}`,
     holdPlace,
   );
   const { carried, aimed } = visual;

@@ -256,6 +256,7 @@ export const LOCAL_KEYS: readonly Hint[] = [
   { where: w("In the script"), keys: "shift+tab", does: w("Who says the line: the one before") },
   { where: w("In the script"), keys: "mod+enter", does: w("Change what the caret is on") },
   { where: w("In the script"), keys: "alt+enter", does: w("Preview a card, or listen to it") },
+  { where: w("In the script"), keys: "mod+shift+i", does: w("Look up who speaks, or the word at the caret") },
   { where: w("In the script"), keys: "shift+enter", does: w("A new line below a card") },
   { where: w("In the script"), keys: "alt+up", does: w("Move the block up") },
   { where: w("In the script"), keys: "alt+down", does: w("Move the block down") },

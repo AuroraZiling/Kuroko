@@ -9,6 +9,7 @@ import { Picture } from "../library/Lift";
 import { Hearable } from "../library/Listen";
 import { entryOf } from "../library/shown";
 import type { Found } from "../native/types";
+import type { Referent } from "../references";
 import type { Studio } from "../studio";
 import { type Commands, ContextMenu, Icon, IconButton, type IconName, POPUP_ROW } from "../ui";
 import { pair } from "../wording";
@@ -310,9 +311,11 @@ function commandsOfFound(studio: Studio, found: Found, onChoose: () => void): Co
     return card === undefined ? [there] : [there, null, ...commandsForFace(studio, card, item.expression)];
   }
   const { key, excerpt, title } = found;
+  const about: Referent | null = found.kind === "lore" || found.kind === "glossary" ? { kind: "page", file: found.file! } : found.kind === "character" ? { kind: "person", name: key } : null;
   const name = ["scene", "label", "variable", "animation", "character"].includes(found.kind);
   return [
     there,
+    ...(about === null ? [] : [{ label: t("Keep beside the script"), icon: "pin" as const, checked: studio.references.has(about), run: () => studio.references.keep(about, !studio.references.has(about)) }]),
     name
       ? { label: t("Copy its name"), icon: "label", run: () => copy(key, t("The name is on the clipboard")) }
       : { label: t("Copy the words"), icon: "label", run: () => copy(excerpt || pair(title, key), t("The words are on the clipboard")) },

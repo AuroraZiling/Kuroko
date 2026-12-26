@@ -22,6 +22,7 @@ import { Motion } from "./motion/motion";
 import { takeDirectives } from "./native/script";
 import type { AssetKind, AssetUses, Changes, CharacterCard, Compared, DocNode, Flow, Found, Json, Naming, Outcome, Position, Saved, SceneInfo, Snapshot } from "./native/types";
 import { found, left, type Mark, NOWHERE, type Place, type Spot, spotAt, type Trail, turned } from "./places";
+import { References } from "./references";
 import { settings } from "./settings";
 import { type Commands, complain, focusNext, say } from "./ui";
 import { listed } from "./wording";
@@ -210,6 +211,9 @@ export class Studio {
   /** The keyboard goes to what is open now. */
   arrived: () => void = () => {};
 
+  /** What stays beside the script to be read. */
+  readonly references: References;
+
   /** Files on their way in that the writer has to be asked about. */
   readonly arriving = new Arriving(() => this.#sync());
 
@@ -243,6 +247,8 @@ export class Studio {
   readonly checking = signal(false);
   /** What the writer is asked about, to make one. */
   readonly making = signal<Made | null>(null);
+  /** What the next one of these is called, as far as it is known where it was asked for. */
+  readonly called = signal("");
   /** A text that is to become lines of the script, while the writer looks at what it becomes. */
   readonly pasting = signal<Pasting | null>(null);
   /** Counts how often the keyboard went to the details of the caret. */
@@ -263,6 +269,7 @@ export class Studio {
     this.page = signal([...lore, ...snapshot.glossary][0]?.file ?? null);
     this.memory = new Memory(snapshot.folder);
     const last = this.memory.recall<Place>("place");
+    this.references = new References(this);
     if (last !== null) this.#takeUp(last);
     this.memory.attend("place", () => this.here() as unknown as Json);
     const restored = project.restored();

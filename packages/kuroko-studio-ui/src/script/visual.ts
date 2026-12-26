@@ -29,6 +29,7 @@ import { inDirective, itemIn, othersOf } from "../library/trying";
 import { mergeScene, ownDirectives, readScene } from "../native/script";
 import type { CharacterCard, DocNode, Json, Position, Range } from "../native/types";
 import type { Mark } from "../places";
+import type { Referent } from "../references";
 import type { Studio } from "../studio";
 import { once } from "../shell/hints";
 import { focusNext, say } from "../ui";
@@ -79,6 +80,13 @@ interface Resolved {
   start: number;
   end: number;
   parent: string;
+}
+
+/** Something in the script that the game knows more about. */
+interface Mention {
+  at: () => number | null;
+  about: () => Referent;
+  open: () => void;
 }
 
 /** The menus that typing opens. */
@@ -235,6 +243,7 @@ export class Visual {
   #target: Target | null = null;
   /** The start of the line at the caret, as it was after the last change. */
   #typed = { start: -1, text: "" };
+  readonly #records = new Set<Mention>();
   /** Scrolls to a position. */
   reveal: (position: number) => void = () => {};
   /** Whether this editor is the one in view. */
@@ -256,13 +265,14 @@ export class Visual {
         ]),
     );
     this.#keys
-      .captureKeys([...new Set(["Mod-Enter", "Alt-Enter", ...Object.keys(MARK_KEYS), ...window.keys()])], (key) => {
+      .captureKeys([...new Set(["Mod-Enter", "Alt-Enter", "Mod-Shift-i", ...Object.keys(MARK_KEYS), ...window.keys()])], (key) => {
         const mark = MARK_KEYS[key];
         // A card changes places with its neighbor in the row.
         if (key.startsWith("Alt-Arrow") && this.picked() !== null && !this.#brought()) this.moveInRow(key === "Alt-ArrowRight");
         else if (mark !== undefined && this.marking()) this.editor.run(toggleMark(mark));
         else if (key === "Mod-Enter") this.openCurrent();
         else if (key === "Alt-Enter") this.preview(this.current().start);
+        else if (key === "Mod-Shift-i") this.lookUp();
         else window.get(key)?.();
       })
       .handlePaste((_slice, { text }) => this.#paste(text));
@@ -731,6 +741,40 @@ export class Visual {
   #open(position: number): void {
     focusNext();
     for (const form of this.#forms) if (form.at() === position) return form.open();
+  }
+
+  // What the script speaks of
+
+  /** Says what a node of the script is about, and how that is shown beside it. */
+  record(record: Mention): () => void {
+    this.#records.add(record);
+    return () => this.#records.delete(record);
+  }
+
+  /** What there is to look up at the caret: the word that it is at, or else whoever says the line. */
+  #recordAt(): Mention | null {
+    const { index, start, block } = this.current();
+    const end = start + sizeOf(block);
+    const head = this.editor.selection.head ?? start;
+    const here = [...this.#records].flatMap((record) => {
+      const at = record.at();
+      return at !== null && at >= start && at < end ? [{ record, at }] : [];
+    });
+    const near = here.filter(({ at }) => at !== start + 1 || index < 0 || block.type !== "dialogue_block").sort((one, other) => Math.abs(one.at - head) - Math.abs(other.at - head))[0];
+    const speaker = here.find(({ at }) => at === start + 1);
+    return (near !== undefined && (speaker === undefined || Math.abs(near.at - head) <= 1) ? near : (speaker ?? near))?.record ?? null;
+  }
+
+  /** What is looked up at the caret; `null` where there is nothing. */
+  recorded(): Referent | null {
+    return this.#recordAt()?.about() ?? null;
+  }
+
+  /** Shows what is known of it, beside it. The caret stays. Whether there is anything. */
+  lookUp(): boolean {
+    const record = this.#recordAt();
+    record?.open();
+    return record !== null;
   }
 
   // Changes

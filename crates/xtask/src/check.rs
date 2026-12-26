@@ -36,7 +36,14 @@ const IN_A_WINDOW: &[(&str, &[&str])] = &[
     (
         STUDIO,
         &[
-            "board", "finder", "glance", "motion", "preview", "script", "stage",
+            "board",
+            "finder",
+            "glance",
+            "motion",
+            "preview",
+            "reference",
+            "script",
+            "stage",
         ],
     ),
 ];

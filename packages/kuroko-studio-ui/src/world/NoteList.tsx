@@ -4,6 +4,7 @@ import { Button as Base } from "nsh/base";
 import { pickText } from "../files";
 import { FileDrop } from "../library/Files";
 import type { GlossaryPage, LorePage } from "../native/types";
+import type { Referent } from "../references";
 import type { Studio } from "../studio";
 import { ContextMenu, Heading, IconButton, OPEN, RING, searching, SHUT, TextInput, Unfound } from "../ui";
 import { phrases } from "../wording";
@@ -69,11 +70,14 @@ function Entry(props: { studio: Studio; page: LorePage | GlossaryPage }): JSX.El
   const chosen = () => studio.page() === props.page.file;
   const unsaved = () => studio.snapshot().unsaved.includes(props.page.file);
   const open = () => studio.openPage(props.page.file);
+  const about = (): Referent => ({ kind: "page", file: props.page.file });
+  const kept = () => studio.references.has(about());
   const tags = () => ("tags" in props.page ? props.page.tags : []);
   return (
     <ContextMenu
       commands={[
         { label: t("Open"), icon: "book", run: open },
+        { label: t("Keep beside the script"), icon: "pin", checked: kept(), run: () => studio.references.keep(about(), !kept()) },
         null,
         { label: t("Remove"), icon: "trash", danger: true, run: () => studio.remove(props.page.file, props.page.title) },
       ]}

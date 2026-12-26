@@ -9,6 +9,7 @@ import { Stack } from "../library/Stack";
 import { Lift } from "../library/Lift";
 import { beyondOf, Peek, Puttable } from "../library/Putting";
 import type { CharacterCard } from "../native/types";
+import type { Referent } from "../references";
 import type { Studio } from "../studio";
 import { Button, ContextMenu, Icon, IconButton, RING, Tooltip } from "../ui";
 import { pair } from "../wording";
@@ -64,6 +65,7 @@ interface MemberProps {
 function Member(props: MemberProps): JSX.Element {
   const { studio } = props;
   const name = () => props.character.name;
+  const about = (): Referent => ({ kind: "person", name: props.character.id });
   const faces = () => Object.keys(props.character.expressions);
   const width = signal(0);
   const columns = () => (width() < FOUR ? 3 : 4);
@@ -75,6 +77,7 @@ function Member(props: MemberProps): JSX.Element {
           commands={[
             { label: t("Insert at this line"), icon: "plus", run: () => studio.hand.put({ kind: "character", key: props.character.id }) },
             { label: t("Open %{name}'s card", { name: name() }), icon: "person", run: () => studio.openPerson(props.character.id) },
+            { label: t("Keep beside the script"), icon: "pin", checked: studio.references.has(about()), run: () => studio.references.keep(about(), !studio.references.has(about())) },
           ]}
         >
           <Lift studio={studio} item={{ kind: "character", key: props.character.id }}>

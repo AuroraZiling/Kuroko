@@ -21,6 +21,7 @@ import { directiveName, inRow, LEADS, readCard, sourceIcon, wordsOf } from "./di
 import { FormBeside } from "./FormBeside";
 import { characterOf, glance, labelTitle } from "./glance";
 import { headerValue } from "./header";
+import { Refers } from "./Reference";
 import type { Views, Visual } from "./visual";
 import { readTag, termTag } from "./visual";
 
@@ -44,23 +45,31 @@ function speakerView(visual: Visual) {
     const voice = (): Item => ({ kind: "voice", key: text(attrs()["voice"]) });
     return (
       <View class="w-full flex-row items-center">
-        <FormBeside
+        <Refers
           visual={visual}
           at={() => props.getPos()}
-          label={t("Speaker: %{label}", { label: label() })}
-          class={`h-7 min-w-0 flex-1 flex-row items-center gap-2 px-2 ${QUIET} ${RING}`}
-          onPress={() => {
-            visual.attend(props.getPos());
-            visual.editor.focus();
-          }}
+          about={() => ({ kind: "person", name: text(attrs()["speaker"]) })}
+          words={() => text(attrs()["speaker"])}
+          class="min-w-0 flex-1"
         >
-          <View
-            class={`size-2.5 shrink-0 rounded-full ${card() ? "" : "border border-warning"}`}
-            style={card() ? { backgroundColor: card()!.theme_color } : undefined}
-          />
-          <Text class="max-w-24 shrink-0 truncate text-body font-semibold text-foreground">{shown()}</Text>
-          <Text class="min-w-0 shrink truncate text-note text-faint">{expression()}</Text>
-        </FormBeside>
+          <FormBeside
+            visual={visual}
+            at={() => props.getPos()}
+            label={t("Speaker: %{label}", { label: label() })}
+            class={`h-7 min-w-0 flex-row items-center gap-2 px-2 ${QUIET} ${RING}`}
+            onPress={() => {
+              visual.attend(props.getPos());
+              visual.editor.focus();
+            }}
+          >
+            <View
+              class={`size-2.5 shrink-0 rounded-full ${card() ? "" : "border border-warning"}`}
+              style={card() ? { backgroundColor: card()!.theme_color } : undefined}
+            />
+            <Text class="max-w-24 shrink-0 truncate text-body font-semibold text-foreground">{shown()}</Text>
+            <Text class="min-w-0 shrink truncate text-note text-faint">{expression()}</Text>
+          </FormBeside>
+        </Refers>
         <If when={attrs()["voice"]}>
           <If
             when={fileOf(studio, voice()) !== null}
@@ -312,12 +321,14 @@ interface TagFormProps {
   label: string;
   face: JSX.Element;
   class: string;
+  /** Whether the form is there, for whoever else asks. */
+  open?: Signal<boolean>;
   children: JSX.Element;
 }
 
 /** A tag, and its form beside it. */
 function TagForm(props: TagFormProps): JSX.Element {
-  const open: Signal<boolean> = signal(false);
+  const open: Signal<boolean> = props.open ?? signal(false);
   cleanup(props.visual.form(() => props.node.getPos(), () => open.set(true)));
   return (
     <Popover
@@ -408,9 +419,11 @@ function tagView(visual: Visual) {
     // as a note in the margin, with room behind it: the script has its space before the tag, and none after.
     const ground = () =>
       `${read() ? "mx-0.5 px-1" : "mr-1 px-1"} ${props.selected ? "bg-accent/20" : read() ? "bg-muted hover:bg-press" : "hover:bg-hover"}`;
-    return (
+    const forming = signal(false);
+    const tag = () => (
       <TagForm
         visual={visual}
+        open={forming}
         node={props}
         label={t("Tag %{source}", { source: source() })}
         class={`h-5 max-w-72 flex-row items-center gap-1 rounded-(--radius-control) transition-colors duration-120 ${ground()}`}
@@ -444,6 +457,12 @@ function tagView(visual: Visual) {
           />
         </If>
       </TagForm>
+    );
+    if (!explained) return tag();
+    return (
+      <Refers visual={visual} at={() => props.getPos()} about={() => ({ kind: "term", key: termOf(source()).key })} words={() => termOf(source()).words} busy={forming}>
+        {tag()}
+      </Refers>
     );
   };
 }

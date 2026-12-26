@@ -37,7 +37,11 @@ function atLine(visual: Visual, start: number): Commands {
         ? command
         : { ...command, ...(command.commands ? { commands: there(command.commands) } : { run: () => (visual.attend(start), command.run?.()) }) },
     );
-  return there(saying(visual, visual.indexAt(start)));
+  const { recorded, name } = { recorded: visual.current().start === start ? visual.recorded() : null, name: speakerOf(visual.blockAt(start)!) };
+  const known = recorded === null ? null : visual.studio.references.of(recorded);
+  const what = known?.person?.name ?? known?.page?.title ?? name;
+  const looks: Commands = recorded === null || what === "" ? [] : [{ label: t("Look up %{name}", { name: what }), icon: "book", keys: "mod+shift+i", run: () => void visual.lookUp() }];
+  return [...looks, ...there(saying(visual, visual.indexAt(start)))];
 }
 
 const isLine = ({ type }: DocNode): boolean => type === "narration_block" || type === "dialogue_block";

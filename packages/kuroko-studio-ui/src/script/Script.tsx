@@ -8,6 +8,7 @@ import type { ScriptMode, Studio } from "../studio";
 import { Button, type Commands, Empty, Icon, Menu, RING, Tabs } from "../ui";
 import { t, told, w } from "../words";
 import { FirstSteps } from "./FirstSteps";
+import { Beside } from "./Reference";
 import { SourceEditor } from "./SourceEditor";
 import { VisualEditor } from "./VisualEditor";
 
@@ -49,9 +50,16 @@ export function Script(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Ele
           <Button variant="primary" icon="plus" onPress={() => studio.making.set("scene")}>{t("New scene")}</Button>
         </Empty>
       </If>
-      <Each of={opened()} key={(file) => file}>
-        {(file) => <Editors studio={studio} file={file()} />}
-      </Each>
+      <View class={studio.scene() === null ? "hidden" : "@container flex-1"}>
+        <View class="flex-1 flex-col-reverse @min-[900px]:flex-row">
+          <View class="min-h-0 min-w-0 flex-1">
+            <Each of={opened()} key={(file) => file}>
+              {(file) => <Editors studio={studio} file={file()} />}
+            </Each>
+          </View>
+          <Beside studio={studio} />
+        </View>
+      </View>
     </View>
   );
 }

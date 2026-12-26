@@ -33,7 +33,11 @@ function Titled(props: TitledProps): JSX.Element {
   const { making } = props.studio;
   const title = signal("");
   const open = () => making() === props.made;
-  follow(open, (now) => now && title.set(""));
+  follow(open, (now) => {
+    if (!now) return;
+    title.set(props.studio.called());
+    props.studio.called.set("");
+  });
   return (
     <Dialog
       open={open()}
@@ -60,7 +64,8 @@ function Somebody(props: { studio: Studio }): JSX.Element {
   const open = () => studio.making() === "character";
   follow(open, (now) => {
     if (!now) return;
-    name.set("");
+    name.set(studio.called());
+    studio.called.set("");
     color.set(freshColor(studio.snapshot().characters.length));
   });
   return (

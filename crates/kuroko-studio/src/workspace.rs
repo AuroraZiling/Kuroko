@@ -213,7 +213,7 @@ impl From<LoadError> for Broken {
 
 /// Whether the Studio keeps the content of the file `path`.
 pub(crate) fn is_text(path: &str) -> bool {
-    const FOLDERS: [(&str, &str); 10] = [
+    const FOLDERS: [(&str, &str); 11] = [
         ("characters/", ".yaml"),
         ("animations/", ".yaml"),
         ("world/", ".md"),
@@ -224,13 +224,10 @@ pub(crate) fn is_text(path: &str) -> bool {
         ("assets/particles/", ".yaml"),
         ("assets/effects/", ".wgsl"),
         ("assets/transitions/", ".wgsl"),
+        // What the game registers, and the components that names.
+        ("ui/", ".json"),
     ];
-    let known = [
-        MANIFEST_FILE,
-        "theme.json",
-        "directives.yaml",
-        "ui/extensions.json",
-    ];
+    let known = [MANIFEST_FILE, "theme.json", "directives.yaml"];
     known.contains(&path)
         || (FOLDERS.iter()).any(|(folder, end)| path.starts_with(folder) && path.ends_with(end))
 }

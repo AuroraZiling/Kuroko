@@ -297,6 +297,7 @@ fn written_anew(line: &str, kind: AssetKind, key: &str, to: &str) -> Option<Stri
     };
     let subjects: Vec<usize> = found.iter().filter(subject).map(|(at, _)| *at).collect();
     let script = line.trim_start().starts_with('@') || line.trim_start().starts_with("**");
+    let call = line.trim_start().starts_with("@call ");
     let places = match subjects.is_empty() {
         false => subjects,
         true => {
@@ -305,6 +306,8 @@ fn written_anew(line: &str, kind: AssetKind, key: &str, to: &str) -> Option<Stri
             let alone =
                 |at: usize| line[..at].ends_with('"') && line[at + key.len()..].starts_with('"');
             let may = |&&(at, quoted): &&(usize, bool)| match script {
+                // What a call is given is in quotes, and nothing else is there.
+                true if call => alone(at),
                 true => quoted == (kind == AssetKind::Mask),
                 false => alone(at) || !quoted,
             };
@@ -432,6 +435,34 @@ mod tests {
             folder
                 .read("scenes/a.scene.md")
                 .contains("(voice=mio_1): Up the hill.")
+        );
+    }
+
+    #[test]
+    fn what_a_call_is_given_is_renamed_in_its_quotes() {
+        let (folder, mut workspace) = game("called");
+        folder.write(
+            "ui/extensions.json",
+            r#"{ "calls": { "ui:Map": { "kind": "ui", "module": "./Map.tsx", "args_schema": {
+                "over": { "type": "asset", "kind": "bg" }, "title": { "type": "string" } } } } }"#,
+        );
+        folder.write("ui/Map.tsx", "");
+        let text = folder.read("scenes/b.scene.md").replace(
+            "@ending",
+            "@call ui:Map(title=\"a hill\", over=\"hill\")\n@ending",
+        );
+        folder.write("scenes/b.scene.md", &text);
+        workspace.sync().expect("a game");
+        assert!(found(&workspace, AssetKind::Bg, "hill").contains(&(
+            AssetKind::Bg,
+            "scenes/b.scene.md".to_owned(),
+            3
+        )));
+        rename(&mut workspace, AssetKind::Bg, "hill", "slope").expect("renamed");
+        let text = folder.read("scenes/b.scene.md");
+        assert!(
+            text.contains("@call ui:Map(title=\"a hill\", over=\"slope\")"),
+            "{text}"
         );
     }
 

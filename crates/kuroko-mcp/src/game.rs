@@ -28,7 +28,8 @@ pub(crate) fn tools() -> Vec<Tool> {
             "project_overview",
             "Overview of the game",
             "The game at a glance: its scenes with their labels, its characters with their \
-             expressions, its variables, what `@call` may call, the directives of its own, the \
+             expressions, its variables, what `@call` may call, the collections those screens \
+             show and their records, the directives of its own, the \
              pages of the lorebook, the entries of the glossary, and how many problems it has. \
              Start here.",
             overview,
@@ -267,6 +268,26 @@ fn overview(dir: &Path, _: Nothing) -> anyhow::Result<Answer> {
             (name, about)
         })
         .collect();
+    let collections: BTreeMap<_, _> = project
+        .collections
+        .iter()
+        .map(|(name, collection)| {
+            let records = collection.records.iter();
+            let records: Vec<_> = records
+                .map(|record| {
+                    let title = collection.title(record);
+                    json!({ "id": record.id, "file": record.file, "title": title })
+                })
+                .collect();
+            let about = json!({
+                "declared_by": collection.call,
+                "folder": format!("data/{name}/"),
+                "definition": collection.spec,
+                "records": records,
+            });
+            (name, about)
+        })
+        .collect();
     let calls: BTreeMap<&String, &CallSpec> = project.extensions.calls.iter().collect();
     let findings = game.findings();
     let errors = findings.iter().filter(|found| found.is_error()).count();
@@ -282,6 +303,7 @@ fn overview(dir: &Path, _: Nothing) -> anyhow::Result<Answer> {
         "variables": manifest.variables,
         "persistent_variables": manifest.persistent_variables,
         "calls": calls,
+        "collections": collections,
         "directives": directives,
         "world": world,
         "glossary": glossary,

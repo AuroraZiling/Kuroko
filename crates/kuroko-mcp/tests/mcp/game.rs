@@ -206,6 +206,34 @@ fn chance_directives_and_the_glossary() {
 }
 
 #[test]
+fn the_overview_has_the_content_of_the_screens() {
+    let game = starter();
+    let write = |file: &str, text: &str| {
+        kuroko_tools::files::write(&game.path().join(file), text).expect("written");
+    };
+    let mut calls = fs::read(game.path().join("ui/extensions.json"))
+        .ok()
+        .and_then(|text| serde_json::from_slice::<Value>(&text).ok())
+        .unwrap_or_else(|| json!({ "calls": {} }));
+    calls["calls"]["ui:Map"] = json!({
+        "kind": "ui", "module": "./Map.tsx",
+        "collections": { "places": {
+            "display": { "title": "name" }, "fields": { "name": { "type": "string" } }
+        } }
+    });
+    write("ui/extensions.json", &calls.to_string());
+    write("ui/Map.tsx", "");
+    write("data/places/mill.yaml", "id: mill\nname: The mill\n");
+    let mut client = Client::new(game.path());
+    let overview = client.call("project_overview", json!({}));
+    let places = &overview["collections"]["places"];
+    assert_eq!(places["declared_by"], "ui:Map", "{overview}");
+    assert_eq!(places["definition"]["fields"]["name"]["type"], "string");
+    let mill = json!({ "id": "mill", "file": "data/places/mill.yaml", "title": "The mill" });
+    assert_eq!(places["records"], json!([mill]));
+}
+
+#[test]
 fn a_picture_takes_the_place_of_its_placeholder() {
     let game = starter();
     let mut client = Client::new(game.path());

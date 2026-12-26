@@ -11,6 +11,9 @@ use std::{
 /// The folder's name.
 pub const CACHE: &str = ".cache";
 
+/// The folder in it for what would be lost otherwise.
+pub const RECOVERED: &str = "recovered";
+
 /// The folder in the game at `root`, made when it is not there. No version
 /// control sees it.
 pub fn folder(root: &Path) -> io::Result<PathBuf> {
@@ -28,7 +31,14 @@ pub fn folder(root: &Path) -> io::Result<PathBuf> {
 pub fn recovered(root: &Path, file: &str) -> io::Result<PathBuf> {
     let now = SystemTime::now().duration_since(UNIX_EPOCH);
     let now = now.unwrap_or_default().as_millis();
-    let folder = folder(root)?.join("recovered");
+    let folder = folder(root)?.join(RECOVERED);
     fs::create_dir_all(&folder)?;
-    Ok(folder.join(format!("{now}-{}", file.replace('/', "_"))))
+    let name = file.replace('/', "_");
+    let mut place = folder.join(format!("{now}-{name}"));
+    let mut count = 2;
+    while place.exists() {
+        place = folder.join(format!("{now}-{count}-{name}"));
+        count += 1;
+    }
+    Ok(place)
 }

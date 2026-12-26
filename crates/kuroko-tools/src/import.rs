@@ -10,7 +10,7 @@ use anyhow::{Context as _, anyhow, bail};
 use kuroko_project::{AssetKind, Dress, ExpressionSource, Project};
 use serde_json::Value;
 
-use crate::{cache, change, files, models};
+use crate::{cache, change, files, layers, models};
 
 /// Copies the file `from` to where the key `key` of `kind` is looked for in
 /// the game at `root`, and returns its place in the game. A file that was
@@ -54,6 +54,15 @@ pub fn take_away(root: &Path, kind: AssetKind, key: &str) -> anyhow::Result<Opti
     retire(root, kind, stem).with_context(|| format!("cannot take “{key}” away"))
 }
 
+/// Moves a file of the game to `.cache/recovered`. Where it is kept.
+pub fn set_aside(root: &Path, file: &str) -> anyhow::Result<PathBuf> {
+    let path =
+        files::inside(root, file).ok_or_else(|| anyhow!("`{file}` is not a file of the game"))?;
+    let kept = cache::recovered(root, file)?;
+    fs::rename(&path, &kept)?;
+    Ok(kept)
+}
+
 /// Moves the files `stem` of every format of `kind` to `.cache/recovered`.
 /// The place of the one that was found first.
 pub(crate) fn retire(root: &Path, kind: AssetKind, stem: &str) -> anyhow::Result<Option<PathBuf>> {
@@ -63,9 +72,7 @@ pub(crate) fn retire(root: &Path, kind: AssetKind, stem: &str) -> anyhow::Result
         let path = files::inside(root, &file)
             .ok_or_else(|| anyhow!("`{file}` is not a file of the game"))?;
         if path.is_file() {
-            let kept = cache::recovered(root, &file)?;
-            fs::rename(&path, &kept)?;
-            first.get_or_insert(kept);
+            first.get_or_insert(set_aside(root, &file)?);
         }
     }
     Ok(first)
@@ -143,7 +150,7 @@ pub fn register(
     let card = format!("characters/{id}.yaml");
     let path = files::inside(root, &card).context("the card is not a file of the game")?;
     let text = fs::read_to_string(&path).with_context(|| format!("cannot read `{card}`"))?;
-    let picture = import(root, kind, key, from)?;
+    let picture = import(root, kind, &sprite(project, id, expression, from), from)?;
     let value = Value::from(picture.as_str());
     // Lines are edited without the marks of Windows, and get them back.
     let edited = change::character(
@@ -160,6 +167,15 @@ pub fn register(
     Ok(vec![picture, card])
 }
 
+/// Where the picture `from` goes that is the only one of an expression. What
+/// something else is drawn with stays: then it has a number.
+fn sprite(project: &Project, id: &str, expression: &str, from: &Path) -> String {
+    let place = Project::expected_path(AssetKind::Sprite, &format!("{id}/{expression}"));
+    let place = place.rsplit_once('.').map_or(&*place, |(stem, _)| stem);
+    let place = layers::free(project, id, expression, place);
+    format!("{place}.{}", extension(from))
+}
+
 /// Copies the picture `from` in as an expression of a character in `dress`, and
 /// returns the path that goes into the character's card. One that has no place
 /// for the outfit or the pose gets it with the first picture that is not for
@@ -171,7 +187,6 @@ pub fn expression(
     dress: Dress<'_>,
     from: &Path,
 ) -> anyhow::Result<String> {
-    let key = format!("{id}/{expression}");
     let character = project.cast.get(id);
     let character = character.ok_or_else(|| anyhow!("the game has no character `{id}`"))?;
     let known = character.expressions.get(expression);
@@ -188,7 +203,12 @@ pub fn expression(
         return Ok(path.to_owned());
     }
     if dress == first {
-        return import(root, AssetKind::Sprite, &key, from);
+        return import(
+            root,
+            AssetKind::Sprite,
+            &sprite(project, id, expression, from),
+            from,
+        );
     }
     let mut folder = format!("{}{id}/", AssetKind::Sprite.directories()[0]);
     for (names, place) in [
@@ -199,7 +219,8 @@ pub fn expression(
             folder += place;
         }
     }
-    let path = format!("{folder}{expression}.png");
+    let place = layers::free(project, id, expression, &format!("{folder}{expression}"));
+    let path = format!("{place}.png");
     let there = known.and_then(|known| files::inside(root, known));
     if let Some(there) = there.filter(|there| there.is_file()) {
         import_as(root, &character.picture(&path, first), &there)?;

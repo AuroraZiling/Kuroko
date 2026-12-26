@@ -20,7 +20,7 @@ use serde::Serialize;
 use serde_json::{Value, json};
 
 use crate::{
-    change, files, import,
+    cache, change, files, import,
     psd::{self, Piece, Psd, Rect},
 };
 
@@ -726,10 +726,26 @@ pub fn vary(
         // It was the names alone that told it from other files.
         image += "/layer";
     }
-    for place in places.iter().filter(|place| by.contains(place)) {
-        image += &format!("/{}", place.place());
-    }
-    image += &format!(".{extension}");
+    let varied: String = places
+        .iter()
+        .filter(|place| by.contains(place))
+        .map(|place| format!("/{}", place.place()))
+        .collect();
+    // Another layer may have the pictures of that name.
+    let others = card
+        .layers
+        .iter()
+        .filter(|other| other.image != layer.image);
+    let others: BTreeSet<_> = others
+        .flat_map(|other| all_of(card, &other.image))
+        .collect();
+    let taken = |base: &str| {
+        let image = format!("{base}{varied}.{extension}");
+        image != layer.image && !others.is_disjoint(&all_of(card, &image))
+    };
+    let numbered = (2..).map(|count| format!("{image}_{count}"));
+    let mut names = std::iter::once(image.clone()).chain(numbered);
+    let image = names.find(|base| !taken(base)).unwrap_or(image) + &varied + "." + extension;
     let (old, new) = (
         file_of(card, &layer.image, look),
         file_of(card, &image, look),
@@ -738,8 +754,14 @@ pub fn vary(
     if let Some(there) = there.filter(|_| old != new) {
         import::import_as(root, &new, &there)?;
         if !layer.image.contains('{') {
-            // It is the same picture at another place.
-            fs::remove_file(&there)?;
+            // It is the same picture at another place, unless something else is drawn with it too.
+            let whose = |layer: &&Layer| layer.image == old;
+            let shared = card.layers.iter().filter(whose).count() > 1
+                || used(project, id, None).contains(stem_of(&old));
+            if !shared {
+                let kept = cache::recovered(root, &old)?;
+                files::rename(&there, &kept)?;
+            }
         }
     }
     Ok(Layer {
@@ -803,6 +825,15 @@ pub fn rename(
                 }
             }
         }
+    }
+    let expression = (what == Naming::Expression).then_some(from);
+    let mut elsewhere = used(project, id, expression);
+    elsewhere.retain(|file| !moves.keys().any(|now| stem_of(now) == file));
+    if let Some(then) = moves
+        .values()
+        .find(|then| elsewhere.contains(stem_of(then)))
+    {
+        bail!("`{then}` is the picture of something else");
     }
     let mut changed = Vec::new();
     for (now, then) in moves {
@@ -899,6 +930,59 @@ pub fn rename(
     })?;
     changed.push(file);
     Ok(changed)
+}
+
+/// A file without its format: a picture is found in any.
+fn stem_of(file: &str) -> &str {
+    file.rsplit_once('.').map_or(file, |(stem, _)| stem)
+}
+
+/// Every file `path` of a card can be, without the formats.
+fn all_of(card: &Character, path: &str) -> BTreeSet<String> {
+    let faces = card.expressions.keys().map(String::as_str);
+    let looks = faces.chain([""]).flat_map(|expression| {
+        let dresses = card.dresses();
+        dresses.map(move |dress| Look { expression, dress })
+    });
+    looks
+        .map(|look| stem_of(&file_of(card, path, look)).to_owned())
+        .collect()
+}
+
+/// The pictures of the cast, without their formats. With `but` those are left out
+/// that only this expression of the character `id` has, and without it those
+/// that only their layers have.
+fn used(project: &Project, id: &str, but: Option<&str>) -> BTreeSet<String> {
+    let mut used = BTreeSet::new();
+    for card in project.cast.iter() {
+        for (path, of) in paths(card) {
+            let own = card.id == id
+                && match but {
+                    Some(expression) => of == Some(expression),
+                    None => of.is_none(),
+                };
+            if !own {
+                used.extend(all_of(card, path));
+            }
+        }
+    }
+    used
+}
+
+/// `place`, a path without a format as cards have them, or the first with a
+/// number that is not what something else than this expression is drawn with.
+pub(crate) fn free(project: &Project, id: &str, expression: &str, place: &str) -> String {
+    let used = used(project, id, Some(expression));
+    let card = project.cast.get(id);
+    let taken = |place: &str| match card {
+        Some(card) => !used.is_disjoint(&all_of(card, &format!("{place}.png"))),
+        None => used.contains(place),
+    };
+    let numbered = (2..).map(|count| format!("{place}_{count}"));
+    let mut places = std::iter::once(place.to_owned()).chain(numbered);
+    places
+        .find(|place| !taken(place))
+        .unwrap_or_else(|| place.to_owned())
 }
 
 /// Every path of a picture in a card, and whose it is where it is only for one
@@ -1177,5 +1261,83 @@ expressions:
         let added = add(game, &open(game), "rin", &[&new, &new]).expect("added");
         assert_eq!(added[0].image, "assets/chars/rin/new.png");
         assert_eq!(added[1].image, "assets/chars/rin/new_2.png");
+    }
+
+    /// A game with somebody who has these layers and expressions, and the pictures as texts.
+    fn drawn(card: &str, pictures: &[&str]) -> tempfile::TempDir {
+        let game = game();
+        let write = |file: &str, text: &str| files::write(&game.path().join(file), text);
+        write("characters/rin.yaml", card).expect("written");
+        for file in pictures {
+            write(file, file).expect("written");
+        }
+        game
+    }
+
+    #[test]
+    fn a_varied_layer_leaves_the_pictures_of_another_alone() {
+        let other = "assets/chars/rin/body/casual.png";
+        let card = "id: rin\nname: Rin\noutfits: [casual, uniform]\nlayers:\n  - assets/chars/rin/body/{outfit}.png\n  - assets/chars/rin/body.png\nexpressions:\n  normal:\n";
+        let game = drawn(card, &[other, "assets/chars/rin/body.png"]);
+        let game = game.path();
+        let project = open(game);
+        let layer = &project.cast.get("rin").expect("a card").layers[1];
+        let look = Look {
+            expression: "normal",
+            dress: Dress::default(),
+        };
+        let varied = vary(game, &project, "rin", layer, &[Naming::Outfit], look).expect("varied");
+        assert_eq!(varied.image, "assets/chars/rin/body_2/{outfit}.png");
+        let read = |file: &str| fs::read_to_string(game.join(file)).expect("a picture");
+        assert_eq!(read(other), other);
+        assert_eq!(
+            read("assets/chars/rin/body_2/casual.png"),
+            "assets/chars/rin/body.png"
+        );
+    }
+
+    #[test]
+    fn a_picture_that_something_else_is_drawn_with_stays_where_it_is() {
+        let shared = "assets/chars/rin/dress.png";
+        let card = "id: rin\nname: Rin\noutfits: [casual, uniform]\nlayers:\n  - assets/chars/rin/dress.png\nexpressions:\n  normal:\n  far: assets/chars/rin/dress.png\n";
+        let game = drawn(card, &[shared]);
+        let game = game.path();
+        let project = open(game);
+        let layer = &project.cast.get("rin").expect("a card").layers[0];
+        let look = Look {
+            expression: "normal",
+            dress: Dress::default(),
+        };
+        vary(game, &project, "rin", layer, &[Naming::Outfit], look).expect("varied");
+        assert!(game.join(shared).is_file());
+        assert!(game.join("assets/chars/rin/dress/casual.png").is_file());
+    }
+
+    #[test]
+    fn another_name_takes_no_picture_of_something_else() {
+        let smile = "assets/chars/rin/smile.png";
+        let card = "id: rin\nname: Rin\nexpressions:\n  happy: assets/chars/rin/smile.png\n  tired: \"assets/chars/rin/{expression}.png\"\n";
+        let game = drawn(card, &[smile, "assets/chars/rin/tired.png"]);
+        let game = game.path();
+        let project = open(game);
+        let from = game.join("new.png");
+        files::write(&from, "new").expect("written");
+        // The picture for a new smile goes beside the one that `happy` is drawn with.
+        let picture = import::expression(game, &project, ("rin", "smile"), Dress::default(), &from);
+        assert_eq!(picture.expect("a picture"), "assets/chars/rin/smile_2.png");
+        assert_eq!(
+            fs::read_to_string(game.join(smile)).expect("a picture"),
+            smile
+        );
+        let expression = Naming::Expression;
+        let error = rename(game, &project, "rin", expression, "tired", "smile");
+        let error = error.expect_err("it is taken").to_string();
+        assert!(error.contains("something else"), "{error}");
+        assert_eq!(
+            fs::read_to_string(game.join(smile)).expect("a picture"),
+            smile
+        );
+        assert!(rename(game, &project, "rin", expression, "tired", "happy").is_err());
+        rename(game, &project, "rin", expression, "tired", "worn").expect("renamed");
     }
 }

@@ -39,15 +39,15 @@ export function Conflicts(props: { studio: Studio }): JSX.Element {
           </View>
         )}
       </If>
-      <Each of={studio.snapshot().conflicts} key={(file) => file}>
+      <Each of={studio.comparing.waiting()} key={(file) => file}>
         {(file) => (
           <View class="flex-row items-center gap-2.5 border-b border-border bg-warning/12 px-4 py-2">
             <Icon name="warning" class="tint-warning" />
             <Text class="flex-1 text-body text-foreground">
-              {t("Another program changed %{file} while you did. The version you do not keep stays in .cache/recovered.", { file: file() })}
+              {t("Another program changed %{file} while you were writing in it. Yours is not saved until you choose.", { file: file() })}
             </Text>
-            <Button size="sm" onPress={() => studio.resolve(file(), false)}>{t("Take theirs")}</Button>
-            <Button size="sm" variant="primary" onPress={() => studio.resolve(file(), true)}>{t("Keep mine")}</Button>
+            <Button size="sm" variant="ghost" onPress={() => studio.comparing.postpone(file())}>{t("Decide later")}</Button>
+            <Button size="sm" variant="primary" onPress={() => studio.comparing.show(file())}>{t("Compare…")}</Button>
           </View>
         )}
       </Each>

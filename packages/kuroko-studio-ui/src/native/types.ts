@@ -487,6 +487,69 @@ export interface Saved {
   errors: string[];
 }
 
+// `workspace/versions.rs`
+
+/** One of two versions of a file. */
+export interface Version {
+  state: "gone" | "text" | "unreadable" | "media";
+  /** Where it can be read, in the game's folder; unsaved edits are nowhere. */
+  path: string | null;
+  text: string | null;
+  /** The first line that is no text, from 1. */
+  line: number | null;
+  /** When it was written, in milliseconds. */
+  at: number | null;
+  size: number | null;
+  wrong: {
+    count: number;
+    first: Finding | null;
+    message: string;
+    /** The files are no game with it. */
+    breaks: boolean;
+  } | null;
+}
+
+/** Some lines, each in three parts of which the middle one differs. The first has the number `line`, from 1. */
+export interface Passage {
+  line: number;
+  lines: [string, string, string][];
+}
+
+export interface Change {
+  before: Passage;
+  after: Passage;
+}
+
+/** What is in the place of a file at the left, and the writer's version or one that was kept at the right. */
+export interface Compared {
+  file: string;
+  /** What was looked at: whatever is decided is about this and nothing newer. */
+  seen: string;
+  left: Version;
+  right: Version;
+  /** The first of the places where they differ. */
+  changes: Change[];
+  /** How many there are. */
+  count: number;
+}
+
+/** What came of a decision. */
+export interface Outcome {
+  /** There is a newer version, and nothing was done. */
+  moved: boolean;
+  /** Where the version that lost is. */
+  kept: string | null;
+}
+
+/** A version in `.cache/recovered`. */
+export interface Kept {
+  name: string;
+  file: string | null;
+  kind: "text" | "picture" | "sound" | "video" | "other";
+  at: number;
+  size: number;
+}
+
 // `search.rs`
 
 export interface Found {

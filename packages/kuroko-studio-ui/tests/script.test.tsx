@@ -230,8 +230,8 @@ test("changes on both sides ask which to keep", async () => {
   await toEnd(FIRST);
   await app.type("label:Scene", " Mine.");
   await studio.write(FILE, (await studio.read(FILE)).replace("closes today", "closes tomorrow"));
-  await app.waitFor("Keep mine");
-  await picture(app, "conflict");
+  await app.waitFor("Compare…");
+  await app.press("Compare…");
   await app.press("Keep mine");
   await app.waitUntil(() => !app.shows("Keep mine"));
   expect(await saved()).toContain(`${FIRST} Mine.`);

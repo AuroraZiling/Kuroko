@@ -23,6 +23,7 @@ import { Checks } from "./Checks";
 import { Arrivals } from "../library/Arrivals";
 import { Changing } from "../library/Changing";
 import { Viewing } from "../library/Viewer";
+import { Compare } from "./Compare";
 import { Asked, Conflicts } from "./Conflicts";
 import { toggleChecks } from "./diagnosis";
 import { Finder } from "./Finder";
@@ -32,6 +33,7 @@ import { Pane, Panes, squeezed } from "./Panes";
 import { PlayBar } from "./PlayBar";
 import { PlayButton } from "./PlayButton";
 import { PlayValues } from "./PlayValues";
+import { Recovered } from "./Recovered";
 import { Share } from "./Share";
 import { StatusBar } from "./StatusBar";
 import { tongues } from "./tongues";
@@ -162,7 +164,8 @@ export function Shell(props: ShellProps): JSX.Element {
   const save = () => {
     // Also what is still being typed.
     keepTyped();
-    studio.save();
+    // Whoever saves everything is told again of what cannot be saved.
+    if (!studio.save()) studio.comparing.recall();
   };
   studio.shortcuts = {
     "mod+s": save,
@@ -196,6 +199,7 @@ export function Shell(props: ShellProps): JSX.Element {
       icon: "folder",
       run: () => void revealPath(studio.snapshot().folder).catch((error: unknown) => complain(t("The folder was not shown"), error)),
     },
+    { label: t("Kept versions…"), icon: "clock", run: () => studio.comparing.listing.set(true) },
     null,
     ...(["system", "light", "dark"] as const).map((scheme) => ({
       label: { system: t("Look as the system does"), light: t("Light"), dark: t("Dark") }[scheme],
@@ -279,6 +283,8 @@ export function Shell(props: ShellProps): JSX.Element {
         <Finder studio={studio} open={finding()} onClose={() => finding.set(false)} />
         <Making studio={studio} />
         <Asked studio={studio} />
+        <Recovered studio={studio} />
+        <Compare studio={studio} />
         <Arrivals studio={studio} />
         <Changing studio={studio} />
         <Viewing studio={studio} rehearsal={rehearsal} />

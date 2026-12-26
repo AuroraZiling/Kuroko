@@ -15,7 +15,8 @@ import { complain, Dialog, Toaster } from "./src/ui";
 import { language, speakStudio, t } from "./src/words";
 
 const studio = signal<Studio | null>(null);
-const leaving = signal(false);
+/** What ends the game that is open, while the writer is asked about it. */
+const leaving = signal<{ next: () => void } | null>(null);
 
 /** Opens the game in `folder`, in place of the one that is open. */
 function open(folder: string): void {
@@ -55,11 +56,12 @@ function leave(): void {
   studio.set(null);
 }
 
-/** Closes the window, unless something is unsaved that only the writer can settle. */
-function close(): void {
+/** Goes on to `next`, which ends the game that is open. Where something is unsaved that only the writer can settle, they are asked. */
+function unlessUnsettled(next: () => void): void {
   const now = studio();
-  if (now !== null && !now.save()) leaving.set(true);
-  else quit();
+  if (now === null || now.save()) return next();
+  now.comparing.recall();
+  leaving.set({ next });
 }
 
 function quit(): void {
@@ -81,7 +83,7 @@ function App(): JSX.Element {
   cleanup(leave);
   const openAnother = async () => {
     const folder = await pickFolder(t("Open a game"), t("Open"), settings().recents[0]?.folder ?? null);
-    if (folder !== null) open(folder);
+    if (folder !== null) unlessUnsettled(() => open(folder));
   };
   return (
     <View class="flex-1 bg-panel">
@@ -95,7 +97,7 @@ function App(): JSX.Element {
                 return now === null ? (
                   <Welcome onOpen={open} onCreate={create} />
                 ) : (
-                  <Shell studio={now} onOpen={() => void openAnother()} onLeave={leave} />
+                  <Shell studio={now} onOpen={() => void openAnother()} onLeave={() => unlessUnsettled(leave)} />
                 );
               }}
             </Each>
@@ -103,13 +105,17 @@ function App(): JSX.Element {
         </Each>
       </If>
       <Dialog
-        open={leaving()}
+        open={leaving() !== null}
         danger
         title={t("Close without your last changes?")}
         message={t("%{conflicts}: another program changed it too, and nobody chose a version yet. Yours is not kept in the game; a copy stays in .cache/recovered.", { conflicts: studio()?.snapshot().conflicts.join(", ") ?? "" })}
         action={t("Close")}
-        onClose={() => leaving.set(false)}
-        onConfirm={quit}
+        onClose={() => leaving.set(null)}
+        onConfirm={() => {
+          const asked = leaving();
+          leaving.set(null);
+          asked?.next();
+        }}
       />
       <Toaster />
     </View>
@@ -129,7 +135,7 @@ mount(() => (
     minSize={{ width: 1024, height: 640 }}
     restoreBounds
     closeOnPress={false}
-    onClosePress={close}
+    onClosePress={() => unlessUnsettled(quit)}
     onFocusChange={({ focused }) => !focused && studio()?.save()}
   >
     <App />

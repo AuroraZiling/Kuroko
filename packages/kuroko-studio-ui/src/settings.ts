@@ -38,6 +38,8 @@ export interface Settings {
   /** How loud a sound is that is heard by itself, from 0 to 1. */
   loudness: number;
   safeArea: boolean;
+  /** How two versions of a text are shown. */
+  comparing: "split" | "unified" | "list";
   /** The empty game that was made last, while its first steps are shown; whether it was played from them. */
   first: { folder: string; played: boolean } | null;
   /** Where each game was exported to last, by its folder and the target. */
@@ -61,6 +63,7 @@ const NONE: Settings = {
   sound: false,
   loudness: 0.8,
   safeArea: false,
+  comparing: "split",
   first: null,
   exports: {},
   library: {},

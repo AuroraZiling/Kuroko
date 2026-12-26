@@ -32,8 +32,8 @@ Everything has one place, and stays there. The window is 1480 × 920 at first an
 - **A window without room for them** never changes what is kept: with more room everything is as it was. Panes that keep
   their size give way first, as far as each can. A translation that has no room for the stage above it has the text first,
   and the stage when it is asked for. The page and its state stay in the window in any case.
-- **The status bar**, 26 points: how many problems there are and how many assets are missing, the line on the stage, and
-  whether everything is saved. Each of these is said here and nowhere else.
+- **The status bar**, 26 points: how many problems there are, how many assets are missing and how many files wait for a
+  decision, the line on the stage, and whether everything is saved. Each of these is said here and nowhere else.
 
 | Workspace | Beside the page | Page | Stage |
 |---|---|---|---|
@@ -463,6 +463,29 @@ says so and has the way back to all of it, which gives the keyboard back to the 
 An icon alone always has a tooltip, with its keys where it has some. What takes something away is red and last, and the
 file's last version stays in `.cache/recovered`.
 
+## Two versions of a file
+
+What another program writes is taken in by itself, as long as nobody is writing in the same file. Where somebody is, there
+are two versions, and Studio decides nothing.
+
+- **The notice** below the bar names the file and what holds until there is a decision: the writer's version is not saved.
+  It has two buttons, *Decide later* and *Compare…*, and none that decides: nobody chooses what they have not seen.
+- **Later** takes the notice away and nothing else. The status bar says how many files wait. The notice is back as soon as
+  the other program writes again, somebody saves everything, or something waits for the file, as closing the game does.
+- **The comparison** (`shell/Compare.tsx`) is as large as the preview. At the left, with a red minus, is what is in the
+  file; at the right, with a green plus, the version that would replace it. Each head says what there is to know before it is
+  chosen: when it was written, that it was deleted, that it is no text, how many problems it has and the first one, and
+  whether the stage would stay at the last version that could be read. It has three ways to see the same changes: *Side by
+  side*, *In one column*, and *Changes only*, a list whose every row says both versions in full to a screen reader. The one
+  that was last used stays.
+- **Each decision says what it replaces**, right beside its button, and where the other version goes. The one that keeps what
+  was written is the primary one. A decision is about what is shown: when there is a newer version the buttons are off, and a
+  strip offers the newest. The same is checked once more on the disk before anything is written.
+- **Afterwards** a notice has the path of the other version and a button to look at it. Ctrl+Z takes the decision back.
+- **Kept versions**, in the menu of the game, lists all of `.cache/recovered`, the latest first: texts, pictures, sounds and
+  videos. One is compared with the file of now in the same window, pictures and videos beside each other, and *Put it back*
+  is the one button there. What it replaces is kept in turn.
+
 ## Motion
 
 | Token | Value | Use |
@@ -477,6 +500,7 @@ file's last version stays in `.cache/recovered`.
 | A control is hovered, pressed | Its wash, fast | Same |
 | Menu, select, popover opens | Down 4 points and in, fast; out, it fades | At once |
 | Dialog and search open | Fade with their veil | Same |
+| The comparison goes to another change, or gets a newer version | At once | Same |
 | Tooltip | Fades, fast, after a rest of the pointer | Same |
 | Workspace, editor mode, a tab changes | The mark slides to the new one, base, and what it opens is there at once | At once |
 | The pointer comes to a tab | A fainter line under it, fast; none under the open one | Same |
@@ -550,7 +574,8 @@ file's last version stays in `.cache/recovered`.
 | Ctrl+Shift+M | Shows or hides the problems |
 | Escape while the stage fills the screen | Brings the rest back. So does every key that leads somewhere else |
 | Ctrl+K | Find a line, a label, a character, a page |
-| Ctrl+S | Save everything |
+| Ctrl+S | Save everything. What waits for a decision says so again |
+| Escape in the comparison | Closes it, and nothing is decided |
 | Ctrl+B, Ctrl+I while words of a line are selected | Bold, slanted |
 | F5, Shift+F5 | Play from the title, from the line at the caret |
 | Shift+F5 in the game, and in the example | Back to Studio. Every other key is the game's |

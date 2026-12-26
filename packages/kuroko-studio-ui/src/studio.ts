@@ -4,6 +4,7 @@ import { StudioProject } from "kuroko/studio";
 
 import { stageOpen } from "./arrangement";
 import { Buffer, type Origin } from "./buffer";
+import { Comparing } from "./comparing";
 import { clashing, equal, type Field, fieldsBetween, pruned, valueAt } from "./fields";
 import { naming, urlOf } from "./files";
 import { reviewed } from "./languages/tongues";
@@ -18,7 +19,7 @@ import { Viewer } from "./library/looking";
 import { Titling } from "./look/titling";
 import { Motion } from "./motion/motion";
 import { takeDirectives } from "./native/script";
-import type { AssetKind, AssetUses, Changes, CharacterCard, Flow, Found, Json, Naming, Position, Saved, SceneInfo, Snapshot } from "./native/types";
+import type { AssetKind, AssetUses, Changes, CharacterCard, Compared, Flow, Found, Json, Naming, Outcome, Position, Saved, SceneInfo, Snapshot } from "./native/types";
 import { settings } from "./settings";
 import { complain, focusNext, say } from "./ui";
 import { listed } from "./wording";
@@ -156,6 +157,8 @@ export class Studio {
   readonly listener: Listener;
   readonly library = new Library(this);
   readonly viewer = new Viewer();
+  /** Two versions of a file, and which stays. */
+  readonly comparing = new Comparing(this);
   /** What the title screen is tried with. */
   readonly titling = new Titling(this);
   /** The movement that is open below the stage. */
@@ -315,15 +318,65 @@ export class Studio {
     if (file === undefined ? unsaved.length === 0 : !unsaved.includes(file)) return true;
     const { conflicts, errors } = this.project.save(file) as unknown as Saved;
     for (const error of errors) complain(t("Not saved"), error);
+    // One that is found only now has not been put off yet.
+    this.comparing.news(conflicts.filter((conflict) => !this.#snapshot().conflicts.includes(conflict)));
     this.#refresh();
     return conflicts.length === 0 && errors.length === 0;
   }
 
-  /** Settles a file that another program changed too. */
-  resolve(file: string, mine: boolean): void {
-    this.settle();
-    this.#do(t("%{file} was not settled", { file }), () => this.project.resolve(file, mine));
+  /** Saves what is to be written over: these files, or every one. Where that has to wait for the writer, it says for what. */
+  #ready(files?: Iterable<string>): boolean {
+    const saved = files === undefined ? this.save() : [...files].map((file) => this.save(file)).every(Boolean);
+    const conflicts = this.#snapshot().conflicts;
+    const file = files === undefined ? conflicts[0] : [...files].find((file) => conflicts.includes(file));
+    if (!saved && file !== undefined) {
+      this.comparing.recall();
+      this.comparing.tell({
+        kind: "problem",
+        title: t("Nothing was changed yet"),
+        detail: t("Another program changed %{file} too. Choose a version of it first.", { file }),
+        action: { label: t("Compare…"), run: () => this.comparing.show(file) },
+      });
+    }
+    return saved;
+  }
+
+  // Two versions of a file
+
+  /** Both versions of a file that another program changed too, as they are now; `null` where there is nothing to decide. */
+  compare(file: string): Compared | null {
+    let compared: Compared | null = null;
+    this.#do(t("The versions of %{file} could not be compared", { file }), () => {
+      compared = this.project.compare(file) as unknown as Compared | null;
+    });
+    // They may have come to the same.
+    if (compared === null) this.#reread([file]);
+    return compared;
+  }
+
+  /** The file beside the version `copy` of it that was kept; `null` where that failed. */
+  compareKept(copy: string, file: string): Compared | null {
+    let compared: Compared | null = null;
+    this.#do(t("The versions of %{file} could not be compared", { file }), () => {
+      compared = this.project.compareKept(copy, file) as unknown as Compared;
+    });
+    return compared;
+  }
+
+  /** Settles a file that another program changed too, as `compare` saw it. It can be taken back. */
+  resolve(file: string, mine: boolean, seen: string): Outcome | null {
+    let outcome: Outcome | null = null;
+    this.#do(t("%{file} was not settled", { file }), () => {
+      outcome = this.project.resolve(file, mine, seen) as unknown as Outcome;
+    });
     this.#reread([file]);
+    this.#stepped();
+    return outcome;
+  }
+
+  /** Puts the version `copy` of a file that was kept back into its place, as `compareKept` saw both. */
+  putBack(copy: string, file: string, seen: string): Outcome | null {
+    return this.#whole<Outcome>(t("%{file} was not put back", { file }), (project) => project.restore(copy, file, seen));
   }
 
   /**
@@ -409,7 +462,7 @@ export class Studio {
   /** Takes back what was done to several files, or does it again: all of it, or nothing. */
   #turn(change: Step, from: Change[], to: Change[], again: boolean): void {
     // Of the texts among them the disk has the last word.
-    if (!this.save()) return;
+    if (!this.#ready(change.files)) return;
     from.splice(from.indexOf(change), 1);
     const done = this.#do(t("It was not taken back"), () => this.project.turnStep(change.step, again));
     this.#reread([...this.#buffers.keys()]);
@@ -510,6 +563,7 @@ export class Studio {
   #take(changes: Changes): void {
     if (this.#closed) return;
     this.#reread(changes.files.filter((file) => !changes.conflicts.includes(file)));
+    this.comparing.news(changes.conflicts);
     this.#refresh();
     this.onDisk(changes.files);
   }
@@ -533,6 +587,7 @@ export class Studio {
   #refresh(): void {
     if (this.#closed) return;
     const snapshot = this.project.snapshot() as unknown as Snapshot;
+    this.comparing.prune(snapshot.conflicts);
     batch(() => {
       takeDirectives(snapshot.directives);
       this.#snapshot.set(snapshot);
@@ -684,7 +739,7 @@ export class Studio {
    */
   takeIn<T>(failure: string, change: (project: StudioProject) => unknown): T | null {
     // Files are written that the writer may have changed.
-    return this.save() ? this.#whole<T>(failure, change) : null;
+    return this.#ready() ? this.#whole<T>(failure, change) : null;
   }
 
   #whole<T>(failure: string, change: (project: StudioProject) => unknown): T | null {
@@ -694,13 +749,17 @@ export class Studio {
     const made = this.#do(failure, () => {
       done = change(this.project) as T;
     });
-    const last = this.project.lastStep() as unknown as { step: number; files: string[] } | null;
     this.#reread([...this.#buffers.keys()]);
-    if (last !== null) {
-      this.#keep({ ...last, place: this.#place(), written: this.#written() });
-      this.onDisk(last.files);
-    }
+    this.#stepped();
     return made ? done : null;
+  }
+
+  /** Keeps what was just done to files, to be taken back. */
+  #stepped(): void {
+    const last = this.project.lastStep() as unknown as { step: number; files: string[] } | null;
+    if (last === null) return;
+    this.#keep({ ...last, place: this.#place(), written: this.#written() });
+    this.onDisk(last.files);
   }
 
   /** Takes back the last thing that was done to files where the writer is, for the notice that tells of it. */
@@ -844,7 +903,7 @@ export class Studio {
     const { places } = this.project.assetUses(kind, key) as unknown as AssetUses;
     // Only what is written to is saved: anything else the writer began stays open.
     const files = new Set(places.flatMap(({ by, file }) => (by === "word" && file !== null ? [file] : [])));
-    if (![...files].every((file) => this.save(file))) return false;
+    if (!this.#ready(files)) return false;
     const done = this.#whole<true>(t("It was not renamed"), (project) => {
       project.renameAsset(kind, key, to);
       return true;
@@ -1036,6 +1095,7 @@ export class Studio {
     this.save();
     this.#closed = true;
     clearTimeout(this.#rest);
+    this.comparing.hush();
     this.listener.close();
     this.project.close();
   }

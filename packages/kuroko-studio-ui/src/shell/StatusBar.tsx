@@ -6,7 +6,7 @@ import type { Playtest } from "../stage/playtest";
 import type { Rehearsal } from "../stage/rehearsal";
 import type { ChecksPart, Studio } from "../studio";
 import { counted, Icon, type IconName, RING, Tooltip } from "../ui";
-import { t } from "../words";
+import { t, tn } from "../words";
 import { toggleChecks } from "./diagnosis";
 
 /** The foot of the window: what is wrong, where the writer is, and whether it is saved. Nothing else counts these. */
@@ -21,6 +21,7 @@ export function StatusBar(props: { studio: Studio; rehearsal: Rehearsal; playtes
     const beat = rehearsal.beat();
     return beat && [beat.scene, `#${beat.label}`, t("Beat %{number}", { number: beat.number })].join(" · ");
   };
+  const conflicts = () => studio.snapshot().conflicts;
   const unsaved = () => studio.snapshot().unsaved.length > 0;
   return (
     <View role="toolbar" accessibilityLabel={t("Status")} class="h-6.5 flex-row items-stretch border-t border-border bg-background px-1.5">
@@ -41,6 +42,15 @@ export function StatusBar(props: { studio: Studio; rehearsal: Rehearsal; playtes
           hint={t("Pictures and sounds that are still to be made")}
           pressed={open("missing")}
           onPress={() => toggleChecks(studio, "missing")}
+        />
+      </If>
+      <If when={conflicts().length > 0}>
+        <Item
+          icon="columns"
+          tint="tint-warning"
+          words={tn(conflicts().length, "%{count} file to decide on", "%{count} files to decide on")}
+          hint={t("Another program changed it too. Compare both versions")}
+          onPress={() => studio.comparing.show(studio.comparing.waiting()[0] ?? conflicts()[0]!)}
         />
       </If>
       <If when={playtest.state() !== "off"}>

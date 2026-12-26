@@ -28,7 +28,8 @@ interface Report {
   diagnostics?: { message: string; file: string }[];
 }
 
-const size = (bytes: number) => (bytes < 1e6 ? `${Math.ceil(bytes / 1000)} kB` : `${(bytes / 1e6).toFixed(1)} MB`);
+/** How much a file weighs, in words. */
+export const size = (bytes: number) => (bytes < 1e6 ? `${Math.ceil(bytes / 1000)} kB` : `${(bytes / 1e6).toFixed(1)} MB`);
 
 /** What a writer calls the kinds of files; those of one line belong together. */
 const KINDS: readonly (readonly [title: string, kinds: readonly string[]])[] = [
@@ -118,7 +119,10 @@ export class Exports {
   async run(target: string): Promise<void> {
     if (this.doing() !== null) return;
     const studio = this.#studio;
-    if (!studio.save()) return complain(t("The game was not exported"), t("Some changes could not be saved."));
+    if (!studio.save()) {
+      studio.comparing.recall();
+      return complain(t("The game was not exported"), t("Some changes could not be saved."));
+    }
     const { [target]: _, ...others } = this.reports();
     this.reports.set(others);
     this.doing.set({ target, what: t("Getting ready") });

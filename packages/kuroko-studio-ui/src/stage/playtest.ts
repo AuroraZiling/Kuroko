@@ -40,6 +40,7 @@ export class Playtest {
     const caret = studio.caret();
     // The game is read from the disk.
     if (!studio.save()) {
+      studio.comparing.recall();
       say({ kind: "problem", title: t("The game was not started"), detail: t("Some changes could not be saved.") });
       return;
     }

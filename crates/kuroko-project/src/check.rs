@@ -15,7 +15,7 @@ use kuroko_script::{
 use serde::Serialize;
 
 use crate::{
-    assets::{AssetKind, AssetUse, PROP_FOLDER, PROP_SUFFIX, UnresolvedAsset},
+    assets::{AssetKind, AssetUse, FileUse, NamedBy, PROP_FOLDER, PROP_SUFFIX, UnresolvedAsset},
     character::{Character, Dress},
     glossary::each,
     graph::{NodeId, StoryGraph},
@@ -44,6 +44,10 @@ pub struct CheckReport {
     /// together at run time stands for every file it can mean.
     #[serde(skip)]
     pub files: BTreeMap<String, BTreeSet<AssetKind>>,
+    /// The places that come to each file. One the game has only for the player
+    /// to choose from, as a font, is in `files` and has none.
+    #[serde(skip)]
+    pub places: BTreeMap<String, Vec<FileUse>>,
 }
 
 impl CheckReport {
@@ -70,6 +74,7 @@ pub fn check(loaded: &LoadedProject) -> CheckReport {
         variables: BTreeMap::new(),
         used: BTreeMap::new(),
         files: BTreeMap::new(),
+        places: BTreeMap::new(),
     };
     checker.entry(&graph);
     checker.revisits(&graph);
@@ -94,6 +99,7 @@ pub fn check(loaded: &LoadedProject) -> CheckReport {
         unresolved,
         variables,
         files,
+        places,
         ..
     } = checker;
     let unresolved: Vec<UnresolvedAsset> = unresolved.into_values().collect();
@@ -112,6 +118,7 @@ pub fn check(loaded: &LoadedProject) -> CheckReport {
         graph,
         variables,
         files,
+        places,
     }
 }
 
@@ -199,6 +206,7 @@ struct Checker<'a> {
     /// The keys of the pictures and the music that scripts use.
     used: BTreeMap<AssetKind, BTreeSet<String>>,
     files: BTreeMap<String, BTreeSet<AssetKind>>,
+    places: BTreeMap<String, Vec<FileUse>>,
 }
 
 impl Checker<'_> {
@@ -309,6 +317,23 @@ impl Checker<'_> {
         }
     }
 
+    /// Remembers that a place comes to `file` by `key`.
+    fn leads(
+        &mut self,
+        (kind, key): (AssetKind, &str),
+        by: NamedBy,
+        file: &str,
+        at: Option<AssetUse>,
+    ) {
+        self.uses(kind, file);
+        let key = key.to_owned();
+        let place = FileUse { kind, key, by, at };
+        let places = self.places.entry(file.to_owned()).or_default();
+        if !places.contains(&place) {
+            places.push(place);
+        }
+    }
+
     /// The pictures and the music that `kuroko.json` speaks of and no script
     /// uses, and the files it would have an export keep that are not there.
     fn extras(&mut self) {
@@ -329,7 +354,16 @@ impl Checker<'_> {
         for (kind, uses, key) in cgs.chain(music) {
             // The gallery has them all the same.
             if let Some(found) = self.project.asset(kind, key) {
-                self.uses(kind, found);
+                let lists = match kind {
+                    AssetKind::Cg => "cgs",
+                    _ => "music",
+                };
+                for span in file.mentions(lists, key) {
+                    let (line, col) = file.line_col(span);
+                    let file = file.path.clone();
+                    let at = AssetUse { file, line, col };
+                    self.leads((kind, key), NamedBy::Word, found, Some(at));
+                }
             }
             let title = kind == AssetKind::Bgm && key == TITLE_KEY;
             let known = self.used.get(&kind);
@@ -352,7 +386,7 @@ impl Checker<'_> {
         let project = self.project;
         for kind in [AssetKind::Bg, AssetKind::Bgm] {
             if let Some(file) = project.asset(kind, TITLE_KEY) {
-                self.uses(kind, file);
+                self.leads((kind, TITLE_KEY), NamedBy::Player, file, None);
             }
         }
         for name in project.particles.keys() {
@@ -364,16 +398,12 @@ impl Checker<'_> {
                 self.diagnostics.push(found);
             }
             for picture in &project.particles[name].pictures {
+                let at = key_at(file, "pictures");
                 if project.files.contains(picture) {
-                    self.uses(AssetKind::Particle, picture);
+                    let named = (AssetKind::Particle, picture.as_str());
+                    self.leads(named, NamedBy::Word, picture, Some(at));
                     continue;
                 }
-                let (line, col) = file.line_col(file.find_key("pictures"));
-                let at = AssetUse {
-                    file: file.path.clone(),
-                    line,
-                    col,
-                };
                 self.missing_asset(
                     AssetKind::Particle,
                     picture,
@@ -407,15 +437,10 @@ impl Checker<'_> {
             assets.map(move |(kind, key)| (file, key, (kind, key)))
         });
         for (file, place, (kind, key)) in icon.into_iter().chain(theme) {
+            let at = key_at(file, place);
             if let Some(found) = project.asset(kind, key) {
-                self.uses(kind, found);
+                self.leads((kind, key), NamedBy::Word, found, Some(at));
             } else {
-                let (line, col) = file.line_col(file.find_key(place));
-                let at = AssetUse {
-                    file: file.path.clone(),
-                    line,
-                    col,
-                };
                 let expected = vec![Project::expected_path(kind, key)];
                 self.missing_asset(kind, key, None, expected, at);
             }
@@ -468,7 +493,8 @@ impl Checker<'_> {
             let told = languages.iter().map(|language| format!("{language}/{key}"));
             for key in told.chain([key.clone()]) {
                 if let Some(file) = project.asset(AssetKind::Voice, &key) {
-                    self.uses(AssetKind::Voice, file);
+                    let at = use_at(said.scene, span);
+                    self.leads((AssetKind::Voice, &key), NamedBy::Line, file, Some(at));
                 }
                 known.insert(key);
             }
@@ -530,12 +556,7 @@ impl Checker<'_> {
         for character in project.cast.iter() {
             let file = &project.data.characters[&character.id];
             for expression in character.expressions.keys() {
-                let (line, col) = file.line_col(file.find_key(expression));
-                let at = AssetUse {
-                    file: file.path.clone(),
-                    line,
-                    col,
-                };
+                let at = key_at(file, expression);
                 self.sprite(&character.id, expression, at.clone());
                 self.face(character, expression, at);
             }
@@ -544,17 +565,13 @@ impl Checker<'_> {
                 let (there, missing): (Vec<_>, Vec<_>) = files
                     .into_iter()
                     .partition(|path| project.files.contains(path));
+                let at = key_at(file, what);
+                let key = format!("{}/{what}", character.id);
                 for file in &there {
-                    self.uses(AssetKind::Sprite, file);
+                    let named = (AssetKind::Sprite, key.as_str());
+                    self.leads(named, NamedBy::Word, file, Some(at.clone()));
                 }
                 if !missing.is_empty() && (!apart || there.is_empty()) {
-                    let (line, col) = file.line_col(file.find_key(what));
-                    let at = AssetUse {
-                        file: file.path.clone(),
-                        line,
-                        col,
-                    };
-                    let key = format!("{}/{what}", character.id);
                     self.missing_asset(AssetKind::Sprite, &key, None, missing, at);
                 }
             }
@@ -566,17 +583,12 @@ impl Checker<'_> {
         let project = self.project;
         let Some(model) = &card.model else { return };
         let files = project.model_files(&model.file);
+        let at = key_at(&project.data.characters[&card.id], "model");
         for file in &files {
-            self.uses(AssetKind::Model, file);
+            let named = (AssetKind::Model, card.id.as_str());
+            self.leads(named, NamedBy::Word, file, Some(at.clone()));
         }
         if !files.contains(&model.file.as_str()) {
-            let file = &project.data.characters[&card.id];
-            let (line, col) = file.line_col(file.find_key("model"));
-            let at = AssetUse {
-                file: file.path.clone(),
-                line,
-                col,
-            };
             let expected = vec![model.file.clone()];
             self.missing_asset(AssetKind::Model, &card.id, None, expected, at);
         }
@@ -588,15 +600,16 @@ impl Checker<'_> {
         let faces = faces.filter_map(|dress| self.project.face(&card.id, expression, dress));
         let faces: Vec<_> = faces.filter(|face| face.cut.is_none()).collect();
         let mut expected = Vec::new();
+        let key = format!("{}/{expression}", card.id);
         for face in faces {
-            face.layers
-                .iter()
-                .for_each(|file| self.uses(AssetKind::Face, file));
+            for file in &face.layers {
+                let named = (AssetKind::Face, key.as_str());
+                self.leads(named, NamedBy::Word, file, Some(at.clone()));
+            }
             expected.extend(face.missing);
         }
         expected.dedup();
         if !expected.is_empty() {
-            let key = format!("{}/{expression}", card.id);
             self.missing_asset(AssetKind::Face, &key, None, expected, at);
         }
     }
@@ -625,7 +638,7 @@ impl Checker<'_> {
         self.diagnostics.extend(found);
         for (key, at) in voices {
             if let Some(found) = self.project.asset(AssetKind::Voice, &key) {
-                self.uses(AssetKind::Voice, found);
+                self.leads((AssetKind::Voice, &key), NamedBy::Word, found, Some(at));
             } else {
                 let expected = vec![Project::expected_path(AssetKind::Voice, &key)];
                 self.missing_asset(AssetKind::Voice, &key, None, expected, at);
@@ -1255,7 +1268,8 @@ impl Checker<'_> {
             .filter_map(|dress| project.sprite(id, expression, dress))
             .collect();
         for file in sprites.iter().flat_map(|sprite| &sprite.layers) {
-            self.uses(AssetKind::Sprite, file);
+            let named = (AssetKind::Sprite, key.as_str());
+            self.leads(named, NamedBy::Word, file, Some(at.clone()));
         }
         // Nobody sees the pictures where every player shows the model.
         let model = project.model(id, expression, Dress::default());
@@ -1300,21 +1314,28 @@ impl Checker<'_> {
             None => self.project.asset(kind, key).is_some(),
         };
         let project = self.project;
-        for key in &choices {
-            if let Some(file) = project.asset(kind, key) {
-                self.uses(kind, file);
+        let at = use_at(scene, span);
+        let by = match name_vars(key).next() {
+            Some(_) => NamedBy::Pattern,
+            None => NamedBy::Word,
+        };
+        for choice in &choices {
+            if let Some(file) = project.asset(kind, choice) {
+                self.leads((kind, key), by, file, Some(at.clone()));
             }
             if kind == AssetKind::Prop
-                && let Some(frames) = project.props.get(key)
+                && let Some(frames) = project.props.get(choice)
             {
-                self.uses(kind, &format!("{PROP_FOLDER}{key}{PROP_SUFFIX}"));
+                let card = format!("{PROP_FOLDER}{choice}{PROP_SUFFIX}");
+                self.leads((kind, key), by, &card, Some(at.clone()));
                 let there = |file: &&String| project.files.contains(*file);
                 let (there, missing): (Vec<_>, Vec<_>) = frames.files.iter().partition(there);
-                there.iter().for_each(|file| self.uses(kind, file));
+                for file in there {
+                    self.leads((kind, key), by, file, Some(at.clone()));
+                }
                 if !missing.is_empty() {
                     let missing = missing.into_iter().cloned().collect();
-                    let at = use_at(scene, span);
-                    self.missing_asset(kind, key, description, missing, at);
+                    self.missing_asset(kind, choice, description, missing, at);
                     return;
                 }
             }
@@ -1324,7 +1345,7 @@ impl Checker<'_> {
         }
         if !found {
             let expected = vec![Project::expected_path(kind, key)];
-            self.missing_asset(kind, key, description, expected, use_at(scene, span));
+            self.missing_asset(kind, key, description, expected, at);
         }
     }
 
@@ -1353,6 +1374,16 @@ impl Checker<'_> {
             entry.description = description;
         }
         entry.refs.push(at);
+    }
+}
+
+/// Where a data file has `key`.
+fn key_at(file: &crate::data::DataFile, key: &str) -> AssetUse {
+    let (line, col) = file.line_col(file.find_key(key));
+    AssetUse {
+        file: file.path.clone(),
+        line,
+        col,
     }
 }
 

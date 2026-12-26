@@ -98,6 +98,34 @@ impl DataFile {
             .unwrap_or_default()
     }
 
+    /// Every mention of `key`, in quotes, in the lists and objects that are
+    /// called `outer` in a JSON file.
+    pub(crate) fn mentions(&self, outer: &str, key: &str) -> Vec<Span> {
+        let (outer, quoted) = (format!("\"{outer}\""), format!("\"{key}\""));
+        let mut found = Vec::new();
+        for (start, _) in self.text.match_indices(&outer) {
+            let start = start + outer.len();
+            let mut depth = 0;
+            let ends = |(_, c): &(usize, char)| {
+                match c {
+                    '[' | '{' => depth += 1,
+                    ']' | '}' => depth -= 1,
+                    ':' | ' ' | '\t' | '\r' | '\n' => return false,
+                    _ => {}
+                }
+                depth <= 0
+            };
+            let end = (self.text[start..].char_indices().find(ends))
+                .map_or(self.text.len(), |(length, _)| start + length);
+            let inside = self.text[start..end].match_indices(&quoted);
+            found.extend(inside.map(|(at, _)| {
+                let at = start + at + 1;
+                Span::new(at, at + key.len())
+            }));
+        }
+        found
+    }
+
     /// The rest of the line from a 1-based position on.
     pub(crate) fn span_at(&self, line: u32, column: u32) -> Span {
         let start = self.index.offset(&self.text, line, column);

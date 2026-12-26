@@ -43,7 +43,7 @@ mod theme;
 mod translation;
 
 pub use crate::{
-    assets::{AssetKind, AssetUse, Face, Frames, Sprite, UnresolvedAsset},
+    assets::{AssetKind, AssetUse, Face, FileUse, Frames, NamedBy, Sprite, UnresolvedAsset},
     beats::{
         AnchorMatch, BeatAnchor, BeatInfo, BeatKind, BeatMark, HeldBeat, LabelBeats, MatchLevel,
         TracedBeat,

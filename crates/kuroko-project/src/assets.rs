@@ -264,6 +264,35 @@ pub struct AssetUse {
     pub col: u32,
 }
 
+/// How a place comes by the file it shows or plays.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NamedBy {
+    /// Its name is written there.
+    Word,
+    /// A name with variables in it is, which can come to this one at run time.
+    Pattern,
+    /// A line is found its voice by the id it has.
+    Line,
+    /// The player looks for it by itself, as for the picture of the title
+    /// screen.
+    Player,
+}
+
+/// One place that comes to a file of the game.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FileUse {
+    /// What the place asks for. An event picture can be found among the
+    /// backgrounds.
+    pub kind: AssetKind,
+    /// What it asks for it by.
+    pub key: String,
+    /// How that leads to the file.
+    pub by: NamedBy,
+    /// Where it is; nothing where the player looks by itself.
+    pub at: Option<AssetUse>,
+}
+
 /// An asset the project refers to and does not have.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UnresolvedAsset {

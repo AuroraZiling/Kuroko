@@ -42,6 +42,8 @@ A game is written in one language and can be read in many. The scripts stay as t
   (`{do: …}`) happens in any case; put the tag where it should happen, or leave it out and it keeps its share of the line.
 - `{term:mill|the mill}` keeps its key: `{term:mill|水車小屋}`. What the entries say is in `glossary`, their titles are in
   `titles`.
+- Localized fields of the game's own content are in `records`, by collection, record and field:
+  `"stations/music/words": { "source": "…", "text": "…" }`. Another title or order of a record changes nothing there.
 - `voice` names a clip under `assets/audio/voice/`, as scripts do. Empty, the script's own is played, or
   the one that lines find by themselves, in this language first ([staging.md](staging.md)).
 - `was` appears when the script's line has changed since: it holds the old one. Look at the translation again, then delete

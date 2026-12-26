@@ -45,7 +45,7 @@ stdout. The same input prints the same output. Exit codes: 0 well, 1 the game ha
 | `KRK-E001` | Cannot be read: syntax, an unknown directive or option, a mistake in `directives.yaml`, an effect that does not compile, a file that is not UTF-8 |
 | `KRK-E002` | A variable that is not declared, or of another type; a `local.` value that is not there on every way |
 | `KRK-E003` | A jump or a call to a label or scene that does not exist |
-| `KRK-E004` | A character, a `@call` target, an entry of the glossary or a font of the theme that does not exist |
+| `KRK-E004` | A character, a `@call` target, a record, an entry of the glossary or a font of the theme that does not exist |
 | `KRK-E005` | The story loops without asking the player, or calls itself without end (from `playtest`) |
 | `KRK-W001` | Art, sound, a font, an outfit's picture, a voice, what an entry of the glossary says, or a screen that does not exist yet |
 | `KRK-W002` | A label nothing leads to |

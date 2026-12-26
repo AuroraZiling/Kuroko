@@ -69,6 +69,11 @@ never go back. Declare those without a prefix, `clears`; scripts write `persiste
 | `voice_interrupt_on_advance` | `true` | Reading on cuts the voice off. Players can choose otherwise |
 | `auto_voice` | `false` | Lines find their recordings by themselves: [staging.md](staging.md) |
 
+## Content of the game's own screens
+
+`data/<collection>/*.yaml` has the records that a call declares, one in a file: [custom-ui.md](custom-ui.md). Files of a
+folder that no call declares are not read.
+
 ## The lorebook
 
 A page in `world/` is Markdown about the story's world, for whoever writes it. It never goes to players. What stands at its

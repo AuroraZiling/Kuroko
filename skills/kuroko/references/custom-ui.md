@@ -80,6 +80,63 @@ the file; nothing is looked for in folders, and both ways can stand side by side
 | `min`, `max`, `step` | Of a number |
 | `advanced` | Seldom needed: it stands in a fold |
 
+### Content that writers add to
+
+What a screen shows many of, the stations of a radio or the pieces of evidence, belongs in files and not in its code. The
+call declares a collection:
+
+```json
+{
+  "calls": {
+    "ui:Radio": {
+      "kind": "ui",
+      "module": "./Radio.tsx",
+      "args_schema": { "first": { "type": "ref", "collection": "stations", "optional": true } },
+      "returns_schema": { "type": "string" },
+      "mock_return": "music",
+      "other_mock_returns": ["static"],
+      "collections": {
+        "stations": {
+          "name": "Stations",
+          "display": { "title": "name", "thumbnail": "cover" },
+          "fields": {
+            "name": { "type": "string" },
+            "at": { "type": "int", "editor": { "label": "Place on the dial", "min": 540, "max": 1700 } },
+            "words": { "type": "string", "localized": true, "multiline": true },
+            "cover": { "type": "asset", "kind": "ui", "optional": true },
+            "related": { "type": "list", "items": { "type": "ref", "collection": "stations" }, "optional": true }
+          }
+        }
+      }
+    }
+  }
+}
+```
+
+Each record is one file, `data/stations/music.yaml`:
+
+```yaml
+id: music
+order: 1
+name: The orchestra
+at: 830
+words: A dance orchestra, very far away
+```
+
+- `id` is what scripts and other records call it. It stays when the title, the order or the file's name changes. Two files
+  of one id are an error. `order` says which comes first.
+- A field has the types of an argument, and `localized` when players read it: it is then translated like a line
+  ([translations.md](translations.md)). `multiline` is for longer texts.
+- A `ref` is the id of a record, as an argument and in another record: `@call ui:Radio(first="music")`. `check` calls an
+  id that no record has an error. A picture that does not exist yet is an unresolved asset, as anywhere.
+- The screen reads all of it: `props.records("stations")` has the records in their order, each text in the player's
+  language, and for an asset its `key` and `src`, which is `null` while there is none. They are only to be read.
+- Give the story a record's `id`: `props.complete(station.id)`. What the screen can return beside those, `"static"` here, is
+  in the mocks as well.
+- A second call that shows the same collection has `"stations": { "from": "ui:Radio" }` in its `collections`.
+- To add one: write its file, add its id to `other_mock_returns`, give it an `@elif` before the `@else` in the scenes, and
+  `kuroko playtest --route … --returns '["pilot"]'`. No code changes.
+
 ## A screen
 
 `ui:Name` shows the default export of its module, a component of [Native Shell](https://nsh.dev):

@@ -12,7 +12,7 @@ tools: the server changes nothing but assets, translations, the cards of charact
 
 | Tool | Does |
 |---|---|
-| `project_overview` | Scenes, labels, characters with their expressions, outfits and poses, variables, calls, directives of the game's own, lore pages, entries of the glossary, how many problems. Start here |
+| `project_overview` | Scenes, labels, characters with their expressions, outfits and poses, variables, calls, collections of content with their records, directives of the game's own, lore pages, entries of the glossary, how many problems. Start here |
 | `lore_search` | What `world/*.md` and the cards say about something |
 | `story_graph` | Labels, the ways between them, endings, dead ends: `kuroko graph` |
 | `assets_unresolved` | Missing art and sound, each with its description and the files that would provide it |

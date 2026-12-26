@@ -330,8 +330,8 @@ fn the_cards_and_the_calls_are_read() {
         found.iter().all(|found| found.starts_with("KRK-W0")),
         "{found:#?}"
     );
-    let [calls, listed, component] = &blocks("references/custom-ui.md", "json")[..] else {
-        panic!("two manifests, and a component")
+    let [calls, listed, component, content] = &blocks("references/custom-ui.md", "json")[..] else {
+        panic!("two manifests, a component, and a collection")
     };
     let dir = starter();
     let ui = dir.path().join("game/ui");
@@ -349,6 +349,26 @@ fn the_cards_and_the_calls_are_read() {
         found["file"]
             .as_str()
             .is_some_and(|file| file.starts_with("ui/"))
+    });
+    assert!(found.is_empty(), "{found:#?}");
+    let [record] = &blocks("references/custom-ui.md", "yaml")[..] else {
+        panic!("one record")
+    };
+    let dir = starter();
+    let game = dir.path().join("game");
+    fs::create_dir_all(game.join("data/stations")).expect("a folder");
+    for (file, text) in [
+        ("ui/extensions.json", content.as_str()),
+        ("ui/Radio.tsx", ""),
+        ("data/stations/music.yaml", record),
+    ] {
+        fs::write(game.join(file), text).expect("written");
+    }
+    let report = kuroko(dir.path(), &["check", "game", "--json"]).json();
+    let mut found = report["diagnostics"].as_array().expect("a list").clone();
+    found.retain(|found| {
+        (found["file"].as_str())
+            .is_some_and(|file| file.starts_with("ui/") || file.starts_with("data/"))
     });
     assert!(found.is_empty(), "{found:#?}");
     let found = codes("ui/extensions.json", calls);

@@ -19,7 +19,8 @@ afterEach(() => studio.end());
 /** The whole script as it is on disk, everything saved. */
 async function saved() {
   await studio.app.keyboard.press("mod+s");
-  await studio.app.wait(300);
+  // It says so once the file is written, and not a moment earlier.
+  await studio.app.waitFor("Saved");
   return studio.read(FILE);
 }
 
@@ -185,12 +186,12 @@ test("a long exchange is written, staged, played and left at its line", async ()
   // All of it is taken back, and done again.
   await app.press("text:窗外的灯一盏一盏亮起来。");
   for (let step = 0; step < 40 && (await studio.read(FILE)) !== before; step++) {
-    await keys("mod+z");
+    await app.keyboard.press("mod+z");
     await saved();
   }
   expect(await studio.read(FILE)).toBe(before);
   for (let step = 0; step < 40 && (await studio.read(FILE)) !== written; step++) {
-    await keys("mod+shift+z");
+    await app.keyboard.press("mod+shift+z");
     await saved();
   }
   expect(await studio.read(FILE)).toBe(written);
@@ -208,7 +209,8 @@ test("a long exchange is written, staged, played and left at its line", async ()
   await keys("End");
   await app.type("label:Scene", "雨停了。");
   expect(await saved()).toContain("窗外的灯一盏一盏亮起来。雨停了。\n");
-});
+  // Some seventy presses: in a window each of them waits for the next picture of the screen.
+}, 90_000);
 
 test("the source opens at the line of the page", async () => {
   const { app } = studio;

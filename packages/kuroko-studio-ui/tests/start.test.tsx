@@ -15,7 +15,8 @@ afterEach(async () => {
 });
 
 const start = async (recents: object[], options: object = {}) => {
-  app = await openApp({ reducedMotion: true, ...options, storage: { studio: JSON.stringify({ scheme: "light", recents }) } });
+  // The words that are looked for are English, whatever the computer speaks.
+  app = await openApp({ reducedMotion: true, ...options, storage: { studio: JSON.stringify({ language: "en", scheme: "light", recents }) } });
   await app.waitFor("New game");
 };
 const recents = () => JSON.parse(app.storage()["studio"]!).recents as { folder: string; title: string; opened?: number }[];

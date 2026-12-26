@@ -25,7 +25,9 @@ mod sample;
 pub mod search;
 pub mod snapshot;
 pub mod stage;
+mod step;
 pub mod text;
+mod uses;
 pub mod watch;
 pub mod workspace;
 

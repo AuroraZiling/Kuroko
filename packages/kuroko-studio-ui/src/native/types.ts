@@ -422,6 +422,32 @@ export interface AssetFile {
   file: string;
   kind: AssetKind | null;
   key: string;
+  /** How often each file of the game comes to it; the player itself is under no name. */
+  uses: { [file: string]: number };
+}
+
+/** The places that come to an asset: `uses.rs`. */
+export interface AssetUses {
+  files: string[];
+  places: AssetPlace[];
+  /** The game has screens of its own, which may show it without saying so. */
+  unsure: boolean;
+}
+
+export interface AssetPlace {
+  /** What the place asks for: a background is found for an event picture too. */
+  kind: AssetKind;
+  key: string;
+  /**
+   * How it comes to the file: its name is written there, or one with variables in it; a line finds its voice by the id it
+   * has; the player looks for it by itself.
+   */
+  by: "word" | "pattern" | "line" | "player";
+  file: string | null;
+  /** Counted from 0. */
+  line: number;
+  /** What the line says. */
+  words: string;
 }
 
 export interface MissingAsset {
@@ -431,6 +457,8 @@ export interface MissingAsset {
   /** Where its file is looked for. */
   expected: string[];
   uses: number;
+  /** The same, by the files of the game that ask for it. */
+  places: { [file: string]: number };
   file: string | null;
   line: number;
 }

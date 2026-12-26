@@ -1,10 +1,14 @@
 //! The classes and functions TSX works with a game through.
 
-use std::path::{Path, PathBuf};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    path::{Path, PathBuf},
+    time::UNIX_EPOCH,
+};
 
 use kuroko_project::{
-    AssetKind, BeatAnchor, Dress, Keyframes, LANGUAGES, Layer, PRESETS, Progress, ProjectBundle,
-    Theme, Translation, VoiceLine, language_name, translation_file,
+    AssetKind, BeatAnchor, Dress, Keyframes, LANGUAGES, Layer, PRESETS, Progress, Project,
+    ProjectBundle, Theme, Translation, VoiceLine, language_name, translation_file,
 };
 use kuroko_runtime::{Game, KurokoSession, Player, RemoteCommand};
 use kuroko_script::Shorthands;
@@ -35,11 +39,14 @@ use crate::{
     document::{Doc, Placed},
     editor,
     flow::{self, Flow, Moved},
+    pictures,
     playtest::{Playtest, Said},
     sample::Sample,
     search::{INDEX, Index},
     snapshot, stage,
+    step::{Before, Step},
     text::{Lines, Position},
+    uses,
     watch::Watch,
     workspace::{Keep, Workspace, WorkspaceError},
 };
@@ -55,6 +62,10 @@ pub struct StudioProject {
     watch: Option<Watch>,
     /// Where agents ask about the window.
     line: Option<Line>,
+    /// What was done to several files at once, by the number of each.
+    steps: BTreeMap<u32, Step>,
+    /// The step that nobody has asked for yet.
+    last: Option<u32>,
 }
 
 #[class]
@@ -68,6 +79,8 @@ impl StudioProject {
             stale: true,
             watch: None,
             line: None,
+            steps: BTreeMap::new(),
+            last: None,
         })
     }
 
@@ -437,6 +450,22 @@ impl StudioProject {
         self.workspace.put(&file, &text).map_err(message)
     }
 
+    /// Copies a file into the game's assets. Without a `key` it is named
+    /// after the file. Returns its place in the game.
+    pub fn import_asset(
+        &mut self,
+        kind: String,
+        key: Option<String>,
+        from: String,
+    ) -> Result<String, String> {
+        let kind = AssetKind::named(&kind).ok_or_else(|| format!("no asset is a `{kind}`"))?;
+        let from = Path::new(&from);
+        let key = key.unwrap_or_else(|| import::key_of(from));
+        let file = import::import(self.workspace.root(), kind, &key, from).map_err(chain)?;
+        self.sync()?;
+        Ok(file)
+    }
+
     /// Takes the file of an asset out of the game. Where it is kept; `null`
     /// when it had none.
     pub fn remove_asset(&mut self, kind: String, key: String) -> Result<Option<String>, String> {
@@ -472,14 +501,190 @@ impl StudioProject {
         self.sync().map(|_| ())
     }
 
+    /// Copies files into the game's assets, each as `{key, from, over}`: all of
+    /// them, or none. One that is there already is only replaced by a file that
+    /// says so with `over`. Returns their places in the game.
+    pub fn take_in(&mut self, kind: String, files: JsonValue) -> Result<Vec<String>, String> {
+        let kind = asset_kind(&kind)?;
+        let files: Vec<Arriving> = parse(files)?;
+        self.sync()?;
+        let project = self.workspace.project();
+        // Where it goes, whatever else could have the name: a key can be the whole path too, and any format is found.
+        let place = |key: &str| {
+            let place = Project::expected_path(kind, key).to_lowercase();
+            place
+                .rsplit_once('.')
+                .map_or(place.clone(), |(stem, _)| stem.to_owned())
+        };
+        let known = project
+            .asset_files()
+            .filter_map(|file| file.rsplit_once('.'));
+        let known =
+            known.filter(|(_, format)| kind.extensions().contains(&&*format.to_lowercase()));
+        let mut there: BTreeSet<String> = known.map(|(stem, _)| stem.to_lowercase()).collect();
+        for Arriving { key, over, was, .. } in &files {
+            if key.is_empty() {
+                return Err("a file has no name to go by".to_owned());
+            }
+            if let Some(was) = was
+                && self.stamp_of(kind, key).as_ref() != Some(was)
+            {
+                return Err(format!("`{key}` was changed meanwhile"));
+            }
+            // A disk may take two of them for one.
+            if !there.insert(place(key)) && !over {
+                return Err(format!("there is a `{key}` already"));
+            }
+        }
+        self.whole(|this| {
+            let root = this.workspace.root();
+            let files = files.iter().map(|Arriving { key, from, .. }| {
+                import::import(root, kind, key, Path::new(from)).map_err(chain)
+            });
+            files.collect()
+        })
+    }
+
+    /// Which version of an asset is there: another string once its file is
+    /// another one. `null` without a file.
+    pub fn asset_version(&self, kind: String, key: String) -> Result<Option<String>, String> {
+        Ok(self.stamp_of(asset_kind(&kind)?, &key))
+    }
+
+    /// Takes the files of assets, each `{kind, key}`, out of the game: all of
+    /// them, or none. How many had one.
+    pub fn remove_assets(&mut self, assets: JsonValue) -> Result<u32, String> {
+        #[derive(serde::Deserialize)]
+        struct Named {
+            kind: String,
+            key: String,
+        }
+        let assets: Vec<Named> = parse(assets)?;
+        self.whole(|this| {
+            let mut gone = 0;
+            for Named { kind, key } in assets {
+                let kind = asset_kind(&kind)?;
+                let kept = import::take_away(this.workspace.root(), kind, &key).map_err(chain)?;
+                gone += u32::from(kept.is_some());
+            }
+            Ok(gone)
+        })
+    }
+
+    /// Every place that comes to an asset, saved or not: `{files, places,
+    /// unsure}`. An expression is `sprite` with `character/expression`.
+    pub fn asset_uses(&self, kind: String, key: String) -> Result<JsonValue, String> {
+        Ok(json(&uses::of(&self.workspace, asset_kind(&kind)?, &key)))
+    }
+
+    /// Gives an asset another name, in every place that has its name too: all
+    /// of them, or none. What finds it another way, as a line its voice, does
+    /// not find it any more.
+    pub fn rename_asset(&mut self, kind: String, key: String, to: String) -> Result<(), String> {
+        let kind = asset_kind(&kind)?;
+        self.sync()?;
+        self.whole(|this| uses::rename(&mut this.workspace, kind, &key, &to))
+    }
+
+    /// Gives a character an expression that is still to be drawn. One they have
+    /// already stays what it is, also when it is only written differently.
+    pub fn add_expression(
+        &mut self,
+        id: String,
+        expression: String,
+        placeholder: String,
+    ) -> Result<(), String> {
+        self.free_expressions(&id, [expression.as_str()])?;
+        let path = vec!["expressions".to_owned(), expression];
+        self.set_character(id, path, json!({ "placeholder": placeholder }))
+    }
+
+    /// Copies pictures in as expressions of a character, as `take_in` does: the
+    /// ones they show in this outfit and this pose, by default the first of
+    /// each. One with a `layer` is the picture of that layer.
+    pub fn take_in_expressions(
+        &mut self,
+        id: String,
+        files: JsonValue,
+        outfit: Option<String>,
+        pose: Option<String>,
+    ) -> Result<(), String> {
+        let files: Vec<Arriving> = parse(files)?;
+        self.sync()?;
+        let new = files.iter().filter(|file| !file.over);
+        self.free_expressions(&id, new.map(|file| file.key.as_str()))?;
+        let known = self.workspace.project().cast.get(&id);
+        let known = known.map(|card| &card.expressions);
+        if let Some(gone) = (files.iter())
+            .find(|file| file.over && !known.is_some_and(|known| known.contains_key(&file.key)))
+        {
+            return Err(format!("`{id}` has no expression `{}` anymore", gone.key));
+        }
+        self.whole(|this| {
+            for Arriving {
+                key, from, layer, ..
+            } in files
+            {
+                if let Some(layer) = layer {
+                    let known = this.workspace.project().cast.get(&id);
+                    if !known.is_some_and(|card| card.expressions.contains_key(&key)) {
+                        this.stack_expression(id.clone(), key.clone())?;
+                    }
+                    let look = json!({ "expression": key, "outfit": outfit, "pose": pose });
+                    this.give_layer(&id, layer, look, &from)?;
+                    continue;
+                }
+                let (root, project) = (this.workspace.root(), this.workspace.project());
+                let dress = Dress {
+                    outfit: outfit.as_deref(),
+                    pose: pose.as_deref(),
+                };
+                let picture =
+                    import::expression(root, project, (&id, &key), dress, Path::new(&from));
+                let picture = picture.map_err(chain)?;
+                let path = vec!["expressions".to_owned(), key];
+                this.set_character(id.clone(), path, json!(picture))?;
+            }
+            Ok(())
+        })
+    }
+
+    /// The last thing that was done to several files at once, for whoever asks
+    /// first: `{step, files}` to `turn_step` with, or `null`.
+    pub fn last_step(&mut self) -> JsonValue {
+        let last = self.last.take();
+        json(&last.and_then(|step| {
+            let files: Vec<_> = self.steps.get(&step)?.files().collect();
+            Some(json!({ "step": step, "files": files }))
+        }))
+    }
+
+    /// Takes a step back, or does it `again`: all of it, or nothing where one
+    /// of its files was changed since.
+    pub fn turn_step(&mut self, step: u32, again: bool) -> Result<(), String> {
+        let turned = self.steps.get_mut(&step).ok_or("it is too long ago")?;
+        if let Some(file) =
+            (self.workspace.unsaved()).find(|file| turned.files().any(|of| of == *file))
+        {
+            return Err(format!("`{file}` has changes that are not saved"));
+        }
+        let turned = turned.turn(again);
+        self.sync()?;
+        turned
+    }
+
     /// Makes the layers of a PSD file those of a character: of a new one named
     /// after the file without an `id`. What it did: `Drawn`.
     pub fn import_psd(&mut self, id: Option<String>, from: String) -> Result<JsonValue, String> {
-        let (root, project) = (self.workspace.root(), self.workspace.project());
-        let drawn = layers::import_psd(root, project, id.as_deref(), Path::new(&from));
-        let drawn = drawn.map_err(chain)?;
-        self.sync()?;
-        Ok(json(&drawn))
+        let named = import::key_of(Path::new(&from));
+        if id.is_none() && self.workspace.project().cast.get(&named).is_some() {
+            return Err(format!("there is a character `{named}` already"));
+        }
+        self.whole(|this| {
+            let (root, project) = (this.workspace.root(), this.workspace.project());
+            let drawn = layers::import_psd(root, project, id.as_deref(), Path::new(&from));
+            Ok(json(&drawn.map_err(chain)?))
+        })
     }
 
     /// Where the PSD file of a character is, when it is newer than the pictures
@@ -497,17 +702,18 @@ impl StudioProject {
     /// Copies a model in, with all that belongs to it, and has the character
     /// played with it.
     pub fn import_model(&mut self, id: String, from: String) -> Result<(), String> {
-        let root = self.workspace.root();
-        let (file, _) = models::copy(root, &id, Path::new(&from)).map_err(chain)?;
-        let card = self.workspace.project().cast.get(&id);
-        let has_one = card.is_some_and(|card| card.model.is_some());
-        let (path, value) = match has_one {
-            true => (vec!["model", "file"], json!(file)),
-            false => (vec!["model"], json!({ "file": file })),
-        };
-        let path = path.into_iter().map(str::to_owned).collect();
-        self.set_character(id, path, value)?;
-        self.sync().map(|_| ())
+        self.whole(|this| {
+            let root = this.workspace.root();
+            let (file, _) = models::copy(root, &id, Path::new(&from)).map_err(chain)?;
+            let card = this.workspace.project().cast.get(&id);
+            let has_one = card.is_some_and(|card| card.model.is_some());
+            let (path, value) = match has_one {
+                true => (vec!["model", "file"], json!(file)),
+                false => (vec!["model"], json!({ "file": file })),
+            };
+            let path = path.into_iter().map(str::to_owned).collect();
+            this.set_character(id, path, value)
+        })
     }
 
     /// What is in the model of a character: `Described`, or `null` without one.
@@ -525,13 +731,14 @@ impl StudioProject {
 
     /// Copies pictures in as layers over the others.
     pub fn add_layers(&mut self, id: String, from: Vec<String>) -> Result<(), String> {
-        let (root, project) = (self.workspace.root(), self.workspace.project());
-        let from: Vec<_> = from.iter().map(Path::new).collect();
-        let added = layers::add(root, project, &id, &from).map_err(chain)?;
-        let mut layers = self.layers_of(&id)?;
-        layers.extend(added);
-        self.set_character(id, vec!["layers".to_owned()], json!(layers))?;
-        self.sync().map(|_| ())
+        self.whole(|this| {
+            let (root, project) = (this.workspace.root(), this.workspace.project());
+            let from: Vec<_> = from.iter().map(Path::new).collect();
+            let added = layers::add(root, project, &id, &from).map_err(chain)?;
+            let mut layers = this.layers_of(&id)?;
+            layers.extend(added);
+            this.set_character(id, vec!["layers".to_owned()], json!(layers))
+        })
     }
 
     /// Makes a file the picture of a layer as somebody looks now, the lowest
@@ -543,12 +750,7 @@ impl StudioProject {
         look: JsonValue,
         from: String,
     ) -> Result<(), String> {
-        let layers = self.layers_of(&id)?;
-        let layer = layers.get(layer).ok_or("there is no such layer")?;
-        let look = Seen::of(look)?;
-        let (root, project) = (self.workspace.root(), self.workspace.project());
-        layers::replace(root, project, &id, layer, look.look(), Path::new(&from)).map_err(chain)?;
-        self.sync().map(|_| ())
+        self.whole(|this| this.give_layer(&id, layer, look, &from))
     }
 
     /// Gives a layer a picture for each `expression`, `outfit` or `pose`, as
@@ -561,13 +763,14 @@ impl StudioProject {
         by: Vec<String>,
     ) -> Result<(), String> {
         let mut layers = self.layers_of(&id)?;
-        let place = layers.get_mut(layer).ok_or("there is no such layer")?;
         let by: Vec<_> = by.iter().filter_map(|by| Naming::of(by)).collect();
         let look = Seen::of(look)?;
-        let (root, project) = (self.workspace.root(), self.workspace.project());
-        *place = layers::vary(root, project, &id, place, &by, look.look()).map_err(chain)?;
-        self.set_character(id, vec!["layers".to_owned()], json!(layers))?;
-        self.sync().map(|_| ())
+        self.whole(|this| {
+            let place = layers.get_mut(layer).ok_or("there is no such layer")?;
+            let (root, project) = (this.workspace.root(), this.workspace.project());
+            *place = layers::vary(root, project, &id, place, &by, look.look()).map_err(chain)?;
+            this.set_character(id, vec!["layers".to_owned()], json!(layers))
+        })
     }
 
     /// Gives an `expression`, an `outfit` or a `pose` another name, in the card
@@ -580,9 +783,46 @@ impl StudioProject {
         to: String,
     ) -> Result<(), String> {
         let what = Naming::of(&what).ok_or_else(|| format!("`{what}` has no names"))?;
+        self.whole(|this| {
+            let (root, project) = (this.workspace.root(), this.workspace.project());
+            layers::rename(root, project, &id, what, &from, &to).map_err(chain)?;
+            Ok(())
+        })
+    }
+
+    fn give_layer(
+        &self,
+        id: &str,
+        layer: usize,
+        look: JsonValue,
+        from: &str,
+    ) -> Result<(), String> {
+        let layers = self.layers_of(id)?;
+        let layer = layers.get(layer).ok_or("there is no such layer")?;
+        let look = Seen::of(look)?;
         let (root, project) = (self.workspace.root(), self.workspace.project());
-        layers::rename(root, project, &id, what, &from, &to).map_err(chain)?;
-        self.sync().map(|_| ())
+        layers::replace(root, project, id, layer, look.look(), Path::new(from)).map_err(chain)
+    }
+
+    /// Whether a character can have these expressions as new ones.
+    fn free_expressions<'a>(
+        &self,
+        id: &str,
+        names: impl IntoIterator<Item = &'a str>,
+    ) -> Result<(), String> {
+        let card = self.workspace.project().cast.get(id);
+        let card = card.ok_or_else(|| format!("the game has no character `{id}`"))?;
+        let known = card.expressions.keys().map(|name| import::slug(name));
+        let mut known: BTreeSet<String> = known.collect();
+        for name in names {
+            if name.is_empty() || import::slug(name) != name {
+                return Err(format!("`{name}` is no name for an expression"));
+            }
+            if !known.insert(name.to_owned()) {
+                return Err(format!("`{id}` has an expression `{name}` already"));
+            }
+        }
+        Ok(())
     }
 
     fn layers_of(&self, id: &str) -> Result<Vec<Layer>, String> {
@@ -769,7 +1009,7 @@ impl StudioProject {
     pub fn import_texts(&mut self, language: String, from: String) -> Result<JsonValue, String> {
         let taken = exchange::take(self.workspace.project(), &language, Path::new(&from));
         let (translation, taken) = taken.map_err(chain)?;
-        self.keep_translation(&translation)?;
+        self.whole(|this| this.keep_translation(&translation))?;
         Ok(json(&taken))
     }
 
@@ -811,16 +1051,16 @@ impl StudioProject {
         from: Vec<String>,
         key: Option<String>,
     ) -> Result<JsonValue, String> {
-        let (root, project) = (self.workspace.root(), self.workspace.project());
         let from: Vec<PathBuf> = from.into_iter().map(PathBuf::from).collect();
-        let language = language.as_deref();
-        let takes = match key.as_ref().zip(from.first()) {
-            Some((key, from)) => voices::take_one(root, project, language, key, from),
-            None => voices::take(root, project, language, &from),
-        };
-        let takes = takes.map_err(chain)?;
-        self.sync()?;
-        Ok(json(&takes))
+        self.whole(|this| {
+            let (root, project) = (this.workspace.root(), this.workspace.project());
+            let language = language.as_deref();
+            let takes = match key.as_ref().zip(from.first()) {
+                Some((key, from)) => voices::take_one(root, project, language, key, from),
+                None => voices::take(root, project, language, &from),
+            };
+            Ok(json(&takes.map_err(chain)?))
+        })
     }
 
     // Rehearsing
@@ -1096,6 +1336,41 @@ impl StudioProject {
 
 /// For Rust.
 impl StudioProject {
+    fn stamp_of(&self, kind: AssetKind, key: &str) -> Option<String> {
+        let file = self.workspace.project().asset(kind, key)?;
+        let (written, length) = pictures::stamp(&self.workspace.root().join(file))?;
+        let written = written.duration_since(UNIX_EPOCH).unwrap_or_default();
+        Some(format!("{}-{length}", written.as_nanos()))
+    }
+
+    /// Does something to several files of the game: all of it, or nothing where
+    /// it fails. `last_step` has it afterwards.
+    fn whole<T>(
+        &mut self,
+        change: impl FnOnce(&mut Self) -> Result<T, String>,
+    ) -> Result<T, String> {
+        let before = Before::look(self.workspace.root()).map_err(message)?;
+        self.stale = true;
+        let done = change(self);
+        let step = before.done().map_err(message)?;
+        let done = match (done, step) {
+            (Err(error), Some(mut step)) => match step.turn(false) {
+                Ok(()) => Err(error),
+                Err(left) => Err(format!("{error}, and not all of it is as it was: {left}")),
+            },
+            (done, None) => done,
+            (done, Some(step)) => {
+                let number = self.steps.last_key_value().map_or(1, |(last, _)| last + 1);
+                self.steps.insert(number, step);
+                self.steps.retain(|step, _| step + KEPT > number);
+                self.last = Some(number);
+                done
+            }
+        };
+        self.sync()?;
+        done
+    }
+
     /// Where pictures for agents are put, one in place of the other.
     fn picture(&self) -> Result<PathBuf, String> {
         Ok(self.workspace.cache().map_err(message)?.join(PICTURE))
@@ -1190,6 +1465,27 @@ impl StudioProject {
         self.stale = true;
         self.workspace.put(&file, &text).map_err(message)
     }
+}
+
+/// How many steps can be taken back.
+const KEPT: u32 = 100;
+
+/// A file on its way into the game.
+#[derive(Deserialize)]
+struct Arriving {
+    key: String,
+    from: String,
+    /// Whether it is to take the place of what is there.
+    #[serde(default)]
+    over: bool,
+    /// The version of what is there that was looked at for that.
+    was: Option<String>,
+    /// The layer of the character it is the picture of.
+    layer: Option<usize>,
+}
+
+fn asset_kind(name: &str) -> Result<AssetKind, String> {
+    AssetKind::named(name).ok_or_else(|| format!("no asset is a `{name}`"))
 }
 
 /// How somebody is looked at: an expression, and an outfit and a pose where they

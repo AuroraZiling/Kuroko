@@ -4,8 +4,8 @@
 use std::collections::BTreeMap;
 
 use kuroko_project::{
-    AssetKind, AssetUse, Character, Dress, Keyframes, LoreEntry, Manifest, Node, Offset, Project,
-    ResolvedTheme, Theme, UnresolvedAsset,
+    AssetKind, AssetUse, Character, Dress, FileUse, Keyframes, LoreEntry, Manifest, Node, Offset,
+    Project, ResolvedTheme, Theme, UnresolvedAsset,
 };
 use kuroko_script::{Diagnostic, Shorthand, Shorthands};
 use serde::{Deserialize, Serialize};
@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 use crate::{
     complete,
     text::{Lines, Position, Range},
+    uses,
     workspace::Workspace,
 };
 
@@ -157,6 +158,8 @@ struct AssetFile<'a> {
     /// `None` for what is in no folder scripts look in.
     kind: Option<AssetKind>,
     key: String,
+    /// How often each file of the game comes to it. The player itself is ``.
+    uses: BTreeMap<&'a str, usize>,
 }
 
 /// An asset that is still to be made.
@@ -168,6 +171,8 @@ struct Missing<'a> {
     expected: &'a [String],
     /// How often it is used.
     uses: usize,
+    /// The same, by the files that ask for it.
+    places: BTreeMap<&'a str, usize>,
     /// Where it is used first, the line from 0.
     file: Option<&'a str>,
     line: usize,
@@ -249,7 +254,10 @@ pub fn of(workspace: &Workspace) -> Snapshot<'_> {
             .map(String::as_str)
             .collect(),
         animations: project.animations(),
-        assets: project.asset_files().map(asset).collect(),
+        assets: project
+            .asset_files()
+            .map(|file| asset(file, report.places.get(file).map_or(&[], Vec::as_slice)))
+            .collect(),
         copies: workspace.copies(),
         unresolved: report.unresolved.iter().map(missing).collect(),
         problems: problems(workspace, report.diagnostics.iter().chain(broken_at)),
@@ -308,12 +316,17 @@ fn line(place: &AssetUse) -> Use<'_> {
 
 fn missing(asset: &UnresolvedAsset) -> Missing<'_> {
     let first = asset.refs.first();
+    let mut places = BTreeMap::new();
+    for place in &asset.refs {
+        *places.entry(place.file.as_str()).or_default() += 1;
+    }
     Missing {
         kind: asset.kind,
         key: &asset.key,
         description: asset.description.as_deref(),
         expected: &asset.expected,
         uses: asset.refs.len(),
+        places,
         file: first.map(|place| place.file.as_str()),
         line: first.map_or(0, |place| place.line.saturating_sub(1) as usize),
     }
@@ -350,18 +363,13 @@ pub(crate) fn called(file: &str) -> Option<(AssetKind, String)> {
     })
 }
 
-fn asset(file: &str) -> AssetFile<'_> {
-    match called(file) {
-        Some((kind, key)) => AssetFile {
-            file,
-            kind: Some(kind),
-            key,
-        },
-        None => AssetFile {
-            file,
-            kind: None,
-            key: file.trim_start_matches("assets/").to_owned(),
-        },
+fn asset<'a>(file: &'a str, places: &'a [FileUse]) -> AssetFile<'a> {
+    let (kind, key) = called(file).unzip();
+    AssetFile {
+        file,
+        kind,
+        key: key.unwrap_or_else(|| file.trim_start_matches("assets/").to_owned()),
+        uses: uses::counted(places),
     }
 }
 

@@ -160,10 +160,16 @@ pub fn read_text(path: &std::path::Path, name: &str) -> Result<String, SourceErr
             message: error.to_string(),
         },
     })?;
+    text_of(bytes, &name)
+}
+
+/// The text that `bytes` are, the content of what its project calls `name`.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn text_of(bytes: Vec<u8>, name: &str) -> Result<String, SourceError> {
     String::from_utf8(bytes).map_err(|error| {
         let text = &error.as_bytes()[..error.utf8_error().valid_up_to()];
         SourceError::NotText {
-            path: name,
+            path: name.to_owned(),
             line: text.iter().filter(|byte| **byte == b'\n').count() as u32 + 1,
         }
     })

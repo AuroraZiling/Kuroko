@@ -305,10 +305,14 @@ fn written_anew(line: &str, kind: AssetKind, key: &str, to: &str) -> Option<Stri
             // the name by itself.
             let alone =
                 |at: usize| line[..at].ends_with('"') && line[at + key.len()..].starts_with('"');
+            // As the first word of `image: image`.
+            let is_key =
+                |at: usize| line[..at].trim().is_empty() && line[at + key.len()..].starts_with(':');
             let may = |&&(at, quoted): &&(usize, bool)| match script {
                 // What a call is given is in quotes, and nothing else is there.
                 true if call => alone(at),
                 true => quoted == (kind == AssetKind::Mask),
+                false if is_key(at) => false,
                 false => alone(at) || !quoted,
             };
             let left: Vec<usize> = found.iter().filter(may).map(|(at, _)| *at).collect();

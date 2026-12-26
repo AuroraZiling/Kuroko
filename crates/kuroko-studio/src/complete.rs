@@ -730,9 +730,22 @@ impl Finder<'_> {
             (FieldType::Asset, Some(kind)) => self.assets(kind),
             (FieldType::Character, _) => self.cast(),
             (FieldType::Label, _) => self.every_label(),
-            _ => Vec::new(),
+            _ => match arg.collection() {
+                Some(collection) => self.records(collection),
+                None => Vec::new(),
+            },
         };
         items.into_iter().map(quoted).collect()
+    }
+
+    /// The records of a collection, by their ids.
+    fn records(&self, collection: &str) -> Vec<Item> {
+        let known = self.project.collections.get(collection);
+        let records = known.into_iter().flat_map(|known| {
+            let records = known.records.iter();
+            records.map(|record| Item::new(&record.id).detail(known.title(record)))
+        });
+        records.collect()
     }
 
     fn call(&self, before: &str) -> Vec<Item> {

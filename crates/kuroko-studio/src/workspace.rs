@@ -213,7 +213,8 @@ impl From<LoadError> for Broken {
 
 /// Whether the Studio keeps the content of the file `path`.
 pub(crate) fn is_text(path: &str) -> bool {
-    const FOLDERS: [(&str, &str); 11] = [
+    const FOLDERS: [(&str, &str); 12] = [
+        ("data/", ".yaml"),
         ("characters/", ".yaml"),
         ("animations/", ".yaml"),
         ("world/", ".md"),

@@ -1,7 +1,7 @@
 //! Changing single values of characters, the manifest and the theme, and the
 //! texts new files start with.
 
-use kuroko_project::{Character, Keyframes, Manifest, Theme};
+use kuroko_project::{Character, Keyframes, Manifest, Theme, record_values};
 use serde::de::DeserializeOwned;
 use serde_json::{Map, Value};
 
@@ -183,6 +183,46 @@ fn yaml(value: &Value) -> String {
         }
         _ => value.to_string(),
     }
+}
+
+/// The record in `text` with the value at `path` set, or taken out. What else
+/// the file says, comments included, stays as it is.
+pub fn record(text: &str, path: &[&str], value: Option<&Value>) -> Result<String, String> {
+    let read = |text: &str| record_values(text).map_err(|problem| problem.message);
+    let mut wanted = read(text)?;
+    if let [key] = path {
+        match value {
+            Some(value) => _ = wanted.insert((*key).to_owned(), value.clone()),
+            None => _ = wanted.shift_remove(*key),
+        }
+    }
+    let written = value.map(record_value);
+    let edited = yaml_edit::set(text, path, written.as_deref());
+    let edited = edited.filter(|text| read(text).is_ok_and(|now| now == wanted));
+    // A file written in another style is written anew.
+    Ok(edited.unwrap_or_else(|| new_record(wanted.iter())))
+}
+
+/// The file of a record that says `values`, in their order.
+pub fn new_record<'a>(values: impl Iterator<Item = (&'a String, &'a Value)>) -> String {
+    values.fold(String::new(), |text, (key, value)| {
+        yaml_edit::set(&text, &[key], Some(&record_value(value))).unwrap_or(text)
+    })
+}
+
+/// Ids and the names of files stand without quotes, as people write them.
+fn record_value(value: &Value) -> String {
+    let word = |text: &str| !text.contains(char::is_whitespace);
+    match value {
+        Value::String(text) if word(text) => yaml_edit::plain(text),
+        value => yaml(value),
+    }
+}
+
+/// The calls in `text`, `ui/extensions.json` or a component, with the value at
+/// `path` set, or taken out. Whether they still fit together is for the checks.
+pub fn calls(text: &str, path: &[&str], value: Option<&Value>) -> Result<String, String> {
+    json_edit::set(text, path, value).ok_or_else(|| "the file has no place for this".to_owned())
 }
 
 /// The manifest in `text` with the value at `path` set, or taken out.

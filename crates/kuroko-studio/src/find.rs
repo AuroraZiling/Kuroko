@@ -7,9 +7,11 @@
 use std::cmp::Reverse;
 
 use kuroko_project::{AssetKind, AssetUse, CheckReport, Project};
+use kuroko_script::Value;
 use serde::Serialize;
 
 use crate::{
+    records,
     search::{Hit, Index, Wanted},
     snapshot,
     text::Position,
@@ -29,6 +31,8 @@ pub(crate) enum Kind {
     Asset,
     Animation,
     Variable,
+    /// Content of the game's own screens.
+    Record,
     /// A line that comes to the only thing that is called like that.
     Use,
     Line,
@@ -264,7 +268,47 @@ fn values(project: &Project, report: &CheckReport, wanted: &str) -> Vec<(u8, Fou
         });
     }
     all.append(&mut names.take());
+    all.append(&mut records(project, report, wanted));
     all
+}
+
+/// The records of the collections, by their ids, their titles and what else
+/// they say to players.
+fn records(project: &Project, report: &CheckReport, wanted: &str) -> Vec<(u8, Found)> {
+    let mut names = Names {
+        wanted,
+        found: Vec::new(),
+    };
+    for (name, collection) in &project.collections {
+        let uses = report.records.get(name);
+        for record in &collection.records {
+            let title = collection.title(record);
+            let fields = collection.spec.fields.iter();
+            let said = fields.filter(|(_, field)| field.localized);
+            let said = said.filter_map(|(field, _)| match record.values.get(field)? {
+                Value::String(text) => Some(text.as_str()),
+                _ => None,
+            });
+            let said: Vec<&str> = said.filter(|text| *text != title).collect();
+            let called: Vec<&str> = [record.id.as_str(), title]
+                .into_iter()
+                .chain(said.iter().copied())
+                .collect();
+            let holds = |text: &&&str| !wanted.is_empty() && plain(text).contains(wanted);
+            let titled = holds(&&title) || holds(&&record.id.as_str());
+            let words = said.iter().find(holds).filter(|_| !titled);
+            names.look(&called, || Found {
+                excerpt: match words {
+                    Some(words) => (*words).to_owned(),
+                    None => collection.spec.name.clone().unwrap_or(name.clone()),
+                },
+                file: Some(record.file.clone()),
+                uses: Some(uses.map_or(0, |uses| uses.named.get(&record.id).map_or(0, Vec::len))),
+                ..found(Kind::Record, &format!("{name}/{}", record.id), title)
+            });
+        }
+    }
+    names.take()
 }
 
 /// The lines that come to `thing`.
@@ -296,6 +340,11 @@ fn places(workspace: &Workspace, thing: &Found) -> Vec<Found> {
                 .flatten()
                 .map(|at| place(&at.file, at.line.saturating_sub(1), words(at)))
                 .collect()
+        }
+        (Kind::Record, _) => {
+            let (collection, id) = thing.key.split_once('/').unwrap_or_default();
+            let uses = records::of(workspace, collection, id).places.into_iter();
+            uses.map(|at| place(&at.file, at.line, at.words)).collect()
         }
         _ => Vec::new(),
     };

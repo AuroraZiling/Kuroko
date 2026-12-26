@@ -6,6 +6,7 @@
 //! The interface is `packages/kuroko-studio-ui`.
 
 pub mod agent;
+mod calls;
 pub mod capture;
 pub mod card;
 pub mod complete;
@@ -23,6 +24,7 @@ mod manuscript;
 mod pictures;
 pub mod playtest;
 mod project;
+mod records;
 mod sample;
 pub mod search;
 pub mod snapshot;

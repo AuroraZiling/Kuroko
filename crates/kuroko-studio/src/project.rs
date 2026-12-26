@@ -32,6 +32,7 @@ use tokio::sync::mpsc;
 
 use crate::{
     agent::{self, Line},
+    calls,
     capture::{self, Part},
     card, complete,
     condition::{self, Condition},
@@ -41,6 +42,7 @@ use crate::{
     flow::{self, Flow, Moved},
     manuscript, pictures,
     playtest::{Playtest, Said},
+    records,
     sample::Sample,
     search::{INDEX, Index},
     snapshot, stage,
@@ -626,6 +628,86 @@ impl StudioProject {
     pub fn remove_variable(&mut self, path: String) -> Result<(), String> {
         self.sync()?;
         self.whole(|this| variables::remove(&mut this.workspace, &path))
+    }
+
+    /// Every place that has to do with a record of a collection: `{ places: [{
+    /// by, file, line, words }], whole }`. Those in `whole` can come to any
+    /// record of it.
+    pub fn record_uses(&self, collection: String, id: String) -> JsonValue {
+        json(&records::of(&self.workspace, &collection, &id))
+    }
+
+    /// An id for a new record that is called `title`.
+    pub fn suggest_record(&self, collection: String, title: String) -> String {
+        records::suggest(&self.workspace, &collection, &title)
+    }
+
+    /// Adds a record with these values, by field; its file.
+    pub fn add_record(
+        &mut self,
+        collection: String,
+        id: String,
+        values: JsonValue,
+    ) -> Result<String, String> {
+        self.sync()?;
+        let values = parse(values)?;
+        self.whole(|this| records::add(&mut this.workspace, &collection, &id, &values))
+    }
+
+    /// Sets what a record says in one field; `null` takes it out.
+    pub fn set_record(
+        &mut self,
+        collection: String,
+        id: String,
+        field: String,
+        value: JsonValue,
+    ) -> Result<(), String> {
+        self.sync()?;
+        let value = (!value.is_null()).then_some(&value);
+        self.whole(|this| records::set(&mut this.workspace, &collection, &id, &field, value))
+    }
+
+    /// Gives a record another id, wherever it is named.
+    pub fn rename_record(
+        &mut self,
+        collection: String,
+        id: String,
+        to: String,
+    ) -> Result<(), String> {
+        self.sync()?;
+        self.whole(|this| records::rename(&mut this.workspace, &collection, &id, &to))
+    }
+
+    /// Has the records of a collection come in this order.
+    pub fn arrange_records(&mut self, collection: String, ids: Vec<String>) -> Result<(), String> {
+        self.sync()?;
+        self.whole(|this| records::arrange(&mut this.workspace, &collection, &ids))
+    }
+
+    /// Takes a record out of the game. The places that name it stay as they are.
+    pub fn remove_record(&mut self, collection: String, id: String) -> Result<(), String> {
+        self.sync()?;
+        self.whole(|this| records::remove(&mut this.workspace, &collection, &id))
+    }
+
+    /// Declares a variable of the story, with what it starts as.
+    pub fn declare_variable(
+        &mut self,
+        name: String,
+        kind: String,
+        first: JsonValue,
+    ) -> Result<(), String> {
+        self.sync()?;
+        let declared =
+            serde_json::json!([[["variables", name], { "type": kind, "default": first }]]);
+        self.whole(|this| this.set_values("kuroko.json".to_owned(), declared))
+    }
+
+    /// Declares what a call can answer: `[{ value, name }]`, the usual first.
+    pub fn set_answers(&mut self, target: String, answers: JsonValue) -> Result<(), String> {
+        self.sync()?;
+        let answers: Vec<calls::Answer> = parse(answers)?;
+        self.whole(|this| calls::set_answers(&mut this.workspace, &target, &answers))
     }
 
     /// Whether a condition holds with these values of variables, by their paths;

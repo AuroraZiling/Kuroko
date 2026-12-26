@@ -5,8 +5,9 @@ use std::collections::BTreeMap;
 
 use indexmap::IndexMap;
 use kuroko_project::{
-    ArgSpec, AssetKind, AssetUse, CallKind, CallSpec, Character, Dress, FieldHint, FileUse,
-    Keyframes, LoreEntry, Manifest, Node, Offset, Project, ResolvedTheme, Theme, UnresolvedAsset,
+    ArgSpec, AssetKind, AssetUse, CallKind, CallSpec, Character, Collection, CollectionUses,
+    Display, Dress, FieldHint, FileUse, Keyframes, LoreEntry, Manifest, Node, Offset, Project,
+    Record, RecordField, ResolvedTheme, Theme, UnresolvedAsset,
 };
 use kuroko_script::{Diagnostic, Shorthand, Shorthands, Value, ValueType};
 use serde::{Deserialize, Serialize};
@@ -33,6 +34,8 @@ pub struct Snapshot<'a> {
     glossary: Vec<Entry<'a>>,
     directives: Vec<OwnDirective>,
     calls: Vec<OwnCall<'a>>,
+    /// The content of the game's own screens.
+    collections: Vec<OwnCollection<'a>>,
     /// How the game's people, props and camera move by themselves, by name.
     animations: &'a BTreeMap<String, Keyframes>,
     assets: Vec<AssetFile<'a>>,
@@ -144,6 +147,8 @@ struct OwnCall<'a> {
     declared: &'a str,
     args: Vec<OwnArg<'a>>,
     returns: Option<ValueType>,
+    /// The collections that its screen shows.
+    reads: Vec<&'a str>,
     /// What a playtest lets it return, the usual first, by the names it has.
     results: Vec<OwnResult<'a>>,
 }
@@ -154,6 +159,66 @@ struct OwnArg<'a> {
     name: &'a str,
     #[serde(flatten)]
     spec: &'a ArgSpec,
+}
+
+/// A collection with its records, in their order.
+#[derive(Serialize)]
+struct OwnCollection<'a> {
+    name: &'a str,
+    title: Option<&'a str>,
+    description: Option<&'a str>,
+    /// The call that declares it.
+    call: &'a str,
+    /// The file that does.
+    declared: &'a str,
+    display: &'a Display,
+    fields: Vec<OwnField<'a>>,
+    records: Vec<OwnRecord<'a>>,
+    /// The files that cannot be read.
+    damaged: &'a [String],
+}
+
+#[derive(Serialize)]
+struct OwnField<'a> {
+    name: &'a str,
+    #[serde(flatten)]
+    spec: &'a RecordField,
+}
+
+#[derive(Serialize)]
+struct OwnRecord<'a> {
+    #[serde(flatten)]
+    record: &'a Record,
+    /// What people know it by.
+    title: &'a str,
+    /// How many places name it.
+    uses: usize,
+}
+
+impl<'a> OwnCollection<'a> {
+    fn new(name: &'a str, collection: &'a Collection, uses: Option<&CollectionUses>) -> Self {
+        let Collection { spec, .. } = collection;
+        let named = |id: &str| uses.and_then(|uses| uses.named.get(id));
+        let records = collection.records.iter();
+        let fields = spec.fields.iter();
+        Self {
+            name,
+            title: spec.name.as_deref(),
+            description: spec.description.as_deref(),
+            call: &collection.call,
+            declared: &collection.declared,
+            display: &spec.display,
+            fields: fields.map(|(name, spec)| OwnField { name, spec }).collect(),
+            records: records
+                .map(|record| OwnRecord {
+                    title: collection.title(record),
+                    uses: named(&record.id).map_or(0, Vec::len),
+                    record,
+                })
+                .collect(),
+            damaged: &collection.damaged,
+        }
+    }
 }
 
 #[derive(Serialize)]
@@ -178,6 +243,7 @@ impl<'a> OwnCall<'a> {
             module: spec.module_path(),
             declared: spec.component.as_deref().unwrap_or("ui/extensions.json"),
             args: args.map(|(name, spec)| OwnArg { name, spec }).collect(),
+            reads: spec.reads().into_iter().collect(),
             returns: spec.returns_schema.as_ref().map(|schema| schema.value_type),
             results: results
                 .map(|value| OwnResult {
@@ -319,6 +385,11 @@ pub fn of(workspace: &Workspace) -> Snapshot<'_> {
             .calls
             .iter()
             .map(|(target, spec)| OwnCall::new(target, spec))
+            .collect(),
+        collections: project
+            .collections
+            .iter()
+            .map(|(name, known)| OwnCollection::new(name, known, report.records.get(name)))
             .collect(),
         animations: project.animations(),
         assets: project

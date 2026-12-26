@@ -55,7 +55,7 @@ pub use crate::{
         PsdSource, When,
     },
     check::{CheckReport, check},
-    directives::DIRECTIVES_FILE,
+    directives::{DIRECTIVES_FILE, DirectiveFields},
     extensions::{
         ArgSpec, CallKind, CallSpec, Extensions, NamedResult, ReturnSpec, UI_PARTS, UiPart,
     },

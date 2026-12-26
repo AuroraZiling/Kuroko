@@ -262,6 +262,7 @@ fn overview(dir: &Path, _: Nothing) -> anyhow::Result<Answer> {
                 "description": own.description,
                 "usage": own.usage(name),
                 "do": own.lines,
+                "fields": project.directive_fields.get(name),
             });
             (name, about)
         })

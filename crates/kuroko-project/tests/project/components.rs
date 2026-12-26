@@ -23,6 +23,9 @@ const TUNER: &str = r##"{
 
 const SCENE: &str = "## start\n@call ui:Tuner(night=3) -> player.name\n@ending done \"Done\"\n";
 
+/// Uses a directive of the project.
+const BEAT: &str = "## start\n@beat strength=0.02\n@ending done \"Done\"\n";
+
 /// A game whose `ui/Tuner/component.json` is `component`.
 fn game(component: &str, scene: &str) -> MemorySource {
     source(scene)
@@ -204,4 +207,37 @@ fn what_an_argument_names_is_looked_for() {
     let scene = "## start\n@call ui:Tuner(night=1, cover=\"roof\")\n@ending done \"Done\"\n";
     let files = report(&game(TUNER, scene)).files;
     assert!(files["assets/bg/roof.webp"].contains(&AssetKind::Bg));
+}
+
+#[test]
+fn hints_change_nothing_about_a_directive() {
+    let plain = "beat:\n  params:\n    strength: 0.01\n    sound: thump\n  do:\n    - \"@camera shake={strength}\"\n    - \"@se {sound}\"\n";
+    let hints = "  fields:\n    sound: { label: Sound, control: audio, kind: se }\n    strength: { control: slider, min: 0, max: 0.05, step: 0.005 }\n";
+    let with = |yaml: &str| source(BEAT).with("directives.yaml", yaml);
+    let hinted = format!("{plain}{hints}");
+    let (before, after) = (load(&with(plain)).project, load(&with(&hinted)).project);
+    assert_eq!(before.shorthands, after.shorthands);
+    assert_eq!(
+        before.scene("main").expect("a scene").ast,
+        after.scene("main").expect("a scene").ast
+    );
+    let fields = &after.directive_fields["beat"];
+    assert_eq!(fields.keys().collect::<Vec<_>>(), ["sound", "strength"]);
+    assert_eq!(fields["sound"].kind, Some(AssetKind::Se));
+
+    let found = |hint: &str| findings(&with(&format!("{plain}  fields:\n    {hint}\n")));
+    for (hint, expected) in [
+        ("sund: { label: Sound }", "`sund` is no parameter of it"),
+        ("sound: { control: audio }", "`sound` needs a `kind`: `bgm`"),
+        ("sound: { control: select }", "`sound` needs `options`"),
+        (
+            "strength: { control: slider, min: 1, max: 0 }",
+            "`strength` has a `min` that is not below its `max`",
+        ),
+    ] {
+        let found = found(hint);
+        let expected = format!("in the `fields` of `@beat`: {expected}");
+        let there = found.iter().any(|line| line.contains(&expected));
+        assert!(there, "{found:?} without {expected}");
+    }
 }

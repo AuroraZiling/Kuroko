@@ -14,7 +14,7 @@ use crate::{
     beats::{LabelBeats, label_beats},
     character::{Cast, Character},
     data::DataFile,
-    directives::{DIRECTIVES_FILE, read_directives},
+    directives::{DIRECTIVES_FILE, DirectiveFields, read_directives},
     extensions::{Extensions, UI_PARTS, UiPart},
     glossary::{GLOSSARY, GlossaryEntry},
     keyframes::{ANIMATION_SUFFIX, ANIMATIONS, Keyframes},
@@ -158,6 +158,8 @@ pub struct Project {
     pub glossary: Vec<GlossaryEntry>,
     /// `directives.yaml`.
     pub shorthands: Shorthands,
+    /// How an editor asks for their parameters, by directive and parameter.
+    pub directive_fields: DirectiveFields,
     pub(crate) scenes: BTreeMap<String, Scene>,
     /// `locales/*.json`, by language.
     pub(crate) translations: BTreeMap<String, Translation>,
@@ -285,8 +287,9 @@ impl Project {
 
         let directives = files.get(DIRECTIVES_FILE);
         let directives = directives.and_then(|path| read(path, &mut diagnostics));
-        let shorthands = directives.map(|file| read_directives(&file, &mut diagnostics));
-        let shorthands = shorthands.unwrap_or_default();
+        let (shorthands, directive_fields) = directives
+            .map(|file| read_directives(&file, &mut diagnostics))
+            .unwrap_or_default();
 
         let mut translations = BTreeMap::new();
         let mut translation_files = BTreeMap::new();
@@ -381,6 +384,7 @@ impl Project {
             lore,
             glossary,
             shorthands,
+            directive_fields,
             scenes,
             translations,
             effects,

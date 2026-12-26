@@ -249,7 +249,8 @@ test("a sound is steered, and can be ended whatever the list shows", async () =>
   await app.press("id:heard >> label:Stop");
   await app.waitUntil(() => !app.shows("id:heard"));
   expect(await kept()).toEqual(before);
-});
+  // In a window each press takes some seconds while a sound is heard.
+}, 90_000);
 
 test("the last sound that was asked for is the one that is heard", async () => {
   studio = await openBand(reduced);

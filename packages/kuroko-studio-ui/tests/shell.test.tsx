@@ -239,7 +239,7 @@ for (const there of [true, false]) {
       // Where it was left: at the languages, or at one of them.
       await app.press("Bible");
       await app.wait(100);
-      if (!app.shows("label:Texts in 简体中文")) await app.press("label:/^简体中文, Texts, 378/");
+      if (!app.shows("label:Texts in 简体中文")) await app.press("label:/^简体中文, Texts, 385/");
       await app.waitFor("label:Texts in 简体中文");
       await app.wait(100);
     };

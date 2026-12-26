@@ -2,15 +2,6 @@ import { signal, Text, View } from "nsh";
 import { Button, Slider } from "nsh/base";
 import type { CallProps } from "kuroko/ui";
 
-type Station = "ship" | "music" | "numbers";
-
-/** Where the stations are on the dial, and how far from there they can be heard. */
-const STATIONS: readonly { station: Station; at: number; width: number }[] = [
-  { station: "music", at: 830, width: 60 },
-  { station: "ship", at: 1180, width: 50 },
-  // Past the last number that is printed.
-  { station: "numbers", at: 1665, width: 45 },
-];
 const [LOW, HIGH] = [540, 1700];
 const NUMBERS = [600, 800, 1000, 1200, 1400, 1600];
 const BARS = Array.from({ length: 12 }, (_, bar) => bar);
@@ -23,9 +14,6 @@ const WORDS = {
     stay: "Stay here",
     noise: "Noise",
     near: "Something is there. A little further, or a little back",
-    ship: "A carrier hum, steady: the ship channel",
-    music: ["A dance orchestra, very far away", "The orchestra, and rain on somebody's roof", "The same dance as on the first night"],
-    numbers: ["Somebody is reading numbers", "Somebody is reading numbers, and they rise", "Six point one. Six point one"],
   },
   "zh-CN": {
     title: "绿色接收机",
@@ -34,28 +22,28 @@ const WORDS = {
     stay: "停在这里",
     noise: "噪声",
     near: "那里有什么。再过去一点，或者回来一点",
-    ship: "平稳的载波声：船舶频道",
-    music: ["一支舞曲乐队，非常遥远", "那支乐队，还有落在谁家屋顶上的雨", "还是第一夜的那支舞曲"],
-    numbers: ["有人在念数字", "有人在念数字，越念越高", "六点一。六点一"],
   },
 };
 
-/** The dial of the old receiver. Whoever stops at a station hears it, and the story goes where that leads. */
+/**
+ * The dial of the old receiver. Whoever stops at a station hears it, and the story goes where that leads. What there is
+ * to hear is in `data/stations/`.
+ */
 export default function Tuner(props: CallProps) {
   const words = () => (props.language.startsWith("zh") ? WORDS["zh-CN"] : WORDS.en);
-  const night = Math.min(Math.max(Number(props.args.night) || 1, 1), 3) - 1;
+  const night = Math.min(Math.max(Number(props.args.night) || 1, 1), 3) as 1 | 2 | 3;
   const at = signal(1010);
   const nearest = () => {
-    const heard = STATIONS.map(({ station, at: place, width }) => ({ station, strength: Math.max(0, 1 - Math.abs(at() - place) / width) }));
-    return heard.reduce((best, one) => (one.strength > best.strength ? one : best));
+    const heard = props.records("stations").map((station) => ({ station, strength: Math.max(0, 1 - Math.abs(at() - station.at) / station.width) }));
+    return heard.reduce<(typeof heard)[number] | null>((best, one) => (best === null || one.strength > best.strength ? one : best), null);
   };
   /** From 0 to 1: a station is heard from 0.5 on. */
-  const strength = () => nearest().strength;
-  const found = () => (strength() >= 0.5 ? nearest().station : null);
+  const strength = () => nearest()?.strength ?? 0;
+  const found = () => (strength() >= 0.5 ? nearest()!.station : null);
   const caption = () => {
     const station = found();
     if (station === null) return strength() > 0 ? words().near : words().noise;
-    return station === "ship" ? words().ship : words()[station][night]!;
+    return station[`night_${night}`] ?? station.night_1;
   };
   // A controller turns the dial with its left and right.
   const dial = props.reach(() => {}, {
@@ -64,7 +52,7 @@ export default function Tuner(props: CallProps) {
     // What is heard there tells more than the number.
     state: () => `${at()}. ${caption()}`,
   });
-  const stay = props.reach(() => props.complete(found() ?? "static"), { label: () => words().stay });
+  const stay = props.reach(() => props.complete(found()?.id ?? "static"), { label: () => words().stay });
   const ring = "outline-2 outline-offset-2 outline-ring";
   const place = (value: number) => `${((value - LOW) / (HIGH - LOW)) * 100}%` as const;
 

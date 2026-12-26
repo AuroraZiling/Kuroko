@@ -6,7 +6,28 @@
       "args_schema": { "night": { "type": "int" } },
       "returns_schema": { "type": "string" },
       "mock_return": "numbers",
-      "other_mock_returns": ["ship", "music", "static"]
+      "other_mock_returns": ["ship", "music", "static"],
+      "collections": {
+        "stations": {
+          "name": "Stations",
+          "description": "What the green receiver can hear. What it stays on, the story gets by its id; between them it gets \"static\".",
+          "display": { "title": "name" },
+          "fields": {
+            "name": { "type": "string", "editor": { "label": "Name", "help": "Only for you: players never see it" } },
+            "at": {
+              "type": "int",
+              "editor": { "label": "Place on the dial", "help": "The dial goes from 540 to 1700", "min": 540, "max": 1700, "step": 5 }
+            },
+            "width": {
+              "type": "int",
+              "editor": { "label": "Reach", "help": "How far from there something of it is heard. Closer than half of that it is found", "min": 5, "max": 200, "step": 5 }
+            },
+            "night_1": { "type": "string", "localized": true, "editor": { "label": "Heard on the first night", "help": "And on any night that has no words of its own" } },
+            "night_2": { "type": "string", "localized": true, "optional": true, "editor": { "label": "Heard on the second night" } },
+            "night_3": { "type": "string", "localized": true, "optional": true, "editor": { "label": "Heard on the third night" } }
+          }
+        }
+      }
     }
   }
 }

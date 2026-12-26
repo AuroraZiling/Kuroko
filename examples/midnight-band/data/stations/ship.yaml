@@ -1,0 +1,6 @@
+id: ship
+order: 2
+name: The ship channel
+at: 1180
+width: 50
+night_1: "A carrier hum, steady: the ship channel"

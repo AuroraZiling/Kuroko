@@ -6,6 +6,7 @@ import { Button } from "nsh/base";
 import { Application, Window } from "nsh/desktop";
 import { KurokoSession } from "kuroko/runtime";
 
+import Tuner from "../../../examples/midnight-band/ui/Tuner";
 import { ownParts } from "./parts";
 import type { PadEvent } from "../src/pad/buttons";
 import type { CallProps, NamedAsset } from "../src/runtime/game-ui";
@@ -126,6 +127,7 @@ api.screen("ui:Sign", (props) => (
     </Button>
   </View>
 ));
+api.screen("ui:Tuner", Tuner as never);
 api.function("logic:double", ({ n }) => (n as number) * 2);
 
 if (parts) ownParts(api);

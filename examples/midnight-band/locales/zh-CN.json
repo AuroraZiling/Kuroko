@@ -1716,5 +1716,35 @@
       "text": "别拉了。{w=0.4}让它响着，等人来再说。",
       "voice": ""
     }
+  },
+  "records": {
+    "stations/music/night_1": {
+      "source": "A dance orchestra, very far away",
+      "text": "一支舞曲乐队，非常遥远"
+    },
+    "stations/music/night_2": {
+      "source": "The orchestra, and rain on somebody's roof",
+      "text": "那支乐队，还有落在谁家屋顶上的雨"
+    },
+    "stations/music/night_3": {
+      "source": "The same dance as on the first night",
+      "text": "还是第一夜的那支舞曲"
+    },
+    "stations/ship/night_1": {
+      "source": "A carrier hum, steady: the ship channel",
+      "text": "平稳的载波声：船舶频道"
+    },
+    "stations/numbers/night_1": {
+      "source": "Somebody is reading numbers",
+      "text": "有人在念数字"
+    },
+    "stations/numbers/night_2": {
+      "source": "Somebody is reading numbers, and they rise",
+      "text": "有人在念数字，越念越高"
+    },
+    "stations/numbers/night_3": {
+      "source": "Six point one. Six point one",
+      "text": "六点一。六点一"
+    }
   }
 }

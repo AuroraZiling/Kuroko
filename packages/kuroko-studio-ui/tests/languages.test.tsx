@@ -24,7 +24,7 @@ async function openChinese(): Promise<{ scene: string; line: string }> {
   const { app, read } = studio;
   app.setViewport(2140, 1200);
   await openBible(app, "Languages");
-  await app.press("label:/^简体中文, Texts, 378/");
+  await app.press("label:/^简体中文, Texts, 385/");
   await app.waitFor("label:Texts in 简体中文");
   const line = JSON.parse(await read("locales/zh-CN.json")).beats[FIRST.key].text as string;
   await app.waitUntil(() => said(app).includes(line.slice(0, 6)));
@@ -169,10 +169,10 @@ test("the smallest window has the text first, with the list and the stage a pres
   const { app } = studio;
   const sizes = () => JSON.parse(app.storage()["studio"]!).sizes;
   await openBible(app, "Languages");
-  await app.press("label:/^简体中文, Texts, 378/");
+  await app.press("label:/^简体中文, Texts, 385/");
   await app.press("text:/^They're all in but one/");
   await app.waitFor("label:Translate");
-  await app.waitFor("2 of 378 in the list");
+  await app.waitFor("2 of 385 in the list");
   const wide = app.layout("label:Texts in 简体中文")!;
   const inside = (...parts: string[]) => {
     for (const part of parts) {
@@ -192,7 +192,7 @@ test("the smallest window has the text first, with the list and the stage a pres
   await app.wait(100);
   inside("id:stage", "label:In 简体中文");
   expect(app.value("label:In 简体中文")).toBe("都进港了，只差一条。");
-  await app.waitFor("2 of 378 in the list");
+  await app.waitFor("2 of 385 in the list");
   await picture(app, "small-texts-stage");
   // All of it is translated, which an empty list says.
   await app.press("To translate");
@@ -212,8 +212,8 @@ test("the smallest window has the text first, with the list and the stage a pres
   await app.press("label:Hide the stage");
   await app.press("label:Languages >> nth=1");
   await app.waitFor("label:Add a language");
-  await app.press("label:/^简体中文, Texts, 378/");
-  await app.waitFor("2 of 378 in the list");
+  await app.press("label:/^简体中文, Texts, 385/");
+  await app.waitFor("2 of 385 in the list");
   app.setViewport(1480, 920);
   await app.wait(100);
   await app.waitFor("id:stage");

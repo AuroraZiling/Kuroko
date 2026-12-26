@@ -1,0 +1,9 @@
+# Past the last number that is printed on the dial.
+id: numbers
+order: 3
+name: The numbers
+at: 1665
+width: 45
+night_1: Somebody is reading numbers
+night_2: Somebody is reading numbers, and they rise
+night_3: Six point one. Six point one

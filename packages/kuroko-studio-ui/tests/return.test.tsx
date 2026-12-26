@@ -137,7 +137,7 @@ test("each game opens where it was closed", async () => {
   expect(app.value("label:Find a part")).toBe("night");
   // A review: its language, its filter and the text that is open.
   await openBible(app, "Languages");
-  await app.press("label:/^简体中文, Texts, 378/");
+  await app.press("label:/^简体中文, Texts, 385/");
   await app.waitFor("label:Texts in 简体中文");
   await app.type("label:Find a text", "last night");
   await app.press("text:/on a last night/");

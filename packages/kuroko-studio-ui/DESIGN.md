@@ -49,8 +49,17 @@ pictures and sounds. **The Bible** is where the same things are made and looked 
 **The outline** has the titles of the scenes in a heavier face and the parts of the open one below it, lower and quieter,
 on a line that hangs from their scene. The triangle that is beside the line on the stage is here at the part the caret is
 in, and that row is the only one that is open. How many lines there are stands in a column of its own at the end; a sign, for
-the start, an ending or something that is wrong, comes before it and moves no number. A title without the room for all of it
-says it in a tooltip.
+the start, an ending or something that is wrong, comes before it and moves no number. No sign keeps room where there is
+none, and what is a scene needs no icon: the room is for the title. One without enough for all of it says it in a tooltip.
+
+**The way back.** Whatever leads somewhere else, a press on a name, a search, another workspace, can be gone back from, and
+forward again: to the caret, what was selected, the editor and how far the page was scrolled. Typing, resting on something and
+the arrow keys lead nowhere. A game opens where it was closed, in the editor it was closed in. That is kept on this computer
+and never in the game, with no word of the script in it. Where something is gone by then, only that falls back, to what it was
+a part of. To come back writes nothing and plays nothing.
+
+**Beside the script** up to three things can stay to be read: somebody, a word of the glossary, a page of the notes. They
+are a column where the script has 900 points, and otherwise a strip above it. They are read there and changed in the Bible.
 
 **The stage is never dark** while the game can be read. Before a caret is anywhere it shows the first line of the open scene. Where a line has no
 picture behind it, a storyboard says so. Where no player sees the line as it is here, the row under the stage says
@@ -75,6 +84,19 @@ movement that is being drawn has the same place. Whoever asks for the problems s
 movement, which is as it was left: its key, its line.
 
 Without a game there is the start screen: the games of before by their covers, and the example, to be played or to begin with.
+
+## The finder
+
+Ctrl+K finds everything the game is made of, by its name as it is written or as it is read, and what is said in it, saved or
+not. `@` is for somebody, `#` for a part of the story, `>` for a command, `?` for the keys.
+
+- **To look is not to go.** Pictures are seen and sounds are heard in the list. Only Enter leads somewhere, and the last row
+  says where.
+- **It is there as it was left**, words and row, when it is opened again.
+- **A command is one thing** in the menus, on the right button of the mouse, under its keys and here: the same name, the same
+  keys, and off in the same places. What is off here cannot be done from here either.
+- **What Studio has to say about itself it says once**, in the moment it is of use: at the first jump that there is a way
+  back, at the first paste with names in it that they can be read as dialogue. There is no tour.
 
 ## The library
 
@@ -144,7 +166,20 @@ What is read stands on the page in the size of a book; what is staged stands bes
   blocks, a plus: it opens everything that can stand there, with a search. The triangle is there whatever has the keyboard, and
   is the bar at the line's number in the source.
 - **What to put in** is found by its name in the writer's language, or the name of its directive. After `/` the staging and the
-  ways of the story come first, after `@` the cast. Nothing is written until something is taken; Escape leaves it all as it was.
+  ways of the story come first, after `@` the cast. Pictures show themselves there and faces theirs, a sound has its button, and Alt+Enter looks at what the menu is at.
+  What was written last comes first. Nothing is written until something is taken; Escape leaves it all as it was.
+- **Text from elsewhere** is pasted as it is. "Paste as dialogue" is another command: it reads who speaks, with a colon of
+  either width, and shows what comes of it before anything does. Who is in the cast, or speaks more than once, is taken for
+  somebody; every other word before a colon stays among the words until the writer says who it is, one of the cast or somebody
+  new. Marks, tags, directives and lines that are script already stay what they are. An identity that the game has already
+  does not come twice. The lines and the characters that come with them are one step, and go together.
+- **Lines that are chosen together** are given to somebody, get a face, or become dialogue or the options of a choice. What
+  makes something else of them shows it first, in the same dialog.
+- **What the script speaks of** is told where the pointer rests on it, or under Ctrl+Shift+I: who somebody is, what a word
+  means. The caret, what is selected and an input method are left alone. It has two ways on: to keep it beside the script,
+  and to open it in the Bible. Where the game knows nothing of it, it can be made there, by that name.
+- **A variable is said where the caret was**, from the drawer and from the Bible alike. Where that line is another one by
+  now nothing is written: Studio says so, and leads there.
 - **Chips.** Staging is a row of chips: a small picture, a color or a sign, and a few words ("post office", "Rin
   smile"). Cards that follow each other in the file share a row. Of more than five the first four are shown, and those that
   are missing or wrong; the others are behind their number. A dashed edge says that the file is still missing, a
@@ -165,7 +200,11 @@ What is read stands on the page in the size of a book; what is staged stands bes
   explanation once there is a glossary, so that it stays short.
 - **One form.** What is chosen has its form in the details below the stage, and only there. Without the stage it opens
   beside the chip, above it or below it, where there is more room, and never larger than that. It is gone from there once the stage is back. A condition is made of a variable, how it is compared and with what. What cannot be said that way is
-  written as text, and stays as it was written.
+  written as text, and stays as it was written. Below it stands whether it holds at the line on the stage, as the engine
+  would have it. What cannot be told is said to be that, and not to be false.
+- **A variable** shows what it is at that line, every place that reads or changes it, and which conditions hold with another
+  value, which no file hears of. A new name is written wherever it is clear that the variable is meant; how many lines that is,
+  and how many stay as they are, is said before. To remove one that is used is asked first. Each is one step.
 
 ## The stage
 
@@ -460,7 +499,8 @@ A field shows what changes elsewhere at once, also while the caret is in it. Onl
 A list that has nothing in it yet offers to bring something in. One where a search finds nothing (`Unfound`, `searching`)
 says so and has the way back to all of it, which gives the keyboard back to the field.
 
-An icon alone always has a tooltip, with its keys where it has some. What takes something away is red and last, and the
+An icon alone always has a tooltip, with its keys where it has some. At the right edge of the window its end is that of the
+button. A dialog is never higher than the window: its form is scrolled, and its buttons stay. What takes something away is red and last, and the
 file's last version stays in `.cache/recovered`.
 
 ## Two versions of a file
@@ -573,7 +613,11 @@ are two versions, and Studio decides nothing.
 | Ctrl+Shift+F | The page alone, and back |
 | Ctrl+Shift+M | Shows or hides the problems |
 | Escape while the stage fills the screen | Brings the rest back. So does every key that leads somewhere else |
-| Ctrl+K | Find a line, a label, a character, a page |
+| Ctrl+K | Find anything: a line, a part, a character, a page, a picture, a variable, a command |
+| Ctrl+Shift+P | Find a command |
+| Alt+Left, Alt+Right | Back to where you were, forward again |
+| Ctrl+Shift+V | Paste as dialogue |
+| Ctrl+Shift+I in the script | Looks up who speaks, or the word at the caret |
 | Ctrl+S | Save everything. What waits for a decision says so again |
 | Escape in the comparison | Closes it, and nothing is decided |
 | Ctrl+B, Ctrl+I while words of a line are selected | Bold, slanted |
@@ -587,7 +631,7 @@ are two versions, and Studio decides nothing.
 | Left, Right on a chip | To the next one; Up and Down leave the row |
 | Shift+Enter on a chip, or just writing | A line below it |
 | Alt+Up, Alt+Down in the script | Move the block, past a whole row of chips |
-| Alt+Left, Alt+Right on a chip | Move it in its row |
+| Alt+Left, Alt+Right on a chip | Move it in its row. On one that a search led to they are still the way back |
 | Escape, then Tab in the script | On to what comes after it |
 | Arrows on the story map | To the part in that direction; with Alt they move the card |
 | Enter on a card or on the words of a line | Opens where it is written |
@@ -597,7 +641,7 @@ are two versions, and Studio decides nothing.
 | Escape on the story map | Closes the way through a part, back to its card |
 | Enter on a picture, a face, a sound or a variable of a list | Puts it in at the line on the stage, as its button says |
 | Space on a picture or a face, on a sound | Shows it large, and closes it; is heard, and stops |
-| Alt+Enter on a card of the script, or on a line with a voice | Shows its picture large, or plays it, and stops |
+| Alt+Enter on a card of the script, or on a line with a voice | Shows its picture large, or plays it, and stops. The same for what a menu or the finder is at |
 | Left, Right, Enter, Escape in the preview | The one before, the next one; what its button says; back to where it was opened |
 | Ctrl or Shift with a press in a list | One more, or all up to it |
 | Shift+F10 on something of a list | All that can be done with it |

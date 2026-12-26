@@ -86,6 +86,12 @@ impl KurokoSession {
         project.asset(kind, &key).map(str::to_owned)
     }
 
+    /// The records of a collection in the player's language, for the game's own
+    /// screens: `Vm::records`.
+    pub fn records(&self, collection: String) -> JsonValue {
+        json(&self.player.vm().records(&collection))
+    }
+
     /// The content of a file of the game, for one that views cannot be given
     /// the address of. Throws on the web.
     pub fn packed(&self, path: String) -> Result<Vec<u8>, String> {

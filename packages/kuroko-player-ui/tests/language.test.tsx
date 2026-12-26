@@ -37,12 +37,18 @@ const JAPANESE = {
   titles: { "Test Game": "試しの遊び", Dusk: "夕暮れ", "Tea at Last": "やっとお茶" },
   hud: { Love: "好感度" },
   hints: { "Too early": "まだ早い" },
+  records: { "seals/fox/name": { source: "The fox", text: "狐" }, "seals/owl/name": { source: "The owl", text: "" } },
   beats: {
     a: { source: "Good evening, {{name}}. The lamps are lit, and the last train has not left yet.", text: "こんばんは、{{name}}。灯りはともり、終電はまだ出ていません。" },
     b: { options: [option("Sit down", "座る"), option("Go home", "帰る")] },
     d: { source: "The kettle sings.", text: "やかんが鳴る。" },
     e: { source: "Tea?", text: "お茶は？" },
   },
+};
+
+const SEALS = {
+  "data/seals/fox.yaml": "id: fox\norder: 1\nname: The fox\nmark: fox\n",
+  "data/seals/owl.yaml": "id: owl\norder: 2\nname: The owl\nmark: owl\n",
 };
 
 /** Opens a game in English and Japanese on a device in `locale`, on a clock the test moves. */
@@ -56,7 +62,7 @@ async function play(locale: string, more: { storage?: Record<string, string>; wi
     width: 1280,
     height: 720,
     ...more,
-    host: { params: { scene: SCENE, manifest, locales: { ja: JAPANESE } } },
+    host: { params: { scene: SCENE, manifest, more: SEALS, assets: ["assets/ui/owl.png"], locales: { ja: JAPANESE } } },
   });
 }
 
@@ -128,6 +134,9 @@ test("the language changes in the middle of a line, and a second one joins it", 
   await app.clock!.runFor(1000);
   // A screen of the game's own keeps what the player does in it.
   await app.waitFor("Sign here");
+  // What it shows of the game's is in the language of the story, as far as that is translated.
+  await app.waitFor("text:fox: 狐 (no picture)");
+  await app.waitFor("text:owl: The owl");
   await app.press("label:Sign as Mio");
   await app.clock!.runFor(3000);
   await click(app);

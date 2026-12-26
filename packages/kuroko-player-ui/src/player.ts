@@ -12,6 +12,7 @@ import type {
   CallBeat,
   CharacterSnapshot,
   ChoiceBeat,
+  ContentRecord,
   Frame,
   GameInfo,
   Glossary,
@@ -168,6 +169,8 @@ export class Player {
   readonly #onLanguage: (language: string, menu: GameInfo["menu"]) => void;
 
   readonly #game: Signal<GameInfo>;
+  /** The collections that a screen asked for, as long as the game is this one. */
+  #records: { of: GameInfo | null; by: Map<string, ContentRecord[]> } = { of: null, by: new Map() };
   readonly #dress = signal<ThemeInfo | null>(null);
   /** The game as it is shown. */
   readonly #shown: Accessor<GameInfo>;
@@ -556,6 +559,26 @@ export class Player {
   asset(kind: string, key: string): string | null {
     const path = this.#session.asset(kind, key);
     return path === null ? null : this.url(path);
+  }
+
+  /** The records of a collection for a screen of the game's, in the language of the story. */
+  records(collection: string): ContentRecord[] {
+    // Only assets are objects.
+    const shown = (value: Json): Json => {
+      if (Array.isArray(value)) return value.map(shown);
+      if (value === null || typeof value !== "object") return value;
+      const { key, file } = value;
+      return { key: key ?? "", src: typeof file === "string" ? this.url(file) : null };
+    };
+    // Another language, or an edited game, says them anew.
+    const game = this.#game();
+    if (this.#records.of !== game) this.#records = { of: game, by: new Map() };
+    const known = this.#records.by.get(collection);
+    if (known !== undefined) return known;
+    const records = this.#session.records(collection);
+    const read = records.map((record) => Object.freeze(Object.fromEntries(Object.entries(record).map(([field, value]) => [field, shown(value)]))));
+    this.#records.by.set(collection, read);
+    return read;
   }
 
   /** Ends the call `id`; a value the story does not take leaves it open. */

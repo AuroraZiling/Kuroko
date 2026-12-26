@@ -8,7 +8,7 @@ import { KurokoSession } from "kuroko/runtime";
 
 import { ownParts } from "./parts";
 import type { PadEvent } from "../src/pad/buttons";
-import type { CallProps } from "../src/runtime/game-ui";
+import type { CallProps, NamedAsset } from "../src/runtime/game-ui";
 import type { SpeechSource } from "../src/voicing/source";
 import type { PackState } from "../src/runtime/protocol";
 import { collector, DEVICE_LANGUAGES, gameTheme, Player, PlayerView, type Session, type Sound, speak, STAND_INS } from "../src/index";
@@ -76,7 +76,13 @@ const files = whole ?? {
   "characters/rin.yaml": 'id: rin\nname: Rin\ntheme_color: "#f472b6"\nexpressions:\n  normal:\n    placeholder: "A work apron"\n  shy:\n    placeholder: "Turned away"\n',
   "ui/extensions.json": JSON.stringify({
     calls: {
-      "ui:Sign": { kind: "ui", module: "./Sign.tsx", returns_schema: { type: "string" }, mock_return: "Mock" },
+      "ui:Sign": {
+        kind: "ui",
+        module: "./Sign.tsx",
+        returns_schema: { type: "string" },
+        mock_return: "Mock",
+        collections: { seals: { fields: { name: { type: "string", localized: true }, mark: { type: "asset", kind: "ui" } } } },
+      },
       "ui:Later": { kind: "ui", module: "./Later.tsx", returns_schema: { type: "string" }, mock_return: "Mock" },
       "logic:double": { kind: "logic", module: "./logic.ts", args_schema: { n: { type: "int" } }, returns_schema: { type: "int" }, mock_return: 0 },
     },
@@ -96,6 +102,14 @@ function Reachable(props: CallProps) {
   );
 }
 
+/** What the screen of the game reads of its own, as the types that kuroko writes for it say. */
+interface Seal {
+  id: string;
+  name: string;
+  mark: NamedAsset;
+}
+const seals = (props: CallProps) => (props.records as unknown as (collection: string) => readonly Seal[])("seals");
+
 const { api, ui } = collector();
 api.screen("ui:Sign", (props) => (
   <View class="gap-2 bg-card p-4">
@@ -104,6 +118,9 @@ api.screen("ui:Sign", (props) => (
       <Text>Mio</Text>
     </Button>
     <Reachable {...props} />
+    {seals(props).map((seal) => (
+      <Text>{`${seal.id}: ${seal.name}${seal.mark.src === null ? " (no picture)" : ""}`}</Text>
+    ))}
     <Button accessibilityLabel="Sign with a number" onPress={() => props.complete(7)}>
       <Text>7</Text>
     </Button>

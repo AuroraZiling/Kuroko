@@ -13,7 +13,7 @@ use std::time::{SystemTime, UNIX_EPOCH};
 use std::{fs, io};
 
 use anyhow::Context as _;
-use kuroko_project::{CallKind, UI_PARTS};
+use kuroko_project::{CallKind, FieldType, Project, UI_PARTS};
 use kuroko_script::Severity;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -114,7 +114,7 @@ impl UiProject {
         files::write_changed(&folder.join("nsh.json"), format!("{manifest:#}\n"))?;
         files::write_changed(&folder.join("theme.json"), THEME)?;
         files::write_changed(&folder.join("tsconfig.json"), TSCONFIG)?;
-        files::write_changed(&folder.join("kuroko-ui.d.ts"), types())?;
+        files::write_changed(&folder.join("kuroko-ui.d.ts"), types(game.project()))?;
         files::write_changed(&folder.join(ENTRY), entry)?;
         let kept: BTreeSet<_> = sources_list.into_iter().collect();
         for file in &kept {
@@ -345,7 +345,57 @@ fn line_count(text: &str) -> u32 {
     text.lines().count().try_into().unwrap_or(u32::MAX)
 }
 
-/// The player's declarations as the module `kuroko/ui`.
-fn types() -> String {
-    format!("// Written by kuroko.\ndeclare module \"kuroko/ui\" {{\n{TYPES}}}\n")
+/// Where the player's declarations leave room for the collections of a game.
+const COLLECTIONS: &str = "export interface Collections {}\n";
+
+/// The player's declarations as the module `kuroko/ui`, with the records that
+/// the game has.
+fn types(project: &Project) -> String {
+    let types = TYPES.replace("\r\n", "\n");
+    let types = types.replace(COLLECTIONS, &collections(project));
+    format!("// Written by kuroko.\ndeclare module \"kuroko/ui\" {{\n{types}}}\n")
+}
+
+/// What the records of each collection have, for the game's screens.
+fn collections(project: &Project) -> String {
+    let plain = |field: FieldType| match field {
+        FieldType::Bool => "boolean",
+        FieldType::Int | FieldType::Float => "number",
+        FieldType::Asset => "NamedAsset",
+        FieldType::List => "readonly Json[]",
+        FieldType::String | FieldType::Character | FieldType::Label | FieldType::Ref => "string",
+    };
+    let about = |text: &Option<String>, indent: &str| {
+        let text = text.as_ref().map(|text| text.replace("*/", "* /"));
+        let text = text.map(|text| text.split_whitespace().collect::<Vec<_>>().join(" "));
+        text.map_or_else(String::new, |text| format!("{indent}/** {text} */\n"))
+    };
+    let mut written = String::from("export interface Collections {\n");
+    for (name, collection) in &project.collections {
+        let spec = &collection.spec;
+        written += &about(&spec.name, "  ");
+        written += &format!("  {name:?}: {{\n    readonly id: string;\n");
+        for (name, field) in &spec.fields {
+            let editor = field.editor.as_ref();
+            written += &about(&editor.and_then(|editor| editor.label.clone()), "    ");
+            let is = match &field.items {
+                Some(items) => format!("readonly {}[]", plain(items.field_type)),
+                None => plain(field.field_type).to_owned(),
+            };
+            let optional = if field.optional { "?" } else { "" };
+            written += &format!("    readonly {name:?}{optional}: {is};\n");
+        }
+        written += "  };\n";
+    }
+    written + "}\n"
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_player_leaves_room_for_the_collections() {
+        assert_eq!(TYPES.replace("\r\n", "\n").matches(COLLECTIONS).count(), 1);
+    }
 }

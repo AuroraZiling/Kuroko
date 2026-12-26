@@ -9,6 +9,22 @@ export type Json = null | boolean | number | string | Json[] | { [key: string]: 
 /** The kinds of assets an argument can be, with the folder in `assets/` each is in. */
 export type AssetKind = "bg" | "cg" | "prop" | "ui" | "mask" | "bgm" | "bgs" | "se" | "voice" | "video";
 
+// The content that screens show and writers keep: `data/<collection>/*.yaml`
+
+/** An asset that a record names. */
+export interface NamedAsset {
+  /** What the record calls it. */
+  key: string;
+  /** Its address, as for `<Image src>`; `null` while its file is still to be made. */
+  src: string | null;
+}
+
+/**
+ * What the records of each collection have, by the name of the collection. The kuroko command fills it in from what the
+ * calls of a game declare, so that a screen is checked against that.
+ */
+export interface Collections {}
+
 // Screens and functions of `@call`
 
 /** What a screen called with `@call ui:Name(...)` gets. */
@@ -24,6 +40,14 @@ export interface CallProps {
    * `asset("cg", String(props.args.picture))` for `<Image src>`. `null` where its file is still to be made.
    */
   asset: (kind: AssetKind, key: string) => string | null;
+  /**
+   * The records of a collection, in their order: `records("stations")`. Their texts are in the language of the story,
+   * or as they were written where nobody translated them. An optional field that a record leaves out is not there.
+   * Changing them changes nothing.
+   */
+  records: <C extends keyof Collections>(collection: C) => readonly Collections[C][];
+  /** One of them by its id, as an argument of the type `ref` gives it; `null` where there is none. */
+  record: <C extends keyof Collections>(collection: C, id: string) => Collections[C] | null;
   /** Ends the call with a JSON value. The story goes on when it fits `returns_schema`. */
   complete: (value?: Json) => void;
   /** Puts a control within reach of a game controller, which can go to nothing else on the screen. */

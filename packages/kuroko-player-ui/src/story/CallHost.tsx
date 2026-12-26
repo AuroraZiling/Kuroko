@@ -3,6 +3,7 @@ import { t } from "nsh/i18n";
 
 import { access } from "../parts";
 import type { Player } from "../player";
+import type { CallProps, Collections } from "../runtime/game-ui";
 import type { CallBeat, Json } from "../runtime/protocol";
 import { Button, Layer, Presence } from "../ui";
 
@@ -20,6 +21,8 @@ export function CallHost(props: { player: Player }) {
     const complete = (value?: Json) => {
       if (call() === beat) player.complete(beat.id, value);
     };
+    // What is in them was checked against what the call declares.
+    const records = ((collection: keyof Collections) => player.records(collection)) as unknown as CallProps["records"];
     return (
       <ErrorBoundary fallback={(error) => <Missing player={player} call={beat} error={error} />}>
         <Screen
@@ -27,6 +30,8 @@ export function CallHost(props: { player: Player }) {
           variables={player.variables()}
           language={player.game().language}
           asset={(kind, key) => player.asset(kind, key)}
+          records={records}
+          record={(collection, id) => records(collection).find((record) => (record as { id: string }).id === id) ?? null}
           complete={complete}
           {...access(player)}
         />

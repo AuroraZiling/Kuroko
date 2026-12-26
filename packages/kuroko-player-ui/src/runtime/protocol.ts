@@ -588,6 +588,9 @@ export interface Glossary {
   count: number;
 }
 
+/** A record of a collection, by field. */
+export type ContentRecord = { [field: string]: Json };
+
 /** A piece of the music room. */
 export interface Piece {
   key: string;
@@ -645,6 +648,8 @@ export interface Session {
   address(path: string): string;
   /** The file of the asset that scripts call `key`, from the game's folder on; `null` where the game has none. */
   asset(kind: string, key: string): string | null;
+  /** The records of a collection in the player's language; an asset in one is `{ key, file }`. */
+  records(collection: string): ContentRecord[];
   /** The content of a file. Not on the web. */
   packed(path: string): Uint8Array<ArrayBuffer>;
   /** Copies the packs beside the program to where an update of the program leaves them. */

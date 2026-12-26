@@ -33,6 +33,7 @@ import {
   removeCondition,
   removeOption,
 } from "./passage";
+import { Simulate } from "./Simulate";
 import { labelOptions } from "./variables";
 
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
@@ -218,6 +219,7 @@ function DirectiveForm(props: FormProps): JSX.Element {
     <>
       <Title icon={sourceIcon(source())} title={callOf(source())?.name ?? directiveTitle(name())} />
       <CardForm studio={props.studio} source={source()} onChange={(next) => change(props.studio, props.at, { source: next })} />
+      <If when={props.studio.simulation === null ? null : callOf(source())}>{(call) => <Simulate studio={props.studio} call={call()} />}</If>
     </>
   );
 }

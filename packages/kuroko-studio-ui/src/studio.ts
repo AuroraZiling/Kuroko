@@ -127,6 +127,22 @@ export type Setting = Omit<Field, "from"> & { from?: Json };
 /** The files that are changed value by value. */
 type Valued = "theme.json" | "kuroko.json";
 
+/** What the answer of a call leads to, up to the next line. */
+export interface Answered {
+  value: Json;
+  /** The variables that are others by then. */
+  changed: { name: string; before: Json; after: Json }[];
+}
+
+/** Tries what a call can answer, on the stage alone. */
+export interface Simulation {
+  run: (file: string, at: Position, value: Json) => void;
+  /** What came of the last answer, while the stage still shows it. */
+  outcome: () => Answered | null;
+  /** Shows the call again. */
+  back: () => void;
+}
+
 /** Something that two have changed: the writer says whose it is to be. Nothing is written until then. */
 export interface Question {
   title: string;
@@ -235,6 +251,8 @@ export class Studio {
   staging: () => Caret | null = () => null;
   /** What the variables are at that line. */
   values: () => { readonly [variable: string]: Json } = () => ({});
+  /** Answers calls on the stage, as their screens would. */
+  simulation: Simulation | null = null;
   readonly scene: Signal<string | null>;
   readonly caret = signal<Caret | null>(null);
   /** The character whose card is open, by id. */

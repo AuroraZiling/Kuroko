@@ -16,7 +16,7 @@ import { type Item, sourceOf, spaced } from "../library/items";
 import type { Json, Position, Range } from "../native/types";
 import { writeBelow } from "../script/passage";
 import { settings } from "../settings";
-import type { Caret, Studio } from "../studio";
+import type { Answered, Caret, Studio } from "../studio";
 import { complain, say } from "../ui";
 import { t } from "../words";
 import { aimOf, below } from "./aim";
@@ -178,6 +178,7 @@ export class Rehearsal {
     });
     studio.staging = line;
     studio.values = () => this.values();
+    studio.simulation = { run: (file, at, value) => this.answer(file, at, value), outcome: () => this.#answer()?.outcome ?? null, back: () => this.#unanswer() };
     this.#moved = computed(() => {
       const now = this.scene();
       const changes = now && !this.playing() ? studio.motion.changes(now) : null;
@@ -201,6 +202,9 @@ export class Rehearsal {
   get draft(): Accessor<StageState | null> {
     return () => this.#draft() ?? this.#moved();
   }
+  /** What came of the answer that a call was given, while the story has gone no further. */
+  readonly #answered = signal<{ outcome: Answered; file: string; at: Position; call: string; view: unknown } | null>(null);
+
   /** The story is over: there is no next step. */
   get ended(): Accessor<boolean> {
     return this.#ended;
@@ -225,6 +229,8 @@ export class Rehearsal {
     if (this.#closed || this.studio.writing) return;
     try {
       const player = this.#player() ?? this.#open();
+      // What an answer led to is no longer so where the script is another one.
+      if (untracked(this.studio.revision) !== this.#revision) this.#answered.set(null);
       const lost = this.#catchUp();
       // What was moved is moved in the line it was moved in.
       this.finish();
@@ -235,6 +241,8 @@ export class Rehearsal {
         if (lost) player.remote({ op: "jump", anchor });
         return;
       }
+      // The caret is at a call that was given an answer, and the stage shows what comes of it.
+      if (untracked(() => this.#answer())?.call === keyOf(anchor)) return;
       // The caret arrives where it was sent, and the story is further on.
       if (this.#led && performance.now() - (this.#sent.get(keyOf(anchor)) ?? -ECHO_MS) < ECHO_MS) return;
       this.#led = false;
@@ -647,6 +655,46 @@ export class Rehearsal {
     this.studio.settle();
     this.attend();
     this.#player()?.remote({ op: "set", name: variable, value });
+  }
+
+  #answer() {
+    const given = this.#answered();
+    return given !== null && this.#player()?.view() === given.view ? given : null;
+  }
+
+  /**
+   * Answers the call at a place as its screen would, and shows where that leads. The caret stays there, and no file
+   * knows of it. Whether the story took the answer.
+   */
+  answer(file: string, at: Position, value: Json): boolean {
+    this.#stop();
+    this.studio.settle();
+    this.#answered.set(null);
+    const there = this.show(file, at);
+    const player = this.#player();
+    const beat = player?.view()?.beat;
+    if (!there || player === null || beat?.type !== "call") {
+      say({ title: t("The story does not come to this call"), detail: t("Something above it has to lead here first.") });
+      return false;
+    }
+    const [before, call] = [this.values(), keyOf(this.#anchor()!)];
+    player.complete(beat.id, value);
+    const view = player.view();
+    if (view?.beat === beat) return false;
+    const after = this.values();
+    const names = [...new Set([...Object.keys(before), ...Object.keys(after)])].sort();
+    const changed = names
+      .filter((name) => JSON.stringify(before[name]) !== JSON.stringify(after[name]))
+      .map((name) => ({ name, before: before[name] ?? null, after: after[name] ?? null }));
+    this.#answered.set({ outcome: { value, changed }, file, at, call, view });
+    return true;
+  }
+
+  /** The stage is at the call again, as it was before it was answered. */
+  #unanswer(): void {
+    const given = this.#answer();
+    this.#answered.set(null);
+    if (given !== null) this.show(given.file, given.at);
   }
 
   /**

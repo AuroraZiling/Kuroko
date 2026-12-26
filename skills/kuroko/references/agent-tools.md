@@ -34,21 +34,23 @@ While Kuroko Studio has the game open there are four more, and the client is tol
 
 | Tool | Does |
 |---|---|
-| `studio_get_focus` | What the person at Studio has in front of them: the workspace (`view`: `write`, `story_map`, `bible` or `look`), the open part of the Bible (`section`), scene, line, beat, selection, unsaved files, whether they are `playing` |
+| `studio_get_focus` | What the person at Studio has in front of them: the workspace (`view`: `write`, `story_map`, `bible` or `look`), the open part of the Bible (`section`), scene, line, beat, selection, `unsaved` files, those of them in `conflicts`, whether they are `playing` |
 | `studio_jump_to` | Opens a scene at a `line`, a `beat` or a `label`, and plays the stage there |
 | `studio_capture_stage` | A picture of the stage as it is now. `show` is `stage` (the default, 1280 pixels wide or as `width` says), `words` or `window` |
 | `studio_reload` | Makes Studio read the files at once, and says which had changed |
 
 Text says what a line does; only a picture says whether it works. After changing how a moment looks:
 
-1. `studio_get_focus`: where they are, and which files are `unsaved`. Leave those files alone, or ask first.
+1. `studio_get_focus`: where they are, and which files are `unsaved`. Leave those files alone, or ask first. One in
+   `conflicts` was changed by another program too, and waits for them to choose a version: do not write it, and choose
+   nothing for them.
 2. Edit the script on disk, then `scene_validate`.
 3. `studio_reload`, so that the next steps see the edit.
 4. `studio_jump_to` the beat you changed.
 5. `studio_capture_stage`, and look: are the characters in frame, does one hide another, is the right expression on? A
    framed text in place of a picture is a placeholder, not a mistake. With `"show": "words"` the dialogue box is on it
    too: is a face behind it, can the text be read?
-6. Fix and go back to 2. Then `studio_jump_to` where they were in step 1.
+6. Fix and go back to 2. Then `studio_jump_to` where they were in step 1: the `scene` and `line` of its `place`.
 
 `stage` is drawn for the picture, on every system and also while Studio is minimized. `words` is the stage as it is in
 Studio's window, and `window` all of that: both need the window on the screen.

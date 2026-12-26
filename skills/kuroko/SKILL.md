@@ -43,7 +43,8 @@ Exit codes: 0 all is well, 1 the game has a problem, 2 the command could not run
 
 Somebody may be working on the same game in Kuroko Studio. It takes in what you write at once, on the page, on the
 stage and in a game that is being played, so write a file whole, not in steps. If they have unsaved edits in the same
-file, Studio asks them which version to keep; the other one stays in `.cache/recovered/`, named by its time and file.
+file, Studio shows them both versions and asks which to keep; the other one stays in `.cache/recovered/`, named by its time
+and file. Until they have chosen, more edits of yours to that file only give them more to compare: work on another one.
 `.cache/unsaved/` has their unsaved edits in case Studio ends too soon: leave it alone. Studio keeps nothing about the
 story anywhere else.
 

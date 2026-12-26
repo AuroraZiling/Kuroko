@@ -1,4 +1,4 @@
-import { type Accessor, type JSX, Text, View } from "nsh";
+import { type Accessor, type JSX, signal, Text, View } from "nsh";
 
 import { StudioScript } from "kuroko/studio";
 
@@ -9,8 +9,10 @@ import { listed } from "../wording";
 import { t } from "../words";
 import { AskedField, ofArgument } from "./Asked";
 import { type Asked, askedOfArg, callNamed, fitting } from "./asking";
+import { typeOf } from "./conditions";
 import { fieldTitle } from "./directives";
 import { Folded } from "./Folded";
+import { NewVariable } from "./NewVariable";
 import { labelOptions } from "./variables";
 
 const ARGUMENT = "arg:";
@@ -43,6 +45,14 @@ export function CallFields(props: CallFieldsProps): JSX.Element {
   const keyOf = (one: Asked) => `${props.call()?.target} ${JSON.stringify(one)}`;
   const target = () => written("target")?.value ?? "";
   const bind = () => written("bind")?.value ?? null;
+  /** The name of the variable that is to be made. */
+  const making = signal<string | null>(null);
+  /** A name that the game does not know yet is made one first. */
+  const keep = (variable: string) => {
+    if (variable === "") return;
+    if (props.call()?.returns && typeOf(snapshot(), variable) === null) return making.set(variable);
+    props.onChange(["bind", variable]);
+  };
   const screens = () => [
     ...snapshot().calls.map(({ target, name }) => ({ value: target, title: name ?? target, group: t("The game's own screens") })),
     ...labelOptions(snapshot(), studio.scene()),
@@ -82,13 +92,21 @@ export function CallFields(props: CallFieldsProps): JSX.Element {
               options={fitting(snapshot(), props.call()?.returns ?? null)}
               value={bind() ?? ""}
               placeholder={t("Nowhere")}
-              onChange={(variable) => variable.trim() !== "" && props.onChange(["bind", variable.trim()])}
+              onChange={(variable) => keep(variable.trim())}
             />
+            <If when={props.call()?.returns}>
+              <IconButton size="sm" icon="plus" label={t("New variable for the result")} onPress={() => making.set("")} />
+            </If>
             <If when={bind() !== null}>
               <IconButton size="sm" icon="close" label={t("Keep the result nowhere")} onPress={() => props.onChange(["bind", null])} />
             </If>
           </View>
         </Field>
+        <Each of={making() === null ? [] : [making()!]} key={(name) => name}>
+          {(name) => (
+            <NewVariable studio={studio} type={props.call()!.returns!} name={name()} onClose={() => making.set(null)} write={(variable) => props.onChange(["bind", variable])} />
+          )}
+        </Each>
       </If>
       <Folded id={`call:${target()}`} title={t("More")} says={given()}>
         <Each of={more()} key={keyOf}>

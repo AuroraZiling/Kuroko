@@ -45,7 +45,7 @@ export function readValue(type: VariableType, text: string): Json | undefined {
 }
 
 export const show = (value: Json) => (typeof value === "string" ? value : JSON.stringify(value));
-const NAME = /^[\p{L}_][\p{L}\p{N}_]*(\.[\p{L}_][\p{L}\p{N}_]*)*$/u;
+export const NAME = /^[\p{L}_][\p{L}\p{N}_]*(\.[\p{L}_][\p{L}\p{N}_]*)*$/u;
 
 /** Every variable the story counts on: first those of one game. */
 export function variablesOf({ manifest, uses }: Snapshot): Variable[] {

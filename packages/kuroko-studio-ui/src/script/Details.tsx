@@ -13,6 +13,7 @@ import { Button, Field, Icon, IconButton, type IconName, NumberInput, Select, sh
 import { t } from "../words";
 import { Actions, OPTION_ACTIONS } from "./Actions";
 import { ExpressionSelect } from "./AssetSelect";
+import { Branches } from "./Branches";
 import { CardForm } from "./CardForm";
 import { ConditionInput } from "./ConditionInput";
 import { conditionWords, firstTest, writeCondition } from "./conditions";
@@ -219,6 +220,9 @@ function DirectiveForm(props: FormProps): JSX.Element {
     <>
       <Title icon={sourceIcon(source())} title={callOf(source())?.name ?? directiveTitle(name())} />
       <CardForm studio={props.studio} source={source()} onChange={(next) => change(props.studio, props.at, { source: next })} />
+      <If when={callOf(source())?.returns ? callOf(source()) : null}>
+        {(call) => <Branches studio={props.studio} at={props.at} call={call()} />}
+      </If>
       <If when={props.studio.simulation === null ? null : callOf(source())}>{(call) => <Simulate studio={props.studio} call={call()} />}</If>
     </>
   );

@@ -9,7 +9,7 @@ import { t } from "../words";
 import { bring } from "./Files";
 import { HEARD, hear } from "./hearing";
 import type { Item } from "./items";
-import { type Entry, idOf } from "./shown";
+import { type Entry, idOf, usesOf } from "./shown";
 
 /** Shows a file in the file manager. */
 export function reveal(studio: Studio, file: string): void {
@@ -45,6 +45,7 @@ export function commandsFor(studio: Studio, entry: Entry, among?: () => readonly
   const { library } = studio;
   const item: Item = { kind, key };
   const id = idOf(entry);
+  const uses = usesOf(entry);
   const pinned = library.pinned(id);
   const heard = HEARD.includes(kind);
   return [
@@ -61,9 +62,12 @@ export function commandsFor(studio: Studio, entry: Entry, among?: () => readonly
       : []),
     ...putting(studio, item),
     null,
-    ...(missing === null
-      ? []
-      : [{ label: t("Show where it is used"), icon: "scene" as const, disabled: missing.file === null, run: () => studio.go(missing.file!, { line: missing.line, column: 0 }) }]),
+    {
+      label: uses === 0 ? t("Used nowhere") : t("Find where it is used (%{count})", { count: uses }),
+      icon: "search",
+      disabled: uses === 0,
+      run: () => library.asked.set({ what: "uses", entries: [entry] }),
+    },
     { label: pinned ? t("No longer pinned") : t("Pin it"), icon: "pin", run: () => library.pin([id], !pinned) },
     ...(file === null
       ? []
@@ -74,6 +78,12 @@ export function commandsFor(studio: Studio, entry: Entry, among?: () => readonly
         ]),
     null,
     { label: missing === null ? t("Replace its file…") : t("Import its file…"), icon: "export", run: () => void bring(studio, kind, key) },
+    ...(file === null
+      ? []
+      : [
+          { label: t("Rename…"), icon: "comment" as const, run: () => library.asked.set({ what: "rename", entries: [entry] }) },
+          { label: t("Remove…"), icon: "trash" as const, danger: true, run: () => library.asked.set({ what: "remove", entries: [entry] }) },
+        ]),
   ];
 }
 
@@ -82,8 +92,11 @@ export function commandsForAll(studio: Studio, entries: readonly Entry[]): Comma
   const { library } = studio;
   const ids = entries.map(idOf);
   const pinned = ids.every((id) => library.pinned(id));
+  const drawn = entries.filter(({ file }) => file !== null);
   return [
     { label: pinned ? t("No longer pinned") : t("Pin them"), icon: "pin", run: () => library.pin(ids, !pinned) },
     { label: t("Copy their names"), icon: "label", run: () => copy(entries.map(({ key }) => key).join("\n"), t("The names are on the clipboard")) },
+    null,
+    { label: t("Remove them…"), icon: "trash", danger: true, disabled: drawn.length === 0, run: () => library.asked.set({ what: "remove", entries: drawn }) },
   ];
 }

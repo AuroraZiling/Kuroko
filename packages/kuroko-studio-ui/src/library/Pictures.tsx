@@ -89,6 +89,16 @@ function Closely(props: { studio: Studio; entry: Entry; onClose: () => void }): 
           <View class="gap-0.5">
             <Text class="text-note text-muted-foreground">{t(FILES[props.entry.kind].title)}</Text>
             <Text class="font-mono text-note text-faint">{props.entry.file ?? missing()?.expected[0] ?? ""}</Text>
+            <If when={usesOf(props.entry) > 0} else={<Text class="text-note text-faint">{t("Used nowhere")}</Text>}>
+              <Base
+                onPress={() => studio.library.asked.set({ what: "uses", entries: [props.entry] })}
+                class={`self-start rounded-(--radius-control) ${RING}`}
+              >
+                <Text class="text-note text-muted-foreground underline hover:text-foreground">
+                  {tn(usesOf(props.entry), "Used at 1 place", "Used at %{count} places")}
+                </Text>
+              </Base>
+            </If>
           </View>
           <Destination studio={studio} item={item()} />
           <View class="items-start gap-1.5">

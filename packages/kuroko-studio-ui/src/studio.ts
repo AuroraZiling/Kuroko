@@ -16,7 +16,7 @@ import { Listener } from "./library/listener";
 import { Library } from "./library/shown";
 import { Motion } from "./motion/motion";
 import { takeDirectives } from "./native/script";
-import type { AssetKind, Changes, CharacterCard, Flow, Found, Json, Naming, Position, Saved, SceneInfo, Snapshot } from "./native/types";
+import type { AssetKind, AssetUses, Changes, CharacterCard, Flow, Found, Json, Naming, Position, Saved, SceneInfo, Snapshot } from "./native/types";
 import { settings } from "./settings";
 import { complain, focusNext, say } from "./ui";
 import { listed } from "./wording";
@@ -838,6 +838,45 @@ export class Studio {
   /** Gives somebody an expression that is still to be drawn. Whether they have it. */
   addExpression(id: string, key: string, placeholder: string): boolean {
     return this.#make(`characters/${id}.yaml`, t("The expression was not added"), () => this.project.addExpression(id, key, placeholder));
+  }
+
+  /** Takes the files of assets out of the game, with a way back. Whether they are gone. */
+  removeAssets(assets: readonly { kind: string; key: string }[], called?: string): boolean {
+    const name = called ?? (assets.length === 1 ? spaced(assets[0]!.key) : t("What was chosen"));
+    const all = assets.map(({ kind, key }) => ({ kind, key }));
+    const done = this.#whole<true>(t("%{name} was not removed", { name }), (project) => {
+      project.removeAssets(all);
+      return true;
+    });
+    if (done === null) return false;
+    say({
+      title: assets.length === 1 || called !== undefined ? t("%{name} was removed", { name }) : tn(assets.length, "%{count} file was removed", "%{count} files were removed"),
+      action: { label: assets.length === 1 ? t("Put it back") : t("Put them back"), run: this.#backTo() },
+    });
+    return true;
+  }
+
+  /** Gives an asset another name, wherever the game has its name. Whether it could. */
+  renameAsset(kind: AssetKind, key: string, to: string): boolean {
+    // Somebody else may have named it somewhere while the writer thought of a name.
+    this.readDisk();
+    const { places } = this.project.assetUses(kind, key) as unknown as AssetUses;
+    // Only what is written to is saved: anything else the writer began stays open.
+    const files = new Set(places.flatMap(({ by, file }) => (by === "word" && file !== null ? [file] : [])));
+    if (![...files].every((file) => this.save(file))) return false;
+    const done = this.#whole<true>(t("It was not renamed"), (project) => {
+      project.renameAsset(kind, key, to);
+      return true;
+    });
+    if (done === null) return false;
+    this.library.renamed(kind, key, to);
+    say({
+      kind: "done",
+      title: t("%{name} is called %{to} now", { name: spaced(key), to: spaced(to) }),
+      detail: files.size === 0 ? undefined : tn(files.size, "Changed in 1 file", "Changed in %{count} files"),
+      action: { label: t("Take it back"), run: this.#backTo() },
+    });
+    return true;
   }
 
   /**

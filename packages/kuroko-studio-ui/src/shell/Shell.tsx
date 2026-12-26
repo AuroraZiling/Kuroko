@@ -21,6 +21,7 @@ import { wear } from "../theme";
 import { t, told, w } from "../words";
 import { Checks } from "./Checks";
 import { Arrivals } from "../library/Arrivals";
+import { Changing } from "../library/Changing";
 import { Asked, Conflicts } from "./Conflicts";
 import { toggleChecks } from "./diagnosis";
 import { Finder } from "./Finder";
@@ -278,6 +279,7 @@ export function Shell(props: ShellProps): JSX.Element {
         <Making studio={studio} />
         <Asked studio={studio} />
         <Arrivals studio={studio} />
+        <Changing studio={studio} />
         <If when={studio.hand.holding()}>
           {/* Nothing under the pointer is to be pressed meanwhile, and nothing looks as if it was. */}
           <View class="absolute inset-0 cursor-grabbing" />

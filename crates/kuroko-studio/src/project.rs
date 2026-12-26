@@ -450,31 +450,6 @@ impl StudioProject {
         self.workspace.put(&file, &text).map_err(message)
     }
 
-    /// Copies a file into the game's assets. Without a `key` it is named
-    /// after the file. Returns its place in the game.
-    pub fn import_asset(
-        &mut self,
-        kind: String,
-        key: Option<String>,
-        from: String,
-    ) -> Result<String, String> {
-        let kind = AssetKind::named(&kind).ok_or_else(|| format!("no asset is a `{kind}`"))?;
-        let from = Path::new(&from);
-        let key = key.unwrap_or_else(|| import::key_of(from));
-        let file = import::import(self.workspace.root(), kind, &key, from).map_err(chain)?;
-        self.sync()?;
-        Ok(file)
-    }
-
-    /// Takes the file of an asset out of the game. Where it is kept; `null`
-    /// when it had none.
-    pub fn remove_asset(&mut self, kind: String, key: String) -> Result<Option<String>, String> {
-        let kind = AssetKind::named(&kind).ok_or_else(|| format!("no asset is a `{kind}`"))?;
-        let kept = import::take_away(self.workspace.root(), kind, &key).map_err(chain)?;
-        self.sync()?;
-        Ok(kept.map(|kept| kept.to_string_lossy().replace('\\', "/")))
-    }
-
     /// Copies files into the game's assets, each as `{key, from, over}`: all of
     /// them, or none. One that is there already is only replaced by a file that
     /// says so with `over`. Returns their places in the game.

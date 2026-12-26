@@ -1,7 +1,7 @@
 import { lstat, mkdir, readFile, writeFile } from "fs/promises";
 import { afterEach, beforeEach, expect, test } from "nsh/test";
 
-import { type Opened, openStudio, pause, picture, PICTURES, until } from "./game";
+import { contents, type Opened, openStudio, pause, picture, PICTURES, until } from "./game";
 
 let studio: Opened;
 beforeEach(async () => {
@@ -94,30 +94,113 @@ test("the colors of the cast are at hand, and bad ones are told", async () => {
 test("the title screen has a picture of its own", async () => {
   const { app } = studio;
   const file = "assets/bg/title.png";
-  const [title, hill] = [await size(file), await size("assets/bg/hill.png")];
+  const before = await contents(studio.folder);
   await app.press("Title screen");
   await app.waitFor("label:Title screen: The Last Lamp on Lantern Hill");
   await app.press("Take it away");
   await until(app, async () => !(await there(file)));
   await app.waitFor("Choose a picture…");
-  await app.press("Put it back");
+  // One that is in the game already is tried, and copied only when that is said: where there was none as well.
+  await app.press("label:Try hill as the title picture");
+  await app.waitFor("id:title-trial >> text:“hill.png” is only tried here");
+  expect(await there(file)).toBe(false);
+  await app.press("Use this picture");
   await until(app, () => there(file));
-  expect(await size(file)).toBe(title);
+  expect((await contents(studio.folder))[file]).toBe(before["assets/bg/hill.png"]);
+  expect(app.shows("id:title-trial")).toBe(false);
+  // Both ways back, one step each.
+  await app.keyboard.press("ctrl+z");
+  await until(app, async () => !(await there(file)));
+  await app.keyboard.press("ctrl+z");
+  await until(app, () => there(file));
+  expect(await contents(studio.folder)).toEqual(before);
   await app.waitFor("Choose another…");
-  // One that is in the game already is copied: the scenes keep theirs.
-  await app.press("label:hill as the title picture");
-  await until(app, async () => (await size(file)) === hill);
-  expect(await there("assets/bg/hill.png")).toBe(true);
   await app.clear("label:Title");
   await app.type("label:Title", "The First Lamp");
   await app.submit("label:Title");
   await app.waitFor("label:Title screen: The First Lamp");
   await picture(app, "title-screen");
-  // Past the copies and the two buttons the keyboard is at the tabs: nothing on the picture is a stop.
+  // Past the tune and the copies and the two buttons the keyboard is at the tabs: nothing on the picture is a stop.
   await app.type("label:Title", "");
   for (const _ of ["hill", "Take it away", "Choose another…", "the tabs"]) await app.keyboard.press("shift+tab");
   await app.keyboard.press("ArrowLeft");
   await app.waitFor("Preset");
+});
+
+test("a picture is tried on the title screen before it is copied", async () => {
+  const { app } = studio;
+  const file = "assets/bg/title.png";
+  const before = await contents(studio.folder);
+  await app.press("Title screen");
+  const trial = "id:title-trial >> text:“hill.png” is only tried here";
+  await app.press("label:Try hill as the title picture");
+  await app.waitFor(trial);
+  // The words and the menu are on it, and it is compared with what is there.
+  await app.waitFor("label:Title screen: The Last Lamp on Lantern Hill");
+  await picture(app, "title-tried");
+  await app.press("role:tab[As it is]");
+  expect(app.shows(trial)).toBe(true);
+  await picture(app, "title-before");
+  await app.press("role:tab[Tried]");
+  // Escape has the old one back, and so has Cancel, and going away.
+  await app.keyboard.press("Escape");
+  await app.waitUntil(() => !app.shows("id:title-trial"));
+  await app.press("label:Try hill as the title picture");
+  await app.press("id:title-trial >> Cancel");
+  await app.waitUntil(() => !app.shows("id:title-trial"));
+  await app.press("label:Try hill as the title picture");
+  await app.press("Theme");
+  await app.press("Title screen");
+  expect(app.shows("id:title-trial")).toBe(false);
+  await app.press("label:Try hill as the title picture");
+  await app.press("Bible");
+  await app.press("Look");
+  expect(app.shows("id:title-trial")).toBe(false);
+  // A dropped file is tried as well.
+  await app.dropFiles("label:/^Title screen: /", [`file:///${PICTURES}/body.png`]);
+  await app.waitFor("id:title-trial >> text:“body.png” is only tried here");
+  expect(await contents(studio.folder)).toEqual(before);
+  // Once it is said it is copied, without another question, and taken back in one step.
+  await app.press("Use this picture");
+  await until(app, async () => (await contents(studio.folder))[file] !== before[file]);
+  const after = await contents(studio.folder);
+  expect(app.shows("role:dialog")).toBe(false);
+  expect(after).toEqual({ ...before, [file]: after[file]! });
+  await app.keyboard.press("ctrl+z");
+  await until(app, async () => (await contents(studio.folder))[file] === before[file]);
+  expect(await contents(studio.folder)).toEqual(before);
+  // Somebody else puts another picture there meanwhile: that one is not lost without a word.
+  await app.press("label:Try hill as the title picture");
+  await writeFile(`${studio.folder}/${file}`, await readFile(`${PICTURES}/body.png`));
+  await app.press("Use this picture");
+  await app.waitFor("role:dialog >> text:/was changed meanwhile/");
+  await app.press("role:dialog >> Cancel");
+  await app.waitFor(trial);
+  expect((await contents(studio.folder))[file]).toBe(after[file]);
+});
+
+test("music is tried for the title screen before it is copied", async () => {
+  const { app } = studio;
+  const file = "assets/audio/bgm/title.ogg";
+  const before = await contents(studio.folder);
+  await app.press("Title screen");
+  await app.waitFor("Without any, the title screen is silent.");
+  await app.press("label:Try evening as the title music");
+  await app.waitFor("id:music-trial >> text:“evening.ogg” is only tried here");
+  await picture(app, "title-music-tried");
+  await app.press("id:music-trial >> Cancel");
+  await app.waitUntil(() => !app.shows("id:music-trial"));
+  expect(await contents(studio.folder)).toEqual(before);
+  await app.press("label:Try parting as the title music");
+  await app.press("Use this music");
+  await until(app, () => there(file));
+  expect(await contents(studio.folder)).toEqual({ ...before, [file]: before["assets/audio/bgm/parting.ogg"]! });
+  await app.waitFor("label:Listen to the title music");
+  await picture(app, "title-music");
+  await app.waitFor("title.ogg");
+  await app.keyboard.press("ctrl+z");
+  await until(app, async () => !(await there(file)));
+  expect(await contents(studio.folder)).toEqual(before);
 });
 
 test("the font and the size of the text", async () => {
@@ -245,14 +328,17 @@ test("what was changed last is taken back first, whichever file it is in", async
   await app.keyboard.press("mod+shift+z");
   await until(app, async () => (await map()) === "full");
 
-  // What somebody else wrote since stays, and the writer is told of it.
+  // What somebody else wrote since stays: only the writer's own value is taken back, and done again.
   const mine = JSON.parse(await studio.read("kuroko.json"));
   await studio.write("kuroko.json", JSON.stringify({ ...mine, version: "7.0.0" }, null, 2));
   await pause(app, 600);
   await app.keyboard.press("mod+z");
-  await app.waitFor("kuroko.json was changed since, somewhere else.");
+  await until(app, async () => (await map()) === was);
   expect(JSON.parse(await studio.read("kuroko.json")).version).toBe("7.0.0");
-  expect(await map()).toBe("full");
+  await app.keyboard.press("mod+shift+z");
+  await until(app, async () => (await map()) === "full");
+  expect(JSON.parse(await studio.read("kuroko.json")).version).toBe("7.0.0");
+  await app.keyboard.press("mod+z");
   await app.keyboard.press("mod+z");
   await until(app, async () => (await theme()).preset !== "paper-novel");
 });

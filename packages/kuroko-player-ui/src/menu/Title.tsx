@@ -32,8 +32,12 @@ const SHADES: Readonly<Record<Side, string>> = {
 };
 
 /** The picture under the title screen, over the whole window. It is darker where the words are. */
-export function TitleBackdrop(props: { player: Player }) {
+export function TitleBackdrop(props: { player: Player; image?: string }) {
   const { player } = props;
+  const image = () => {
+    const own = player.game().title_image;
+    return props.image ?? (own === null ? null : player.url(own));
+  };
   const shade = () => {
     const room = { width: 1280, height: 720, compact: false };
     const [title, menu] = (["title", "title_menu"] as const).map((part) => spotOf(player.game().theme, part, room, room).x);
@@ -42,12 +46,12 @@ export function TitleBackdrop(props: { player: Player }) {
   return (
     <View class="absolute inset-0 bg-stage">
       <If
-        when={player.game().title_image}
+        when={image()}
         else={
           <View class="flex-1 bg-linear-to-br from-stage to-primary/35" />
         }
       >
-        {(image) => <Image src={player.url(image())} class="absolute inset-0 object-cover" />}
+        {(url) => <Image src={url()} class="absolute inset-0 object-cover" />}
       </If>
       <View class={`absolute inset-0 ${shade()}`} />
     </View>
@@ -96,6 +100,8 @@ export interface TitlePictureProps {
   /** The room there is, in points. */
   width: number;
   height: number;
+  /** Where to load another picture from, to see how the words look on it. */
+  image?: string;
 }
 
 /** The title screen as a picture, for whoever makes the game: nothing on it answers but what they arrange it with. */
@@ -104,7 +110,7 @@ export function TitlePicture(props: TitlePictureProps) {
   const arrange = ArrangeContext();
   return (
     <View class={`absolute inset-0 overflow-hidden ${arrange === null ? "pointer-events-none" : ""}`} accessibilityElementsHidden={arrange === null}>
-      <TitleBackdrop player={player} />
+      <TitleBackdrop player={player} image={props.image} />
       <InterfaceFrame picture open={arrange !== null} rect={{ x: 0, y: 0, width: props.width, height: props.height }}>
         <Title player={player} />
       </InterfaceFrame>

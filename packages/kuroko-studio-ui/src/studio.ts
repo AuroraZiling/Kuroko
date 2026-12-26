@@ -15,6 +15,7 @@ import { type FileKind, FILES as FILE_KINDS, spaced } from "./library/items";
 import { Listener } from "./library/listener";
 import { Library } from "./library/shown";
 import { Viewer } from "./library/looking";
+import { Titling } from "./look/titling";
 import { Motion } from "./motion/motion";
 import { takeDirectives } from "./native/script";
 import type { AssetKind, AssetUses, Changes, CharacterCard, Flow, Found, Json, Naming, Position, Saved, SceneInfo, Snapshot } from "./native/types";
@@ -155,6 +156,8 @@ export class Studio {
   readonly listener: Listener;
   readonly library = new Library(this);
   readonly viewer = new Viewer();
+  /** What the title screen is tried with. */
+  readonly titling = new Titling(this);
   /** The movement that is open below the stage. */
   readonly motion: Motion;
 
@@ -811,30 +814,6 @@ export class Studio {
 
   replaceFace(id: string, key: string, from: string, dress: Dress = {}): Promise<Placed[]> {
     return this.arriving.replace(this.#facesOf(id, dress), key, from);
-  }
-
-  /** Copies a file into the game as the asset `key`; its place there. */
-  importAsset(kind: AssetKind, key: string | null, from: string): string | null {
-    let file: string | null = null;
-    const { assets } = this.#snapshot();
-    this.#do(t("The file was not imported"), () => {
-      file = this.project.importAsset(kind, key, from);
-    });
-    if (file === null) return null;
-    say({ kind: "done", title: t("Imported"), detail: file });
-    if (assets.some((asset) => asset.file === file)) this.onDisk([file]);
-    return file;
-  }
-
-  /** Takes the file of an asset out of the game, with a way back. */
-  removeAsset(kind: AssetKind, key: string, name: string): void {
-    let kept: string | null = null;
-    this.#do(t("%{name} was not removed", { name }), () => {
-      kept = this.project.removeAsset(kind, key);
-    });
-    const from = kept as string | null;
-    if (from === null) return;
-    say({ title: t("%{name} was removed", { name }), action: { label: t("Put it back"), run: () => void this.importAsset(kind, key, from) } });
   }
 
   /** Gives somebody an expression that is still to be drawn. Whether they have it. */

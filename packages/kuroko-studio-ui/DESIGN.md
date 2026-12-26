@@ -84,6 +84,24 @@ steps aside for the script while something is dragged out of it.
 
 - **A press only shows.** A picture or a face opens large beside the list, a sound is heard, a variable tries a value.
   Nothing is written by looking, and one after the other can be looked at.
+- **The preview** is the same from the drawer, the Bible, a card of the script and what a field offers: Space, a double
+  press or its sign opens it. It has the whole picture, what the stage leaves out of it, its real size, and another one
+  beside it to compare. *On the stage* puts it into a copy of what is there now. A video waits on its first picture,
+  somebody has their other expressions below them, and a mask or a movement is played once. A file that cannot be shown
+  says why, and what to do about it. The button at its foot is the one of the list. Closing it leaves the list, the
+  caret and the script as they were.
+- **A sound that plays has a strip** at the foot of the pane it was asked for in: pause, stop, where it is, whether it
+  repeats, how loud. The strip stays when the list below it shows something else, and goes with the pane. Music shows where
+  it loops and plays the seam; a voice says whose line it is, and leads on to the next.
+- **What is listed** is chosen in one menu: everything, what this scene uses, what nothing uses, what is still to be made,
+  what is pinned or came lately, its order, and pictures or lines. It is kept for each game on this computer. A list, its
+  numbers and "nothing" speak of the same things, and what is not listed any more is not chosen either.
+- **Several are chosen** with Ctrl and Shift, for what is done with files. None of them is large meanwhile.
+- **One place, or the file.** *Insert* and *Replace* change the line at the caret. *Replace its file*, *Rename* and
+  *Remove* are for the whole game: they say every place first, and what they cannot know, such as a name with a variable
+  in it. They are one step, and Undo has all of it back, unless somebody else changed one of the files since.
+- **Files that come in** say what the script will call them before anything is copied. Where there is one of that name the
+  writer keeps both, replaces it or leaves it out; both pictures are beside each other. *Add* never replaces.
 - **The button says what it does, and where**: *Insert*, before which line, or *Replace*, instead of what. It is on whatever
   the pointer or the keyboard is on, and in the large picture. Where nothing would change it says so and is off. For the
   keyboard Enter is that button.
@@ -231,6 +249,8 @@ Controls stand at the left, and the rest of the window shows what they change, a
 - **Title screen.** The player's own title screen, large beside its controls. Its picture is `assets/bg/title`, its music
   `assets/audio/bgm/title`: that they have to be called so is for Studio to know and not for the writer. A file is dropped
   on it or chosen, or it is a copy of a picture that is in the game. The game's icon is at the foot of the same page.
+  Whatever it is, it is tried first: with the title, the menu and the colors of the game, beside how it is now. It is
+  copied by the button that says so; Escape, another page or closing the game leaves everything as it was.
 - **A part of the game's own** (`ui/TitleScreen.tsx`, `ui/DialogueBox.tsx`) is named where its look would be set: what is
   shown here is the player's.
 - **The HUD**, the values on screen, take their corner on a small stage, where they will stand.
@@ -464,6 +484,12 @@ file's last version stays in `.cache/recovered`.
 | The stage fills the screen, and is left | None: it is there at once | |
 | The pointer or the keyboard comes to a picture, a sound, a face | Its button fades in, fast | Same |
 | A picture or a face is shown large | As a popover; for another one its picture changes in place | At once |
+| The preview opens, closes | Fades with its veil; the next one takes the place of the last at once | At once |
+| A picture in the preview is dragged, gone nearer to | Follows the pointer; the wheel goes nearer around it | Same |
+| A mask or a movement in the preview | Plays once, and again when it is asked for | Same: it was asked for |
+| The strip of a sound comes, goes | None: it is there at once, and its line runs with the sound | |
+| Several of a list are chosen | Their rows and the line that counts them take the accent, fast | Same |
+| A picture or a music is tried on the title screen | None: the title screen has it at once | |
 | The stage over a translation is shown, hidden | None: it is there at once, and the text keeps what is typed | |
 | The place, a count or what is saved changes in the status bar | None: the digits keep their width, so nothing beside them moves | |
 | Another arrangement of Write | None: the panes are there at once, and the line at the caret keeps its height | |
@@ -545,7 +571,10 @@ file's last version stays in `.cache/recovered`.
 | Ctrl+F on the story map | Finds a part; Enter goes on to the next one, Escape clears it |
 | Escape on the story map | Closes the way through a part, back to its card |
 | Enter on a picture, a face, a sound or a variable of a list | Puts it in at the line on the stage, as its button says |
-| Space on a picture or a face, on a sound | Shows it large; is heard, and stops |
+| Space on a picture or a face, on a sound | Shows it large, and closes it; is heard, and stops |
+| Alt+Enter on a card of the script, or on a line with a voice | Shows its picture large, or plays it, and stops |
+| Left, Right, Enter, Escape in the preview | The one before, the next one; what its button says; back to where it was opened |
+| Ctrl or Shift with a press in a list | One more, or all up to it |
 | Shift+F10 on something of a list | All that can be done with it |
 | Escape while something is dragged | Puts it back |
 | Space on the stage | On |

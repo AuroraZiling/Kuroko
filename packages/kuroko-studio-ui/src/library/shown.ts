@@ -34,13 +34,15 @@ export interface Habits {
   pins: readonly string[];
   /** What was put into the script, the last first. */
   recent: readonly string[];
+  /** What was written out of the menus of the script, the last first, by what these call it. */
+  written: readonly string[];
   /** When files were taken in, in milliseconds. */
   brought: { readonly [id: string]: number };
 }
 
-const HABITS: Habits = { view: "grid", size: "medium", order: "name", pins: [], recent: [], brought: {} };
+const HABITS: Habits = { view: "grid", size: "medium", order: "name", pins: [], recent: [], written: [], brought: {} };
 /** How much of what was used, and of what came in, is remembered. */
-const [RECENT, BROUGHT] = [40, 400];
+const [RECENT, BROUGHT, WRITTEN] = [40, 400, 12];
 
 /** A kind and a name: two of them can have the same name in two kinds. */
 export const idOf = ({ kind, key }: { kind: string; key: string }): string => `${kind}/${key}`;
@@ -146,6 +148,12 @@ export class Library {
     if (item.kind === "variable" || item.kind === "animation" || item.kind === "character") return;
     const id = idOf(item);
     this.keep({ recent: [id, ...this.habits().recent.filter((other) => other !== id)].slice(0, RECENT) });
+  }
+
+  /** Something was written out of the menus of the script. */
+  wrote(insert: string, item?: Item): void {
+    this.keep({ written: [insert, ...this.habits().written.filter((other) => other !== insert)].slice(0, WRITTEN) });
+    if (item !== undefined) this.used(item);
   }
 
   /** Files were taken into the game. */

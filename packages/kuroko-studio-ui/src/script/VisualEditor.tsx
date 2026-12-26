@@ -12,6 +12,8 @@ import {
 
 import type { Buffer } from "../buffer";
 import { type Point, Spot } from "../library/hand";
+import { HEARD, hear } from "../library/hearing";
+import type { Item } from "../library/items";
 import { follow as after } from "kuroko-player-ui";
 
 import { arrangement, drawerOpen, stageOpen } from "../arrangement";
@@ -23,8 +25,8 @@ import { COLUMN, VIEWS } from "./Blocks";
 import { commandsOf, commandsOfLines } from "./commands";
 import { blockAt, startOf } from "./document";
 import { characterOf } from "./glance";
-import { type InlineInsert, inlineInserts, matching } from "./insert";
-import { Between, Guides, MoreOptions, Playhead, Sign } from "./Margin";
+import { type InlineInsert, inlineInserts, matching, wrote } from "./insert";
+import { Between, Guides, MoreOptions, Playhead, Heard, Sign } from "./Margin";
 import { type Gap, isChip, type Rect, type Trigger, TRIGGERS, Visual } from "./visual";
 
 const TEXT = "text-script text-foreground";
@@ -325,7 +327,7 @@ export function VisualEditor(props: VisualEditorProps): JSX.Element {
         bubbleMenu={
           <>
             <If when={typing.open()}>
-              <Suggestions typing={typing} />
+              <Suggestions studio={studio} typing={typing} />
             </If>
             <If when={!typing.open() && marking()}>
               <MarkBar visual={visual} />
@@ -400,7 +402,7 @@ function Grip(props: { visual: Visual; start: number }): JSX.Element {
 
 // The menu that typing opens
 
-type Choice = { id: string; group: string; title: string; hint: string; icon?: IconName; swatch?: string; run: () => void };
+type Choice = { id: string; group: string; title: string; hint: string; icon?: IconName; swatch?: string; item?: Item; run: () => void };
 
 interface Typing {
   open: () => boolean;
@@ -448,14 +450,30 @@ function suggestions(visual: Visual): Typing {
         title: expression.replaceAll("_", " "),
         hint: "",
         swatch: who!.theme_color,
+        item: { kind: "character", key: who!.id, expression },
         run: replace(() => visual.change(start + 1, { expression })),
       }));
     }
-    return matching(studio, query, key === "at" ? "cast" : "story").map(({ make, ...insert }) => ({ ...insert, run: replace(() => visual.insert(make())) }));
+    return matching(studio, query, key === "at" ? "cast" : "story").map((insert) => ({
+      ...insert,
+      run: replace(() => {
+        wrote(studio, insert);
+        visual.insert(insert.make());
+      }),
+    }));
   };
   const choices = () => {
     const at = active();
     return at === null ? [] : offered(at.key, at.query);
+  };
+
+  visual.audition = () => {
+    const item = choices()[index()]?.item;
+    if (item === undefined || active() === null) return false;
+    if (HEARD.includes(item.kind)) hear(studio, item);
+    else studio.viewer.show(item);
+    // The keys of the menu are not those of the line below it.
+    return true;
   };
 
   editor.on("revision", () => {
@@ -492,7 +510,7 @@ function suggestions(visual: Visual): Typing {
 const ROW = 36;
 const HEADING = 26;
 
-function Suggestions(props: { typing: Typing }): JSX.Element {
+function Suggestions(props: { studio: Studio; typing: Typing }): JSX.Element {
   const { typing } = props;
   let list: ScrollRef | undefined;
   const choices = () => typing.choices();
@@ -531,9 +549,10 @@ function Suggestions(props: { typing: Typing }): JSX.Element {
                 onPress={() => choice().run()}
                 class={`h-9 flex-row items-center gap-2.5 rounded-(--radius-control) px-2 ${typing.index() === index() ? "bg-hover" : ""} active:bg-press`}
               >
-                <Sign icon={choice().icon} swatch={choice().swatch} />
+                <Sign studio={props.studio} icon={choice().icon} swatch={choice().swatch} item={choice().item} />
                 <Text class="shrink-0 text-body text-popover-foreground">{choice().title}</Text>
                 <Text class="truncate flex-1 text-right text-note text-faint">{choice().hint}</Text>
+                <Heard studio={props.studio} item={choice().item} />
               </Base>
             </View>
           )}

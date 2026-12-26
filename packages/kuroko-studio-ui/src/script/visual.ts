@@ -243,6 +243,8 @@ export class Visual {
   #target: Target | null = null;
   /** The start of the line at the caret, as it was after the last change. */
   #typed = { start: -1, text: "" };
+  /** Looks at what a menu is at, or listens to it. Whether there is anything. */
+  audition: () => boolean = () => false;
   readonly #records = new Set<Mention>();
   /** Scrolls to a position. */
   reveal: (position: number) => void = () => {};
@@ -271,7 +273,7 @@ export class Visual {
         if (key.startsWith("Alt-Arrow") && this.picked() !== null && !this.#brought()) this.moveInRow(key === "Alt-ArrowRight");
         else if (mark !== undefined && this.marking()) this.editor.run(toggleMark(mark));
         else if (key === "Mod-Enter") this.openCurrent();
-        else if (key === "Alt-Enter") this.preview(this.current().start);
+        else if (key === "Alt-Enter") this.audition() || this.preview(this.current().start);
         else if (key === "Mod-Shift-i") this.lookUp();
         else window.get(key)?.();
       })

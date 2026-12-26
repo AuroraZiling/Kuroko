@@ -143,3 +143,24 @@ test("Escape lets the keyboard go on to what comes after the script", async () =
   await keys("escape", "tab", "x");
   expect(await saved()).toBe(before);
 });
+
+test("the menu shows and plays what it offers, and has at hand what was written last", async () => {
+  const { app } = studio;
+  await below(SHELVES);
+  await app.type("label:Scene", "/hill");
+  await app.waitFor("label:What to write");
+  // To look at it writes nothing, and the menu is still there.
+  const before = app.texts("label:What to write");
+  await app.keyboard.press("alt+enter");
+  await app.waitFor("label:/, large$/");
+  await app.keyboard.press("Escape");
+  await app.waitUntil(() => !app.shows("label:/, large$/"));
+  expect(app.texts("label:What to write")).toEqual(before);
+  await app.keyboard.press("Enter");
+  await app.keyboard.press("Enter");
+  await app.type("label:Scene", "/");
+  await app.waitFor("label:What to write >> text:Used lately");
+  await picture(app, "menu-lately");
+  expect(app.texts("label:What to write").slice(0, 2).join()).toContain("hill");
+  await app.keyboard.press("Escape");
+});

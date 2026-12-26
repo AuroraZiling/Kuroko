@@ -6,7 +6,12 @@ import { Button as Base, Command, Popover as BasePopover } from "nsh/base";
 
 import { Icon, POPUP, POPUP_ROW, RING, Tooltip } from "../ui";
 import { t } from "../words";
-import { matching } from "./insert";
+import { HEARD } from "../library/hearing";
+import { type Item, lookOf } from "../library/items";
+import { Picture } from "../library/Lift";
+import { Hearable } from "../library/Listen";
+import type { Studio } from "../studio";
+import { type Insert, matching, wrote } from "./insert";
 import type { Gap, Visual } from "./visual";
 
 export interface MarginProps {
@@ -142,11 +147,12 @@ export function Between(props: BetweenProps): JSX.Element {
                 {(gap) => (
                   <Inserts
                     visual={visual}
-                    onDone={(make) => {
+                    onDone={(insert) => {
                       const { at } = gap();
                       open.set(null);
-                      if (make) visual.insertAt(at, make());
-                      else visual.editor.focus();
+                      if (insert === null) return visual.editor.focus();
+                      wrote(visual.studio, insert);
+                      visual.insertAt(at, insert.make());
                     }}
                   />
                 )}
@@ -159,10 +165,8 @@ export function Between(props: BetweenProps): JSX.Element {
   );
 }
 
-type Make = ReturnType<typeof matching>[number]["make"];
-
 /** Everything that `/` offers, to be found by its name. */
-function Inserts(props: { visual: Visual; onDone: (make: Make | null) => void }): JSX.Element {
+function Inserts(props: { visual: Visual; onDone: (insert: Insert | null) => void }): JSX.Element {
   const query = signal("");
   const found = computed(() => matching(props.visual.studio, query(), "story"));
   const of = (id: string) => found().find((insert) => insert.id === id);
@@ -177,7 +181,7 @@ function Inserts(props: { visual: Visual; onDone: (make: Make | null) => void })
       items={found().map(({ id, title, group }) => ({ id, label: title, group }))}
       onQueryChange={(event) => query.set(event.query)}
       onCancel={() => props.onDone(null)}
-      onSelect={({ id }) => props.onDone(of(id)?.make ?? null)}
+      onSelect={({ id }) => props.onDone(of(id) ?? null)}
       searchBarClass="h-10 flex-row items-center gap-2 border-b border-border px-3"
       searchPrefix={<Icon name="search" size="sm" class="tint-faint" />}
       searchClass="flex-1 self-stretch bg-transparent text-body text-foreground placeholder:text-faint outline-none"
@@ -191,9 +195,10 @@ function Inserts(props: { visual: Visual; onDone: (make: Make | null) => void })
         <If when={of(item.id)}>
           {(insert) => (
             <View class="flex-1 flex-row items-center gap-2.5">
-              <Sign icon={insert().icon} swatch={insert().swatch} />
+              <Sign studio={props.visual.studio} icon={insert().icon} swatch={insert().swatch} item={insert().item} />
               <Text class="shrink-0 text-body text-popover-foreground">{insert().title}</Text>
               <Text class="flex-1 truncate text-right text-note text-faint">{insert().hint}</Text>
+              <Heard studio={props.visual.studio} item={insert().item} />
             </View>
           )}
         </If>
@@ -202,10 +207,24 @@ function Inserts(props: { visual: Visual; onDone: (make: Make | null) => void })
   );
 }
 
-/** What something of the menus is known by: its icon, or the color of whom it is about. */
-export function Sign(props: { icon?: ReturnType<typeof matching>[number]["icon"]; swatch?: string }): JSX.Element {
+/** Plays a sound of the menus. Nothing for anything else. */
+export function Heard(props: { studio: Studio; item?: Item }): JSX.Element {
+  return <If when={props.item !== undefined && HEARD.includes(props.item.kind) ? props.item : null}>{(item) => <Hearable studio={props.studio} item={item()} />}</If>;
+}
+
+/** What something of the menus is known by: a picture of it, its icon, or the color of whom it is about. */
+export function Sign(props: { studio: Studio; icon?: Insert["icon"]; swatch?: string; item?: Item }): JSX.Element {
+  const look = () => (props.item === undefined ? null : lookOf(props.studio, props.item));
   return (
-    <View class="w-4 items-center">
+    <If when={look()?.shape && look()!.layers.length > 0 ? look() : null} else={<Known icon={props.icon} swatch={props.swatch} />}>
+      {(look) => <Picture layers={look().layers} icon={look().icon} face={look().shape === "face"} whole={look().shape === "thing"} class="h-6 w-8 rounded-(--radius-control)" />}
+    </If>
+  );
+}
+
+function Known(props: { icon?: Insert["icon"]; swatch?: string }): JSX.Element {
+  return (
+    <View class="w-8 items-center">
       <If when={props.icon}>{(icon) => <Icon name={icon()} size="sm" class="tint-muted-foreground" />}</If>
       <If when={props.swatch}>{(color) => <View class="size-2.5 rounded-full" style={{ backgroundColor: color() }} />}</If>
     </View>

@@ -2,6 +2,7 @@
 
 import { setField } from "../native/script";
 import type { AssetKind, CharacterCard, DirectiveInfo, DocNode, Field } from "../native/types";
+import type { FileKind, Item } from "../library/items";
 import type { Studio } from "../studio";
 import type { IconName } from "../ui";
 import { t, w } from "../words";
@@ -18,6 +19,8 @@ export interface Insert {
   icon?: IconName;
   /** A character's color. */
   swatch?: string;
+  /** What it is about, to be seen or heard before it is written. */
+  item?: Item;
   keywords: string;
   make: () => DocNode[];
 }
@@ -88,6 +91,7 @@ export function inserts(studio: Studio): Insert[] {
     title: character.name,
     hint: t("says something"),
     swatch: character.theme_color,
+    item: { kind: "character" as const, key: character.id },
     keywords: [character.id, ...character.aliases, "dialogue say"].join(" "),
     make: () => [dialogue(character)],
   }));
@@ -159,6 +163,8 @@ const ORDER: { [meant in Meant]: string[] } = {
   story: [w("Staging"), w("Story"), OWN, w("Sound"), w("Notes"), w("In the game"), w("Lines||somebody says")],
   cast: [w("Lines||somebody says"), w("In the game"), w("Staging"), w("Story"), OWN, w("Sound"), w("Notes")],
 };
+/** So many of what was written last come first. */
+const LATELY = 4;
 /** So many files are offered before anything is typed: the rest is found by name. */
 const OFFERED = 24;
 
@@ -183,7 +189,7 @@ export function ready(studio: Studio): Insert[] {
     if (!found || !directive) return [];
     const make = () => [card(setField(example(studio, directive), "key", key))];
     const icon = directiveIcon(directive.name);
-    return [{ id: `${kind}:${key}`, group, title: spoken(key), hint: t(found.hint), icon, keywords: `${found.hint} ${key}`, make }];
+    return [{ id: `${kind}:${key}`, group, title: spoken(key), hint: t(found.hint), icon, item: { kind: kind as FileKind, key }, keywords: `${found.hint} ${key}`, make }];
   });
   const faces = snapshot.characters.flatMap(({ id, name, theme_color, expressions }) =>
     Object.keys(expressions).map((expression): Insert => ({
@@ -192,6 +198,7 @@ export function ready(studio: Studio): Insert[] {
       title: `${name} ${spoken(expression)}`,
       hint: t("comes in"),
       swatch: theme_color,
+      item: { kind: "character", key: id, expression },
       keywords: `show ${id} ${expression}`,
       make: () => [card(`@show ${id}/${expression}`)],
     })),
@@ -211,10 +218,15 @@ export function ready(studio: Studio): Insert[] {
 /** The inserts that fit what is typed: those that begin with it first, and of these what is likely to be meant. */
 export function matching(studio: Studio, typed: string, meant: Meant): Insert[] {
   const words = typed.toLowerCase().trim();
+  const lately = studio.library.habits().written;
   const order = ORDER[meant].map((group) => t(group));
   if (words === "") {
     const all = [...inserts(studio), ...(meant === "cast" ? ready(studio).slice(0, OFFERED) : [])];
-    return order.flatMap((name) => all.filter((insert) => insert.group === name));
+    const listed = order.flatMap((name) => all.filter((insert) => insert.group === name));
+    // What was written last is likely to be written again. It keeps its place among the others too.
+    const known = meant === "story" && lately.length > 0 ? [...listed, ...ready(studio)] : listed;
+    const again = lately.slice(0, LATELY).flatMap((id) => known.find((insert) => insert.id === id) ?? []);
+    return [...(meant === "story" ? again.map((insert) => ({ ...insert, id: `lately ${insert.id}`, group: t("Used lately") })) : []), ...listed];
   }
   const parts = words.split(/\s+/);
   const all = [...inserts(studio), ...ready(studio)].map((insert) => ({
@@ -229,7 +241,13 @@ export function matching(studio: Studio, typed: string, meant: Meant): Insert[] 
   };
   const ranked = all.map((entry) => ({ ...entry, rank: rank(entry) })).filter(({ rank }) => rank < 3);
   const likely = (insert: Insert) => order.indexOf(insert.group);
-  return ranked.toSorted((a, b) => a.rank - b.rank || likely(a.insert) - likely(b.insert)).map(({ insert }) => insert).slice(0, 40);
+  const before = ({ id }: Insert) => (lately.includes(id) ? lately.indexOf(id) : lately.length);
+  return ranked.toSorted((a, b) => a.rank - b.rank || before(a.insert) - before(b.insert) || likely(a.insert) - likely(b.insert)).map(({ insert }) => insert).slice(0, 40);
+}
+
+/** Remembers that something of the menus was written. */
+export function wrote(studio: Studio, { id, item }: Insert): void {
+  studio.library.wrote(id.replace(/^lately /, ""), item);
 }
 
 export interface InlineInsert {

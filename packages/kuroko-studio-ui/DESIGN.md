@@ -204,6 +204,16 @@ What is read stands on the page in the size of a book; what is staged stands bes
 - **Simulate result** stands below, on the card itself: what the screen can answer, by name. The stage goes on with it, the
   card says which variables are others by then, and the caret stays, so that the next answer is one press away. "Back to the
   call" leaves it. No file, no save and no profile hears of it.
+- **Where each answer leads** is a table between the two: an answer, and the part of the story it goes on at; below them what
+  happens with any other. It is the `@if` after the call and nothing beside it, so that what is changed in the script by
+  hand is changed in the table. Only the row that is changed is written. A condition that asks for more than one answer is
+  shown in words, with the way to its line, and is never taken apart. Lines of its own are counted, and asked about before
+  they go. A new answer is declared with its branch, and a new variable with the call that fills it: one step back each.
+- **The answers themselves** are a list behind "Edit answers…": what comes back, what writers call it, and the usual one first.
+  An answer that is a record has the record's title.
+- **A record of the game's content** is chosen by its title and picture. The words under the field say that other places
+  share it. Beside the field are the two other things that can be meant: the book edits the record for every place, the plus
+  makes another. A name that nothing has begins a new one. What has gone since the list was opened is not written.
 - **Marks inside a line.** What is read there (a name, a reading, a word of the glossary) has a ground; a pause or a sound
   has none. Neither touches the words around it. Bold and slanted words look it. The bar over selected words offers a font once the theme names one, and an
   explanation once there is a glossary, so that it stays short.
@@ -339,6 +349,19 @@ Controls stand at the left, and the rest of the window shows what they change, a
   whichever file it is: the theme, or what players can go back to. What another program wrote since stays, and a notice
   says so.
 
+## Content of the game's own screens
+
+- **It has its place in the Bible**, under "Story", by the name the game gives it. There is no such row in a game whose
+  screens declare none.
+- **A list and a page.** The list is in the order players see, with what is moved by its menu; the page has the fields in
+  the game's words, then the same texts in each other language, then every place that names the record.
+- **Shared or here** is said before anything is changed: above the fields how many places a change reaches. "Use here" is
+  for the card at the caret of the script, and writes nothing but that. It is there only where a screen asks for one record.
+- **The id** stands small under the title. A new one follows the title until somebody writes it; after that no title and no
+  order changes it. Another id is its own step, and says first which places are changed with it.
+- **What is not known is said.** Screens that show the whole collection stand apart from the places that name a record.
+- **A file that cannot be read** stays in the list with the line that is wrong, and is left as it is.
+
 ## Languages
 
 - **All languages** come first, each with how much is translated and recorded, which is the way into it. Below them is how
@@ -354,6 +377,9 @@ Controls stand at the left, and the rest of the window shows what they change, a
 - **An empty list says why**: nothing has the words that are looked for (and whether another filter would), nothing is of
   that kind, or everything is translated and nothing is wrong.
 - **From one to the next** without the pointer: Ctrl+Enter keeps the text and goes on, with Shift back.
+- **A text that could not be kept** stays in its field, with the keyboard in it. Nothing goes on to the next one before it is. Where
+  the whole file cannot be read there is no field: the page says that what was typed waits, and it is typed again, with the keyboard
+  in it, as soon as the file can be read.
 - **What a translation lost**, a variable or a tag, is said under it at once, and stops nothing.
 - **Files** go out and come in from the menu of the list. What came back is told in one notice, with what did not fit.
 - **Voices** have the same list, of one speaker at a time. Recordings, or a folder of them, are dropped on it, and each finds

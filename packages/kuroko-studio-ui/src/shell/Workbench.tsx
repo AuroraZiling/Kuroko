@@ -1,10 +1,12 @@
-import { computed, effect, type JSX, signal, View, windowSize } from "nsh";
+import { computed, type JSX, signal, View, windowSize } from "nsh";
+import { follow } from "kuroko-player-ui";
 
 import { arrangement, drawerOpen } from "../arrangement";
 import { Languages } from "../languages/Languages";
 import { Review } from "../languages/Review";
 import { Reviewing } from "../languages/reviewing";
 import { reviewed } from "../languages/tongues";
+import { Auditioned } from "../library/Auditioned";
 import { Pictures } from "../library/Pictures";
 import { Sounds } from "../library/Sounds";
 import { Arranging } from "../look/arranging";
@@ -51,11 +53,9 @@ export function Workbench(props: { studio: Studio; rehearsal: Rehearsal; playtes
     <Kept shown={at(section) && !studio.scripting()} aside={at(section)}>{children}</Kept>
   );
   const previewed = () => look() && !studio.staged();
-  // What is listened to in the lists goes silent with them.
-  const listening = () => at("sound") || at("languages") || look() || (drawerOpen(studio) && studio.drawer() === "assets");
-  effect(() => {
-    if (!listening()) studio.listener.stop();
-  });
+  // What is listened to goes silent with the page, the part of the look or the list it was heard out of.
+  const listening = () => [studio.view(), bible() ? studio.section() : look() ? studio.lookPart() : "", drawerOpen(studio) && studio.drawer(), full()].join();
+  follow(listening, () => studio.listener.stop());
   const drawer = () => drawerOpen(studio) && !full();
   /** Write has the stage first, and the page beside it. */
   const theater = () => studio.view() === "write" && arrangement(studio) === "rehearsal";
@@ -81,54 +81,57 @@ export function Workbench(props: { studio: Studio; rehearsal: Rehearsal; playtes
     return squeezed(fixed, windowSize().width - others.reduce((sum, size) => sum + size, 0));
   });
   return (
-    <Panes label={t("Resize the panes")}>
-      <Pane name="drawer" fixed most={most().drawer} visible={drawer()}>
-        <Kept shown={drawerOpen(studio)}>
-          {() => <Drawer studio={studio} rehearsal={rehearsal} playtest={playtest} />}
-        </Kept>
-      </Pane>
-      <Pane name="parts" fixed most={most().parts} visible={bible() && !full()}>
-        <Kept shown={bible()}>{() => <BibleParts studio={studio} />}</Kept>
-      </Pane>
-      <Pane name="list" fixed most={most().list} visible={listed()}>
-        <Kept shown={at("cast")}>{() => <CastList studio={studio} />}</Kept>
-        <Kept shown={at("notes")}>{() => <NoteList studio={studio} />}</Kept>
-      </Pane>
-      <Pane name={pageName()} fixed={look()} most={look() ? most().controls : undefined} least={pageMin()} visible={!full()}>
-        <Kept shown={studio.scripting()}>{() => <Script studio={studio} rehearsal={rehearsal} />}</Kept>
-        {page("cast", () => <CastPage studio={studio} />)}
-        {page("notes", () => <NotesPage studio={studio} />)}
-        {page("pictures", () => <Pictures studio={studio} />)}
-        {page("sound", () => <Sounds studio={studio} />)}
-        {page("variables", () => <VariableList studio={studio} rehearsal={rehearsal} playtest={playtest} />)}
-        {page("languages", () => <Languages studio={studio} rehearsal={rehearsal} reviewing={reviewing} />)}
-        <Kept shown={look()}>{() => <Look studio={studio} rehearsal={rehearsal} arranging={arranging} />}</Kept>
-      </Pane>
-      <Pane name={stageName()} least={stageMin()} visible={staged()}>
-        <View class="absolute inset-0" style={{ pointerEvents: "none" }} onLayout={({ bounds }) => high.set(bounds.size.height)} />
-        <Kept shown={!previewed()}>
-          {() => (
-            <>
-              <Kept shown={studio.staged()} fits={!full() && (studio.view() === "write" || reviews())}>
-                {() => (
-                  <Stage
-                    rehearsal={rehearsal}
-                    high={high()}
-                    below={full() ? 0 : reviews() ? TEXT : studio.view() === "write" ? DETAILS : 0}
-                    led={reviewing.staged()}
-                  />
-                )}
-              </Kept>
-              <Kept shown={studio.view() === "write" && !full()}>{() => <Inspector studio={studio} rehearsal={rehearsal} />}</Kept>
-              <Kept shown={reviews() && !full()}>{() => <Review studio={studio} reviewing={reviewing} />}</Kept>
-            </>
-          )}
-        </Kept>
-        <Kept shown={previewed() && studio.lookPart() === "title"}>{() => <TitlePreview studio={studio} rehearsal={rehearsal} />}</Kept>
-        <If when={previewed() && studio.lookPart() === "screens"}>
-          <ScreensPreview studio={studio} arranging={arranging} />
-        </If>
-      </Pane>
-    </Panes>
+    <View class="flex-1">
+      <Panes label={t("Resize the panes")}>
+        <Pane name="drawer" fixed most={most().drawer} visible={drawer()}>
+          <Kept shown={drawerOpen(studio)}>
+            {() => <Drawer studio={studio} rehearsal={rehearsal} playtest={playtest} />}
+          </Kept>
+        </Pane>
+        <Pane name="parts" fixed most={most().parts} visible={bible() && !full()}>
+          <Kept shown={bible()}>{() => <BibleParts studio={studio} />}</Kept>
+        </Pane>
+        <Pane name="list" fixed most={most().list} visible={listed()}>
+          <Kept shown={at("cast")}>{() => <CastList studio={studio} />}</Kept>
+          <Kept shown={at("notes")}>{() => <NoteList studio={studio} />}</Kept>
+        </Pane>
+        <Pane name={pageName()} fixed={look()} most={look() ? most().controls : undefined} least={pageMin()} visible={!full()}>
+          <Kept shown={studio.scripting()}>{() => <Script studio={studio} rehearsal={rehearsal} />}</Kept>
+          {page("cast", () => <CastPage studio={studio} />)}
+          {page("notes", () => <NotesPage studio={studio} />)}
+          {page("pictures", () => <Pictures studio={studio} />)}
+          {page("sound", () => <Sounds studio={studio} />)}
+          {page("variables", () => <VariableList studio={studio} rehearsal={rehearsal} playtest={playtest} />)}
+          {page("languages", () => <Languages studio={studio} rehearsal={rehearsal} reviewing={reviewing} />)}
+          <Kept shown={look()}>{() => <Look studio={studio} rehearsal={rehearsal} arranging={arranging} />}</Kept>
+        </Pane>
+        <Pane name={stageName()} least={stageMin()} visible={staged()}>
+          <View class="absolute inset-0" style={{ pointerEvents: "none" }} onLayout={({ bounds }) => high.set(bounds.size.height)} />
+          <Kept shown={!previewed()}>
+            {() => (
+              <>
+                <Kept shown={studio.staged()} fits={!full() && (studio.view() === "write" || reviews())}>
+                  {() => (
+                    <Stage
+                      rehearsal={rehearsal}
+                      high={high()}
+                      below={full() ? 0 : reviews() ? TEXT : studio.view() === "write" ? DETAILS : 0}
+                      led={reviewing.staged()}
+                    />
+                  )}
+                </Kept>
+                <Kept shown={studio.view() === "write" && !full()}>{() => <Inspector studio={studio} rehearsal={rehearsal} />}</Kept>
+                <Kept shown={reviews() && !full()}>{() => <Review studio={studio} reviewing={reviewing} />}</Kept>
+              </>
+            )}
+          </Kept>
+          <Kept shown={previewed() && studio.lookPart() === "title"}>{() => <TitlePreview studio={studio} rehearsal={rehearsal} />}</Kept>
+          <If when={previewed() && studio.lookPart() === "screens"}>
+            <ScreensPreview studio={studio} arranging={arranging} />
+          </If>
+        </Pane>
+      </Panes>
+      <Auditioned studio={studio} />
+    </View>
   );
 }

@@ -34,6 +34,8 @@ export interface Settings {
   sizes: { [pane in Pane]?: number };
   /** The rehearsal is heard. */
   sound: boolean;
+  /** How loud a sound is that is heard by itself, from 0 to 1. */
+  loudness: number;
   safeArea: boolean;
   /** The empty game that was made last, while its first steps are shown; whether it was played from them. */
   first: { folder: string; played: boolean } | null;
@@ -54,6 +56,7 @@ const NONE: Settings = {
   folds: {},
   sizes: {},
   sound: false,
+  loudness: 0.8,
   safeArea: false,
   first: null,
   exports: {},

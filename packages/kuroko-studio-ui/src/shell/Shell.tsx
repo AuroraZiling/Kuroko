@@ -77,7 +77,7 @@ export function Shell(props: ShellProps): JSX.Element {
   });
   studio.onDisk = (files) => playtest.outdated(files);
   // Two of them at once are too many.
-  rehearsal.hushed = () => playing() || playtest.state() !== "off" || studio.listener.heard() !== null;
+  rehearsal.hushed = () => playing() || playtest.state() !== "off" || (studio.listener.heard() !== null && !studio.listener.mixed());
   const { hand } = studio;
   hand.scenery = () => rehearsal.scene()?.backdrop ?? null;
   hand.aim = (item) => rehearsal.aim(item);

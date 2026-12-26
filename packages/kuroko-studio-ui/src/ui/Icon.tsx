@@ -52,11 +52,13 @@ import panelIcon from "./icons/panel.svg";
 import panelLeftIcon from "./icons/panel-left.svg";
 import panelRightIcon from "./icons/panel-right.svg";
 import paragraphIcon from "./icons/paragraph.svg";
+import pauseIcon from "./icons/pause.svg";
 import personIcon from "./icons/person.svg";
 import playIcon from "./icons/play.svg";
 import playheadIcon from "./icons/playhead.svg";
 import plusIcon from "./icons/plus.svg";
 import previousIcon from "./icons/previous.svg";
+import repeatIcon from "./icons/repeat.svg";
 import restartIcon from "./icons/restart.svg";
 import saveIcon from "./icons/save.svg";
 import sceneIcon from "./icons/scene.svg";
@@ -125,11 +127,13 @@ const ICONS = {
   panelLeft: panelLeftIcon,
   panelRight: panelRightIcon,
   paragraph: paragraphIcon,
+  pause: pauseIcon,
   person: personIcon,
   play: playIcon,
   playhead: playheadIcon,
   plus: plusIcon,
   previous: previousIcon,
+  repeat: repeatIcon,
   restart: restartIcon,
   save: saveIcon,
   scene: sceneIcon,

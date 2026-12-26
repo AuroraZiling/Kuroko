@@ -1,4 +1,4 @@
-import { cleanup, effect, type JSX, resource, signal, Text, View } from "nsh";
+import { type JSX, resource, Text, View } from "nsh";
 import { Button as Base } from "nsh/base";
 
 import type { Studio } from "../studio";
@@ -6,15 +6,11 @@ import { ContextMenu, Icon, IconButton, MoreButton, RING, Tooltip } from "../ui"
 import { phrases } from "../wording";
 import { t } from "../words";
 import { bring, commandsFor, type Entry, FileDrop, Shelf } from "./Files";
+import { hear } from "./hearing";
 import { FILES, type Item, SOUNDS, spaced } from "./items";
 import { Lift } from "./Lift";
 import { Puttable } from "./Putting";
-
-/** How often the time moves on, in milliseconds. */
-const TICK = 200;
-
-/** `1:24`. What is shorter than a second still takes one. */
-const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
+import { clock } from "./Transport";
 
 /** Everything the script plays. One that is pressed is heard. */
 export function Sounds(props: { studio: Studio }): JSX.Element {
@@ -24,7 +20,7 @@ export function Sounds(props: { studio: Studio }): JSX.Element {
       {(entries) => (
         <View class="grid grid-cols-1 gap-x-3 gap-y-0.5 px-1 pb-1 @min-[760px]:grid-cols-2">
           <Each of={entries()} key={({ key }) => key}>
-            {(entry) => <Sound studio={studio} entry={entry()} />}
+            {(entry) => <Sound studio={studio} entry={entry()} among={() => entries()} />}
           </Each>
         </View>
       )}
@@ -35,6 +31,8 @@ export function Sounds(props: { studio: Studio }): JSX.Element {
 export interface SoundProps {
   studio: Studio;
   entry: Entry;
+  /** Those around it, to go through. */
+  among?: () => readonly Entry[];
   /** There is no room for the button with what can be done: that is in the menu of the right button. */
   small?: boolean;
 }
@@ -52,24 +50,19 @@ export function Sound(props: SoundProps): JSX.Element {
     () => file() && studio.url(file()!),
     () => listener.length(file()!),
   );
-  const passed = signal(0);
-  effect(() => {
-    if (!heard()) return;
-    const start = performance.now();
-    const go = () => passed.set((performance.now() - start) / 1000);
-    queueMicrotask(go);
-    const tick = setInterval(go, TICK);
-    cleanup(() => clearInterval(tick));
-  });
+  const among = () => props.among?.() ?? [props.entry];
+  const toggle = () => void hear(studio, item(), { among });
   const press = () => {
     if (file() === null) return void bring(studio, props.entry.kind, props.entry.key);
-    listener.toggle(file()!);
+    // A noise is heard again as often as it is pressed; its button ends it.
+    if (props.entry.kind === "se") hear(studio, item(), { again: true, among });
+    else toggle();
   };
   const time = () => {
     const whole = length();
     if (whole === null || whole === undefined) return "";
     const end = clock(Math.max(1, Math.round(whole)));
-    return heard() ? `${clock(Math.min(passed(), whole))} / ${end}` : end;
+    return heard() ? `${clock(Math.min(listener.position(), whole))} / ${end}` : end;
   };
   return (
     <FileDrop
@@ -87,14 +80,14 @@ export function Sound(props: SoundProps): JSX.Element {
               </View>
             }
           >
-            {(file) => (
+            {() => (
               <IconButton
                 size="sm"
                 icon={heard() ? "stop" : "play"}
                 label={heard() ? t("Stop %{name}", { name: name() }) : t("Listen to %{name}", { name: name() })}
                 pressed={heard()}
                 placement="right"
-                onPress={() => listener.toggle(file())}
+                onPress={toggle}
               />
             )}
           </If>

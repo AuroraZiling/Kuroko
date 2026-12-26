@@ -36,6 +36,7 @@ mod map;
 mod persistent;
 mod playtest;
 mod preload;
+mod records;
 mod reduce;
 mod replay;
 mod save;

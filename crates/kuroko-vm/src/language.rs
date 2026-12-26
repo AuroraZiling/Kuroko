@@ -6,7 +6,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-use kuroko_project::{BeatText, Project, Translation, Words};
+use kuroko_project::{BeatText, EntryText, Project, Translation, Words};
 use kuroko_script::{
     Shorthands,
     ast::{Inline, InlineKind},
@@ -40,6 +40,8 @@ struct Language {
     hints: Words,
     /// What the glossary says, by key.
     entries: Words,
+    /// What the records say, by the keys of their texts.
+    records: Words,
     /// By the beat's op.
     beats: HashMap<usize, Told>,
 }
@@ -124,13 +126,10 @@ fn each_variable(text: &[Inline], hear: &mut dyn FnMut(&str)) {
 impl Language {
     fn new(translation: &Translation, ops: &HashMap<String, usize>, known: &Shorthands) -> Self {
         let beats = translation.beats.iter();
-        let entries = translation.glossary.iter();
         Self {
             tag: translation.language.clone(),
-            entries: entries
-                .filter(|(_, entry)| !entry.text.is_empty())
-                .map(|(key, entry)| (key.clone(), entry.text.clone()))
-                .collect(),
+            entries: made(translation.glossary.iter()),
+            records: made(translation.records.iter()),
             names: translation.names.clone(),
             titles: translation.titles.clone(),
             hud: translation.hud.clone(),
@@ -140,6 +139,13 @@ impl Language {
                 .collect(),
         }
     }
+}
+
+/// The entries that are translated.
+fn made<'a>(entries: impl Iterator<Item = (&'a String, &'a EntryText)>) -> Words {
+    let made = entries.filter(|(_, entry)| !entry.text.is_empty());
+    made.map(|(key, entry)| (key.clone(), entry.text.clone()))
+        .collect()
 }
 
 impl Told {
@@ -225,6 +231,13 @@ impl<'a> Teller<'a> {
     /// What the entry `key` of the glossary says in the player's language.
     pub(crate) fn entry(&self, key: &str) -> Option<&'a str> {
         self.main?.entries.get(key).map(String::as_str)
+    }
+
+    /// What the `field` of a record says in the player's language.
+    pub(crate) fn record(&self, collection: &str, id: &str, field: &str) -> Option<&'a str> {
+        let records = &self.main?.records;
+        let key = format!("{collection}/{id}/{field}");
+        records.get(&key).map(String::as_str)
     }
 
     pub(crate) fn name(&self, name: &mut String) {

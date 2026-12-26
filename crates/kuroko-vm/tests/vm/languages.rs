@@ -6,6 +6,7 @@ use kuroko_project::{MemorySource, Project, Translation, Words};
 use kuroko_vm::{
     AudioCommand, Beat, PersistentStore, PlaytestRunner, SaveInfo, Story, TextMarkKind, TextRun, Vm,
 };
+use serde_json::json;
 
 use crate::{RICH, go_on, story_of, text};
 
@@ -325,4 +326,50 @@ fn a_story_without_translations_remembers_no_origins() {
     }
     let slot = vm.save(SaveInfo::default()).unwrap();
     assert!(!serde_json::to_string(&slot).unwrap().contains("origin"));
+}
+
+#[test]
+fn screens_get_records_in_the_language_of_the_player() {
+    let calls = r#"{ "calls": { "ui:Map": { "kind": "ui", "module": "./Map.tsx", "collections": {
+        "places": { "fields": {
+            "name": { "type": "string", "localized": true },
+            "hint": { "type": "string", "localized": true, "optional": true },
+            "far": { "type": "int" },
+            "picture": { "type": "asset", "kind": "bg", "optional": true },
+            "views": { "type": "list", "items": { "type": "asset", "kind": "bg" }, "optional": true }
+        } } } } } }"#;
+    let source = MemorySource::new()
+        .with("kuroko.json", MANIFEST)
+        .with("scenes/main.scene.md", "## start\nHello.\n")
+        .with("ui/extensions.json", calls)
+        .with(
+            "data/places/mill.yaml",
+            "id: mill\norder: 2\nname: The mill\nhint: It turns\nfar: 3\npicture: mill\n",
+        )
+        .with(
+            "data/places/hill.yaml",
+            "id: hill\norder: 1\nname: The hill\nfar: 1\nviews: [mill, dusk]\n",
+        )
+        .with_asset("assets/bg/mill.png")
+        .with(
+            "locales/ja.json",
+            r#"{ "schema_version": 1, "language": "ja", "records": {
+                "places/mill/name": { "source": "The mill", "text": "水車小屋" },
+                "places/mill/hint": { "source": "It turns", "text": "" } } }"#,
+        );
+    let story = story_of(&source);
+    let vm = Vm::new(Arc::clone(&story), PersistentStore::default());
+    let mill = json!({ "key": "mill", "file": "assets/bg/mill.png" });
+    let hill = json!({ "id": "hill", "name": "The hill", "far": 1,
+        "views": [mill, { "key": "dusk", "file": null }] });
+    let own =
+        json!({ "id": "mill", "name": "The mill", "hint": "It turns", "far": 3, "picture": mill });
+    assert_eq!(json!(vm.records("places")), json!([hill, own]));
+    let mut japanese = PersistentStore::default();
+    japanese.preferences.language = Some("ja".to_owned());
+    let vm = Vm::new(story, japanese);
+    let mut made = own;
+    made["name"] = json!("水車小屋");
+    assert_eq!(json!(vm.records("places")), json!([hill, made]));
+    assert!(vm.records("people").is_empty());
 }

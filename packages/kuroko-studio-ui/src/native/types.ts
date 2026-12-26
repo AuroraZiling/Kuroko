@@ -31,7 +31,8 @@ export interface Snapshot {
   glossary: GlossaryPage[];
   /** The directives the game brings itself. */
   directives: OwnDirective[];
-  calls: string[];
+  /** The screens and functions that its scripts can call. */
+  calls: OwnCall[];
   /** How people, props and the camera move by themselves, by name. */
   animations: { [name: string]: Keyframes };
   assets: AssetFile[];
@@ -397,6 +398,66 @@ export interface OwnDirective {
   params: { [name: string]: string | null };
   lines: string[];
   example: string;
+  /** How its values are asked for, in the order that is said. One without is any text. */
+  fields: [param: string, hint: FieldHint][];
+}
+
+/** What a value of the game's own is: `fields.rs`. */
+export type FieldType = VariableType | "asset" | "character" | "label";
+
+/** The controls that a game can choose for a value. */
+export type Control =
+  | "text"
+  | "multiline"
+  | "number"
+  | "slider"
+  | "switch"
+  | "select"
+  | "multi-select"
+  | "color"
+  | "image"
+  | "audio"
+  | "character"
+  | "label"
+  | "variable";
+
+/** How a value is asked for. It changes nothing of what the value is. */
+export interface FieldHint {
+  label?: string;
+  help?: string;
+  control?: Control;
+  /** Of which kind a picture or a sound is. */
+  kind?: AssetKind;
+  options?: { value: Json; label?: string }[];
+  min?: number;
+  max?: number;
+  step?: number;
+  /** It is needed now and then only. */
+  advanced?: boolean;
+}
+
+/** An argument of a `@call`. */
+export interface OwnArg {
+  name: string;
+  type: FieldType;
+  kind?: AssetKind;
+  optional: boolean;
+  editor?: FieldHint;
+}
+
+/** What a `@call` can lead to in the game's own TSX, as its files declare it. */
+export interface OwnCall {
+  target: string;
+  kind: "ui" | "logic";
+  name: string | null;
+  description: string | null;
+  module: string;
+  /** The file that says so. */
+  declared: string;
+  args: OwnArg[];
+  returns: VariableType | null;
+  /** What it can be tried with, the usual first. */
+  results: { value: Json; name: string | null }[];
 }
 
 export type AssetKind =
@@ -583,6 +644,8 @@ export type FieldKind =
   | { kind: "subject"; camera: boolean }
   /** A value of a directive of the game's own, and what it is without one. */
   | { kind: "param"; usual: string | null }
+  /** An argument of a call, where the script gives it: `literal` for a plain value, `variable` for nothing but one. */
+  | { kind: "arg"; literal: Json | null; variable: string | null }
   | {
       kind:
         | "character"

@@ -18,7 +18,7 @@ use kuroko_script::{
 };
 use serde_json::{Map, Value, json};
 
-use crate::card::seconds;
+use crate::card::{as_written, seconds};
 
 /// A scene as the visual editor shows it.
 #[derive(Debug, Clone, PartialEq, Default)]
@@ -537,7 +537,7 @@ impl Reader<'_> {
         let kind = match &block.kind {
             BlockKind::Comment(text) => Block::Comment(text.clone()),
             BlockKind::Directive(directive) => Block::Card {
-                source: format_directive(directive),
+                source: as_written(directive, &self.source[span.0..span.1]),
                 trailing: block.trailing_comment.clone(),
             },
             BlockKind::Dialogue(line) => match leaves(&line.text) {
@@ -1294,6 +1294,26 @@ mod tests {
 
     fn ast_of(source: &str) -> SceneAst {
         parse_scene_with("", source, &own()).ast
+    }
+
+    #[test]
+    fn the_arguments_of_a_call_stay_as_they_are_written() {
+        for (line, card) in [
+            ("@call ui:Tuner( night=1+2 ,on=!x ) ->  heard", None),
+            ("@call #weather(of=a||b)", None),
+            (
+                "@call ui:A(n=1+2) -> x <!-- a note -->",
+                Some("@call ui:A(n=1+2) -> x"),
+            ),
+            ("@call ui:A(n=1+2) <!-- (b) -->", Some("@call ui:A(n=1+2)")),
+        ] {
+            let source = format!("## start\n\n{line}\n");
+            let doc = Doc::read(&source, &own()).doc;
+            let Block::Card { source, .. } = &doc.blocks[1].kind else {
+                panic!("no card: {line}");
+            };
+            assert_eq!(source, card.unwrap_or(line));
+        }
     }
 
     const SCENE: &str = r#"---

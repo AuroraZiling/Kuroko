@@ -2045,6 +2045,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "imara-diff",
+ "indexmap",
  "kuroko-audio",
  "kuroko-project",
  "kuroko-runtime",

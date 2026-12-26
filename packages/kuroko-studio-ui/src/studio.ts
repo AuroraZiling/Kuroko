@@ -19,7 +19,7 @@ import { Viewer } from "./library/looking";
 import { Titling } from "./look/titling";
 import { Memory } from "./memory";
 import { Motion } from "./motion/motion";
-import { takeDirectives } from "./native/script";
+import { takeCalls, takeDirectives } from "./native/script";
 import type { AssetKind, AssetUses, Changes, CharacterCard, Compared, DocNode, Flow, Found, Json, Naming, Outcome, Position, Saved, SceneInfo, Snapshot, VariableUse, VariableUses } from "./native/types";
 import { found, left, type Mark, NOWHERE, type Place, type Spot, spotAt, type Trail, turned } from "./places";
 import { References } from "./references";
@@ -264,6 +264,7 @@ export class Studio {
     this.project = project;
     const snapshot = project.snapshot() as unknown as Snapshot;
     takeDirectives(snapshot.directives);
+    takeCalls(snapshot.calls);
     this.#snapshot = signal(snapshot);
     this.listener = new Listener(snapshot.folder);
     this.motion = new Motion(this);
@@ -753,6 +754,7 @@ export class Studio {
     this.comparing.prune(snapshot.conflicts);
     batch(() => {
       takeDirectives(snapshot.directives);
+      takeCalls(snapshot.calls);
       this.#snapshot.set(snapshot);
       this.#revision.update((revision) => revision + 1);
       const { scenes, characters } = snapshot;

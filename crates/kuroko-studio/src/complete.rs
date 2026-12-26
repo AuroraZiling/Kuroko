@@ -2,12 +2,14 @@
 
 use std::collections::BTreeSet;
 
-use kuroko_project::{AssetKind, CheckReport, Dress, Project, Scene};
-use kuroko_script::{Shorthand, Shorthands, ast::Slot};
+use kuroko_project::{
+    ArgSpec, AssetKind, CheckReport, Control, Dress, FieldHint, FieldType, Project, Scene,
+};
+use kuroko_script::{Shorthand, Shorthands, Value, ast::Slot};
 use serde::Serialize;
 
 use crate::{
-    card::{self, Field, FieldKind},
+    card::{self, Field, FieldKind, literal},
     text::Position,
 };
 
@@ -346,9 +348,55 @@ impl Finder<'_> {
     }
 
     /// What is not given yet to a directive of the project's own.
-    fn params(&self, own: &Shorthand, arguments: &str) -> Vec<Item> {
-        if arguments.rsplit(' ').next().is_some_and(is_given) {
-            return Vec::new();
+    /// The scenes' labels, by their full names.
+    fn every_label(&self) -> Vec<Item> {
+        let scenes = self.project.scenes().flat_map(|scene| {
+            let labels = scene.ast.labels.iter();
+            labels.map(move |label| {
+                Item::new(format!("{}#{}", scene.id, label.id))
+                    .detail(label.title.clone().unwrap_or_default())
+            })
+        });
+        scenes.collect()
+    }
+
+    fn cast(&self) -> Vec<Item> {
+        let cast = self.project.cast.iter();
+        cast.map(|one| Item::new(&one.id).detail(&one.name))
+            .collect()
+    }
+
+    /// What a parameter may well be, by how it is asked for.
+    fn hinted(&self, hint: &FieldHint) -> Vec<Item> {
+        if !hint.options.is_empty() {
+            let options = hint.options.iter();
+            return options
+                .map(|option| {
+                    let value = match &option.value {
+                        Value::String(text) if text.contains(' ') => literal(option.value.clone()),
+                        value => value.to_string(),
+                    };
+                    Item::new(value).detail(option.label.clone().unwrap_or_default())
+                })
+                .collect();
+        }
+        match (hint.control, hint.kind) {
+            (_, Some(kind)) => self.assets(kind),
+            (Some(Control::Character), _) => self.cast(),
+            (Some(Control::Label), _) => self.every_label(),
+            (Some(Control::Variable), _) => self.variables(),
+            (Some(Control::Switch), _) => ["true", "false"].map(Item::new).into(),
+            _ => Vec::new(),
+        }
+    }
+
+    fn params(&self, name: &str, own: &Shorthand, arguments: &str) -> Vec<Item> {
+        let last = arguments.rsplit(' ').next().unwrap_or_default();
+        if is_given(last) {
+            let fields = self.project.directive_fields.get(name);
+            let (param, _) = last.split_once('=').unwrap_or_default();
+            let hint = fields.and_then(|fields| fields.get(param));
+            return hint.map_or_else(Vec::new, |hint| self.hinted(hint));
         }
         let given = |param: &str| {
             let mut words = arguments.split(' ');
@@ -374,7 +422,7 @@ impl Finder<'_> {
             };
         };
         let name = name.trim_start_matches('@');
-        if in_string(arguments) {
+        if in_string(arguments) && name != "call" {
             return Vec::new();
         }
         let open = arguments.rsplit_once("{{");
@@ -391,7 +439,7 @@ impl Finder<'_> {
             return self.variables().into_iter().map(close).collect();
         }
         if let Some(own) = self.project.shorthands.get(name) {
-            return self.params(own, arguments);
+            return self.params(name, own, arguments);
         }
         if name == "choice" {
             return ["timeout", "default"]
@@ -654,8 +702,51 @@ impl Finder<'_> {
         items
     }
 
+    /// What an argument may well be, by what it is declared as. `before` is what
+    /// is written of it.
+    fn argument(&self, arg: &ArgSpec, before: &str) -> Vec<Item> {
+        // Everything but numbers is in quotes, which may be there already.
+        let open = before.trim_start().starts_with('"');
+        let quoted = |mut item: Item| {
+            if !open {
+                item.insert_text = Some(literal(Value::String(item.label.clone())));
+            }
+            item
+        };
+        let hint = arg.editor.as_ref();
+        let options = hint.map_or(&[][..], |hint| &hint.options);
+        if !options.is_empty() && arg.field_type != FieldType::List {
+            let options = options.iter().map(|option| {
+                let item = Item::new(option.value.to_string());
+                let item = item.detail(option.label.clone().unwrap_or_default());
+                match option.value {
+                    Value::String(_) => quoted(item),
+                    _ => item,
+                }
+            });
+            return options.collect();
+        }
+        let items = match (arg.field_type, arg.kind) {
+            (FieldType::Asset, Some(kind)) => self.assets(kind),
+            (FieldType::Character, _) => self.cast(),
+            (FieldType::Label, _) => self.every_label(),
+            _ => Vec::new(),
+        };
+        items.into_iter().map(quoted).collect()
+    }
+
     fn call(&self, before: &str) -> Vec<Item> {
         let calls = &self.project.extensions.calls;
+        if in_string(before) {
+            // What is in quotes is one argument from its beginning on.
+            let (written, value) = before.split_at(before.rfind('"').unwrap_or_default());
+            let known = written.split_once('(').and_then(|(target, _)| {
+                let name = written.trim_end().strip_suffix('=')?;
+                let name = name.rsplit(['(', ',']).next()?.trim();
+                calls.get(target.trim())?.args_schema.get(name)
+            });
+            return known.map_or_else(Vec::new, |arg| self.argument(arg, value));
+        }
         if before.contains("->") {
             return self.variables();
         }
@@ -670,13 +761,18 @@ impl Finder<'_> {
                 return Vec::new();
             };
             let last = arguments.rsplit(',').next().unwrap_or_default();
-            if last.contains('=') {
-                return self.expression();
+            if let Some((name, value)) = last.split_once('=') {
+                let known = spec.args_schema.get(name.trim());
+                let mut items = known.map_or_else(Vec::new, |arg| self.argument(arg, value));
+                items.extend(self.expression());
+                return items;
             }
             let arguments = spec.args_schema.iter().map(|(name, argument)| {
-                Item::new(name)
-                    .detail(argument.value_type().to_string())
-                    .insert(format!("{name}="))
+                let hint = argument.editor.as_ref();
+                let label = hint.and_then(|hint| hint.label.as_deref());
+                let is = argument.field_type.as_str();
+                let detail = label.map_or(is.to_owned(), |label| format!("{label} · {is}"));
+                Item::new(name).detail(detail).insert(format!("{name}="))
             });
             return arguments.collect();
         }
@@ -689,7 +785,7 @@ impl Finder<'_> {
             };
             Some(
                 Item::new(label)
-                    .detail(spec.module.clone())
+                    .detail(spec.name.as_ref().unwrap_or(&spec.module))
                     .insert(format!("{label}(")),
             )
         });
@@ -721,11 +817,19 @@ mod tests {
             .with("characters/rin.yaml", "id: rin\nname: Rin\nexpressions: { smile: { placeholder: x } }\n")
             .with(
                 "ui/extensions.json",
-                r#"{ "calls": { "ui:Name": { "kind": "ui", "module": "./Name.tsx", "args_schema": { "size": { "type": "int" } } } } }"#,
+                r#"{ "calls": { "ui:Name": { "kind": "ui", "module": "./Name.tsx", "args_schema": { "size": { "type": "int" } } } },
+                    "components": ["./Tuner.json"] }"#,
+            )
+            .with(
+                "ui/Tuner.json",
+                r#"{ "id": "ui:Tuner", "kind": "ui", "name": "The radio", "module": "./Tuner.tsx", "args_schema": {
+                    "band": { "type": "string", "editor": { "label": "Band", "options": ["long", { "value": "short", "label": "Short wave" }] } },
+                    "cover": { "type": "asset", "kind": "bg", "optional": true },
+                    "guest": { "type": "character", "optional": true } } }"#,
             )
             .with(
                 "directives.yaml",
-                "beat:\n  description: The heart\n  params: { how: 0.5, who: }\n  do: [\"@fx {how}\"]\n",
+                "beat:\n  description: The heart\n  params: { how: 0.5, who: }\n  do: [\"@fx {how}\"]\npaint:\n  params: { over:, who: rin }\n  fields: { over: { control: image, kind: bg }, who: { control: character } }\n  do: [\"@bg {over}\"]\n",
             )
             .with("theme.json", r#"{ "typography": { "fonts": { "hand": "mono" } } }"#)
             .with("glossary/mill.md", "# The old mill\n\nIt stands still.\n")
@@ -774,9 +878,12 @@ mod tests {
         assert_eq!(at("@jump "), ["#start", "#later", "a#", "b#"]);
         assert_eq!(at("@jump #"), ["start", "later"]);
         assert_eq!(at("@jump b#"), ["end"]);
-        assert_eq!(at("@call "), ["ui:Name(", "#start", "#later", "a#", "b#"]);
+        assert_eq!(
+            at("@call "),
+            ["ui:Name(", "ui:Tuner(", "#start", "#later", "a#", "b#"]
+        );
         assert_eq!(at("@call #"), ["start", "later"]);
-        assert_eq!(at("@call ui:"), ["Name("]);
+        assert_eq!(at("@call ui:"), ["Name(", "Tuner("]);
         assert_eq!(at("@call ui:Name("), ["size="]);
         assert_eq!(at("@call ui:Name() -> "), ["rin.love"]);
     }
@@ -791,6 +898,20 @@ mod tests {
         assert_eq!(at("**Rin**: Hi {term:"), ["mill|The old mill}"]);
         assert!(at("**Rin**: Hi {b}x{").contains(&"/b}".to_owned()));
         assert!(!at("**Rin**: Hi {").contains(&"/b}".to_owned()));
+    }
+
+    #[test]
+    fn what_a_component_asks_for() {
+        assert!(at("@call ").contains(&"ui:Tuner(".to_owned()));
+        assert_eq!(at("@call ui:Tuner("), ["band=", "cover=", "guest="]);
+        assert_eq!(at("@call ui:Tuner(band=")[..2], ["\"long\"", "\"short\""]);
+        assert_eq!(at("@call ui:Tuner(band=\"")[..2], ["long", "short"]);
+        assert!(at("@call ui:Tuner(band=\"long\", note=\"a, ").is_empty());
+        assert_eq!(at("@call ui:Tuner(cover=")[..2], ["\"hill\"", "\"school\""]);
+        let all = at("@call ui:Tuner(band=\"long\", guest=");
+        assert_eq!(all[..2], ["\"rin\"", "rin.love"]);
+        assert_eq!(at("@paint over="), ["hill", "school"]);
+        assert_eq!(at("@paint over=hill who="), ["rin"]);
     }
 
     #[test]

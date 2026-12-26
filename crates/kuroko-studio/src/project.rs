@@ -1680,6 +1680,11 @@ impl StudioScript {
         card::with(&source, &key, value.as_deref(), &shorthands(own)?)
     }
 
+    /// `value` as an expression writes it.
+    pub fn literal(value: JsonValue) -> Result<String, String> {
+        parse(value).map(card::literal)
+    }
+
     /// The directives that a choice's option or a `{do: ...}` runs, one by one.
     pub fn actions(source: String, own: JsonValue) -> Result<Vec<String>, String> {
         Ok(card::split_actions(&source, &shorthands(own)?))

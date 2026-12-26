@@ -1,9 +1,10 @@
 import { StudioScript } from "kuroko/studio";
 
 import { cardOf, ownDirectives } from "../native/script";
-import type { Card, DirectiveInfo, Field, OwnDirective } from "../native/types";
+import type { Card, DirectiveInfo, Field, OwnCall, OwnDirective } from "../native/types";
 import type { IconName } from "../ui";
 import { t, w } from "../words";
+import { askedOfParam, callNamed, heading } from "./asking";
 
 /** Those that every game has. */
 export const directives = StudioScript.directives() as unknown as DirectiveInfo[];
@@ -66,6 +67,14 @@ const COMMON: { [directive: string]: readonly string[] } = {
 
 /** The fields of a directive, and those of its fold: one alone takes no less room there. */
 export function sorted(card: Card): { common: Field[]; more: Field[] } {
+  if (ownOf(card.name)) {
+    const { fields } = ownOf(card.name)!;
+    // Those that the game says something about come as it lists them.
+    const place = ({ key }: Field) => (fields.some(([name]) => name === key) ? fields.findIndex(([name]) => name === key) : fields.length);
+    const listed = card.fields.toSorted((a, b) => place(a) - place(b));
+    const aside = (field: Field) => askedOfParam(card.name, field)?.advanced === true;
+    return { common: listed.filter((field) => !aside(field)), more: listed.filter(aside) };
+  }
   const common = COMMON[card.name];
   const more = common === undefined ? [] : card.fields.filter(({ key }) => !common.includes(key));
   return more.length < 2 ? { common: card.fields, more: [] } : { common: card.fields.filter((field) => !more.includes(field)), more };
@@ -110,11 +119,6 @@ const TITLES: Record<string, string> = {
   call: w("Call"),
   ending: w("Ending"),
   return: w("Go back"),
-};
-
-const heading = (name: string): string => {
-  const words = name.replaceAll("_", " ");
-  return words.charAt(0).toUpperCase() + words.slice(1);
 };
 
 export const directiveTitle = (name: string): string => name in TITLES ? t(TITLES[name]!) : ownOf(name) ? heading(name) : `@${name}`;
@@ -188,14 +192,20 @@ const FIELDS: Record<string, string> = {
   condition: w("When"),
 };
 
-/** What a value is called: those of the game's own directives by the name they have there. */
-export const fieldTitle = (field: Pick<Field, "key" | "kind">): string =>
-  field.kind === "param" ? heading(field.key) : t(FIELDS[field.key] ?? field.key);
+/** What a value is called: those of the game's own directives as they say it, or by the name they have there. */
+export const fieldTitle = (field: Pick<Field, "key" | "kind" | "required">, directive = ""): string =>
+  field.kind === "param" ? (askedOfParam(directive, field)?.title ?? heading(field.key)) : t(FIELDS[field.key] ?? field.key);
 
 const ROW = new Set(directives.filter(({ row }) => row).map(({ name }) => name));
 
 /** The label that a `@call` plays; `null` for one of the game's own screens, and for anything else. */
 export const calledLabel = (source: string): string | null => /^@call\s+([a-z0-9_]*#[a-z0-9_]+)/.exec(source.trim())?.[1] ?? null;
+
+/** What the game declares for the screen or the function that a `@call` leads to; `null` for anything else. */
+export const callOf = (source: string): OwnCall | null => {
+  const target = /^@call\s+(\w+:\w+)/.exec(source.trim())?.[1];
+  return target === undefined ? null : callNamed(target);
+};
 
 /** Whether a directive stands in a row with its neighbors: what is seen and heard, and what is noted down. */
 export const inRow = (source: string): boolean => {
@@ -230,17 +240,19 @@ export function readCard(source: string): Card | string {
 export function wordsOf(source: string): string {
   const card = readCard(source);
   if (typeof card === "string") return source;
-  const written = card.fields.filter((field) => field.value !== null && field.value !== "");
-  return [directiveTitle(card.name), ...written.map(say)].join("  ·  ");
+  // The arguments of a call are among its values already.
+  const written = card.fields.filter((field) => field.value !== null && field.value !== "" && field.kind !== "arg");
+  return [directiveTitle(card.name), ...written.map((field) => say(field, card.name))].join("  ·  ");
 }
 
-function say(field: Field): string {
+function say(field: Field, directive: string): string {
   const value = field.value!;
+  const title = fieldTitle(field, directive);
   if (field.kind === "flag" || field.kind === "bool") {
-    return value === "true" ? fieldTitle(field).toLowerCase() : t("not %{field}", { field: fieldTitle(field).toLowerCase() });
+    return value === "true" ? title.toLowerCase() : t("not %{field}", { field: title.toLowerCase() });
   }
   const plain =
     (field.required && field.kind !== "param") ||
     ["description", "expression", "title", "at", "transition", "enter", "exit"].includes(field.key);
-  return plain ? value.replaceAll("_", " ") : `${fieldTitle(field).toLowerCase()} ${value}`;
+  return plain ? value.replaceAll("_", " ") : `${title.toLowerCase()} ${value}`;
 }

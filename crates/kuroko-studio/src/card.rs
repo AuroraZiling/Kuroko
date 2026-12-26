@@ -7,11 +7,13 @@
 use std::borrow::Cow;
 
 use kuroko_script::{
-    Expr, Shorthands,
+    Expr, Shorthands, Trivia, Value, ValueType,
     ast::{
-        Animation, AssignOp, BLENDS, BlockKind, Directive, EASINGS, EFFECTS, InlineKind, Look,
-        ModeChange, Placement, SPRITE_ANIMATIONS, SPRITE_EFFECTS, StopTarget, TRANSITIONS, Tone,
+        Animation, AssignOp, BLENDS, BlockKind, CallDirective, Directive, EASINGS, EFFECTS,
+        InlineKind, Look, ModeChange, Placement, SPRITE_ANIMATIONS, SPRITE_EFFECTS, StopTarget,
+        TRANSITIONS, Tone,
     },
+    expr::{ExprKind, UnaryOp},
     format_directive, format_expr, parse_scene_with, parse_text_with,
 };
 use serde::Serialize;
@@ -110,8 +112,16 @@ pub enum FieldKind {
     Label,
     /// The target of a call: one of the game's own screens, or a label.
     Call,
-    /// A call's arguments.
+    /// A call's arguments, all of them in one text.
     Args,
+    /// One argument of a call, by its name. There is one for each that is
+    /// given; another is given by setting [`argument`]'s key.
+    Arg {
+        /// Its value, where a plain one is written.
+        literal: Option<Value>,
+        /// The variable, where nothing else is written.
+        variable: Option<String>,
+    },
     /// The name of a value that lives until the called label returns.
     Local,
     /// What a directive of the project's own is given, as it is written.
@@ -154,9 +164,13 @@ pub fn read(source: &str, own: &Shorthands) -> Result<Card, String> {
         });
     }
     let directive = parse(source, own)?;
+    let mut fields = fields(&directive, own);
+    if let Directive::Call(CallDirective { args, .. }) = &directive {
+        fields.extend(arguments(source, args));
+    }
     Ok(Card {
         name: directive.name().to_owned(),
-        fields: fields(&directive, own),
+        fields,
     })
 }
 
@@ -167,12 +181,21 @@ pub fn with(
     value: Option<&str>,
     own: &Shorthands,
 ) -> Result<String, String> {
+    if let Some(name) = key.strip_prefix(ARGUMENT) {
+        return with_argument(source, name, value, own);
+    }
     let mut card = read(source, own)?;
     let field = card.fields.iter_mut().find(|field| field.key == key);
     let field = field.ok_or_else(|| format!("`@{}` has no `{key}`", card.name))?;
     let value = value.map(str::trim).filter(|value| !value.is_empty());
     if value.is_none() && field.required {
         return Err(format!("`@{}` needs a value here", card.name));
+    }
+    if card.name == "call"
+        && let Some(line) = around_arguments(source, key, value)
+        && parse(&line, own).is_ok()
+    {
+        return Ok(line);
     }
     field.value = value.map(str::to_owned);
     // Another character has other expressions and clothes, a prop that leaves
@@ -195,6 +218,209 @@ pub fn with(
         Some(_) => read(&line, own).map(|card| card.write()),
         None => parse(&line, own).map(|directive| format_directive(&directive)),
     }
+}
+
+/// What the key of an argument starts with, its name behind it.
+const ARGUMENT: &str = "arg:";
+
+/// The arguments of the call in `line`, each with its name and where all of it
+/// is, and the place of the brackets. What the parser took for a call is one.
+struct Written<'a> {
+    /// Behind the opening bracket, and before the closing one.
+    inside: Option<(usize, usize)>,
+    args: Vec<(&'a str, usize, usize)>,
+}
+
+fn written(line: &str) -> Written<'_> {
+    let mut args = Vec::new();
+    let (mut depth, mut quoted, mut escaped) = (0, false, false);
+    let (mut open, mut from) = (0, 0);
+    let mut add = |from: usize, to: usize| {
+        let text = &line[from..to];
+        let start = from + (text.len() - text.trim_start().len());
+        if let Some((name, _)) = text.split_once('=') {
+            args.push((name.trim(), start, start + text.trim().len()));
+        }
+    };
+    for (at, c) in line.char_indices() {
+        match c {
+            _ if escaped => escaped = false,
+            '\\' if quoted => escaped = true,
+            '"' => quoted = !quoted,
+            _ if quoted => {}
+            '(' | '[' => {
+                depth += 1;
+                if depth == 1 {
+                    (open, from) = (at + 1, at + 1);
+                }
+            }
+            ')' | ']' => {
+                depth -= 1;
+                if depth == 0 {
+                    add(from, at);
+                    return Written {
+                        inside: Some((open, at)),
+                        args,
+                    };
+                }
+            }
+            ',' if depth == 1 => {
+                add(from, at);
+                from = at + 1;
+            }
+            _ => {}
+        }
+    }
+    Written { inside: None, args }
+}
+
+/// The call in `source` with another target, or its result bound elsewhere, and
+/// its arguments as they are written; `None` where it has none.
+fn around_arguments(source: &str, key: &str, value: Option<&str>) -> Option<String> {
+    let line = source.lines().next()?.trim_end();
+    let (open, close) = written(line).inside?;
+    match (key, value) {
+        ("target", Some(target)) if !target.contains('#') => {
+            Some(format!("@call {target}{}", &line[open - 1..]))
+        }
+        ("bind", Some(name)) => Some(format!("{} -> {name}", &line[..=close])),
+        ("bind", None) => Some(line[..=close].to_owned()),
+        _ => None,
+    }
+}
+
+/// The directive of a block in `text`, as a card has it. The arguments of a call
+/// are expressions of the writer's, and stay as they are written.
+pub fn as_written(directive: &Directive, text: &str) -> String {
+    let formatted = format_directive(directive);
+    if !matches!(directive, Directive::Call(_) | Directive::CallLabel(_)) {
+        return formatted;
+    }
+    let line = text.lines().next().unwrap_or_default();
+    let Some((_, close)) = written(line).inside else {
+        return formatted;
+    };
+    // What follows the arrow is a name. A comment behind it is no part of this.
+    let bind = line[close + 1..].trim_start().strip_prefix("->");
+    let end = bind.map(str::trim_start).map_or(close + 1, |bind| {
+        let name = bind.find(char::is_whitespace).unwrap_or(bind.len());
+        line.len() - bind.len() + name
+    });
+    let kept = line[..end].trim();
+    match parse(kept, &Shorthands::default()) {
+        Ok(read) if format_directive(&read) == formatted => kept.to_owned(),
+        _ => formatted,
+    }
+}
+
+/// The call in `source` with its argument `name` given as the expression
+/// `value`, or left out. Every other one stays as it is written.
+fn with_argument(
+    source: &str,
+    name: &str,
+    value: Option<&str>,
+    own: &Shorthands,
+) -> Result<String, String> {
+    if !matches!(
+        parse(source, own)?,
+        Directive::Call(_) | Directive::CallLabel(_)
+    ) {
+        return Err("only a call has arguments".to_owned());
+    }
+    let value = value.map(str::trim).filter(|value| !value.is_empty());
+    if let Some(value) = value {
+        kuroko_script::parse_expr(value, 0).map_err(|error| error.message)?;
+    }
+    let line = source.lines().next().unwrap_or_default().trim_end();
+    let Written { inside, args } = written(line);
+    let at = args.iter().position(|(known, ..)| *known == name);
+    let given = value.map(|value| format!("{name}={value}"));
+    let (from, to, text) = match (at, given, inside) {
+        (Some(at), Some(given), _) => (args[at].1, args[at].2, given),
+        // With the comma before it, or of the first the one after it.
+        (Some(0), None, _) => (
+            args[0].1,
+            args.get(1).map_or(args[0].2, |next| next.1),
+            String::new(),
+        ),
+        (Some(at), None, _) => (args[at - 1].2, args[at].2, String::new()),
+        (None, None, _) => return Ok(line.to_owned()),
+        (None, Some(given), Some((_, close))) => match args.last() {
+            Some((.., end)) => (*end, *end, format!(", {given}")),
+            None => (close, close, given),
+        },
+        (None, Some(given), None) => {
+            let end = line.find("->").unwrap_or(line.len());
+            let end = line[..end].trim_end().len();
+            (end, end, format!("({given})"))
+        }
+    };
+    let changed = format!("{}{text}{}", &line[..from], &line[to..]);
+    parse(&changed, own)?;
+    Ok(changed)
+}
+
+/// `value` as an expression writes it. Of a whole number nobody can tell in
+/// JavaScript whether it was written as one: it is.
+pub fn literal(value: Value) -> String {
+    let value = value.clone().coerce(ValueType::Int).unwrap_or(value);
+    let kind = match value {
+        Value::List(items) => {
+            let items = items.into_iter().map(literal).collect::<Vec<_>>();
+            return format!("[{}]", items.join(", "));
+        }
+        value => ExprKind::Literal(value),
+    };
+    format_expr(&Expr {
+        kind,
+        span: Trivia::default(),
+    })
+}
+
+/// The value of an expression that is nothing but one.
+fn plain(expr: &Expr) -> Option<Value> {
+    match &expr.kind {
+        ExprKind::Literal(value) => Some(value.clone()),
+        ExprKind::List(items) => items
+            .iter()
+            .map(plain)
+            .collect::<Option<_>>()
+            .map(Value::List),
+        ExprKind::Unary {
+            op: UnaryOp::Neg,
+            operand,
+        } => match plain(operand)? {
+            Value::Int(value) => value.checked_neg().map(Value::Int),
+            Value::Float(value) => Some(Value::Float(-value)),
+            _ => None,
+        },
+        _ => None,
+    }
+}
+
+/// A field for each argument of the call in `source`, with what is written.
+fn arguments(source: &str, args: &[(String, Expr)]) -> Vec<Field> {
+    let line = source.lines().next().unwrap_or_default();
+    let written = written(line);
+    let args = args.iter().map(|(name, value)| {
+        let text = written.args.iter().find(|(known, ..)| known == name);
+        let text = text.and_then(|(_, from, to)| line[*from..*to].split_once('='));
+        Field {
+            key: Cow::Owned(format!("{ARGUMENT}{name}")),
+            kind: FieldKind::Arg {
+                literal: plain(value),
+                variable: match &value.kind {
+                    ExprKind::Var(path) => Some(path.clone()),
+                    _ => None,
+                },
+            },
+            value: Some(
+                text.map_or_else(|| format_expr(value), |(_, text)| text.trim().to_owned()),
+            ),
+            required: false,
+        }
+    });
+    args.collect()
 }
 
 /// The directives of an option or a `{do: ...}`, each as its own source.
@@ -326,6 +552,8 @@ impl Card {
                     None => word(text),
                 },
                 ("show", "expression") | ("call", "args" | "bind") | ("random", "high") => {}
+                // They are in `args`.
+                _ if matches!(field.kind, FieldKind::Arg { .. }) => {}
                 ("local" | "random", "var") => word(&format!("{text} =")),
                 ("random", "low") => {
                     word(&format!("{text}..{}", value("high").unwrap_or_default()));
@@ -942,6 +1170,101 @@ mod tests {
             split_actions("@enter who=rin; @se x", &own()),
             ["@enter who=rin", "@se x"]
         );
+    }
+
+    #[test]
+    fn one_argument_changes_and_the_others_stay_as_they_are_written() {
+        let call = "@call ui:Tuner( night = 1+2,label=\"a, (b\" , on=!x ) -> heard";
+        let changed = |key, value| with(call, key, value).unwrap();
+        assert_eq!(
+            changed("arg:label", Some("\"c\"")),
+            "@call ui:Tuner( night = 1+2,label=\"c\" , on=!x ) -> heard"
+        );
+        assert_eq!(
+            changed("arg:night", None),
+            "@call ui:Tuner( label=\"a, (b\" , on=!x ) -> heard"
+        );
+        assert_eq!(
+            changed("arg:on", None),
+            "@call ui:Tuner( night = 1+2,label=\"a, (b\" ) -> heard"
+        );
+        assert_eq!(
+            changed("arg:more", Some("[1, 2]")),
+            "@call ui:Tuner( night = 1+2,label=\"a, (b\" , on=!x, more=[1, 2] ) -> heard"
+        );
+        assert_eq!(changed("arg:none", None), call);
+        assert!(with(call, "arg:night", Some("1 +")).is_err());
+        assert!(with("@bg x", "arg:night", Some("1")).is_err());
+        for (from, to) in [
+            ("@call ui:A", "@call ui:A(n=1)"),
+            ("@call ui:A -> x", "@call ui:A(n=1) -> x"),
+            ("@call ui:A() -> x", "@call ui:A(n=1) -> x"),
+        ] {
+            let Ok(written) = with(from, "arg:n", Some("1")) else {
+                // Without brackets it is no call of a screen.
+                assert!(read(from, &own()).is_err(), "{from}");
+                continue;
+            };
+            assert_eq!(written, to);
+        }
+        let kinds = |line: &str| {
+            let card = read(line, &own()).expect("a card");
+            let fields = card.fields.into_iter();
+            fields
+                .filter_map(|field| match field.kind {
+                    FieldKind::Arg { literal, variable } => {
+                        Some((field.value.unwrap_or_default(), literal, variable))
+                    }
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            kinds("@call ui:A(a=-3, b=trust.sena, c=1+2, d=[\"x\"])"),
+            [
+                ("-3".to_owned(), Some(Value::Int(-3)), None),
+                ("trust.sena".to_owned(), None, Some("trust.sena".to_owned())),
+                ("1+2".to_owned(), None, None),
+                (
+                    "[\"x\"]".to_owned(),
+                    Some(Value::List(vec![Value::String("x".to_owned())])),
+                    None
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn the_rest_of_a_call_changes_around_its_arguments() {
+        let call = "@call ui:Tuner( night = 1+2 ) -> heard";
+        let changed = |key, value| with(call, key, value).unwrap();
+        assert_eq!(changed("bind", None), "@call ui:Tuner( night = 1+2 )");
+        assert_eq!(
+            changed("bind", Some("song")),
+            "@call ui:Tuner( night = 1+2 ) -> song"
+        );
+        assert_eq!(
+            changed("target", Some("ui:Radio")),
+            "@call ui:Radio( night = 1+2 ) -> heard"
+        );
+        assert!(with(call, "target", Some("not a name")).is_err());
+    }
+
+    #[test]
+    fn a_value_is_written_as_the_parser_reads_it() {
+        let list = Value::List(vec![Value::Bool(true), Value::Float(0.5)]);
+        for (value, text) in [
+            (Value::Float(2.0), "2"),
+            (Value::Float(-0.25), "-0.25"),
+            (
+                Value::String("say \"hi\"\n\\".to_owned()),
+                r#""say \"hi\"\n\\""#,
+            ),
+            (list, "[true, 0.5]"),
+        ] {
+            assert_eq!(literal(value), text);
+            assert_eq!(check_expr(text), None);
+        }
     }
 
     #[test]

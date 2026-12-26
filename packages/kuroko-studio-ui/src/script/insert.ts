@@ -1,11 +1,12 @@
 // What the menus of the visual editor write.
 
-import { setField } from "../native/script";
-import type { AssetKind, CharacterCard, DirectiveInfo, DocNode, Field } from "../native/types";
+import { literal, setField } from "../native/script";
+import type { AssetKind, CharacterCard, DirectiveInfo, DocNode, Field, OwnCall } from "../native/types";
 import type { FileKind, Item } from "../library/items";
 import type { Studio } from "../studio";
 import type { IconName } from "../ui";
 import { t, w } from "../words";
+import { askedOfArg, askedOfParam, startOf } from "./asking";
 import { firstTest, writeCondition } from "./conditions";
 import { directiveIcon, directives, directiveTitle, ownInfos, readCard } from "./directives";
 import { labelOptions, variableOptions } from "./variables";
@@ -30,7 +31,7 @@ export function example(studio: Studio, directive: DirectiveInfo): string {
   const card = readCard(directive.example);
   if (typeof card === "string") return directive.example;
   const fill = (source: string, field: Field) => {
-    const value = field.required ? likely(studio, field) : null;
+    const value = field.required ? likely(studio, field, card.name) : null;
     if (value === null) return source;
     try {
       return setField(source, field.key, value);
@@ -41,7 +42,14 @@ export function example(studio: Studio, directive: DirectiveInfo): string {
   return card.fields.reduce(fill, directive.example);
 }
 
-function likely(studio: Studio, field: Field): string | null {
+/** One of the game's own screens, with something in every place that needs a value. */
+export function exampleCall(studio: Studio, { target, args }: OwnCall): string {
+  const given = args.map(askedOfArg).filter(({ required }) => required);
+  const values = given.map((asked) => `${asked.name}=${literal(startOf(studio.snapshot(), studio.scene(), asked))}`);
+  return `@call ${target}(${values.join(", ")})`;
+}
+
+function likely(studio: Studio, field: Field, directive: string): string | null {
   const { animations, assets, characters, unresolved, calls } = studio.snapshot();
   switch (field.kind) {
     case "asset": {
@@ -59,7 +67,11 @@ function likely(studio: Studio, field: Field): string | null {
     case "label":
       return labelOptions(studio.snapshot(), studio.scene())[0]?.value ?? null;
     case "call":
-      return calls[0] ?? "ui:Screen";
+      return calls[0]?.target ?? "ui:Screen";
+    case "param": {
+      const asked = askedOfParam(directive, field);
+      return asked && (String(startOf(studio.snapshot(), studio.scene(), asked)) || null);
+    }
     case "name":
       return "new";
     default:
@@ -128,7 +140,10 @@ export function inserts(studio: Studio): Insert[] {
       },
     },
   ];
-  const others = directives.filter(({ name }) => !["choice", "if", "endif"].includes(name));
+  const { calls } = studio.snapshot();
+  const [first] = labelOptions(studio.snapshot(), studio.scene());
+  // The game's screens are offered by their names: what is left of a call is one of a part of the story.
+  const others = directives.filter(({ name }) => !["choice", "if", "endif"].includes(name) && !(name === "call" && calls.length > 0 && first === undefined));
   const group = (name: string) => {
     if (["jump", "set", "local", "random", "call", "ending", "return", "elif", "else"].includes(name)) return t("Story");
     return ["bgm", "bgs", "se", "voice", "stop"].includes(name) ? t("Sound") : t("Staging");
@@ -141,7 +156,16 @@ export function inserts(studio: Studio): Insert[] {
     hint: t(directive.about),
     icon: directiveIcon(directive.name),
     keywords: `${directive.name} ${directive.example}`,
-    make: () => [card(example(studio, directive))],
+    make: () => [card(directive.name === "call" && calls.length > 0 ? `@call ${first!.value}` : example(studio, directive))],
+  }));
+  const screens = calls.map((call): Insert => ({
+    id: `call:${call.target}`,
+    group: t(OWN),
+    title: call.name ?? call.target,
+    hint: call.description ?? (call.kind === "ui" ? t("A screen of the game's own") : t("Something the game works out by itself")),
+    icon: directiveIcon("call"),
+    keywords: `call screen ${call.target} ${call.args.map(({ name, editor }) => `${name} ${editor?.label ?? ""}`).join(" ")}`,
+    make: () => [card(exampleCall(studio, call))],
   }));
   const note: Insert = {
     id: "comment",
@@ -152,7 +176,7 @@ export function inserts(studio: Studio): Insert[] {
     keywords: "note todo remark",
     make: () => [{ type: "comment_block" }],
   };
-  return [...lines, ...staged, ...story, note];
+  return [...lines, ...staged, ...screens, ...story, note];
 }
 
 /** What is meant first: what happens in the story, or who is in it and what the game has. */

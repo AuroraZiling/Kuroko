@@ -13,6 +13,7 @@ workspace = true
 [dependencies]
 anyhow.workspace = true
 imara-diff.workspace = true
+indexmap.workspace = true
 kuroko-audio.workspace = true
 kuroko-project.workspace = true
 kuroko-runtime.workspace = true

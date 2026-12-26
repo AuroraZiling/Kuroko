@@ -9,10 +9,13 @@ import { colorsOf } from "../look/colors";
 import { ColorInput, complain, Field, IconButton, NumberInput, type Option, Select, Suggest, Switch, TextInput } from "../ui";
 import { listed } from "../wording";
 import { t, told, w } from "../words";
+import { AskedField, ofParameter } from "./Asked";
+import { askedOfParam, callTitle } from "./asking";
 import { assetOptions, AssetSelect, ExpressionSelect } from "./AssetSelect";
+import { CallFields } from "./CallFields";
 import { ConditionInput } from "./ConditionInput";
 import { numberOf, typeOf, unquoted } from "./conditions";
-import { directiveName, fieldTitle, readCard, sorted } from "./directives";
+import { callOf, directiveName, fieldTitle, readCard, sorted } from "./directives";
 import { Folded } from "./Folded";
 import { characterOf } from "./glance";
 import { labelOptions, variableOptions } from "./variables";
@@ -72,14 +75,16 @@ export function CardForm(props: CardFormProps): JSX.Element {
   };
   const fields = computed(() => {
     const now = card();
-    return now === null ? { common: [], more: [] } : sorted(now);
+    // The values of a call are written together, where nobody says what each of them is.
+    return now === null ? { common: [], more: [] } : sorted({ ...now, fields: now.fields.filter(({ kind }) => kind !== "arg") });
   });
+  const name = () => directiveName(props.source);
   /** What of the fold is not as usual. */
   const given = () =>
     listed(
       fields()
         .more.filter(({ value }) => value !== null)
-        .map((field) => (field.kind === "number" ? `${fieldTitle(field)} ${field.value}` : fieldTitle(field))),
+        .map((field) => (field.kind === "number" ? `${fieldTitle(field, name())} ${field.value}` : fieldTitle(field, name()))),
     ) || t("As usual");
   return (
     <View class="gap-3">
@@ -91,13 +96,16 @@ export function CardForm(props: CardFormProps): JSX.Element {
       <If when={directiveName(props.source) === "set" ? card() : null}>
         {(now) => <Change studio={props.studio} card={now} onChange={set} />}
       </If>
-      <If when={directiveName(props.source) !== "set"}>
-        <Each of={fields().common} key={(field) => field.key}>
+      <If when={callOf(props.source) !== null ? card() : null}>
+        {(now) => <CallFields studio={props.studio} card={now} call={() => callOf(props.source)} onChange={set} />}
+      </If>
+      <If when={directiveName(props.source) !== "set" && callOf(props.source) === null}>
+        <Each of={fields().common} key={(field) => keyOf(name(), field)}>
           {(field) => <Value studio={props.studio} card={card} field={field} line={props.source} onChange={(value) => set([field().key, value])} />}
         </Each>
         <If when={fields().more.length > 0}>
           <Folded id={`card:${directiveName(props.source)}`} title={t("More")} says={given()}>
-            <Each of={fields().more} key={(field) => field.key}>
+            <Each of={fields().more} key={(field) => keyOf(name(), field)}>
               {(field) => <Value studio={props.studio} card={card} field={field} onChange={(value) => set([field().key, value])} />}
             </Each>
           </Folded>
@@ -109,6 +117,10 @@ export function CardForm(props: CardFormProps): JSX.Element {
     </View>
   );
 }
+
+/** A parameter that is asked for in another way by now is another field. */
+const keyOf = (directive: string, field: CardField) =>
+  field.kind === "param" ? `${field.key} ${JSON.stringify(askedOfParam(directive, field))}` : field.key;
 
 /** One value of a directive by itself, where the directive has it. */
 export function OneValue(props: CardFormProps & { name: string }): JSX.Element {
@@ -158,6 +170,8 @@ function Value(props: ValueProps): JSX.Element {
       <ConditionInput studio={props.studio} label={t("When")} value={field().value ?? ""} onChange={(value) => value !== null && props.onChange(value)} />
     );
   }
+  const asked = kind === "param" ? askedOfParam(props.card()?.name ?? "", field()) : null;
+  if (asked !== null) return <AskedField studio={props.studio} asked={asked} given={ofParameter(field, props.onChange)} />;
   const expression = () => (kind === "expr" && field().value ? StudioScript.expressionProblem(field().value!) : null);
   return (
     <Field layout="row" label={fieldTitle(field())} problem={expression()}>
@@ -406,7 +420,7 @@ function Control(props: ValueProps): JSX.Element {
           label={label}
           options={[
             ...labelOptions(snapshot(), studio.scene()),
-            ...snapshot().calls.map((call) => ({ value: call, title: call, group: t("The game's own screens") })),
+            ...snapshot().calls.map((call) => ({ value: call.target, title: callTitle(call.target), group: t("The game's own screens") })),
           ]}
           value={value() ?? ""}
           onChange={change}

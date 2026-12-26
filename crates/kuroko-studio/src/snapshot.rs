@@ -3,11 +3,12 @@
 
 use std::collections::BTreeMap;
 
+use indexmap::IndexMap;
 use kuroko_project::{
-    AssetKind, AssetUse, Character, Dress, FileUse, Keyframes, LoreEntry, Manifest, Node, Offset,
-    Project, ResolvedTheme, Theme, UnresolvedAsset,
+    ArgSpec, AssetKind, AssetUse, CallKind, CallSpec, Character, Dress, FieldHint, FileUse,
+    Keyframes, LoreEntry, Manifest, Node, Offset, Project, ResolvedTheme, Theme, UnresolvedAsset,
 };
-use kuroko_script::{Diagnostic, Shorthand, Shorthands};
+use kuroko_script::{Diagnostic, Shorthand, Shorthands, Value, ValueType};
 use serde::{Deserialize, Serialize};
 
 use crate::{
@@ -31,7 +32,7 @@ pub struct Snapshot<'a> {
     lore: Vec<Page<'a>>,
     glossary: Vec<Entry<'a>>,
     directives: Vec<OwnDirective>,
-    calls: Vec<&'a str>,
+    calls: Vec<OwnCall<'a>>,
     /// How the game's people, props and camera move by themselves, by name.
     animations: &'a BTreeMap<String, Keyframes>,
     assets: Vec<AssetFile<'a>>,
@@ -124,11 +125,77 @@ pub struct OwnDirective {
     lines: Vec<String>,
     /// One use of it.
     example: String,
+    /// How its parameters are asked for, in the order that is said. The
+    /// scripts are read without it.
+    #[serde(skip_deserializing)]
+    fields: Vec<(String, FieldHint)>,
+}
+
+/// What a `@call` of the game's own TSX takes and gives.
+#[derive(Serialize)]
+struct OwnCall<'a> {
+    target: &'a str,
+    kind: CallKind,
+    name: Option<&'a str>,
+    description: Option<&'a str>,
+    /// The module, project-relative.
+    module: String,
+    /// The file that declares it.
+    declared: &'a str,
+    args: Vec<OwnArg<'a>>,
+    returns: Option<ValueType>,
+    /// What a playtest lets it return, the usual first, by the names it has.
+    results: Vec<OwnResult<'a>>,
+}
+
+/// One argument of a call, in the order they are declared.
+#[derive(Serialize)]
+struct OwnArg<'a> {
+    name: &'a str,
+    #[serde(flatten)]
+    spec: &'a ArgSpec,
+}
+
+#[derive(Serialize)]
+struct OwnResult<'a> {
+    value: Value,
+    name: Option<&'a str>,
+}
+
+impl<'a> OwnCall<'a> {
+    fn new(target: &'a str, spec: &'a CallSpec) -> Self {
+        let args = spec.args_schema.iter();
+        let name = |value: &Value| {
+            let named = spec.results.iter().find(|result| result.value == *value);
+            named.map(|result| result.name.as_str())
+        };
+        let results = spec.mock_returns().into_iter();
+        Self {
+            target,
+            kind: spec.kind,
+            name: spec.name.as_deref(),
+            description: spec.description.as_deref(),
+            module: spec.module_path(),
+            declared: spec.component.as_deref().unwrap_or("ui/extensions.json"),
+            args: args.map(|(name, spec)| OwnArg { name, spec }).collect(),
+            returns: spec.returns_schema.as_ref().map(|schema| schema.value_type),
+            results: results
+                .map(|value| OwnResult {
+                    name: name(&value),
+                    value,
+                })
+                .collect(),
+        }
+    }
 }
 
 impl OwnDirective {
-    fn new(name: &str, own: &Shorthand) -> Self {
+    fn new(name: &str, own: &Shorthand, fields: Option<&IndexMap<String, FieldHint>>) -> Self {
+        let fields = fields.into_iter().flatten();
         Self {
+            fields: fields
+                .map(|(param, hint)| (param.clone(), hint.clone()))
+                .collect(),
             name: name.to_owned(),
             description: own.description.clone(),
             params: own.params.clone(),
@@ -245,13 +312,13 @@ pub fn of(workspace: &Workspace) -> Snapshot<'_> {
         lore: lore.collect(),
         glossary: glossary.collect(),
         directives: own
-            .map(|(name, own)| OwnDirective::new(name, own))
+            .map(|(name, own)| OwnDirective::new(name, own, project.directive_fields.get(name)))
             .collect(),
         calls: project
             .extensions
             .calls
-            .keys()
-            .map(String::as_str)
+            .iter()
+            .map(|(target, spec)| OwnCall::new(target, spec))
             .collect(),
         animations: project.animations(),
         assets: project

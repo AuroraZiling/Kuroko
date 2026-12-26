@@ -16,6 +16,7 @@ export { counted, Empty, Heading, Row, type RowProps, type RowSign, Section, She
 export { Popover, type PopoverProps } from "./Popover";
 export { type Option, Select, type SelectProps, Suggest, type SuggestProps } from "./Select";
 export { type Search, searching } from "./search";
+export { Several, type SeveralProps } from "./Several";
 export { shortened, type Short } from "./short";
 export { FIELD, OPEN, POPUP, POPUP_ROW, PRESSABLE, RING, SHUT } from "./surface";
 export { Switch, type SwitchProps } from "./Switch";

@@ -9,6 +9,7 @@ import { layersOf, usualFace } from "../library/faces";
 import { fits, spaced } from "../library/items";
 import { listed, pair, phrases } from "../wording";
 import { t, w } from "../words";
+import { callNamed } from "./asking";
 import { conditionWords, unquoted } from "./conditions";
 import { calledLabel, directiveTitle, readCard, sourceIcon } from "./directives";
 
@@ -112,7 +113,7 @@ function wordsOf(studio: Studio, card: Card): string {
       return value("value") ? t("back with %{value}", { value: value("value") }) : t("back");
     case "call": {
       if (value("target").includes("#")) return labelTitle(studio, value("target")).title;
-      const target = value("target").replace(/^\w+:/, "");
+      const target = callNamed(value("target"))?.name ?? value("target").replace(/^\w+:/, "");
       return value("bind") ? `${target} → ${value("bind")}` : target;
     }
     case "jump":

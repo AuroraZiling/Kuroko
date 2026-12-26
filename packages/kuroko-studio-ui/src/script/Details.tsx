@@ -16,7 +16,7 @@ import { ExpressionSelect } from "./AssetSelect";
 import { CardForm } from "./CardForm";
 import { ConditionInput } from "./ConditionInput";
 import { conditionWords, firstTest, writeCondition } from "./conditions";
-import { directiveName, directiveTitle, LEADS, sourceIcon } from "./directives";
+import { callOf, directiveName, directiveTitle, LEADS, sourceIcon } from "./directives";
 import { Folded } from "./Folded";
 import { characterOf } from "./glance";
 import { headerValue, withHeaderValue } from "./header";
@@ -216,7 +216,7 @@ function DirectiveForm(props: FormProps): JSX.Element {
   const name = () => directiveName(source());
   return (
     <>
-      <Title icon={sourceIcon(source())} title={directiveTitle(name())} />
+      <Title icon={sourceIcon(source())} title={callOf(source())?.name ?? directiveTitle(name())} />
       <CardForm studio={props.studio} source={source()} onChange={(next) => change(props.studio, props.at, { source: next })} />
     </>
   );

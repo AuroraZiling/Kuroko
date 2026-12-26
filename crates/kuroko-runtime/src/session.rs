@@ -2,6 +2,7 @@
 
 use std::{collections::BTreeMap, time::Duration};
 
+use kuroko_project::AssetKind;
 use kuroko_vm::{Visits, VmError};
 use nsh_core::{JsonValue, element::Later, prelude::*, storage::Storage, time::unix_ms};
 use serde::{Serialize, de::DeserializeOwned};
@@ -75,6 +76,14 @@ impl KurokoSession {
     /// game's folder on.
     pub fn address(&self, path: String) -> String {
         self.player.address(&path)
+    }
+
+    /// The file, project-relative, of the asset that scripts call `key`;
+    /// `null` where the game has none, or knows no such `kind`.
+    pub fn asset(&self, kind: String, key: String) -> Option<String> {
+        let kind = AssetKind::named(&kind)?;
+        let project = self.player.vm().story().project();
+        project.asset(kind, &key).map(str::to_owned)
     }
 
     /// The content of a file of the game, for one that views cannot be given

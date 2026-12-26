@@ -6,6 +6,9 @@ import type { JSX, ViewRef } from "nsh";
 /** A value of a script variable, or what crosses `@call`. */
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };
 
+/** The kinds of assets an argument can be, with the folder in `assets/` each is in. */
+export type AssetKind = "bg" | "cg" | "prop" | "ui" | "mask" | "bgm" | "bgs" | "se" | "voice" | "video";
+
 // Screens and functions of `@call`
 
 /** What a screen called with `@call ui:Name(...)` gets. */
@@ -16,6 +19,11 @@ export interface CallProps {
   variables: { [name: string]: Json };
   /** The language the story is told in, such as `ja`. */
   language: string;
+  /**
+   * The address of an asset of the game by the name scripts have for it, as an argument of the type `asset` gives it:
+   * `asset("cg", String(props.args.picture))` for `<Image src>`. `null` where its file is still to be made.
+   */
+  asset: (kind: AssetKind, key: string) => string | null;
   /** Ends the call with a JSON value. The story goes on when it fits `returns_schema`. */
   complete: (value?: Json) => void;
   /** Puts a control within reach of a game controller, which can go to nothing else on the screen. */
@@ -89,8 +97,18 @@ export interface WordsStyle {
   mark?: false;
 }
 
+/** One value that `theme.json` has the HUD show. */
+export interface Readout {
+  /** Its name in the language of the story. */
+  label: string;
+  value: Json;
+}
+
 /** What `ui/HudOverlay.tsx` gets. */
-export type HudProps = PartProps;
+export interface HudProps extends PartProps {
+  /** The values that `hud.items` of `theme.json` name, as they are now. They only show: the script changes them. */
+  readouts: () => Readout[];
+}
 
 /** What `ui/TitleScreen.tsx` gets: the first screen, over the whole window. */
 export interface TitleProps extends PartProps {

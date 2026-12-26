@@ -643,6 +643,8 @@ export interface Session {
    * the game's folder on.
    */
   address(path: string): string;
+  /** The file of the asset that scripts call `key`, from the game's folder on; `null` where the game has none. */
+  asset(kind: string, key: string): string | null;
   /** The content of a file. Not on the web. */
   packed(path: string): Uint8Array<ArrayBuffer>;
   /** Copies the packs beside the program to where an update of the program leaves them. */

@@ -159,7 +159,7 @@ function GameMenu(props: MenuProps) {
 }
 
 function HudOverlay(props: HudProps) {
-  return <Text class="absolute left-10 top-10 text-stage-foreground">{`own love ${props.variables()["love"]} of ${props.room().width}`}</Text>;
+  return <Text class="absolute left-10 top-10 text-stage-foreground">{`own love ${props.variables()["love"]} of ${props.room().width}, ${props.readouts().map(({ label, value }) => `${label} ${value}`).join(" and ")}`}</Text>;
 }
 
 export function ownParts(api: CustomUiApi): void {

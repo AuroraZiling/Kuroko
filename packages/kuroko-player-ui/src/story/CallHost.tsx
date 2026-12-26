@@ -26,6 +26,7 @@ export function CallHost(props: { player: Player }) {
           args={beat.args}
           variables={player.variables()}
           language={player.game().language}
+          asset={(kind, key) => player.asset(kind, key)}
           complete={complete}
           {...access(player)}
         />

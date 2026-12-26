@@ -32,7 +32,7 @@ export function Hud(props: HudProps) {
   return (
     <If when={player.view()?.hud != null}>
       <OwnPart player={player} part="hud" fallback={() => <Values {...props} />}>
-        <Own {...own} />
+        <Own {...own} readouts={() => player.view()?.hud ?? []} />
       </OwnPart>
     </If>
   );

@@ -552,6 +552,12 @@ export class Player {
     if (this.#command(() => this.#session.nextChoice())) this.#sayUnread();
   }
 
+  /** The address of an asset by the name scripts have for it; `null` where the game has none. */
+  asset(kind: string, key: string): string | null {
+    const path = this.#session.asset(kind, key);
+    return path === null ? null : this.url(path);
+  }
+
   /** Ends the call `id`; a value the story does not take leaves it open. */
   complete(id: number, value?: Json): void {
     this.#command(() => this.#session.resumeCall(id, value ?? null));

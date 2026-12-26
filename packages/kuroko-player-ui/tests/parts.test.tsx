@@ -48,7 +48,7 @@ test("a game brings its own title, dialogue, choices and values", async () => {
   await app.waitFor("Welcome");
   expect(app.shows("label:own continue")).toBe(false);
   await app.press("label:own start");
-  await app.waitFor("own love 0 of 1280");
+  await app.waitFor("own love 0 of 1280, Love 0");
   await app.waitFor("text:/^Rin \\(speaking/");
   await app.waitFor("label:The first line, with red in it.");
   await app.clock!.runFor(4000);
@@ -62,7 +62,7 @@ test("a game brings its own title, dialogue, choices and values", async () => {
   await expect(app.press("label:own The locked one")).rejects.toMatchObject({ code: "ERR_NSH_TEST_DISABLED" });
   await app.press("label:own The red one");
   await app.waitFor("label:You took the red one.");
-  await app.waitFor("own love 2 of 1280");
+  await app.waitFor("own love 2 of 1280, Love 2");
   await app.waitFor("Narrator (over, 21)");
   await app.keyboard.press("shift+pageup");
   await app.waitFor("The red one, as before");

@@ -99,7 +99,7 @@ function Reachable(props: CallProps) {
 const { api, ui } = collector();
 api.screen("ui:Sign", (props) => (
   <View class="gap-2 bg-card p-4">
-    <Text>Sign here</Text>
+    <Text>{`Sign here${props.asset("bg", "room") === null ? "" : " on the picture"}`}</Text>
     <Button accessibilityLabel="Sign as Mio" onPress={() => props.complete("Mio")}>
       <Text>Mio</Text>
     </Button>

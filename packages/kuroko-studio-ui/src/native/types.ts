@@ -650,6 +650,48 @@ export interface DocNode {
   text?: string;
 }
 
+/** A text that was written elsewhere, as lines of a scene: `StudioProject.manuscript`. */
+export interface Manuscript {
+  pieces: Piece[];
+  /** Who seems to speak, in the order they do. */
+  names: WrittenName[];
+  /** Every line of it is a paragraph. */
+  lines: boolean;
+  /** The ids and labels that others have already. */
+  taken: string[];
+}
+
+/** A block of script, or a paragraph as both things that it can be. */
+export type Piece = { node: DocNode; part?: undefined } | { part: Paragraph; node?: undefined };
+
+export interface Paragraph {
+  id: string | null;
+  line: number;
+  /** As it was written. */
+  text: string;
+  /** All of it, as inline nodes. */
+  plain: DocNode[];
+  said: {
+    /** Which of the names. */
+    name: number;
+    /** What is in brackets after the name. */
+    note: string | null;
+    attrs: { [name: string]: Json };
+    words: DocNode[];
+  } | null;
+}
+
+/** A name that somebody seems to speak under. */
+export interface WrittenName {
+  written: string;
+  /** The ids of those it can mean: one is sure, and none is new. */
+  who: string[];
+  count: number;
+  /** More than one colon says that it is a name. */
+  likely: boolean;
+  says: string;
+}
+
 export interface Placed {
   doc: DocNode;
   /** Where each top-level node is written; `null` for one that is not written. */

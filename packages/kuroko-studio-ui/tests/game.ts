@@ -23,6 +23,7 @@ export const slashes = (path: string) => path.replaceAll("\\", "/");
 export const GAMES = `${slashes(homedir())}/${platform() === "windows" ? "AppData/Local/Temp" : ".cache"}/kuroko-studio`;
 const REPOSITORY = slashes(fileURLToPath(import.meta.url)).replace(/\/packages\/.*$/, "");
 export const STARTER = `${REPOSITORY}/templates/starter-game`;
+export const EMPTY = `${REPOSITORY}/templates/empty-game`;
 export const BAND = `${REPOSITORY}/examples/midnight-band`;
 
 /** Pictures that the player is tested with. */
@@ -62,6 +63,9 @@ export type KeptSettings = { language?: Language; recents?: { folder: string; ti
 
 /** Opens the Studio with the starter game in a folder of its own. */
 export const openStudio = (options: OpenOptions = {}, kept: KeptSettings = {}): Promise<Opened> => openCopy(STARTER, "Lantern Hill", options, kept);
+
+/** Opens it with an empty game: one scene, nobody in it, and no file of its own. */
+export const openEmpty = (options: OpenOptions = {}, kept: KeptSettings = {}): Promise<Opened> => openCopy(EMPTY, "Untitled", options, kept);
 
 /** Opens it with the example, which is as long as a game is, and all of it in Chinese as well. */
 export const openBand = (options: OpenOptions = {}, kept: KeptSettings = {}): Promise<Opened> => openCopy(BAND, "Midnight Band", options, kept);

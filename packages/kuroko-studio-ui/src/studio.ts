@@ -27,6 +27,7 @@ import { type Commands, complain, focusNext, say } from "./ui";
 import { listed } from "./wording";
 import { t, tn } from "./words";
 import { opened, shows, varies } from "./world/stacking";
+import type { Pasting } from "./script/pasting";
 
 /** The workspaces: the script beside its stage, the story as a map, what it is made of, and how it looks. */
 export type View = "write" | "map" | "bible" | "look";
@@ -108,6 +109,8 @@ interface Step {
   files: readonly string[];
   /** What was in the editor by then. */
   written: string | null;
+  /** The script was written with it, and goes with it: what that was before, and with it. */
+  joined?: { before: string | null; after: string | null };
 }
 
 type Change = Edit | Step;
@@ -182,6 +185,8 @@ export class Studio {
   /** What was changed with controls, and what was taken back of it. */
   readonly #done: Change[] = [];
   readonly #undone: Change[] = [];
+  /** Counts the changes of both. */
+  readonly #turned = signal(0);
   /** What is dragged out of the lists. */
   readonly hand = new Hand();
   readonly listener: Listener;
@@ -238,6 +243,8 @@ export class Studio {
   readonly checking = signal(false);
   /** What the writer is asked about, to make one. */
   readonly making = signal<Made | null>(null);
+  /** A text that is to become lines of the script, while the writer looks at what it becomes. */
+  readonly pasting = signal<Pasting | null>(null);
   /** Counts how often the keyboard went to the details of the caret. */
   readonly detailed = signal(0);
   /** What only the writer can decide, while they are asked. */
@@ -441,8 +448,44 @@ export class Studio {
     if (place !== FILES) return this.#retake(place, again);
     // A file came in after the last words were written: it goes before they do.
     const last = (again ? this.#undone : this.#done).findLast((change) => change.place === FILES);
+    if (this.joined(again)) return this.#turnJoined(last as Step, again);
     if (last !== undefined && "step" in last && (this.#editing === null || last.written === this.#written())) return this.#retake(FILES, again);
     this.#editing?.retrace(again);
+  }
+
+  /** Whether what is taken back next, or done `again`, is the script together with files of the game. */
+  joined(again: boolean): boolean {
+    this.#turned();
+    const last = (again ? this.#undone : this.#done).findLast((change) => change.place === FILES);
+    if (this.view() !== "write" || last === undefined || !("step" in last) || last.joined === undefined) return false;
+    return this.#written() === (again ? last.joined.before : last.joined.after);
+  }
+
+  /** Takes both back, or does both again: the files have to be there before the script speaks of them. */
+  #turnJoined(step: Step, again: boolean): void {
+    const [from, to] = again ? [this.#undone, this.#done] : [this.#done, this.#undone];
+    if (again) {
+      if (this.#turn(step, from, to, true)) this.#editing?.retrace(true);
+      return;
+    }
+    this.#editing?.retrace(false);
+    if (!this.#turn(step, from, to, false)) this.#editing?.retrace(true);
+  }
+
+  /**
+   * Changes files of the game, and then the script: `write` says what is written with what came of the first. Both are one
+   * change to take back. Whether they were changed.
+   */
+  together<T>(failure: string, change: (project: StudioProject) => unknown, write: (done: T) => void): boolean {
+    const done = this.#whole<T>(failure, change);
+    if (done === null) return false;
+    const step = this.#done.at(-1);
+    const before = this.#written();
+    write(done);
+    this.settle();
+    if (step !== undefined && "step" in step) step.joined = { before, after: this.#written() };
+    this.#turned.update((times) => times + 1);
+    return true;
   }
 
   /** Writes blocks of a scene below what the caret is in, in the editor that is open. */
@@ -470,7 +513,7 @@ export class Studio {
     const at = from.findLastIndex((change) => change.place === place);
     if (at === -1) return;
     const change = from[at]!;
-    if ("step" in change) return this.#turn(change, from, to, again);
+    if ("step" in change) return void this.#turn(change, from, to, again);
     const { file } = change;
     const [was, next] = again ? [change.before, change.after] : [change.after, change.before];
     this.#sync();
@@ -511,16 +554,18 @@ export class Studio {
   }
 
   /** Takes back what was done to several files, or does it again: all of it, or nothing. */
-  #turn(change: Step, from: Change[], to: Change[], again: boolean): void {
+  #turn(change: Step, from: Change[], to: Change[], again: boolean): boolean {
     // Of the texts among them the disk has the last word.
-    if (!this.#ready(change.files)) return;
+    if (!this.#ready(change.files)) return false;
     from.splice(from.indexOf(change), 1);
     const done = this.#do(t("It was not taken back"), () => this.project.turnStep(change.step, again));
     this.#reread([...this.#buffers.keys()]);
-    if (!done) return;
+    if (!done) return false;
     to.push({ ...change, written: this.#written() });
+    this.#turned.update((times) => times + 1);
     this.onDisk(change.files);
     if (change.place === FILES) say({ kind: "done", title: again ? t("Done again") : t("Taken back"), detail: change.files.join("\n") });
+    return true;
   }
 
   /** Keeps a change to be taken back. */
@@ -528,6 +573,7 @@ export class Studio {
     this.#done.push(change);
     this.#done.splice(0, this.#done.length - KEPT);
     this.#undone.splice(0, this.#undone.length, ...this.#undone.filter(({ place }) => place !== change.place));
+    this.#turned.update((times) => times + 1);
   }
 
   /** Takes in what is on the disk now, whether or not somebody told of it. */

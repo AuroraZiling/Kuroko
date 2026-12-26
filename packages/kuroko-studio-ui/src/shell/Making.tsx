@@ -1,13 +1,10 @@
 import { type JSX, signal, View } from "nsh";
 import { follow } from "kuroko-player-ui";
 
-import { colorsOf } from "../look/colors";
+import { colorsOf, freshColor } from "../look/colors";
 import type { Made, Studio } from "../studio";
 import { ColorInput, Dialog, Field, TextInput } from "../ui";
 import { t } from "../words";
-
-/** Colors for characters who have none of their own yet, apart from one another on a dark stage. */
-const COLORS = ["#f472b6", "#60a5fa", "#fbbf24", "#34d399", "#c084fc", "#fb7185", "#22d3ee", "#a3e635"];
 
 /** What is asked before something new is there, wherever it was asked for. */
 export function Making(props: { studio: Studio }): JSX.Element {
@@ -59,12 +56,12 @@ function Titled(props: TitledProps): JSX.Element {
 function Somebody(props: { studio: Studio }): JSX.Element {
   const { studio } = props;
   const name = signal("");
-  const color = signal(COLORS[0]!);
+  const color = signal(freshColor(0));
   const open = () => studio.making() === "character";
   follow(open, (now) => {
     if (!now) return;
     name.set("");
-    color.set(COLORS[studio.snapshot().characters.length % COLORS.length]!);
+    color.set(freshColor(studio.snapshot().characters.length));
   });
   return (
     <Dialog

@@ -30,12 +30,14 @@ import { mergeScene, ownDirectives, readScene } from "../native/script";
 import type { CharacterCard, DocNode, Json, Position, Range } from "../native/types";
 import type { Mark } from "../places";
 import type { Studio } from "../studio";
-import { focusNext } from "../ui";
+import { once } from "../shell/hints";
+import { focusNext, say } from "../ui";
 import { t } from "../words";
 import { firstTest, writeCondition } from "./conditions";
 import { directiveName, inRow } from "./directives";
 import { glance } from "./glance";
 import { inStory } from "./passage";
+import { gist, type Goal, Pasting } from "./pasting";
 import {
   blockAt,
   blockWrittenAt,
@@ -101,6 +103,9 @@ export const emptyOption = (): DocNode => ({
 /** Words that lead to an entry of the glossary. */
 export const termTag = (key: string, words: string): string => `{term:${key}|${words}}`;
 
+/** A change that is taken back by itself, however soon it comes after the one before. */
+const APART = { "closeHistory$": true };
+
 /** What the usual keys do to the selected words. */
 const MARK_KEYS: { [key: string]: string } = { "Mod-b": "bold", "Mod-i": "italic" };
 
@@ -112,14 +117,14 @@ const isBranch = (block: DocNode): boolean => block.type === "directive_card" &&
 export const isChip = (block: DocNode): boolean =>
   (block.type === "directive_card" || block.type === "call_block") && inRow(written(block));
 
-/** What a block says, in a few words. */
-function gist(node: DocNode): string {
-  if (node.type === "text") return node.text ?? "";
-  if (node.type === "directive_card" || node.type === "call_block") return written(node);
-  if (node.type === "label_heading") return String(node.attrs?.["title"] || node.attrs?.["label"]);
-  if (node.type === "speaker") return `${String(node.attrs?.["speaker"] ?? "")}:`;
-  return (node.content ?? []).map(gist).filter(Boolean).join(" ");
+/** What a block says, in a few words, and who does. */
+function inShort(node: DocNode): string {
+  const speaker = node.type === "dialogue_block" ? `${String(node.content![0]!.attrs?.["speaker"] ?? "")}: ` : "";
+  return `${speaker}${gist(node)}`;
 }
+
+/** A line of a text that may begin with who says it. */
+const NAMED = /^\s*(?:[^\s:：「『【\[][^:：「『\n]{0,23}[:：「『]|【[^】\n]+】)\s*\S/m;
 
 export interface Rect extends Point {
   width: number;
@@ -211,6 +216,9 @@ export class Visual {
   /** The card that a jump led to. Until something else is chosen the way back is nearer than another place in its row. */
   #ledTo: number | null = null;
   readonly #brought = () => this.#ledTo !== null && this.#ledTo === this.#card();
+  /** The keys that take back, or do again, while files of the game go with the script. */
+  readonly #undoes = new RichEditorPlugin("undoes");
+  readonly #redoes = new RichEditorPlugin("redoes");
   /** Tab, after the menus have had it. */
   readonly #tabs = new RichEditorPlugin("speakers");
   #layout: Layout | null = null;
@@ -264,6 +272,14 @@ export class Visual {
       if (this.editor.selection.type !== "node") return false;
       this.openCurrent();
     });
+    for (const [again, keys] of [[false, this.#undoes], [true, this.#redoes]] as const) {
+      keys.captureKeys(again ? ["Mod-Shift-z", "Mod-y"] : ["Mod-z"], () => {
+        // What was typed last goes first.
+        this.write();
+        if (studio.joined(again)) studio.retrace(again);
+        else this.retrace(again);
+      });
+    }
     let leaving = false;
     this.#tabs.captureKeys(["Tab", "Shift-Tab", "Escape"], (key) => {
       // Escape, then Tab: the way out of the editor.
@@ -295,6 +311,8 @@ export class Visual {
           addProseMirrorPlugins: () => [
             this.#keys,
             this.#blockKeys,
+            this.#undoes,
+            this.#redoes,
             ...TRIGGERS.map((trigger) => suggestion({ ...trigger, captureKeys: ["ArrowUp", "ArrowDown", "Enter", "Tab"] })),
             this.#tabs,
           ],
@@ -507,6 +525,12 @@ export class Visual {
     const steps = difference(doc.content ?? [], blocksOf(readScene(this.buffer.text()).doc));
     if (steps.length > 0) this.#replay(steps);
     this.#settle();
+  }
+
+  /** Whether what is taken back next, or done again, is not of the script alone. */
+  join(back: boolean, forth: boolean): void {
+    this.#undoes.capturing = back;
+    this.#redoes.capturing = forth;
   }
 
   /** Takes the last change back, or does it again, and writes that at once. */
@@ -727,7 +751,7 @@ export class Visual {
   }
 
   #put(from: number, to: number, nodes: readonly DocNode[]): void {
-    this.editor.dispatch({ steps: [replace(from, to, nodes)] });
+    this.editor.dispatch({ steps: [replace(from, to, nodes)], meta: APART });
     this.#caret(nodes[0]!, from);
     this.editor.focus();
     this.reveal(from);
@@ -823,7 +847,7 @@ export class Visual {
     const line = block.type === "narration_block" || block.type === "dialogue_block";
     if (type !== "text" || anchor !== head || !line || cast.length === 0) return false;
     const now = block.type === "dialogue_block" ? String(block.content![0]!.attrs?.["speaker"] ?? "") : null;
-    const turns = [null, ...this.#likely(index).map(({ name }) => name)];
+    const turns = [null, ...this.likely(index).map(({ name }) => name)];
     const at = turns.indexOf(now === null ? null : (this.#who(now)?.name ?? now));
     const next = at < 0 ? 1 : (at + (forth ? 1 : turns.length - 1)) % turns.length;
     this.say(start, turns[next]!);
@@ -831,7 +855,7 @@ export class Visual {
   }
 
   /** The cast, those first who are likely to speak at a block: whoever is talking with the last one. */
-  #likely(index: number): CharacterCard[] {
+  likely(index: number): CharacterCard[] {
     const recent = new Set<CharacterCard>();
     for (const block of this.blocks().slice(0, index).reverse()) {
       if (block.type !== "dialogue_block") continue;
@@ -865,6 +889,89 @@ export class Visual {
     this.editor.run(setTextSelection(head + (name === null ? -2 : 2)));
   }
 
+  // Several lines at once
+
+  /** The lines that are selected, by where they are among the blocks: that at the caret, while no more are. */
+  lines(): { from: number; to: number; blocks: DocNode[] } {
+    const blocks = this.blocks();
+    const { index } = this.current();
+    const { from, to } = this.#span() ?? { from: index, to: index };
+    const first = blocks[from]?.type === "scene_header" && to > from ? from + 1 : from;
+    return { from: first, to, blocks: blocks.slice(first, to + 1) };
+  }
+
+  /** Which block starts at `start`. */
+  indexAt(start: number): number {
+    return blockAt(this.blocks(), start);
+  }
+
+  /** Has somebody say every line that is selected, or nobody. It is one change, and they stay selected. */
+  sayAll(name: string | null): void {
+    this.#relines((block) => {
+      if (block.type !== "narration_block" && block.type !== "dialogue_block") return block;
+      const said = block.type === "dialogue_block";
+      const words = (said ? block.content![1]!.content : block.content) ?? [];
+      const inside = words.length > 0 ? { content: words } : {};
+      if (name === null) return { type: "narration_block", attrs: block.attrs, ...inside };
+      if (!said && words.length === 0) return block;
+      const before = said ? block.content![0]!.attrs : undefined;
+      const same = said && this.#who(String(before?.["speaker"] ?? ""))?.name === name;
+      return same ? block : { type: "dialogue_block", attrs: block.attrs, content: [{ type: "speaker", attrs: { speaker: name, expression: null } }, { type: "line", ...inside }] };
+    });
+  }
+
+  /** Has everybody who says a selected line, and can look like that, look like that. */
+  lookAll(expression: string | null): void {
+    this.#relines((block) => {
+      if (block.type !== "dialogue_block") return block;
+      const [speaker, ...rest] = block.content!;
+      const who = this.#who(String(speaker!.attrs?.["speaker"] ?? ""));
+      if (expression !== null && !(expression in (who?.expressions ?? {}))) return block;
+      return { ...block, content: [{ ...speaker!, attrs: { ...speaker!.attrs, expression } }, ...rest] };
+    });
+  }
+
+  #relines(change: (block: DocNode) => DocNode): void {
+    const all = this.blocks();
+    const { from, to, blocks } = this.lines();
+    const next = blocks.map(change);
+    if (next.every((block, index) => block === blocks[index])) return;
+    const [start, end] = [startOf(all, from), startOf(all, to + 1)];
+    this.editor.dispatch({ steps: [replace(start, end, next)], meta: APART });
+    const last = start + startOf(next, next.length - 1);
+    const [one, other] = [textOf(next[0]!, start), textOf(next.at(-1)!, last)];
+    if (one !== null && other !== null) this.editor.run(from === to ? setTextSelection(one) : setTextSelection(one, last + sizeOf(next.at(-1)!) - (next.at(-1)!.type === "dialogue_block" ? 2 : 1)));
+    this.editor.focus();
+    this.write();
+  }
+
+  /** Shows what the selected lines would be as something else, for the writer to say so. */
+  convert(becomes: "dialogue" | "choice"): void {
+    const { from, blocks } = this.lines();
+    const start = startOf(this.blocks(), from);
+    const was = JSON.stringify(blocks);
+    const own = blocks.map(({ attrs }) => attrs?.["id"]).filter((id): id is string => typeof id === "string");
+    const goal: Goal = {
+      file: this.buffer.file,
+      own,
+      instead: true,
+      put: (next) => {
+        this.catchUp();
+        const now = this.blocks();
+        const at = now.findIndex((_, index) => startOf(now, index) === start);
+        if (at === -1 || JSON.stringify(now.slice(at, at + blocks.length)) !== was) {
+          say({ kind: "problem", title: t("The lines were not changed"), detail: t("Something else has changed them meanwhile. Select them again.") });
+          return false;
+        }
+        this.#put(start, start + sizeOfAll(blocks), next);
+        this.write();
+        return true;
+      },
+    };
+    const { text } = mergeScene("", { type: "doc", content: blocks });
+    this.studio.pasting.set(new Pasting(this.studio, text, goal, becomes));
+  }
+
   // Dragging
 
   /** Picks the block up that starts at `start`. */
@@ -872,7 +979,7 @@ export class Visual {
     const node = this.editor.nodeAt(start) as DocNode | null;
     if (!node) return;
     this.#liftedCard = isChip(node);
-    const words = this.#liftedCard ? glance(this.studio, written(node)).words : gist(node).slice(0, 80);
+    const words = this.#liftedCard ? glance(this.studio, written(node)).words : inShort(node).slice(0, 80);
     this.carried.set({ ...page, text: words || t("An empty line") });
     this.editor.dragBlock(start, { ...page });
   }
@@ -1104,12 +1211,12 @@ export class Visual {
     this.#typed = { start: at.start, text };
     // Only when it was just typed, so that undoing it is not done over again.
     if (before.start !== at.start || text.length !== before.text.length + 1) return;
-    if (at.parent === "narration_block" && text.endsWith(": ")) this.#speak(at.start - 1, text);
+    if (at.parent === "narration_block" && /: $|[：﹕]$/.test(text)) this.#speak(at.start - 1, text);
     else if (text.endsWith("}")) this.#tag(head, text);
   }
 
   #speak(start: number, typed: string): void {
-    const parts = /^\*{0,2}([^*:()/]+?)\*{0,2}(?:\s*\(([^)]+)\)|\/(\S+))?\*{0,2}: $/.exec(typed);
+    const parts = /^\*{0,2}([^*:：﹕()（）/]+?)\*{0,2}(?:\s*[(（]([^)）]+)[)）]|\/(\S+))?\*{0,2}(?:: |[：﹕])$/.exec(typed);
     const who = parts && this.#who(parts[1]!);
     if (!parts || !who) return;
     const block = this.editor.nodeAt(start) as DocNode;
@@ -1158,18 +1265,49 @@ export class Visual {
   /** Pasted script becomes blocks. Text within a line is left to the editor. */
   #paste(text: string): boolean {
     const lines = text.replaceAll("\r\n", "\n").trim();
+    this.#suggest(lines);
     if (!/\n|^\s*(@\w|\*\*[^*]+\*\*.*:|## )/.test(lines)) return false;
     // Text before the first label is no script by itself.
     const { doc } = readScene(/^(---|## )/.test(lines) ? lines : `## pasted\n\n${lines}\n`);
     const skip = /^(---|## )/.test(lines) ? 0 : 1;
-    const known = new Set(this.blocks().map((block) => block.attrs?.["id"]).filter(Boolean));
+    // Nothing has the id of another line, wherever in the game that is.
+    const known = new Set<Json | undefined>([...this.blocks().map((block) => block.attrs?.["id"]), ...this.studio.project.otherIds(this.buffer.file)]);
     const blocks = (doc.content ?? [])
       .slice(skip)
       .filter((block) => block.type !== "scene_header")
-      .map((block) => (known.has(block.attrs?.["id"]) ? { ...block, attrs: { ...block.attrs, id: null } } : block));
+      .map((block) => {
+        const id = block.attrs?.["id"];
+        if (typeof id !== "string") return block;
+        const taken = known.has(id);
+        known.add(id);
+        return taken ? { ...block, attrs: { ...block.attrs, id: null } } : block;
+      });
     if (blocks.length === 0) return false;
     this.insert(blocks);
     return true;
+  }
+
+  /** Where a text that is pasted seems to say who speaks, tells once that this can be read as well. */
+  #suggest(text: string): void {
+    if (!text.includes("\n") || /^\s*(@\w|\*\*[^*]+\*\*.*:|## |---)/m.test(text) || !NAMED.test(text)) return;
+    // Once it is there.
+    requestAnimationFrame(() => {
+      this.write();
+      const there = this.buffer.text();
+      once("paste", {
+        title: t("Some of these lines seem to say who speaks"),
+        detail: t("They were pasted as they are written. Studio can make them dialogue, and shows what comes of it first."),
+        action: {
+          label: t("Paste as dialogue…"),
+          run: () => {
+            this.write();
+            if (this.buffer.text() === there) this.retrace(false);
+            const put = (blocks: readonly DocNode[]) => (this.studio.put(blocks), true);
+            this.studio.pasting.set(new Pasting(this.studio, text, { file: this.buffer.file, own: [], instead: false, put }));
+          },
+        },
+      });
+    });
   }
 }
 

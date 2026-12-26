@@ -36,3 +36,9 @@ export function hardToRead(text: string, box: string): "bright" | "dark" | "any"
   const [dark, bright] = [hard(0), hard(255)];
   return dark && bright ? "any" : dark ? "dark" : bright ? "bright" : null;
 }
+
+/** Colors for characters who have none of their own yet, apart from one another on a dark stage. */
+const FRESH = ["#f472b6", "#60a5fa", "#fbbf24", "#34d399", "#c084fc", "#fb7185", "#22d3ee", "#a3e635"];
+
+/** The color of somebody new, where there are so many already. */
+export const freshColor = (others: number): string => FRESH[others % FRESH.length]!;

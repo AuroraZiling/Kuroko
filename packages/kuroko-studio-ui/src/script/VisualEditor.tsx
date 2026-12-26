@@ -20,7 +20,7 @@ import type { Studio } from "../studio";
 import { Button, ColorInput, Icon, type IconName, Menu, Popover, POPUP, RING, Slider, Tooltip } from "../ui";
 import { t, w } from "../words";
 import { COLUMN, VIEWS } from "./Blocks";
-import { commandsOf } from "./commands";
+import { commandsOf, commandsOfLines } from "./commands";
 import { blockAt, startOf } from "./document";
 import { characterOf } from "./glance";
 import { type InlineInsert, inlineInserts, matching } from "./insert";
@@ -123,6 +123,7 @@ export function VisualEditor(props: VisualEditorProps): JSX.Element {
     const commands = () => commandsOf(visual, visual.current().start);
     cleanup(studio.inView({ file: buffer.file, caret, commands, retrace: (again) => visual.retrace(again), type: (tag) => visual.type(tag), put: (blocks) => visual.insert(blocks) }));
   });
+  effect(() => visual.join(props.shown() && studio.joined(false), props.shown() && studio.joined(true)));
   let visited = 0;
   effect(() => {
     const visit = studio.visit();
@@ -566,6 +567,10 @@ function MarkBar(props: { visual: Visual }): JSX.Element {
     return editor.isActive("font") ? ((editor.getAttributes("font") as { font?: string }).font ?? null) : null;
   };
   const glossary = () => studio.snapshot().glossary;
+  const lines = () => {
+    revision();
+    return props.visual.lines().blocks.length;
+  };
   /** Something of the bar that opens a menu. */
   const Opens = (menu: { label: string; on?: boolean }) => (
     <View
@@ -678,6 +683,9 @@ function MarkBar(props: { visual: Visual }): JSX.Element {
           commands={glossary().map(({ key, title }) => ({ label: title, icon: "book" as const, run: () => props.visual.explain(key) }))}
           trigger={<Opens label={t("Explain")} />}
         />
+      </If>
+      <If when={lines() > 1}>
+        <Menu commands={commandsOfLines(props.visual)} trigger={<Opens label={t("%{count} lines", { count: lines() })} />} />
       </If>
     </View>
   );

@@ -7,6 +7,7 @@ import { revealPath } from "nsh/desktop";
 import { arrange, type Arrangement, arrangement, drawerOpen, stageOpen, toggleDrawer, toggleFocus, toggleStage } from "../arrangement";
 import { reviewed } from "../languages/tongues";
 import { inserts } from "../script/insert";
+import { pasteAsDialogue } from "../script/pasting";
 import { variableOptions } from "../script/variables";
 import { remember, settings } from "../settings";
 import type { Playtest } from "../stage/playtest";
@@ -128,6 +129,7 @@ export const about = ({ studio, save, open, leave }: Pick<Window, "studio" | "sa
 
 /** What goes into the script most, below the line at the caret or into its words. */
 const puttingIn = (studio: Studio): Commands => [
+  { label: t("Paste as dialogue…"), icon: "speech", keys: "mod+shift+v", run: () => void pasteAsDialogue(studio) },
   ...inserts(studio)
     .filter(({ id }) => ["choice", "label", "if"].includes(id))
     .map(({ title, hint, icon, make }) => ({ label: t("Add: %{what}", { what: title }), about: hint, icon, run: () => studio.put(make()) })),

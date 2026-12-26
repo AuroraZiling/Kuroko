@@ -36,6 +36,7 @@ import { Recovered } from "./Recovered";
 import { Share } from "./Share";
 import { StatusBar } from "./StatusBar";
 import { Workbench } from "./Workbench";
+import { PasteDialog } from "../script/PasteDialog";
 
 /** The bar at the top and the one at the foot. */
 const BARS = 48 + 27;
@@ -180,6 +181,15 @@ export function Shell(props: ShellProps): JSX.Element {
       keymap.bind({ "mod+z": () => studio.retrace(false), "mod+shift+z": redo, "mod+y": redo }, { scope: "window", when: "notEditing" }),
     );
   });
+  // Where files of the game go with it, an editor would take back only its part.
+  effect(() => {
+    if (played()) return;
+    const keys = {
+      ...(studio.joined(false) ? { "mod+z": () => studio.retrace(false) } : {}),
+      ...(studio.joined(true) ? { "mod+shift+z": () => studio.retrace(true), "mod+y": () => studio.retrace(true) } : {}),
+    };
+    if (Object.keys(keys).length > 0) cleanup(keymap.bind(keys, { scope: "window", when: "always" }));
+  });
   /** A movement is open below the stage, which shows it. */
   const moving = () => studio.motion.opened() !== null && writing();
   // Whoever asks for the problems sees them. The movement is under them as it was left.
@@ -254,6 +264,7 @@ export function Shell(props: ShellProps): JSX.Element {
         </View>
         <Finder studio={studio} finding={finding} window={controls} />
         <Making studio={studio} />
+        <PasteDialog studio={studio} />
         <Asked studio={studio} />
         <Recovered studio={studio} />
         <Compare studio={studio} />

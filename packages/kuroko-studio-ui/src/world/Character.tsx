@@ -5,7 +5,7 @@ import { keyFor } from "../files";
 import { colorsOf } from "../look/colors";
 import type { CharacterCard } from "../native/types";
 import type { Studio } from "../studio";
-import { ColorInput, Field, MoreButton, NumberInput, Section, Slider, Switch, Tabs, TextInput } from "../ui";
+import { ColorInput, Field, MoreButton, NumberInput, say, Section, Slider, Switch, Tabs, TextInput } from "../ui";
 import { t } from "../words";
 import { BubbleForm } from "./BubbleForm";
 import { drawing } from "./drawing";
@@ -23,6 +23,11 @@ const names = (list: string): string[] | null => {
   const keys = [...new Set(list.split(COMMAS).map(keyFor).filter(Boolean))];
   return keys.length > 0 ? keys : null;
 };
+/** Whether two of them come to one name. */
+const twice = (list: string): boolean => {
+  const keys = list.split(COMMAS).map(keyFor).filter(Boolean);
+  return new Set(keys).size < keys.length;
+};
 
 /** A character's card: how they look at the left, and who they are and what they are drawn with beside it. */
 export function Character(props: { studio: Studio; character: Accessor<CharacterCard> }): JSX.Element {
@@ -35,6 +40,11 @@ export function Character(props: { studio: Studio; character: Accessor<Character
     const card = character();
     const [old, now] = [(what === "outfit" ? card.outfits : card.poses) ?? [], names(list) ?? []];
     const [gone, came] = [old.filter((name) => !now.includes(name)), now.filter((name) => !old.includes(name))];
+    // One that is called like another by now is not one less.
+    if (gone.length > 0 && twice(list)) {
+      say({ kind: "problem", title: t("Two of the names are the same"), detail: t("%{name} would be lost, so the names are as they were.", { name: listed(gone) }) });
+      return;
+    }
     if (gone.length === 1 && came.length === 1 && old.length === now.length && old.indexOf(gone[0]!) === now.indexOf(came[0]!)) {
       studio.rename(card.id, what, gone[0]!, came[0]!);
     } else {

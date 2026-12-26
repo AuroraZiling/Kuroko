@@ -1,7 +1,7 @@
 import { effect, type JSX, Text, View } from "nsh";
 import { Button as Base } from "nsh/base";
 
-import { pickAsset } from "../files";
+import { bring } from "../library/Files";
 import { PICTURES } from "../library/items";
 import { remember, settings } from "../settings";
 import type { Rehearsal } from "../stage/rehearsal";
@@ -38,11 +38,9 @@ export function FirstSteps(props: { studio: Studio; rehearsal: Rehearsal }): JSX
     return file === null || line === -1 ? null : { file, at: { line, column: lines[line]!.length } };
   };
   const written = () => beginning() === null || (studio.sceneInfo()?.beats ?? 0) > 1;
-  const bring = async () => {
-    const file = await pickAsset("bg");
-    const placed = file && studio.importAsset("bg", null, file);
-    const key = placed && studio.snapshot().assets.find((asset) => asset.file === placed)?.key;
-    if (key) rehearsal.backdrop("bg", key);
+  const choose = async () => {
+    const placed = await bring(studio, "bg", null);
+    if (placed !== null) rehearsal.backdrop("bg", placed.key);
   };
   const steps = (): Step[] => [
     {
@@ -58,7 +56,7 @@ export function FirstSteps(props: { studio: Studio; rehearsal: Rehearsal }): JSX
       title: t("Add a picture"),
       hint: t("One from this computer, behind the line on the stage"),
       done: studio.snapshot().assets.some(({ kind }) => kind !== null && (PICTURES as readonly string[]).includes(kind)),
-      run: () => void bring(),
+      run: () => void choose(),
     },
     {
       title: t("Play from here||the game"),

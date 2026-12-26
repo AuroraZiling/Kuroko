@@ -68,7 +68,7 @@ export function Sound(props: SoundProps): JSX.Element {
     <FileDrop
       class="rounded-(--radius-control)"
       over="bg-chosen"
-      onFiles={(files) => files[0] && studio.importAsset(props.entry.kind, props.entry.key, files[0])}
+      onFiles={([file]) => file && void studio.replaceAsset(props.entry.kind, props.entry.key, file)}
     >
       <ContextMenu commands={commandsFor(studio, props.entry)}>
         <View class={`flex-row items-center gap-1 rounded-(--radius-control) pl-1 transition-colors duration-120 ${heard() ? "bg-chosen" : "hover:bg-hover"}`}>

@@ -14,6 +14,8 @@ export interface DialogProps {
   /** What the other one says, where nothing is called off. */
   cancel?: string;
   danger?: boolean;
+  /** It has more in it than a question. */
+  wide?: boolean;
   disabled?: boolean;
   onConfirm: () => void;
   onClose: () => void;
@@ -34,7 +36,7 @@ export function Dialog(props: DialogProps) {
       class="flex-1 items-center justify-center"
       style={{ pointerEvents: "box-none" }}
     >
-      <View class="w-115 gap-5 rounded-(--radius-popup) border border-border bg-popover p-6 shadow-xl">
+      <View class={`${props.wide ? "w-145" : "w-115"} gap-5 rounded-(--radius-popup) border border-border bg-popover p-6 shadow-xl`}>
         <View class="gap-1.5">
           <Text role="header" class="text-lead font-semibold text-popover-foreground">{props.title}</Text>
           <If when={props.message}>

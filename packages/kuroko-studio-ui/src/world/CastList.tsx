@@ -1,7 +1,7 @@
 import { type JSX, Scroll, Text, View } from "nsh";
 import { Button as Base } from "nsh/base";
 
-import { pickDrawing } from "../files";
+import { keyFor, pickDrawing, split } from "../files";
 import { toDraw } from "../library/faces";
 import { Lift } from "../library/Lift";
 import type { CharacterCard } from "../native/types";
@@ -28,8 +28,22 @@ export function CastList(props: { studio: Studio }): JSX.Element {
   };
   const draw = async () => {
     const file = await pickDrawing();
-    const id = file === null ? null : takeDrawing(studio, null, file);
-    if (id !== null) studio.openPerson(id);
+    if (file === null) return;
+    const take = (id: string | null) => {
+      const whose = takeDrawing(studio, id, file);
+      if (whose !== null) studio.openPerson(whose);
+    };
+    // A drawing named after somebody who is there is not a new character.
+    const { name } = split(file);
+    const known = studio.character(keyFor(name.slice(0, name.lastIndexOf("."))));
+    if (known === undefined) return take(null);
+    studio.question.set({
+      title: t("%{name} is there already", { name: known.name }),
+      message: t("%{file} is called like them. Their layers become those of the drawing; the other pictures stay. For somebody new, give the file another name.", { file: name }),
+      action: t("Draw %{name} with it", { name: known.name }),
+      cancel: t("Cancel"),
+      mine: () => take(known.id),
+    });
   };
   return (
     <View class="flex-1">

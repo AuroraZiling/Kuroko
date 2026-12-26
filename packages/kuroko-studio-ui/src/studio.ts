@@ -5,11 +5,13 @@ import { StudioProject } from "kuroko/studio";
 import { stageOpen } from "./arrangement";
 import { Buffer, type Origin } from "./buffer";
 import { clashing, equal, type Field, fieldsBetween, pruned, valueAt } from "./fields";
-import { urlOf } from "./files";
+import { naming, urlOf } from "./files";
 import { reviewed } from "./languages/tongues";
-import type { Dress } from "./library/faces";
 import { writeWaiting } from "./later";
+import { Arriving, type Placed, type Receiver, type Taken, type There } from "./library/arriving";
+import { type Dress, layersOf, spriteOf } from "./library/faces";
 import { Hand } from "./library/hand";
+import { type FileKind, FILES as FILE_KINDS, spaced } from "./library/items";
 import { Listener } from "./library/listener";
 import { Motion } from "./motion/motion";
 import { takeDirectives } from "./native/script";
@@ -17,7 +19,7 @@ import type { AssetKind, Changes, CharacterCard, Flow, Found, Json, Naming, Posi
 import { settings } from "./settings";
 import { complain, focusNext, say } from "./ui";
 import { listed } from "./wording";
-import { t } from "./words";
+import { t, tn } from "./words";
 import { opened, shows, varies } from "./world/stacking";
 
 /** The workspaces: the script beside its stage, the story as a map, what it is made of, and how it looks. */
@@ -39,6 +41,9 @@ export type ChecksPart = "problems" | "missing";
 /** What is made in a dialog of its own. */
 export type Made = "scene" | "character" | "page" | "entry" | "movement";
 export type ScriptMode = "visual" | "source";
+
+/** The kinds of files that are pictures. */
+const PICTURED: readonly AssetKind[] = ["bg", "cg", "prop", "mask", "ui", "sprite", "face"];
 
 /** The parts of the look that the stage shows. The others have a picture of their own. */
 const ON_STAGE: readonly LookPart[] = ["theme", "screen", "again"];
@@ -66,14 +71,29 @@ export interface Caret {
   at: Position;
 }
 
-/** A change made with controls: the file as it was, and as it is with it. */
-interface Change {
+/** A change made with controls: a file as it was, and as it is with it. */
+interface Edit {
   file: string;
   /** What it belongs to: changes of one place are taken back in the order they were made, whatever file they are in. */
   place: string;
   before: string;
   after: string;
 }
+
+/** Something that was done to several files at once, pictures and sounds among them. */
+interface Step {
+  /** What the project knows it by. */
+  step: number;
+  place: string;
+  files: readonly string[];
+  /** What was in the editor by then. */
+  written: string | null;
+}
+
+type Change = Edit | Step;
+
+/** The place of what is done to the files of the game wherever they are listed. */
+const FILES = "files";
 /** How many of them are kept to be taken back. */
 const KEPT = 100;
 
@@ -133,6 +153,9 @@ export class Studio {
   readonly listener: Listener;
   /** The movement that is open below the stage. */
   readonly motion: Motion;
+
+  /** Files on their way in that the writer has to be asked about. */
+  readonly arriving = new Arriving(() => this.#sync());
 
   // Where the writer is
 
@@ -309,9 +332,24 @@ export class Studio {
     if (this.question() !== null) return;
     // Of a movement only what is in view: elsewhere, or with the checks over it, something else is meant.
     if (this.view() === "write" && !this.checking() && this.motion.retrace(again)) return;
-    if (this.view() === "look") return this.#retake("look", again);
-    if (this.view() === "bible" && this.section() === "cast") return this.#retake(`characters/${this.person()}.yaml`, again);
+    const place = this.#place();
+    if (place !== FILES) return this.#retake(place, again);
+    // A file came in after the last words were written: it goes before they do.
+    const last = (again ? this.#undone : this.#done).findLast((change) => change.place === FILES);
+    if (last !== undefined && "step" in last && (this.#editing === null || last.written === this.#written())) return this.#retake(FILES, again);
     this.#editing?.retrace(again);
+  }
+
+  /** What is changed where the writer is. */
+  #place(): string {
+    if (this.view() === "look") return "look";
+    if (this.view() === "bible" && this.section() === "cast") return `characters/${this.person()}.yaml`;
+    return FILES;
+  }
+
+  #written(): string | null {
+    const file = this.view() === "bible" ? this.page() : this.scene();
+    return file === null ? null : (this.buffer(file)?.text() ?? null);
   }
 
   /** The same for what is changed with controls, in one `place`. */
@@ -321,6 +359,7 @@ export class Studio {
     const at = from.findLastIndex((change) => change.place === place);
     if (at === -1) return;
     const change = from[at]!;
+    if ("step" in change) return this.#turn(change, from, to, again);
     const { file } = change;
     const [was, next] = again ? [change.before, change.after] : [change.after, change.before];
     this.#sync();
@@ -339,7 +378,7 @@ export class Studio {
     // Somebody else went on from there: what they wrote stays. Only what this change did is done back, value by value,
     // and where the file is not made of values, what was before it is out of reach.
     if (now === null || (file !== "theme.json" && file !== "kuroko.json")) {
-      from.splice(0, from.length, ...from.filter((other) => other.file !== file));
+      from.splice(0, from.length, ...from.filter((other) => "step" in other || other.file !== file));
       say({ title: failure, detail: t("%{file} was changed since, somewhere else.", { file }) });
       return;
     }
@@ -358,6 +397,19 @@ export class Studio {
     const others = clashing(read(now), fields);
     if (others.length === 0) return retake();
     this.#ask(file, others, read(now), again ? t("Do it again all the same") : t("Take it back all the same"), retake);
+  }
+
+  /** Takes back what was done to several files, or does it again: all of it, or nothing. */
+  #turn(change: Step, from: Change[], to: Change[], again: boolean): void {
+    // Of the texts among them the disk has the last word.
+    if (!this.save()) return;
+    from.splice(from.indexOf(change), 1);
+    const done = this.#do(t("It was not taken back"), () => this.project.turnStep(change.step, again));
+    this.#reread([...this.#buffers.keys()]);
+    if (!done) return;
+    to.push({ ...change, written: this.#written() });
+    this.onDisk(change.files);
+    if (change.place === FILES) say({ kind: "done", title: again ? t("Done again") : t("Taken back"), detail: change.files.join("\n") });
   }
 
   /** Keeps a change to be taken back. */
@@ -619,16 +671,141 @@ export class Studio {
     this.#reread(files);
   }
 
-  /** Changes the game's files as `change` does, and takes that in; what it did, or `null` where it failed. */
+  /**
+   * Changes the game's files as `change` does, and takes that in; what it did, or `null` where it failed. It is taken back
+   * as a whole.
+   */
   takeIn<T>(failure: string, change: (project: StudioProject) => unknown): T | null {
     // Files are written that the writer may have changed.
-    if (!this.save()) return null;
+    return this.save() ? this.#whole<T>(failure, change) : null;
+  }
+
+  #whole<T>(failure: string, change: (project: StudioProject) => unknown): T | null {
+    this.settle();
+    this.#sync();
     let done: T | null = null;
-    this.#do(failure, () => {
+    const made = this.#do(failure, () => {
       done = change(this.project) as T;
     });
+    const last = this.project.lastStep() as unknown as { step: number; files: string[] } | null;
     this.#reread([...this.#buffers.keys()]);
-    return done;
+    if (last !== null) {
+      this.#keep({ ...last, place: this.#place(), written: this.#written() });
+      this.onDisk(last.files);
+    }
+    return made ? done : null;
+  }
+
+  /** Takes back the last thing that was done to files where the writer is, for the notice that tells of it. */
+  #backTo(): () => void {
+    const last = this.#done.at(-1);
+    return () => {
+      // It may have been taken back and done again meanwhile.
+      const change = this.#done.find((change): change is Step => "step" in change && last !== undefined && "step" in last && change.step === last.step);
+      if (change !== undefined) this.#turn(change, this.#done, this.#undone, false);
+    };
+  }
+
+  /** What takes files in as assets of a kind. */
+  #assetsOf(kind: AssetKind): Receiver {
+    return {
+      title: t(FILE_KINDS[kind as FileKind]?.title ?? "Pictures"),
+      pictured: PICTURED.includes(kind),
+      about: t("Everything that uses it gets the new one."),
+      there: (wanted) => {
+        const known = this.#snapshot().assets.find((asset) => asset.kind === kind && asset.key.toLowerCase() === wanted.toLowerCase());
+        if (known === undefined) return null;
+        const { key, file } = known;
+        const count = Object.values(known.uses).reduce((sum, count) => sum + count, 0);
+        return {
+          key,
+          version: this.project.assetVersion(kind, key),
+          layers: PICTURED.includes(kind) ? [{ url: this.url(file) }] : [],
+          uses: count === 0 ? t("Nothing uses it yet.") : tn(count, "It is used at 1 place.", "It is used at %{count} places."),
+        };
+      },
+      take: (files) => {
+        const placed = this.#whole<string[]>(t("The files were not taken in"), (project) => project.takeIn(kind, files as unknown as Json));
+        if (placed === null) return null;
+        this.#tell(files, placed);
+        return placed.map((file, at) => ({ key: files[at]!.key, file }));
+      },
+    };
+  }
+
+  /** What takes pictures in as expressions of somebody in `dress`, or in the first of what they have. */
+  #facesOf(id: string, dress: Dress): Receiver {
+    const { outfits = [], poses = [] } = this.character(id) ?? {};
+    const worn = [outfits.length > 1 && (dress.outfit ?? outfits[0]), poses.length > 1 && (dress.pose ?? poses[0])].filter((name) => typeof name === "string");
+    /** They look like they do at first. */
+    const first = (dress.outfit ?? outfits[0]) === outfits[0] && (dress.pose ?? poses[0]) === poses[0];
+    return {
+      title: this.character(id)?.name ?? id,
+      pictured: true,
+      about: worn.length > 0 ? t("Only for %{names}: the others keep theirs.", { names: listed(worn.map(spaced)) }) : t("They look like that everywhere from now on."),
+      there: (wanted) => {
+        const card = this.character(id);
+        const key = naming(wanted, Object.keys(card?.expressions ?? {})).there;
+        if (card === undefined || key === null) return null;
+        const source = card.expressions[key];
+        // One that waits for its picture gets it, and so does an outfit that had none of its own.
+        if (key === wanted && layersOf(this, card, key, dress).length === 0 && source !== null) return null;
+        if (key === wanted && !first && typeof source === "string" && !source.includes("{")) return null;
+        const drawn = spriteOf(this, card, key, dress);
+        return { key, version: (drawn?.layers ?? []).map((file) => `${file} ${this.url(file)}`).join(" "), layers: layersOf(this, card, key, dress) };
+      },
+      take: (files) => {
+        const known = this.character(id)?.expressions ?? {};
+        const pictures = files.map((file) => ({ key: file.key, from: file.from, over: file.over || file.key in known, layer: this.#faceLayer(id, file.key, dress) }));
+        const done = this.#whole<null | undefined>(t("The picture was not imported"), (project) =>
+          project.takeInExpressions(id, pictures as unknown as Json, dress.outfit ?? null, dress.pose ?? null),
+        );
+        if (done === null) return null;
+        const placed = files.map(({ key }) => ({ key, file: spriteOf(this, this.character(id), key, dress)?.layers[0] ?? "" }));
+        this.#tell(files, placed.map(({ file }) => file));
+        return placed;
+      },
+    };
+  }
+
+  /** Says which files are in the game now, and how to get back what they are in place of. */
+  #tell(files: readonly Taken[], placed: readonly string[]): void {
+    const over = files.filter((file) => file.over).length;
+    say({
+      kind: "done",
+      title: over > 0 && files.length === 1 ? t("%{name} was replaced", { name: files[0]!.key }) : tn(files.length, "Imported", "%{count} files are in the game"),
+      detail: placed.join("\n"),
+      ...(over > 0 ? { action: { label: over === 1 ? t("Put the old one back") : t("Put the old ones back"), run: this.#backTo() } } : {}),
+    });
+  }
+
+  /** Takes files in as assets that are called like them. Where a name is taken the writer is asked. What came of them. */
+  bring(kind: AssetKind, files: readonly string[]): Promise<Placed[]> {
+    return this.arriving.bring(this.#assetsOf(kind), files);
+  }
+
+  /** Makes a file the asset `key`, for everything that uses it. Asks first, unless it has none yet. */
+  replaceAsset(kind: AssetKind, key: string, from: string): Promise<Placed[]> {
+    return this.arriving.replace(this.#assetsOf(kind), key, from);
+  }
+
+  /** The same for one that was compared with what is there, which was `was`: it is asked for only where that is another one by now. */
+  replaceSeen(kind: AssetKind, key: string, from: string, was: string | null): Promise<Placed[]> {
+    return this.arriving.replaceSeen(this.#assetsOf(kind), key, from, was);
+  }
+
+  /** What the game has by this name. */
+  thereOf(kind: AssetKind, key: string): There | null {
+    return this.#assetsOf(kind).there(key);
+  }
+
+  /** The same for the expressions of somebody. */
+  bringFaces(id: string, files: readonly string[], dress: Dress = {}): Promise<Placed[]> {
+    return this.arriving.bring(this.#facesOf(id, dress), files);
+  }
+
+  replaceFace(id: string, key: string, from: string, dress: Dress = {}): Promise<Placed[]> {
+    return this.arriving.replace(this.#facesOf(id, dress), key, from);
   }
 
   /** Copies a file into the game as the asset `key`; its place there. */
@@ -655,18 +832,9 @@ export class Studio {
     say({ title: t("%{name} was removed", { name }), action: { label: t("Put it back"), run: () => void this.importAsset(kind, key, from) } });
   }
 
-  /** `dress` is what they wear and how they stand on the picture: the first of each where it says nothing. */
-  importExpression(id: string, expression: string, from: string, dress: Dress = {}): void {
-    const layer = this.#faceLayer(id, expression, dress);
-    this.#do(t("The picture was not imported"), () => {
-      if (layer === null) {
-        this.project.importExpression(id, expression, from, dress.outfit ?? null, dress.pose ?? null);
-        return;
-      }
-      if (this.character(id)?.expressions[expression] === undefined) this.project.stackExpression(id, expression);
-      this.project.replaceLayer(id, layer, { expression, ...dress }, from);
-    });
-    this.#reread([`characters/${id}.yaml`]);
+  /** Gives somebody an expression that is still to be drawn. Whether they have it. */
+  addExpression(id: string, key: string, placeholder: string): boolean {
+    return this.#make(`characters/${id}.yaml`, t("The expression was not added"), () => this.project.addExpression(id, key, placeholder));
   }
 
   /**

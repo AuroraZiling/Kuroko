@@ -475,32 +475,6 @@ impl StudioProject {
         Ok(kept.map(|kept| kept.to_string_lossy().replace('\\', "/")))
     }
 
-    /// Copies a picture in as an expression of a character: the one they show
-    /// in this outfit and this pose, by default the first of each.
-    pub fn import_expression(
-        &mut self,
-        id: String,
-        expression: String,
-        from: String,
-        outfit: Option<String>,
-        pose: Option<String>,
-    ) -> Result<(), String> {
-        let (root, project) = (self.workspace.root(), self.workspace.project());
-        let dress = Dress {
-            outfit: outfit.as_deref(),
-            pose: pose.as_deref(),
-        };
-        let picture =
-            import::expression(root, project, (&id, &expression), dress, Path::new(&from));
-        let picture = picture.map_err(chain)?;
-        self.set_character(
-            id,
-            vec!["expressions".to_owned(), expression],
-            json!(picture),
-        )?;
-        self.sync().map(|_| ())
-    }
-
     /// Copies files into the game's assets, each as `{key, from, over}`: all of
     /// them, or none. One that is there already is only replaced by a file that
     /// says so with `over`. Returns their places in the game.

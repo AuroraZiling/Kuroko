@@ -4,10 +4,11 @@ import { type Accessor, type JSX, Scroll, signal, Text, View } from "nsh";
 import { Button as Base } from "nsh/base";
 
 import { droppedFiles, pickAsset } from "../files";
-import type { MissingAsset } from "../native/types";
+import type { AssetKind, MissingAsset } from "../native/types";
 import type { Studio } from "../studio";
 import { type Commands, Heading, IconButton, RING, searching, TextInput, Unfound } from "../ui";
 import { t } from "../words";
+import type { Placed } from "./arriving";
 import { type FileKind, FILES } from "./items";
 
 /** A file of the game: one that is there, or one the script asks for. */
@@ -30,10 +31,21 @@ export function filesOf(studio: Studio, kind: FileKind, query = ""): Entry[] {
   ];
 }
 
-/** Asks for a file and takes it into the game: as `key`, or by its own name. */
-export async function bring(studio: Studio, kind: FileKind, key: string | null): Promise<void> {
+/** Asks for a file and takes it into the game: as `key`, or by its own name. What came of it. */
+export async function bring(studio: Studio, kind: AssetKind, key: string | null): Promise<Placed | null> {
   const file = await pickAsset(kind);
-  if (file !== null) studio.importAsset(kind, key, file);
+  if (file === null) return null;
+  const placed = await (key === null ? studio.bring(kind, [file]) : studio.replaceAsset(kind, key, file));
+  return placed[0] ?? null;
+}
+
+/**
+ * Asks for a file for one place that names an asset: one that has no file yet gets it, and otherwise the file comes in as
+ * another asset, so that nothing else changes. What the place is to name; `null` when nothing came of it.
+ */
+export async function bringFor(studio: Studio, kind: AssetKind, value: string | null): Promise<string | null> {
+  const there = value === null || studio.snapshot().assets.some((asset) => asset.kind === kind && asset.key === value);
+  return (await bring(studio, kind, there ? null : value))?.key ?? null;
 }
 
 /** What can be done with a file of a list. */
@@ -116,7 +128,7 @@ export function Shelf(props: ShelfProps): JSX.Element {
                     class="rounded-(--radius-card) border border-dashed"
                     over="border-accent bg-chosen"
                     idle="border-transparent"
-                    onFiles={(files) => files.forEach((file) => studio.importAsset(kind(), null, file))}
+                    onFiles={(files) => void studio.bring(kind(), files)}
                   >
                     <View class="h-8 flex-row items-center gap-2 pr-0.5 pl-2">
                       <Text role="header" class="text-note font-semibold text-muted-foreground">{t(FILES[kind()].title)}</Text>

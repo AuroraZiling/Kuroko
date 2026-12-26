@@ -1,7 +1,7 @@
 import { type JSX, List, Text, View } from "nsh";
 import { Button as Base } from "nsh/base";
 
-import { pickAsset } from "../files";
+import { bring } from "../library/Files";
 import type { AssetKind, Problem } from "../native/types";
 import type { Studio } from "../studio";
 import { Button, Empty, Icon, IconButton, RING } from "../ui";
@@ -132,7 +132,7 @@ export function Unresolved(props: { studio: Studio }): JSX.Element {
                 label={t("Import a file for %{key}", { key: asset().key })}
                 onPress={() => {
                   const { kind, key } = asset();
-                  void pickAsset(kind).then((file) => file !== null && studio.importAsset(kind, key, file));
+                  void bring(studio, kind, key);
                 }}
               />
             </If>

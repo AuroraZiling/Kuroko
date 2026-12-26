@@ -378,6 +378,7 @@ test("a picture is taken in for the one that is looked at, whichever was looked 
   await app.waitFor("assets/bg/hill.png");
   [answer, asked.length] = [OTHER, 0];
   await app.press("Put another file in its place…");
+  await app.press("role:dialog >> Replace");
   await until(app, async () => (await files())["bg/hill.png"] === other);
   expect(asked).toEqual(["bg"]);
   expect(await files()).toEqual({ ...before, "bg/hill.png": other, "cg/last_train.png": hill });
@@ -387,6 +388,7 @@ test("a picture is taken in for the one that is looked at, whichever was looked 
   await app.press("label:hill >> nth=1");
   await app.waitFor("assets/cg/hill.png");
   await app.press("Put another file in its place…");
+  await app.press("role:dialog >> Replace");
   await until(app, async () => (await files())["cg/hill.png"] === other);
   answer = HILL.slice("file:///".length);
   expect(asked).toEqual(["bg", "cg"]);

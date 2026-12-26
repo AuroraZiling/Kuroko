@@ -2,7 +2,7 @@
 
 import { type Accessor, type Signal, signal } from "nsh";
 
-import { keyFor, pickAsset, split } from "../files";
+import { type Naming, naming, pickAsset } from "../files";
 import type { Item } from "../library/items";
 import type { CharacterCard } from "../native/types";
 import type { Studio } from "../studio";
@@ -19,6 +19,8 @@ export interface Drawing {
   looking: Looking;
   asked: Signal<Asked | null>;
   words: Signal<string>;
+  /** What the words come to as a name. */
+  named: Accessor<Naming>;
   item(key: string): Item;
   /** Files dropped on an expression are its picture, in what they wear. */
   take(key: string, files: string[]): void;
@@ -39,13 +41,18 @@ export function drawing(studio: Studio, character: Accessor<CharacterCard>, look
   const { dress, see } = looking;
   const path = (key: string) => ["expressions", key];
   const item = (key: string): Item => ({ kind: "character", key: character().id, expression: key });
-  const take = (key: string, files: string[]) => {
-    if (files[0]) studio.importExpression(character().id, key, files[0], dress());
+  const known = () => Object.keys(character().expressions);
+  const named = (): Naming => {
+    const question = asked();
+    return naming(words(), known(), question?.kind === "rename" ? question.key : undefined);
+  };
+  const take = async (key: string, files: string[]) => {
     see(key);
+    if (files[0]) await studio.replaceFace(character().id, key, files[0], dress());
   };
   const pick = async (key: string) => {
     const file = await pickAsset("sprite");
-    if (file !== null) take(key, [file]);
+    if (file !== null) await take(key, [file]);
   };
   const open = (question: Asked, said: string) => {
     words.set(said);
@@ -57,32 +64,38 @@ export function drawing(studio: Studio, character: Accessor<CharacterCard>, look
     looking,
     asked,
     words,
+    named,
     item,
-    take,
-    add: (files) => {
-      for (const file of files) {
-        const { name } = split(file);
-        const key = keyFor(name.slice(0, name.lastIndexOf(".")));
-        if (key !== "") take(key, [file]);
-      }
-    },
+    take: (key, files) => void take(key, files),
+    add: (files) =>
+      void studio.bringFaces(character().id, files, dress()).then((placed) => {
+        const last = placed.at(-1);
+        if (last !== undefined) see(last.key);
+      }),
     pick,
     ask: () => open({ kind: "add" }, ""),
     confirm: () => {
       const question = asked();
-      asked.set(null);
       if (question === null) return;
-      if (question.kind === "describe") return studio.setCharacter(character().id, path(question.key), { placeholder: words().trim() });
-      const key = keyFor(words());
-      if (key === "") return;
-      if (question.kind === "add") studio.setCharacter(character().id, path(key), { placeholder: `${character().name}, ${words().trim()}` });
-      else if (key === question.key || !studio.rename(character().id, "expression", question.key, key)) return;
+      if (question.kind === "describe") {
+        asked.set(null);
+        return studio.setCharacter(character().id, path(question.key), { placeholder: words().trim() });
+      }
+      // Somebody may have added one since the name was typed.
+      const { key, trouble } = named();
+      if (trouble !== null) return;
+      asked.set(null);
+      if (question.kind === "add" ? !studio.addExpression(character().id, key, `${character().name}, ${words().trim()}`) : key === question.key || !studio.rename(character().id, "expression", question.key, key)) return;
       see(key);
     },
     commands: (key) => [
       { label: t("Insert at this line"), icon: "plus", run: () => studio.hand.put(item(key)) },
       null,
-      { label: t("Import a picture…"), icon: "image", run: () => void pick(key) },
+      {
+        label: character().sprites[key]?.layers.length ? t("Replace the picture of %{name}…", { name: key }) : t("Import a picture…"),
+        icon: "image",
+        run: () => void pick(key),
+      },
       {
         label: t("Describe for the artist…"),
         icon: "paragraph",

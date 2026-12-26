@@ -53,7 +53,7 @@ export function Assets(props: AssetsProps): JSX.Element {
               <FileDrop
                 class="rounded-(--radius-card)"
                 over="bg-chosen"
-                onFiles={(files) => files.forEach((file) => studio.importAsset(kind(), null, file))}
+                onFiles={(files) => void studio.bring(kind(), files)}
               >
                 <Group title={t(FILES[kind()].title)} count={filesOf(studio, kind(), query()).length} open={!folded().includes(kind())} onFold={() => fold(kind())}>
                   <Files studio={studio} kind={kind()} entries={filesOf(studio, kind(), query())} />

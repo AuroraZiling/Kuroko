@@ -105,8 +105,25 @@ export function split(path: string): { folder: string; name: string } {
   return { folder: path.slice(0, Math.max(at, 0)), name: path.slice(at + 1) };
 }
 
-/** What the script calls a picture, after a word or a file's name. */
+/** What the script calls a picture, after a word or a file's name, as the tools make names out of free text. */
 export function keyFor(text: string): string {
-  const key = text.trim().toLowerCase().replace(/[^\p{L}\p{N}.-]+/gu, "_");
+  const key = text.trim().toLowerCase().replace(/[^\p{Alphabetic}\p{N}-]+/gu, "_");
   return key.replace(/^_+|_+$/g, "");
+}
+
+/** What a name that is typed comes to, among those there are already. */
+export interface Naming {
+  /** How scripts write it. */
+  key: string;
+  /** The one it would be the same as, as that is written. */
+  there: string | null;
+  /** Why it cannot be had: there is nothing yet, no letter that could be in it, or something with that name. */
+  trouble: "empty" | "none" | "taken" | null;
+}
+
+/** `own` is what is given another name: that one is no trouble. */
+export function naming(text: string, known: readonly string[], own?: string): Naming {
+  const key = keyFor(text);
+  const there = known.find((name) => name !== own && (name === key || keyFor(name) === key)) ?? null;
+  return { key, there, trouble: text.trim() === "" ? "empty" : key === "" ? "none" : there !== null ? "taken" : null };
 }

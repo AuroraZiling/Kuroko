@@ -68,7 +68,7 @@ function Closely(props: { studio: Studio; entry: Entry; onClose: () => void }): 
           <FileDrop
             class="overflow-hidden rounded-(--radius-card)"
             over="outline-3 outline-accent"
-            onFiles={(files) => files[0] && studio.importAsset(props.entry.kind, props.entry.key, files[0])}
+            onFiles={([file]) => file && void studio.replaceAsset(props.entry.kind, props.entry.key, file)}
           >
             <Lift studio={studio} item={item()}>
               <Face studio={studio} entry={props.entry} whole class="rounded-(--radius-card)" />
@@ -228,7 +228,7 @@ export function Tile(props: TileProps): JSX.Element {
     <FileDrop
       class="min-w-0 rounded-(--radius-card)"
       over="bg-chosen"
-      onFiles={(files) => files[0] && studio.importAsset(props.entry.kind, props.entry.key, files[0])}
+      onFiles={([file]) => file && void studio.replaceAsset(props.entry.kind, props.entry.key, file)}
     >
       <Puttable studio={studio} item={item()} buttonClass="top-2 right-2">
         <ContextMenu commands={commandsFor(studio, props.entry)}>

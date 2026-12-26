@@ -7,7 +7,7 @@ import { spaced } from "../library/items";
 import { Lift } from "../library/Lift";
 import { Puttable } from "../library/Putting";
 import { PictureOption } from "../stage/PictureOption";
-import { ContextMenu, Dialog, Field, Icon, RING, searching, TextInput, Unfound } from "../ui";
+import { Button, ContextMenu, Dialog, Field, Icon, RING, searching, TextInput, Unfound } from "../ui";
 import { t } from "../words";
 import type { Drawing } from "./drawing";
 
@@ -73,8 +73,9 @@ export function Expressions(props: { drawing: Drawing }): JSX.Element {
 }
 
 function Question(props: { drawing: Drawing }): JSX.Element {
-  const { asked, words, confirm } = props.drawing;
+  const { asked, words, named, confirm, character, looking } = props.drawing;
   const kind = () => asked()?.kind;
+  const free = () => (kind() === "describe" ? words().trim() !== "" : named().trouble === null);
   return (
     <Dialog
       open={asked() !== null}
@@ -87,16 +88,48 @@ function Question(props: { drawing: Drawing }): JSX.Element {
             : undefined
       }
       action={kind() === "describe" ? t("Describe") : kind() === "rename" ? t("Rename") : t("Add")}
-      disabled={words().trim() === ""}
+      disabled={!free()}
       onClose={() => asked.set(null)}
       onConfirm={confirm}
     >
       <If
         when={kind() === "describe"}
         else={
-          <Field label={t("Name")} hint={t("Scripts use it after the speaker, as in **Rin** (smile): …")}>
-            <TextInput label={t("Name")} autoFocus value={words()} placeholder={t("smile")} onInput={words.set} />
-          </Field>
+          <View class="gap-2">
+            <Field label={t("Name")} hint={t("Scripts use it after the speaker, as in **Rin** (smile): …")}>
+              <TextInput
+                label={t("Name")}
+                autoFocus
+                value={words()}
+                invalid={named().trouble === "none" || named().trouble === "taken"}
+                placeholder={t("smile")}
+                onInput={words.set}
+              />
+            </Field>
+            {/* It keeps its height, so that the buttons stay where they are. */}
+            <View class="h-7 flex-row items-center gap-2" accessibilityLiveRegion="polite">
+              <Text class={`min-w-0 flex-1 truncate text-note ${named().trouble === "none" || named().trouble === "taken" ? "text-destructive" : "text-muted-foreground"}`}>
+                {named().trouble === "empty"
+                  ? ""
+                  : named().trouble === "none"
+                    ? t("It needs a name with letters or digits.")
+                    : named().trouble === "taken"
+                      ? t("%{who} has %{name} already.", { who: character().name, name: named().there! })
+                      : t("Scripts call it %{name}.", { name: named().key })}
+              </Text>
+              <If when={named().trouble === "taken"}>
+                <Button
+                  size="sm"
+                  onPress={() => {
+                    looking.see(named().there!);
+                    asked.set(null);
+                  }}
+                >
+                  {t("Show it")}
+                </Button>
+              </If>
+            </View>
+          </View>
         }
       >
         <TextInput label={t("Description")} autoFocus rows={3} value={words()} onInput={words.set} />

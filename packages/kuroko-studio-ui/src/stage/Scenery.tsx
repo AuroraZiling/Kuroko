@@ -2,7 +2,8 @@ import { type JSX, Scroll, signal, Text, View } from "nsh";
 import { RadioGroup } from "nsh/base";
 import type { Backdrop, Layer, StageSnapshot } from "kuroko-player-ui";
 
-import { keyFor, pickAsset } from "../files";
+import { keyFor } from "../files";
+import { bring } from "../library/Files";
 import { IconButton, Popover, RING, TextInput } from "../ui";
 import { t, told, w } from "../words";
 import { PictureOption } from "./PictureOption";
@@ -70,16 +71,14 @@ function Pictures(props: { rehearsal: Rehearsal; now: Backdrop | null }): JSX.El
       .map(({ key, description }) => ({ key, layers: [], description }));
     return [...drawn, ...missing];
   };
-  const fitting = (kind: Kind): Picture[] => all(kind).filter(({ key }) => key.toLowerCase().includes(wanted()));
+  const fitting = (kind: Kind): Picture[] => all(kind).filter(({ key }) => key.toLowerCase().includes(wanted()) || keyFor(key).includes(wanted()));
   /** A name that nothing has yet: the stage shows it as a storyboard until there is a picture. */
   const fresh = () => wanted() !== "" && !KINDS.some(({ kind }) => all(kind).some(({ key }) => key === wanted()));
   const shown = (kind: Kind, key: string) => props.now?.kind === kind && props.now.key === key;
   const choose = (kind: Kind, key: string) => rehearsal.backdrop(kind, key);
-  const bring = async () => {
-    const file = await pickAsset("bg");
-    const placed = file && studio.importAsset("bg", null, file);
-    const key = placed && studio.snapshot().assets.find((asset) => asset.file === placed)?.key;
-    if (key) choose("bg", key);
+  const take = async () => {
+    const placed = await bring(studio, "bg", null);
+    if (placed !== null) choose("bg", placed.key);
   };
   return (
     <View class="w-95 gap-3" testID="scenery">
@@ -92,7 +91,7 @@ function Pictures(props: { rehearsal: Rehearsal; now: Backdrop | null }): JSX.El
           value={query()}
           onInput={query.set}
         />
-        <IconButton icon="export" label={t("Import a background")} onPress={() => void bring()} />
+        <IconButton icon="export" label={t("Import a background")} onPress={() => void take()} />
       </View>
       <Scroll class="-mx-1 max-h-72">
         <View class="gap-2 px-1 py-0.5">

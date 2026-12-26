@@ -2,7 +2,7 @@ import { Image, type JSX, signal, Text, View } from "nsh";
 import { StudioProject } from "kuroko/studio";
 import { type BoxImage, type Boxes, gameTheme, type MenuColors, plain, textOn } from "kuroko-player-ui";
 
-import { pickAsset } from "../files";
+import { bring } from "../library/Files";
 import { lookOf } from "../library/items";
 import { AssetSelect } from "../script/CardForm";
 import type { Json, ThemeInfo } from "../native/types";
@@ -188,9 +188,8 @@ export function Theme(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Elem
     ...studio.snapshot().assets.filter(({ kind }) => kind === "font").map(({ file, key }) => ({ value: file, title: key, group: t("In the game") })),
   ];
   const bringFont = async (name: "font_family" | "title_font_family") => {
-    const from = await pickAsset("font");
-    const file = from && studio.importAsset("font", null, from);
-    if (file) set(name, file);
+    const placed = await bring(studio, "font", null);
+    if (placed !== null) set(name, placed.file);
   };
   const font = (name: "font_family" | "title_font_family", hint: string) =>
     row(

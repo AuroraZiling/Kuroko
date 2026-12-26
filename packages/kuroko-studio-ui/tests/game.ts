@@ -1,3 +1,4 @@
+import { createHash } from "crypto";
 import { lstat, mkdir, readdir, readFile, rmdir, unlink, writeFile } from "fs/promises";
 import { homedir, platform } from "os";
 import { fileURLToPath } from "url";
@@ -151,6 +152,28 @@ export async function windowed(app: App, what: string): Promise<boolean> {
   const there = await picture(app, "window");
   if (!there) console.log(`not tested without a window (--target windows): ${what}`);
   return there;
+}
+
+/** Files of the writer's, by their names, as the file manager drops them. They lie beside the game and go with `clear`. */
+export async function drawnAs(folder: string, files: { readonly [name: string]: string }): Promise<string[]> {
+  await mkdir(folder, { recursive: true });
+  for (const [name, from] of Object.entries(files)) await writeFile(`${folder}/${name}`, await readFile(from));
+  return Object.keys(files).map((name) => `file:///${folder}/${encodeURIComponent(name)}`);
+}
+
+/** What is in the files below `folder`, but for what Studio keeps for itself: a string for each, another one for another content. */
+export async function contents(folder: string): Promise<{ [file: string]: string }> {
+  const all: { [file: string]: string } = {};
+  const look = async (inside: string) => {
+    for (const name of await readdir(`${folder}/${inside}`)) {
+      const file = `${inside}${name}`;
+      if (name.startsWith(".")) continue;
+      if ((await lstat(`${folder}/${file}`)).isDirectory()) await look(`${file}/`);
+      else all[file] = createHash("sha256").update(await readFile(`${folder}/${file}`)).digest("hex");
+    }
+  };
+  await look("");
+  return all;
 }
 
 /** Removes a folder that a closed app was working in: it lets go of the index a moment later. */

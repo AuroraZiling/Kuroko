@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, BTreeSet, HashSet};
 
 use indexmap::IndexMap;
 use kuroko_script::{
-    Code, Diagnostic, Span,
+    Code, Diagnostic, Span, Value,
     ast::{Block, BlockKind, Directive, Inline, InlineKind},
     format_line,
 };
@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::{
     assets::AssetUse,
+    collections::text_key,
     data::DataFile,
     menu::{MenuText, MenuWords, menus_speak, merged, problems},
     project::{Project, Scene},
@@ -60,6 +61,10 @@ pub struct Translation {
     /// What the entries of the glossary say, by key.
     #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
     pub glossary: IndexMap<String, EntryText>,
+    /// What the records of the collections say, by collection, record and
+    /// field: `stations/ship/caption`.
+    #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
+    pub records: IndexMap<String, EntryText>,
     /// Translations of what the game no longer says. They come back with it.
     #[serde(default, skip_serializing_if = "Unused::is_empty")]
     pub unused: Unused,
@@ -91,10 +96,11 @@ pub struct BeatText {
     pub options: Vec<OptionText>,
 }
 
-/// What an entry of the glossary says in another language.
+/// What an entry of the glossary or a record says in another language.
 pub type EntryText = OptionText;
 
-/// One option of a menu in another language, or one entry of the glossary.
+/// One option of a menu in another language, or one entry of the glossary, or
+/// one text of a record.
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct OptionText {
@@ -127,6 +133,8 @@ pub struct Unused {
     pub beats: IndexMap<String, BeatText>,
     #[serde(skip_serializing_if = "IndexMap::is_empty")]
     pub glossary: IndexMap<String, EntryText>,
+    #[serde(skip_serializing_if = "IndexMap::is_empty")]
+    pub records: IndexMap<String, EntryText>,
 }
 
 impl Unused {
@@ -139,7 +147,8 @@ impl Unused {
     pub fn len(&self) -> usize {
         let words = [&self.names, &self.titles, &self.hud, &self.hints];
         let words = words.iter().map(|words| words.len()).sum::<usize>();
-        words + self.menu.len() + self.beats.len() + self.glossary.len()
+        let entries = self.glossary.len() + self.records.len();
+        words + self.menu.len() + self.beats.len() + entries
     }
 }
 
@@ -186,7 +195,7 @@ impl Translation {
                 count(&option.text, option.was.as_ref());
             }
         }
-        for entry in self.glossary.values() {
+        for entry in self.glossary.values().chain(self.records.values()) {
             count(&entry.text, entry.was.as_ref());
         }
         // Where the menus have words of their own, an empty one stands for those.
@@ -231,6 +240,7 @@ impl Translation {
         words.iter().all(|words| words.is_empty())
             && self.beats.is_empty()
             && self.glossary.is_empty()
+            && self.records.is_empty()
     }
 
     /// Whether `file` is a translation this version reads, and named after its
@@ -346,6 +356,17 @@ pub(crate) struct Texts<'a> {
     pub(crate) beats: Vec<Said<'a>>,
     /// What the glossary says, by key.
     glossary: Vec<(&'a str, &'a str)>,
+    /// What the records say to players, by the key of each text.
+    pub(crate) records: Vec<Told<'a>>,
+}
+
+/// A text of a record.
+pub(crate) struct Told<'a> {
+    pub(crate) key: String,
+    pub(crate) text: &'a str,
+    /// The record's file, and the field.
+    pub(crate) file: &'a str,
+    pub(crate) field: &'a str,
 }
 
 /// A beat with text.
@@ -373,7 +394,29 @@ impl<'a> Texts<'a> {
             hints: BTreeSet::new(),
             beats: Vec::new(),
             glossary: Vec::new(),
+            records: Vec::new(),
         };
+        for (name, collection) in &project.collections {
+            let fields = collection.spec.fields.iter();
+            let read: Vec<_> = fields.filter(|(_, field)| field.localized).collect();
+            // Their order can change, and the file of a translation need not.
+            let mut records: Vec<_> = collection.records.iter().collect();
+            records.sort_by(|a, b| a.id.cmp(&b.id));
+            for record in records {
+                for (field, _) in &read {
+                    if let Some(Value::String(text)) = record.values.get(*field)
+                        && !text.trim().is_empty()
+                    {
+                        texts.records.push(Told {
+                            key: text_key(name, &record.id, field),
+                            text,
+                            file: &record.file,
+                            field,
+                        });
+                    }
+                }
+            }
+        }
         for entry in &project.glossary {
             texts.titles.insert(&entry.title);
             if !entry.text.is_empty() {
@@ -588,23 +631,11 @@ impl Project {
         unused
             .beats
             .extend(old.beats.into_iter().filter(|(_, beat)| beat.is_made()));
-        let mut glossary = IndexMap::new();
-        for (key, source) in &texts.glossary {
-            let had = old.glossary.shift_remove(*key);
-            let had = had.filter(|entry| !entry.text.is_empty());
-            let had = had.or_else(|| unused.glossary.shift_remove(*key));
-            let had = had.unwrap_or_default();
-            let entry = EntryText {
-                was: outdated(&had.text, &had.source, had.was, source),
-                text: had.text,
-                source: (*source).to_owned(),
-            };
-            glossary.insert((*key).to_owned(), entry);
-        }
-        let left = old.glossary.into_iter();
-        unused
-            .glossary
-            .extend(left.filter(|(_, entry)| !entry.text.is_empty()));
+        let glossary = texts.glossary.iter().copied();
+        let glossary = entries(glossary, old.glossary, &mut unused.glossary);
+        let records = texts.records.iter();
+        let records = records.map(|told| (told.key.as_str(), told.text));
+        let records = entries(records, old.records, &mut unused.records);
         Translation {
             schema_version: TRANSLATION_VERSION,
             language: language.to_owned(),
@@ -616,9 +647,34 @@ impl Project {
             menu: merged(old.menu, &mut unused.menu, false),
             beats,
             glossary,
+            records,
             unused,
         }
     }
+}
+
+/// An entry for each of `texts`, with what `had` or was put `aside` for it.
+/// What none of them needs is put aside.
+fn entries<'a>(
+    texts: impl Iterator<Item = (&'a str, &'a str)>,
+    mut had: IndexMap<String, EntryText>,
+    aside: &mut IndexMap<String, EntryText>,
+) -> IndexMap<String, EntryText> {
+    let made = |entry: &EntryText| !entry.text.is_empty();
+    let entries = texts.map(|(key, source)| {
+        let had = had.shift_remove(key).filter(made);
+        let had = had.or_else(|| aside.shift_remove(key));
+        let had = had.unwrap_or_default();
+        let entry = EntryText {
+            was: outdated(&had.text, &had.source, had.was, source),
+            text: had.text,
+            source: source.to_owned(),
+        };
+        (key.to_owned(), entry)
+    });
+    let entries = entries.collect();
+    aside.extend(had.into_iter().filter(|(_, entry)| made(entry)));
+    entries
 }
 
 /// What `was` says of a text that was made from `before` and is `now`
@@ -883,6 +939,21 @@ impl Checker<'_> {
                     .at_key(code, key, format!("in `{key}`: {message}"));
                 wrong.help = help;
                 found.push(wrong);
+            }
+        }
+        for told in &texts.records {
+            let key = &told.key;
+            let entry = translation.records.get(key);
+            let made = entry.filter(|entry| !entry.text.is_empty());
+            missing.count(key, made.is_some());
+            let Some(entry) = made else { continue };
+            if entry.was.is_some() || entry.source != told.text {
+                let now = told.text;
+                let message = format!("`{key}` was translated from other words: it is now “{now}”");
+                let outdated = self.file.at_key(Code::Translation, key, message);
+                found.push(outdated.with_help(
+                    "run `kuroko i18n extract`, translate it again, and take out its `was`",
+                ));
             }
         }
         if let Some(first) = missing.first {

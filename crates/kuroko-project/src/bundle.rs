@@ -7,6 +7,7 @@ use serde_json::{Map, Value};
 
 use crate::{
     assets::{PROP_FOLDER, PROP_SUFFIX},
+    collections::{DATA, RECORD_SUFFIX},
     directives::DIRECTIVES_FILE,
     glossary::GLOSSARY,
     keyframes::{ANIMATION_SUFFIX, ANIMATIONS},
@@ -39,7 +40,7 @@ pub struct ProjectBundle {
 }
 
 /// Where a player reads text files, and how those are called.
-const TEXTS: [(&str, &str); 10] = [
+const TEXTS: [(&str, &str); 11] = [
     (GLOSSARY, ".md"),
     (TRANSLATIONS, ".json"),
     (EFFECT_FOLDER, EFFECT_SUFFIX),
@@ -49,6 +50,7 @@ const TEXTS: [(&str, &str); 10] = [
     (ANIMATIONS, ANIMATION_SUFFIX),
     ("characters/", ".yaml"),
     ("scenes/", SCENE_SUFFIX),
+    (DATA, RECORD_SUFFIX),
     // The components that `ui/extensions.json` names are among them.
     ("ui/", ".json"),
 ];

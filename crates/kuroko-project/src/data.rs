@@ -126,6 +126,30 @@ impl DataFile {
         found
     }
 
+    /// Where a YAML file says `value` under its first `key`: that place, or
+    /// the key where the value is written in another way.
+    pub(crate) fn value_at(&self, key: &str, value: &str) -> Span {
+        let key = self.find_key(key);
+        let own = &self.text[key.end..];
+        // As far as the next key that is no deeper.
+        let end = own.match_indices('\n').map(|(at, _)| at + 1);
+        let end = end.into_iter().find(|at| {
+            let next = own[*at..].chars().next();
+            next.is_some_and(|c| !c.is_whitespace() && !matches!(c, '-' | '#'))
+        });
+        let own = &own[..end.unwrap_or(own.len())];
+        let part = |c: char| c.is_alphanumeric() || matches!(c, '_' | '-' | '/' | '.');
+        let alone = |at: &usize| {
+            let after = &own[at + value.len()..];
+            !own[..*at].ends_with(part) && !after.starts_with(part)
+        };
+        let found = own.match_indices(value).map(|(at, _)| at).find(alone);
+        found.filter(|_| !value.is_empty()).map_or(key, |at| {
+            let start = key.end + at;
+            Span::new(start, start + value.len())
+        })
+    }
+
     /// The rest of the line from a 1-based position on.
     pub(crate) fn span_at(&self, line: u32, column: u32) -> Span {
         let start = self.index.offset(&self.text, line, column);

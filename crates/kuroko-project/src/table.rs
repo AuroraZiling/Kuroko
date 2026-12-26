@@ -30,6 +30,7 @@ pub enum TextKind {
     Hud,
     Hint,
     Glossary,
+    Record,
     Menu,
 }
 
@@ -43,6 +44,7 @@ impl TextKind {
             Self::Hud => "hud",
             Self::Hint => "hint",
             Self::Glossary => "glossary",
+            Self::Record => "record",
             Self::Menu => "menu",
         }
     }
@@ -65,14 +67,14 @@ pub enum TextState {
 pub struct TextRow {
     /// What it is known by, whatever the words are and wherever it stands:
     /// `beat:<id>` for a line, `beat:<id>:<n>` for the option `n` of a menu,
-    /// from 0, else its kind and its words, such as `name:Rin`, or its key.
+    /// from 0, `record:<collection>/<id>/<field>` for a text of a record, else its kind and its words, such as `name:Rin`, or its key.
     pub key: String,
     /// What it is.
     pub kind: TextKind,
     /// The scene it is in.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub scene: Option<String>,
-    /// The scene's file.
+    /// The scene's file, or that of the record.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub file: Option<String>,
     /// Its 1-based line there.
@@ -253,6 +255,17 @@ impl Project {
             row.problems = wrong.map(|(_, message, _)| message).collect();
             rows.push(row);
         }
+        for told in &texts.records {
+            let Some(entry) = translation.records.get(&told.key) else {
+                continue;
+            };
+            let was = entry.was.as_ref();
+            let mut row = plain(TextKind::Record, &told.key, told.text, &entry.text, was);
+            let file = &self.data.records[told.file];
+            row.file = Some(told.file.to_owned());
+            row.line = Some(file.line_col(file.find_key(told.field)).0);
+            rows.push(row);
+        }
         for (key, made) in &translation.menu {
             let (source, was) = match made {
                 MenuText::Words(_) => ("", None),
@@ -341,8 +354,12 @@ impl Translation {
             "title" => words(&mut self.titles),
             "hud" => words(&mut self.hud),
             "hint" => words(&mut self.hints),
-            "glossary" => {
-                let entry = self.glossary.get_mut(key);
+            "glossary" | "record" => {
+                let entries = match kind {
+                    "record" => &mut self.records,
+                    _ => &mut self.glossary,
+                };
+                let entry = entries.get_mut(key);
                 entry
                     .map(|entry| change(&mut entry.text, &mut entry.was))
                     .is_some()

@@ -13,8 +13,9 @@ use serde::{Deserialize, Serialize, de::IgnoredAny};
 
 use crate::{
     assets::AssetKind,
+    collections::CollectionSpec,
     data::DataFile,
-    fields::{FieldHint, FieldType, kind_problem},
+    fields::{FieldHint, FieldType, ItemSpec, type_problem},
 };
 
 /// A part of the player that a file of the game takes the place of.
@@ -115,6 +116,10 @@ pub struct CallSpec {
     /// `bool` both values are tried anyway.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub other_mock_returns: Vec<Value>,
+    /// The content that its screen shows, by name: declared here, or by
+    /// another call that is named.
+    #[serde(default, skip_serializing_if = "IndexMap::is_empty")]
+    pub collections: IndexMap<String, CollectionSpec>,
     /// The file that declares it, project-relative; `None` for one that
     /// `ui/extensions.json` declares itself.
     #[serde(skip_deserializing, skip_serializing_if = "Option::is_none")]
@@ -131,6 +136,12 @@ pub struct ArgSpec {
     /// The kind of asset, where it is one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kind: Option<AssetKind>,
+    /// The collection, where it is the id of a record.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collection: Option<String>,
+    /// What each value of a list is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub items: Option<ItemSpec>,
     /// Whether scripts may leave it out.
     #[serde(default)]
     pub optional: bool,
@@ -143,6 +154,14 @@ impl ArgSpec {
     /// The type its value has in the story.
     pub fn value_type(&self) -> ValueType {
         self.field_type.value_type()
+    }
+
+    /// The collection it chooses from, one record or several.
+    pub fn collection(&self) -> Option<&str> {
+        let items = self.items.as_ref();
+        let own = self.collection.as_ref();
+        own.or(items.and_then(|items| items.collection.as_ref()))
+            .map(String::as_str)
     }
 }
 
@@ -166,6 +185,13 @@ pub struct ReturnSpec {
 }
 
 impl CallSpec {
+    /// The collections whose records its screen can show, by name.
+    pub fn reads(&self) -> BTreeSet<&str> {
+        let args = self.args_schema.values().filter_map(ArgSpec::collection);
+        let own = self.collections.keys().map(String::as_str);
+        own.chain(args).collect()
+    }
+
     /// The project-relative path of the implementing module.
     pub fn module_path(&self) -> String {
         format!("ui/{}", self.module.trim_start_matches("./"))
@@ -208,6 +234,8 @@ struct Component {
     mock_return: Option<Value>,
     #[serde(default)]
     other_mock_returns: Vec<Value>,
+    #[serde(default)]
+    collections: IndexMap<String, CollectionSpec>,
 }
 
 /// Where in `ui/` a reference to a component leads; `None` for one that leaves
@@ -288,6 +316,17 @@ impl Extensions {
     }
 }
 
+/// The file that declares `call`: its component, or else `extensions`.
+pub(crate) fn declared_in<'a>(
+    call: &CallSpec,
+    extensions: &'a DataFile,
+    components: &'a BTreeMap<String, DataFile>,
+) -> &'a DataFile {
+    let own = call.component.as_ref();
+    own.and_then(|path| components.get(path))
+        .unwrap_or(extensions)
+}
+
 impl Component {
     /// Its target, and the call it declares in the file `path`.
     fn resolve(self, path: &str) -> (String, CallSpec) {
@@ -304,6 +343,7 @@ impl Component {
             results: self.results,
             mock_return: self.mock_return,
             other_mock_returns: self.other_mock_returns,
+            collections: self.collections,
             component: Some(path.to_owned()),
         };
         (self.id, spec)
@@ -335,14 +375,14 @@ impl CallSpec {
             wrong(Code::Syntax, target, message);
         }
         for (name, arg) in &self.args_schema {
-            let kind = match arg.field_type {
-                FieldType::Asset => kind_problem(None, arg.kind),
-                _ if arg.kind.is_some() => Some("has a `kind`, which is for assets".to_owned()),
-                _ => None,
-            };
+            let items = arg.items.as_ref();
+            let is = type_problem(arg.field_type, arg.kind, arg.collection.as_ref(), items);
             let hint = arg.editor.as_ref();
-            let hint = || hint.and_then(|hint| hint.problem(Some(arg.field_type)));
-            if let Some(problem) = kind.or_else(hint) {
+            let hint = || {
+                let items = items.map(|items| items.field_type);
+                hint.and_then(|hint| hint.problem(Some(arg.field_type), items))
+            };
+            if let Some(problem) = is.or_else(hint) {
                 wrong(
                     Code::Syntax,
                     name,

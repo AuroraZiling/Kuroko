@@ -103,6 +103,7 @@ fn place(row: &TextRow) -> String {
             TextKind::Hud => "a value on screen",
             TextKind::Hint => "why an option cannot be chosen",
             TextKind::Glossary => "the glossary",
+            TextKind::Record => "a record",
             TextKind::Menu => "the player's menus",
             TextKind::Line | TextKind::Option => "",
         }

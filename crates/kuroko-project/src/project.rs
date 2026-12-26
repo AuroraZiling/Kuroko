@@ -13,6 +13,7 @@ use crate::{
     assets::{Frames, PROP_FOLDER, PROP_SUFFIX, read_prop},
     beats::{LabelBeats, label_beats},
     character::{Cast, Character},
+    collections::{Collections, read_collections},
     data::DataFile,
     directives::{DIRECTIVES_FILE, DirectiveFields, read_directives},
     extensions::{Extensions, UI_PARTS, UiPart},
@@ -152,6 +153,8 @@ pub struct Project {
     pub cast: Cast,
     /// `ui/extensions.json`.
     pub extensions: Extensions,
+    /// `data/<collection>/*.yaml`, by the name of the collection.
+    pub collections: Collections,
     /// `world/*.md`.
     pub lore: Vec<LoreEntry>,
     /// `glossary/*.md`.
@@ -185,6 +188,8 @@ pub(crate) struct DataFiles {
     pub(crate) extensions: Option<DataFile>,
     /// The files `ui/extensions.json` names, by path.
     pub(crate) components: BTreeMap<String, DataFile>,
+    /// Those of the records, by path.
+    pub(crate) records: BTreeMap<String, DataFile>,
     /// By key.
     pub(crate) glossary: BTreeMap<String, DataFile>,
     /// By character id.
@@ -243,6 +248,13 @@ impl Project {
         let (extensions, components) = extensions_file
             .as_ref()
             .map(|file| Extensions::read(file, &files, &read, &mut diagnostics))
+            .unwrap_or_default();
+        let (collections, records) = extensions_file
+            .as_ref()
+            .map(|file| {
+                let calls = (&extensions.calls, file, &components);
+                read_collections(calls, &files, &read, &mut diagnostics)
+            })
             .unwrap_or_default();
 
         let mut cast = Cast::default();
@@ -371,6 +383,7 @@ impl Project {
             theme: theme_file,
             extensions: extensions_file,
             components,
+            records,
             glossary: glossary_files,
             characters,
             translations: translation_files,
@@ -381,6 +394,7 @@ impl Project {
             theme,
             cast,
             extensions,
+            collections,
             lore,
             glossary,
             shorthands,

@@ -156,8 +156,8 @@ fn a_component_with_a_mistake_is_reported_where_it_is() {
         ),
         (
             "\"id\"",
-            "\"collections\": {}, \"id\"",
-            "KRK-E001 ui/Tuner/component.json:2:15 unknown field `collections`",
+            "\"overlays\": {}, \"id\"",
+            "KRK-E001 ui/Tuner/component.json:2:12 unknown field `overlays`",
         ),
     ] {
         assert_only(&with(from, to), expected);

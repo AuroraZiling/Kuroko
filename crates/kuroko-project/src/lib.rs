@@ -2,8 +2,8 @@
 //!
 //! A project is a plain directory: `kuroko.json`, `theme.json`,
 //! `characters/*.yaml`, `scenes/*.scene.md`, `animations/*.yaml`, `world/*.md`,
-//! `glossary/*.md`, `directives.yaml`, `ui/extensions.json`, `locales/*.json` and
-//! `assets/`. This crate loads one from any
+//! `glossary/*.md`, `directives.yaml`, `ui/extensions.json`, `data/*/*.yaml`,
+//! `locales/*.json` and `assets/`. This crate loads one from any
 //! [`ProjectSource`] (a directory, memory, or an exported [`ProjectBundle`]),
 //! validates it into stable `KRK-*` diagnostics, and answers the questions
 //! every tool shares: which character a name means, which file an asset key
@@ -17,6 +17,7 @@ mod beats;
 mod bundle;
 mod character;
 mod check;
+mod collections;
 mod data;
 mod directives;
 mod extensions;
@@ -54,12 +55,16 @@ pub use crate::{
         Cast, Character, Dress, ExpressionSource, FaceCut, FaceSource, Facing, Layer, Offset,
         PsdSource, When,
     },
-    check::{CheckReport, check},
+    check::{CheckReport, CollectionUses, RecordUse, UsedBy, check},
+    collections::{
+        Collection, CollectionSpec, Collections, Display, Record, RecordField, is_record_name,
+        record_values,
+    },
     directives::{DIRECTIVES_FILE, DirectiveFields},
     extensions::{
         ArgSpec, CallKind, CallSpec, Extensions, NamedResult, ReturnSpec, UI_PARTS, UiPart,
     },
-    fields::{Control, FieldHint, FieldOption, FieldType},
+    fields::{Control, FieldHint, FieldOption, FieldType, ItemSpec},
     freeze::{FrozenScene, freeze_ids},
     glossary::GlossaryEntry,
     graph::{Edge, EdgeKind, EndingRef, Node, NodeId, Scenery, StoryGraph},

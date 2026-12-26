@@ -90,7 +90,7 @@ pub(crate) fn read_directives(
         }
         for (param, hint) in &definition.fields {
             let problem = match shorthand.params.contains_key(param) {
-                true => hint.problem(None),
+                true => hint.problem(None, None),
                 false => Some("is no parameter of it".to_owned()),
             };
             if let Some(problem) = problem {

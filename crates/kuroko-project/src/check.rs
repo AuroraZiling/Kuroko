@@ -17,7 +17,8 @@ use serde::Serialize;
 use crate::{
     assets::{AssetKind, AssetUse, FileUse, NamedBy, PROP_FOLDER, PROP_SUFFIX, UnresolvedAsset},
     character::{Character, Dress},
-    extensions::ArgSpec,
+    data::DataFile,
+    extensions::{ArgSpec, CallSpec, declared_in},
     fields::FieldType,
     glossary::each,
     graph::{NodeId, StoryGraph},
@@ -50,6 +51,37 @@ pub struct CheckReport {
     /// to choose from, as a font, is in `files` and has none.
     #[serde(skip)]
     pub places: BTreeMap<String, Vec<FileUse>>,
+    /// What comes to the records of each collection, by its name.
+    #[serde(skip)]
+    pub records: BTreeMap<String, CollectionUses>,
+}
+
+/// What comes to the records of a collection.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
+pub struct CollectionUses {
+    /// The places that can come to any of them, so that nobody can tell which.
+    pub whole: Vec<AssetUse>,
+    /// Those that come to one, by its id: also to one that there is not.
+    pub named: BTreeMap<String, Vec<RecordUse>>,
+}
+
+/// One place that has to do with a record.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RecordUse {
+    /// What it does there.
+    pub by: UsedBy,
+    /// Where that is.
+    pub at: AssetUse,
+}
+
+/// How a place comes by a record.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum UsedBy {
+    /// Its id is written there, for a screen or in another record.
+    Word,
+    /// The story goes another way there when a screen gave its id.
+    Result,
 }
 
 impl CheckReport {
@@ -77,6 +109,8 @@ pub fn check(loaded: &LoadedProject) -> CheckReport {
         used: BTreeMap::new(),
         files: BTreeMap::new(),
         places: BTreeMap::new(),
+        records: BTreeMap::new(),
+        given: given(project),
     };
     checker.entry(&graph);
     checker.revisits(&graph);
@@ -84,6 +118,7 @@ pub fn check(loaded: &LoadedProject) -> CheckReport {
     checker.look();
     checker.cards();
     checker.modules();
+    checker.collections();
     checker.glossary();
     for scene in project.scenes() {
         for label in &scene.ast.labels {
@@ -102,6 +137,7 @@ pub fn check(loaded: &LoadedProject) -> CheckReport {
         variables,
         files,
         places,
+        records,
         ..
     } = checker;
     let unresolved: Vec<UnresolvedAsset> = unresolved.into_values().collect();
@@ -121,14 +157,90 @@ pub fn check(loaded: &LoadedProject) -> CheckReport {
         variables,
         files,
         places,
+        records,
+    }
+}
+
+/// The variables that hold what a screen gave, each with the collections that
+/// screen shows: an id of theirs may be among it.
+fn given(project: &Project) -> BTreeMap<String, BTreeSet<String>> {
+    fn look<'a>(blocks: &'a [Block], see: &mut dyn FnMut(&'a CallDirective)) {
+        for block in blocks {
+            match &block.kind {
+                BlockKind::Directive(directive) => {
+                    for part in directive.parts() {
+                        if let Directive::Call(call) = part {
+                            see(call);
+                        }
+                    }
+                }
+                BlockKind::If(block) => {
+                    let branches = block.branches.iter();
+                    branches.for_each(|branch| look(&branch.body, see));
+                }
+                BlockKind::Choice(choice) => {
+                    let actions = choice.options.iter().flat_map(|option| &option.actions);
+                    for part in actions.flat_map(|action| action.directive.parts()) {
+                        if let Directive::Call(call) = part {
+                            see(call);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    let mut given: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+    let calls = &project.extensions.calls;
+    for label in project.scenes().flat_map(|scene| &scene.ast.labels) {
+        look(&label.body, &mut |call| {
+            let (Some(var), Some(spec)) = (&call.bind, calls.get(&call.target)) else {
+                return;
+            };
+            let reads = spec.reads();
+            if !reads.is_empty() {
+                let known = given.entry(var.clone()).or_default();
+                known.extend(reads.into_iter().map(str::to_owned));
+            }
+        });
+    }
+    given
+}
+
+/// The variables that `expr` compares with a text, each with that text.
+fn compared<'e>(expr: &'e Expr, see: &mut dyn FnMut(&'e str, &'e str, Span)) {
+    match &expr.kind {
+        ExprKind::Binary { op, left, right } => {
+            let equal = matches!(op, BinaryOp::Eq | BinaryOp::Ne);
+            for (one, other) in [(left, right), (right, left)] {
+                if let (true, ExprKind::Var(var), ExprKind::Literal(Value::String(text))) =
+                    (equal, &one.kind, &other.kind)
+                {
+                    see(var, text, *other.span);
+                }
+            }
+            compared(left, see);
+            compared(right, see);
+        }
+        ExprKind::Unary { operand, .. } => compared(operand, see),
+        ExprKind::List(items) | ExprKind::Call { args: items, .. } => {
+            items.iter().for_each(|item| compared(item, see));
+        }
+        ExprKind::Literal(_) | ExprKind::Var(_) => {}
     }
 }
 
 /// The warning for an unresolved asset, at its first reference.
 fn missing(project: &Project, asset: &UnresolvedAsset) -> Diagnostic {
     let key = &asset.key;
+    // The boxes are drawn by the theme, and any other by a screen of the game's.
+    let boxes = project.data.theme.iter().chain([&project.data.manifest]);
+    let boxed = boxes
+        .into_iter()
+        .any(|file| file.path == asset.refs[0].file);
     let kind = match asset.kind {
-        AssetKind::Ui => "box picture",
+        AssetKind::Ui if boxed => "box picture",
+        AssetKind::Ui => "picture",
         kind => kind.as_str(),
     };
     let steps = ["/mouth", "/blink"].iter().any(|end| key.ends_with(end));
@@ -138,7 +250,7 @@ fn missing(project: &Project, asset: &UnresolvedAsset) -> Diagnostic {
         AssetKind::Sprite if steps => "a still face",
         AssetKind::Model => "the picture of the card",
         AssetKind::Font => "the system's",
-        AssetKind::Ui => "the preset's box",
+        AssetKind::Ui if boxed => "the preset's box",
         _ => "a placeholder",
     };
     let mut message = format!("no file for the {kind} `{key}`; {instead} stands in");
@@ -153,6 +265,7 @@ fn missing(project: &Project, asset: &UnresolvedAsset) -> Diagnostic {
                 .into_iter()
                 .flatten()
                 .chain(project.data.components.values())
+                .chain(project.data.records.values())
                 .chain(project.data.characters.values())
                 .chain(project.data.translations.values())
                 .chain(project.data.cards.values())
@@ -210,9 +323,15 @@ struct Checker<'a> {
     used: BTreeMap<AssetKind, BTreeSet<String>>,
     files: BTreeMap<String, BTreeSet<AssetKind>>,
     places: BTreeMap<String, Vec<FileUse>>,
+    records: BTreeMap<String, CollectionUses>,
+    /// Which collections an id can be of that a variable holds.
+    given: BTreeMap<String, BTreeSet<String>>,
 }
 
-impl Checker<'_> {
+/// What a value names, as an argument or a field declares it.
+type Names<'a> = (FieldType, Option<AssetKind>, Option<&'a str>);
+
+impl<'a> Checker<'a> {
     fn report(&mut self, scene: &Scene, code: Code, span: Span, message: String) {
         self.diagnostics.push(scene.diagnostic(code, span, message));
     }
@@ -450,6 +569,104 @@ impl Checker<'_> {
         }
     }
 
+    /// What the records name, and whether that is there.
+    fn collections(&mut self) {
+        let project = self.project;
+        for collection in project.collections.values() {
+            for record in &collection.records {
+                let file = &project.data.records[&record.file];
+                for (name, field) in &collection.spec.fields {
+                    let (values, of) = match (record.values.get(name), &field.items) {
+                        (Some(Value::List(values)), Some(items)) => {
+                            let of = (items.field_type, items.kind, items.collection.as_deref());
+                            (values.as_slice(), of)
+                        }
+                        (Some(value), None) => {
+                            let of = (field.field_type, field.kind, field.collection.as_deref());
+                            (std::slice::from_ref(value), of)
+                        }
+                        _ => continue,
+                    };
+                    for value in values {
+                        if let Value::String(value) = value {
+                            self.in_record(file, name, of, value);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    /// What `value` of the field `name` in a record names.
+    fn in_record(
+        &mut self,
+        file: &DataFile,
+        name: &str,
+        (field, kind, collection): Names<'_>,
+        value: &str,
+    ) {
+        let project = self.project;
+        let span = file.value_at(name, value);
+        let at = AssetUse {
+            file: file.path.clone(),
+            line: file.line_col(span).0,
+            col: file.line_col(span).1,
+        };
+        let (code, wrong) = match (field, kind, collection) {
+            // Nothing is there yet.
+            _ if value.is_empty() => return,
+            (FieldType::Asset, Some(kind), _) => return self.asset_at(kind, value, None, at),
+            (FieldType::Character, ..) => {
+                let known = project.cast.resolve(value).is_some();
+                let message = format!("there is no character `{value}`");
+                let wrong = (!known).then(|| (message, project.cast.names().collect()));
+                (Code::UnknownReference, wrong)
+            }
+            (FieldType::Label, ..) => {
+                let label = value.split_once('#');
+                let there = label.and_then(|(scene, label)| project.scene(scene)?.label(label));
+                let message = format!("there is no label `{value}`: write `scene#label`");
+                (
+                    Code::JumpTarget,
+                    there.is_none().then_some((message, Vec::new())),
+                )
+            }
+            (FieldType::Ref, _, Some(collection)) => {
+                self.names_record(collection, value, UsedBy::Word, at);
+                (Code::UnknownReference, self.no_record(collection, value))
+            }
+            _ => return,
+        };
+        if let Some((message, known)) = wrong {
+            let mut found = file.diagnostic(code, span, message);
+            let meant = did_you_mean(value, known);
+            found.help = meant.map(|known| format!("did you mean `{known}`?"));
+            self.diagnostics.push(found);
+        }
+    }
+
+    /// What there is to say when `collection` has no record `id`, and those
+    /// it has.
+    fn no_record(&self, collection: &str, id: &str) -> Option<(String, Vec<&'a str>)> {
+        let known = self.project.collections.get(collection)?;
+        if known.record(id).is_some() || known.may_have(id) {
+            return None;
+        }
+        let ids = known.records.iter().map(|record| record.id.as_str());
+        let message = format!("the collection `{collection}` has no record `{id}`");
+        Some((message, ids.collect()))
+    }
+
+    /// Remembers that a place has to do with a record.
+    fn names_record(&mut self, collection: &str, id: &str, by: UsedBy, at: AssetUse) {
+        let uses = self.records.entry(collection.to_owned()).or_default();
+        let uses = uses.named.entry(id.to_owned()).or_default();
+        let place = RecordUse { by, at };
+        if !uses.contains(&place) {
+            uses.push(place);
+        }
+    }
+
     /// What is wrong with the entries of the glossary.
     fn glossary(&mut self) {
         let project = self.project;
@@ -623,9 +840,7 @@ impl Checker<'_> {
             return;
         };
         for (target, spec) in &project.extensions.calls {
-            let own = spec.component.as_ref();
-            let own = own.and_then(|path| project.data.components.get(path));
-            let file = own.unwrap_or(file);
+            let file = declared_in(spec, file, &project.data.components);
             let path = spec.module_path();
             if !project.files.contains(&path) {
                 let (line, col) = file.line_col(file.find_key(target));
@@ -1139,6 +1354,19 @@ impl Checker<'_> {
     }
 
     fn condition(&mut self, scene: &Scene, expr: &Expr) {
+        let mut results = Vec::new();
+        compared(expr, &mut |var, text, span| {
+            for collection in self.given.get(var).into_iter().flatten() {
+                results.push((collection.clone(), text, span));
+            }
+        });
+        for (collection, id, span) in results {
+            let known = self.project.collections.get(&collection);
+            if known.is_some_and(|known| known.record(id).is_some()) {
+                let at = use_at(scene, span);
+                self.names_record(&collection, id, UsedBy::Result, at);
+            }
+        }
         if let Some(found) = self.typed(scene, expr)
             && found != ValueType::Bool
         {
@@ -1223,9 +1451,7 @@ impl Checker<'_> {
                 self.unknown(scene, Code::Variable, *value.span, &what, name, known);
                 continue;
             };
-            if let ExprKind::Literal(Value::String(named)) = &value.kind {
-                self.named(scene, arg, named, *value.span);
-            }
+            self.argument(scene, arg, value);
             if let Some(found) = found.filter(|found| !arg.value_type().accepts(*found)) {
                 let expected = arg.value_type();
                 let message = format!("`{name}` of `{target}` is {expected}, but this is {found}");
@@ -1238,6 +1464,7 @@ impl Checker<'_> {
                 self.report(scene, Code::Variable, span, message);
             }
         }
+        self.shows(scene, spec, call, span);
         let Some(var) = &call.bind else { return };
         self.variable(scene, var, span);
         let returned = spec.returns_schema.as_ref().map(|schema| schema.value_type);
@@ -1255,11 +1482,79 @@ impl Checker<'_> {
         self.report(scene, Code::Variable, span, message);
     }
 
-    /// What an argument names, where it says which it is.
-    fn named(&mut self, scene: &Scene, arg: &ArgSpec, name: &str, span: Span) {
-        match (arg.field_type, arg.kind) {
+    /// What an argument is given: each value of a list is looked at by itself.
+    fn argument(&mut self, scene: &Scene, arg: &ArgSpec, value: &Expr) {
+        match (&value.kind, &arg.items) {
+            (ExprKind::List(values), Some(items)) => {
+                let of = (items.field_type, items.kind, items.collection.as_deref());
+                for value in values {
+                    if let ExprKind::Literal(given) = &value.kind {
+                        self.named(scene, of, given, *value.span);
+                    }
+                }
+            }
+            (ExprKind::Literal(given), None) => {
+                let of = (arg.field_type, arg.kind, arg.collection.as_deref());
+                self.named(scene, of, given, *value.span);
+            }
+            _ => {}
+        }
+    }
+
+    /// Remembers the collections that a call can show any record of: those its
+    /// arguments leave open, and those they say nothing of.
+    fn shows(&mut self, scene: &Scene, spec: &CallSpec, call: &CallDirective, span: Span) {
+        for collection in spec.reads() {
+            let mut chosen = false;
+            let mut open = false;
+            for (name, value) in &call.args {
+                let arg = spec.args_schema.get(name).and_then(ArgSpec::collection);
+                if arg != Some(collection) {
+                    continue;
+                }
+                chosen = true;
+                open |= match &value.kind {
+                    ExprKind::Literal(_) => false,
+                    ExprKind::List(values) => {
+                        let mut values = values.iter();
+                        values.any(|value| !matches!(value.kind, ExprKind::Literal(_)))
+                    }
+                    _ => true,
+                };
+            }
+            if open || !chosen {
+                let at = use_at(scene, span);
+                let uses = self.records.entry(collection.to_owned()).or_default();
+                if !uses.whole.contains(&at) {
+                    uses.whole.push(at);
+                }
+            }
+        }
+    }
+
+    /// What a value names, where it is said which it is.
+    fn named(&mut self, scene: &Scene, of: Names<'_>, given: &Value, span: Span) {
+        let (field, kind, collection) = of;
+        let Value::String(name) = given else {
+            if collection.is_some() {
+                let message = format!("a record is named by its id, not by `{given}`");
+                self.report(scene, Code::Variable, span, message);
+            }
+            return;
+        };
+        match (field, kind) {
             (FieldType::Asset, Some(kind)) => self.asset(scene, kind, name, None, span),
             (FieldType::Character, _) => _ = self.character(scene, name, span),
+            (FieldType::Ref, _) => {
+                let Some(collection) = collection else { return };
+                if let Some((message, known)) = self.no_record(collection, name) {
+                    let mut found = scene.diagnostic(Code::UnknownReference, span, message);
+                    let meant = did_you_mean(name, known);
+                    found.help = meant.map(|known| format!("did you mean `{known}`?"));
+                    self.diagnostics.push(found);
+                }
+                self.names_record(collection, name, UsedBy::Word, use_at(scene, span));
+            }
             (FieldType::Label, _) => match name.split_once('#') {
                 Some((id, label)) => {
                     let target = JumpTarget {
@@ -1336,6 +1631,11 @@ impl Checker<'_> {
         span: Span,
     ) {
         self.name(scene, key, span);
+        self.asset_at(kind, key, description, use_at(scene, span));
+    }
+
+    /// Looks for an asset that is named `at` a place of any file.
+    fn asset_at(&mut self, kind: AssetKind, key: &str, description: Option<String>, at: AssetUse) {
         let choices = match name_vars(key).next() {
             Some(_) => self.project.asset_choices(kind, key),
             None => vec![key.to_owned()],
@@ -1345,7 +1645,6 @@ impl Checker<'_> {
             None => self.project.asset(kind, key).is_some(),
         };
         let project = self.project;
-        let at = use_at(scene, span);
         let by = match name_vars(key).next() {
             Some(_) => NamedBy::Pattern,
             None => NamedBy::Word,

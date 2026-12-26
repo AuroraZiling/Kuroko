@@ -28,6 +28,8 @@ pub enum FieldType {
     Character,
     /// A label, as `#label` or `scene#label`.
     Label,
+    /// The id of a record, of the collection that is said beside it.
+    Ref,
 }
 
 impl FieldType {
@@ -38,9 +40,11 @@ impl FieldType {
             FieldType::Int => ValueType::Int,
             FieldType::Float => ValueType::Float,
             FieldType::List => ValueType::List,
-            FieldType::String | FieldType::Asset | FieldType::Character | FieldType::Label => {
-                ValueType::String
-            }
+            FieldType::String
+            | FieldType::Asset
+            | FieldType::Character
+            | FieldType::Label
+            | FieldType::Ref => ValueType::String,
         }
     }
 
@@ -50,9 +54,25 @@ impl FieldType {
             FieldType::Asset => "asset",
             FieldType::Character => "character",
             FieldType::Label => "label",
+            FieldType::Ref => "ref",
             plain => plain.value_type().as_str(),
         }
     }
+}
+
+/// What each value of a list is.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ItemSpec {
+    /// Its type, which is no list again.
+    #[serde(rename = "type")]
+    pub field_type: FieldType,
+    /// The kind of asset, where it is one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<AssetKind>,
+    /// The collection, where it is the id of a record.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub collection: Option<String>,
 }
 
 /// A control an editor has.
@@ -115,7 +135,7 @@ impl Control {
             Control::Text | Control::Multiline | Control::Color => field == Is::String,
             Control::Number | Control::Slider => matches!(field, Is::Int | Is::Float),
             Control::Switch => field == Is::Bool,
-            Control::Select => matches!(field, Is::Int | Is::Float | Is::String),
+            Control::Select => matches!(field, Is::Int | Is::Float | Is::String | Is::Ref),
             Control::MultiSelect => field == Is::List,
             Control::Image | Control::Audio => field == Is::Asset,
             Control::Character => field == Is::Character,
@@ -221,10 +241,54 @@ pub(crate) fn kind_problem(control: Option<Control>, kind: Option<AssetKind>) ->
     Some(format!("needs a `kind`: {}", names.join(", ")))
 }
 
+/// What is wrong with what is said beside the type of a value: what a kind of
+/// asset, a collection and the values of a list are for.
+pub(crate) fn type_problem(
+    field: FieldType,
+    kind: Option<AssetKind>,
+    collection: Option<&String>,
+    items: Option<&ItemSpec>,
+) -> Option<String> {
+    match (field, items) {
+        (FieldType::List, Some(items)) if items.field_type == FieldType::List => {
+            return Some("has lists in its list".to_owned());
+        }
+        (FieldType::List, Some(items)) => {
+            let own = type_problem(
+                items.field_type,
+                items.kind,
+                items.collection.as_ref(),
+                None,
+            );
+            if own.is_some() {
+                return own;
+            }
+        }
+        (_, Some(_)) => return Some("has `items`, which are for a list".to_owned()),
+        _ => {}
+    }
+    match (field, collection) {
+        (FieldType::Ref, None) => {
+            return Some("needs the `collection` whose records it can be".to_owned());
+        }
+        (FieldType::Ref, _) | (_, None) => {}
+        _ => return Some("has a `collection`, which is for a `ref`".to_owned()),
+    }
+    match field {
+        FieldType::Asset => kind_problem(None, kind),
+        _ => kind.map(|_| "has a `kind`, which is for assets".to_owned()),
+    }
+}
+
 impl FieldHint {
-    /// The first thing that is wrong with it, for a value that is `field`;
-    /// `None` for one that is only ever text, as a directive's.
-    pub(crate) fn problem(&self, field: Option<FieldType>) -> Option<String> {
+    /// The first thing that is wrong with it, for a value that is `field`, a
+    /// list of `items` perhaps; `None` for one that is only ever text, as a
+    /// directive's.
+    pub(crate) fn problem(
+        &self,
+        field: Option<FieldType>,
+        items: Option<FieldType>,
+    ) -> Option<String> {
         let control = self.control;
         if let (Some(control), Some(field)) = (control, field)
             && !control.gives(field)
@@ -235,7 +299,12 @@ impl FieldHint {
             ));
         }
         let choosing = matches!(control, Some(Control::Select | Control::MultiSelect));
-        if choosing && self.options.is_empty() {
+        // The game itself says which records, files and characters there are.
+        let known = |of: Option<FieldType>| {
+            use FieldType as Is;
+            matches!(of, Some(Is::Ref | Is::Asset | Is::Character | Is::Label))
+        };
+        if choosing && self.options.is_empty() && !known(field) && !known(items) {
             return Some("needs `options` to choose from".to_owned());
         }
         if control.is_some() && !choosing && !self.options.is_empty() {

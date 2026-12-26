@@ -4,6 +4,7 @@ import type { Backdrop, Layer, StageSnapshot } from "kuroko-player-ui";
 
 import { keyFor } from "../files";
 import { bring } from "../library/Files";
+import { type Item, spaced } from "../library/items";
 import { IconButton, Popover, RING, TextInput } from "../ui";
 import { t, told, w } from "../words";
 import { PictureOption } from "./PictureOption";
@@ -76,6 +77,18 @@ function Pictures(props: { rehearsal: Rehearsal; now: Backdrop | null }): JSX.El
   const fresh = () => wanted() !== "" && !KINDS.some(({ kind }) => all(kind).some(({ key }) => key === wanted()));
   const shown = (kind: Kind, key: string) => props.now?.kind === kind && props.now.key === key;
   const choose = (kind: Kind, key: string) => rehearsal.backdrop(kind, key);
+  /** The others are those that are listed; the one on the stage goes where a press on one of them would. */
+  const preview = (kind: Kind, key: string) => {
+    const now = props.now;
+    const among = () => fitting(kind).map((other): Item => ({ kind, key: other.key }));
+    studio.viewer.show({ kind, key }, among, "alone", {
+      aim: (item) =>
+        item.kind === now?.kind && item.key === now.key
+          ? { does: "nothing", says: t("It is at this line already") }
+          : { does: "replace", says: now === null ? t("Behind everyone, from this line on.") : t("Instead of “%{words}”, from this line on.", { words: spaced(now.key) }) },
+      put: (item) => (item.kind === "bg" || item.kind === "cg") && choose(item.kind, item.key),
+    });
+  };
   const take = async () => {
     const placed = await bring(studio, "bg", null);
     if (placed !== null) choose("bg", placed.key);
@@ -110,6 +123,7 @@ function Pictures(props: { rehearsal: Rehearsal; now: Backdrop | null }): JSX.El
                           description={picture().description}
                           checked={shown(group().kind, picture().key)}
                           first={query() === "" && shown(group().kind, picture().key)}
+                          onPreview={() => preview(group().kind, picture().key)}
                           onChoose={() => choose(group().kind, picture().key)}
                         />
                       )}

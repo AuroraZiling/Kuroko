@@ -2,7 +2,10 @@
 
 import { computed, type JSX, signal, Text, View } from "nsh";
 
-import { pickAsset } from "../files";
+import { bringFor } from "../library/Files";
+import { fileOf } from "../library/hearing";
+import type { Item } from "../library/items";
+import { Hearable, ItsFile, Listen } from "../library/Listen";
 import { actionsOf } from "../native/script";
 import type { DocNode, Json } from "../native/types";
 import type { Studio } from "../studio";
@@ -134,17 +137,15 @@ function LineForm(props: FormProps): JSX.Element {
   const value = (name: string) => text(attrs()[name]);
   const cast = () => studio.snapshot().characters;
   const set = (changed: { [name: string]: Json }) => change(studio, props.at, changed, "speaker");
+  const voice = (): Item => ({ kind: "voice", key: value("voice") });
   const voices = () => {
     const { assets, unresolved } = studio.snapshot();
     const all = [...assets, ...unresolved].filter((asset) => asset.kind === "voice");
     return all.map(({ key }) => ({ value: key, title: key }));
   };
   const bring = async () => {
-    const file = await pickAsset("voice");
-    if (file === null) return;
-    const placed = studio.importAsset("voice", value("voice") || null, file);
-    const key = placed && studio.snapshot().assets.find((asset) => asset.file === placed)?.key;
-    if (key) set({ voice: key });
+    const key = await bringFor(studio, "voice", value("voice") || null);
+    if (key !== null) set({ voice: key });
   };
   return (
     <>
@@ -166,23 +167,31 @@ function LineForm(props: FormProps): JSX.Element {
           studio={studio}
           character={value("speaker")}
           value={value("expression") || null}
+
           onChange={(expression) => set({ expression })}
         />
       </Field>
       <Field layout="row" label={t("Voice")}>
-        <View class="flex-row items-center gap-1">
-          <Suggest
-            class="flex-1"
-            label={t("Voice")}
-            placeholder={t("none")}
-            options={voices()}
-            value={value("voice")}
-            onChange={(voice) => set({ voice })}
-          />
-          <If when={value("voice") !== ""}>
-            <IconButton size="sm" icon="close" label={t("Take the voice away")} onPress={() => set({ voice: null })} />
-          </If>
-          <IconButton size="sm" icon="export" label={t("Import a voice file")} onPress={() => void bring()} />
+        <View class="gap-0.5">
+          <View class="flex-row items-center gap-1">
+            <If when={value("voice") !== "" && fileOf(studio, voice()) !== null}>
+              <Listen studio={studio} item={voice()} />
+            </If>
+            <Suggest
+              class="flex-1"
+              label={t("Voice")}
+              trail={(option) => <Hearable studio={studio} item={{ kind: "voice", key: option.value }} />}
+              placeholder={t("none")}
+              options={voices()}
+              value={value("voice")}
+              onChange={(voice) => set({ voice })}
+            />
+            <If when={value("voice") !== ""}>
+              <IconButton size="sm" icon="close" label={t("Take the voice away")} onPress={() => set({ voice: null })} />
+            </If>
+            <IconButton size="sm" icon="export" label={t("Import a voice file")} onPress={() => void bring()} />
+        </View>
+        <ItsFile studio={studio} item={voice()} />
         </View>
       </Field>
       <Field layout="row" label={t("Shown as")}>

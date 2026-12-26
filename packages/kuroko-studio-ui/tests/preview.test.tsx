@@ -164,6 +164,29 @@ test("a figure is looked at whole, with other expressions, and on the stage", as
   expect(await kept()).toEqual(before);
 });
 
+test("a card of the script is looked at by the keyboard, which is back in the script after it", async () => {
+  studio = await openBand(reduced);
+  const { app } = studio;
+  if (!(await windowed(app, "the keyboard in the large preview"))) return;
+  const before = await kept();
+  await app.press("label:Background: studio clear >> nth=0");
+  await app.waitFor("label:Preview studio clear");
+  await picture(app, "preview-card");
+  await app.keyboard.press("alt+enter");
+  await app.waitFor(VIEWER);
+  await app.keyboard.press("right");
+  await app.waitFor("id:viewer >> text:Instead of “studio clear”. Reset: Description");
+  await picture(app, "preview-card-other");
+  await app.keyboard.press("escape");
+  await app.waitUntil(() => !app.shows(VIEWER));
+  await app.keyboard.press("alt+enter");
+  await app.waitFor(VIEWER);
+  await app.waitFor("id:viewer >> text:It is at this line already");
+  await app.keyboard.press("space");
+  await app.waitUntil(() => !app.shows(VIEWER));
+  expect(await kept()).toEqual(before);
+});
+
 test("what is no picture is shown on a copy of the stage", async () => {
   studio = await openStudio(reduced);
   const { app } = studio;

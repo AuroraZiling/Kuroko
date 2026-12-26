@@ -23,7 +23,9 @@ import { StudioScript } from "kuroko/studio";
 
 import type { Buffer } from "../buffer";
 import type { Landing, Point } from "../library/hand";
+import { HEARD, hear } from "../library/hearing";
 import { inPlaceOf, type Item, sourceOf, spaced } from "../library/items";
+import { inDirective, itemIn, othersOf } from "../library/trying";
 import { mergeScene, ownDirectives, readScene } from "../native/script";
 import type { CharacterCard, DocNode, Json, Position, Range } from "../native/types";
 import type { Studio } from "../studio";
@@ -239,10 +241,11 @@ export class Visual {
         .map(([keystroke, run]) => [keystroke.replace("mod+", "Mod-").replace("shift+", "Shift-"), run]),
     );
     this.#keys
-      .captureKeys([...new Set(["Mod-Enter", ...Object.keys(MARK_KEYS), ...window.keys()])], (key) => {
+      .captureKeys([...new Set(["Mod-Enter", "Alt-Enter", ...Object.keys(MARK_KEYS), ...window.keys()])], (key) => {
         const mark = MARK_KEYS[key];
         if (mark !== undefined && this.marking()) this.editor.run(toggleMark(mark));
         else if (key === "Mod-Enter") this.openCurrent();
+        else if (key === "Alt-Enter") this.preview(this.current().start);
         else window.get(key)?.();
       })
       .handlePaste((_slice, { text }) => this.#paste(text));
@@ -689,6 +692,45 @@ export class Visual {
   remove(start: number): void {
     this.editor.run(command("removeBlock", start));
     this.editor.focus();
+  }
+
+  /** Writes the card that starts at `start` anew. */
+  rewrite(start: number, source: string): void {
+    this.change(start, { source });
+    this.write();
+    this.look();
+  }
+
+  /** The block that starts at `start`; `null` where the text has become shorter than that. */
+  blockAt(start: number | null): DocNode | null {
+    const blocks = this.blocks();
+    return start === null || start >= startOf(blocks, blocks.length) ? null : (this.editor.nodeAt(start) as DocNode | null);
+  }
+
+  /** The card that starts at `start`, as it is written; `null` where there is none. */
+  sourceAt(start: number | null): string | null {
+    const node = this.blockAt(start);
+    return node !== null && CARDS.has(node.type) ? written(node) : null;
+  }
+
+  /** What of the library the block at `start` shows or plays: a card its file, a line its voice. */
+  itemAt(start: number | null): Item | null {
+    const source = this.sourceAt(start);
+    if (source !== null) return itemIn(this.studio, source);
+    const voice = this.blockAt(start)?.content?.find(({ type }) => type === "speaker")?.attrs?.["voice"];
+    return typeof voice === "string" && voice !== "" ? { kind: "voice", key: voice } : null;
+  }
+
+  /** Shows the card at `start` large, or plays it; a line is heard. Whether there is anything to look at or to listen to. */
+  preview(start: number | null): boolean {
+    const source = this.sourceAt(start);
+    const item = this.itemAt(start);
+    if (item === null) return false;
+    const among = () => othersOf(this.studio, item);
+    if (HEARD.includes(item.kind) && hear(this.studio, item, { again: item.kind === "se", line: source ?? "", among })) return true;
+    if (source === null) return false;
+    this.studio.viewer.show(item, among, "alone", inDirective(this.studio, source, () => this.sourceAt(start), (next) => this.rewrite(start!, next)));
+    return true;
   }
 
   /** Gives a node other attributes. */

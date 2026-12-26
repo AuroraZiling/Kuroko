@@ -1,10 +1,19 @@
 import { type Accessor, computed, type JSX, Text, View } from "nsh";
 import { StudioScript } from "kuroko/studio";
 
-import { pickAsset } from "../files";
-import { spaced } from "../library/items";
+import type { Layer } from "kuroko-player-ui";
+
+import { Closeup } from "../library/Closeup";
+import { facesOf } from "../library/commands";
+import { layersOf, usualFace } from "../library/faces";
+import { bringFor } from "../library/Files";
+import { fileOf, HEARD } from "../library/hearing";
+import { type Item, lookOf, spaced } from "../library/items";
+import { Hearable, Listen } from "../library/Listen";
+import { Stack } from "../library/Stack";
+import { inFace, inField, othersOf } from "../library/trying";
 import { setField } from "../native/script";
-import type { AssetKind, Card, Field as CardField, Snapshot } from "../native/types";
+import type { AssetKind, Card, CharacterCard, Field as CardField, Snapshot } from "../native/types";
 import type { Studio } from "../studio";
 import { colorsOf } from "../look/colors";
 import { ColorInput, complain, Field, IconButton, NumberInput, type Option, Select, Suggest, Switch, TextInput } from "../ui";
@@ -93,7 +102,7 @@ export function CardForm(props: CardFormProps): JSX.Element {
       </If>
       <If when={directiveName(props.source) !== "set"}>
         <Each of={fields().common} key={(field) => field.key}>
-          {(field) => <Value studio={props.studio} card={card} field={field} onChange={(value) => set([field().key, value])} />}
+          {(field) => <Value studio={props.studio} card={card} field={field} line={props.source} onChange={(value) => set([field().key, value])} />}
         </Each>
         <If when={fields().more.length > 0}>
           <Folded id={`card:${directiveName(props.source)}`} title={t("More")} says={given()}>
@@ -135,6 +144,8 @@ interface ValueProps {
   studio: Studio;
   card: Accessor<Card | null>;
   field: Accessor<CardField>;
+  /** The directive as it is written: a sound is heard as that says. */
+  line?: string;
   onChange: (value: string | null) => void;
 }
 
@@ -175,7 +186,7 @@ function Control(props: ValueProps): JSX.Element {
 
   switch (first.kind) {
     case "asset":
-      return <AssetSelect studio={studio} label={label} kind={first.asset} value={value()} onChange={change} />;
+      return <AssetSelect studio={studio} label={label} kind={first.asset} value={value()} line={props.line} onChange={change} />;
     case "character": {
       const cast = () => snapshot().characters;
       const who = () =>
@@ -616,33 +627,70 @@ export interface AssetSelectProps {
   kind: AssetKind;
   value: string | null;
   placeholder?: string;
+  /** The line of the script it is in: a sound is heard as that says. */
+  line?: string;
   onChange: (value: string | null) => void;
 }
 
-/** A picture or a sound of the game, or a new one that is still to be made. */
+/** A picture or a sound of the game, or a new one that is still to be made. All of them can be tried before one is chosen. */
 export function AssetSelect(props: AssetSelectProps): JSX.Element {
   const { studio } = props;
   const bring = async () => {
     // What is behind everyone is a background at one line, and an event picture at the next.
     const { kind, value } = props;
-    const file = await pickAsset(kind);
-    if (file === null) return;
-    const placed = studio.importAsset(kind, value, file);
-    // One that had no name yet is called by its file.
-    const made = value === null && studio.snapshot().assets.find((asset) => asset.kind === kind && asset.file === placed);
-    if (made) props.onChange(made.key);
+    const key = await bringFor(studio, kind, value);
+    if (key !== null && key !== value) props.onChange(key);
   };
+  const heard = () => HEARD.includes(props.kind);
+  const item = (key: string) => ({ kind: props.kind, key }) as Item;
+  const now = () => (props.value === null || props.value === "" ? null : props.value);
+  const show = (key: string) =>
+    studio.viewer.show(item(key), () => othersOf(studio, item(now() ?? key)), "alone", inField(studio, props.kind, now(), now, props.onChange));
   return (
     <View class="flex-row items-center gap-1">
+      <If when={heard() && now() !== null && fileOf(studio, item(now()!)) !== null}>
+        <Listen studio={studio} item={item(now()!)} line={props.line} />
+      </If>
+      <If when={!heard() && now() !== null}>
+        <IconButton size="sm" icon="expand" label={t("Preview %{name}", { name: spaced(now()!) })} onPress={() => show(now()!)} />
+      </If>
       <Suggest
         class="flex-1"
         label={props.label}
+        lead={heard() ? undefined : (option) => <Thumb layers={lookOf(studio, item(option.value)).layers} />}
+        trail={(option) =>
+          heard() ? (
+            <Hearable studio={studio} item={item(option.value)} />
+          ) : (
+            <Large name={option.title} onPress={() => show(option.value)} />
+          )
+        }
         options={assetOptions(studio.snapshot(), props.kind)}
         value={props.value ?? ""}
         placeholder={props.placeholder}
         onChange={props.onChange}
       />
       <IconButton icon="export" label={props.value ? t("Import a file for %{key}", { key: props.value }) : t("Import a file for it")} onPress={() => void bring()} />
+    </View>
+  );
+}
+
+/** An option as it looks. */
+function Thumb(props: { layers: readonly Layer[]; character?: CharacterCard }): JSX.Element {
+  return (
+    <View class={`overflow-hidden rounded-sm bg-track ${props.character ? "size-7" : "h-5 w-8.5"}`}>
+      <If when={props.layers.length > 0 ? props.character : undefined} else={<Stack layers={[...props.layers]} fit="cover" at="center" />}>
+        {(character) => <Closeup character={character()} layers={[...props.layers]} />}
+      </If>
+    </View>
+  );
+}
+
+/** Shows an option large, without choosing it. */
+function Large(props: { name: string; onPress: () => void }): JSX.Element {
+  return (
+    <View class="opacity-0 group-focus:opacity-100 group-hover:opacity-100">
+      <IconButton size="sm" icon="expand" label={t("Preview %{name}", { name: spaced(props.name) })} onPress={props.onPress} />
     </View>
   );
 }
@@ -657,18 +705,30 @@ export interface ExpressionSelectProps {
 
 /** One of a character's faces, or a new one that is still to be drawn. */
 export function ExpressionSelect(props: ExpressionSelectProps): JSX.Element {
-  const options = () => {
-    const cast = props.studio.snapshot().characters;
-    const card = cast.find(({ id, name, aliases }) => [id, name, ...aliases].includes(props.character ?? ""));
-    return Object.keys(card?.expressions ?? {}).map((key) => ({ value: key, title: key }));
+  const { studio } = props;
+  const card = () => studio.snapshot().characters.find(({ id, name, aliases }) => [id, name, ...aliases].includes(props.character ?? ""));
+  const options = () => Object.keys(card()?.expressions ?? {}).map((key) => ({ value: key, title: key }));
+  const now = () => (props.value === "" ? null : props.value);
+  const show = (expression: string) => {
+    const who = card();
+    if (who === undefined) return;
+    studio.viewer.show({ kind: "character", key: who.id, expression }, () => facesOf(who), "alone", inFace(now(), now, props.onChange));
   };
   return (
-    <Suggest
-      label={t("Expression")}
-      options={options()}
-      value={props.value ?? ""}
-      placeholder={t("as before")}
-      onChange={props.onChange}
-    />
+    <View class="flex-row items-center gap-1">
+      <If when={card()}>
+        {(who) => <IconButton size="sm" icon="expand" label={t("Preview %{name}", { name: `${who().name} ${spaced(now() ?? usualFace(who()))}` })} onPress={() => show(now() ?? usualFace(who()))} />}
+      </If>
+      <Suggest
+        class="flex-1"
+        label={t("Expression")}
+        lead={(option) => <Thumb character={card()} layers={layersOf(studio, card(), option.value)} />}
+        trail={(option) => <Large name={option.title} onPress={() => show(option.value)} />}
+        options={options()}
+        value={props.value ?? ""}
+        placeholder={t("as before")}
+        onChange={props.onChange}
+      />
+    </View>
   );
 }

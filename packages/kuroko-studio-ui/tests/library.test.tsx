@@ -40,7 +40,7 @@ test("a picture is dragged into the script", async () => {
   await app.drop();
   expect(await saved()).toContain("\n@bg hill transition=fade_black(1.2s) wait\n");
   // Before the others: it is the first of them now.
-  await app.drag("label:title", way("label:title", "label:/^Background: hill/ >> nth=0", { x: 0.02, y: 0.5 }));
+  await app.drag("label:title", way("label:title", "label:Preview hill >> nth=0", { x: 0.02, y: 0.5 }));
   expect(await saved()).toContain("## start | Closing Time\n\n@bg title\n@bg hill transition");
   expect(app.shows("id:held")).toBe(false);
   expect(app.shows("id:aim")).toBe(false);
@@ -173,9 +173,10 @@ test("a sound is listened to, and comes with a line", async () => {
   await app.drag("label:evening, 0:51", way("label:evening, 0:51", "label:/^Music: parting/ >> nth=0"));
   expect(await saved()).toContain("\n@bgm evening fade=2s volume=0.8\n");
   // It is heard by itself, where the computer has something to hear it with.
-  await app.press("label:Listen to door");
+  // The first is in the list; the other ones are where the script plays it.
+  await app.press("label:Listen to door >> nth=0");
   await app.waitUntil(() => app.shows("label:Stop door") || app.shows("It cannot be heard"));
-  await until(app, () => app.shows("label:Listen to door"));
+  await until(app, () => !app.shows("label:Stop door"));
   // So it is by a press on its name, and the script stays as it is.
   const listened = await saved();
   await app.press("label:chime, 0:02");

@@ -1,4 +1,4 @@
-import { Text, View } from "nsh";
+import { type JSX, Text, View } from "nsh";
 import { Combobox as BaseCombobox, Select as Base } from "nsh/base";
 
 import { t } from "../words";
@@ -87,6 +87,10 @@ export interface SuggestProps {
   value: string;
   placeholder?: string;
   class?: string;
+  /** What stands before the name of an option: a picture of it. */
+  lead?: (option: Option) => JSX.Element;
+  /** What can be done with an option without choosing it. */
+  trail?: (option: Option) => JSX.Element;
   onChange: (value: string) => void;
 }
 
@@ -133,7 +137,11 @@ export function Suggest(props: SuggestProps) {
       inputClass="flex-1 self-stretch bg-transparent text-body text-foreground placeholder:text-faint outline-none"
       triggerButton={<Icon name="chevronDown" size="sm" class="tint-faint" />}
       renderItem={(item) => (
-        <Text class="truncate flex-1 text-body text-popover-foreground">{item.title}</Text>
+        <View class={`min-w-0 flex-1 flex-row items-center gap-2 ${props.lead || props.trail ? "h-8" : ""}`}>
+          {props.lead?.(item as Option)}
+          <Text class="truncate flex-1 text-body text-popover-foreground">{item.title}</Text>
+          {props.trail?.(item as Option)}
+        </View>
       )}
     />
   );

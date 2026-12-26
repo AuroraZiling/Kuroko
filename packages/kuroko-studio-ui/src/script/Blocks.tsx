@@ -4,6 +4,9 @@
 import { cleanup, computed, type JSX, type Signal, signal, Text, untracked, View } from "nsh";
 import type { RichNodeViewProps } from "nsh/base";
 
+import { fileOf } from "../library/hearing";
+import { type Item, spaced } from "../library/items";
+import { Listen } from "../library/Listen";
 import { actionsOf } from "../native/script";
 import type { Json } from "../native/types";
 import type { Studio } from "../studio";
@@ -38,27 +41,40 @@ function speakerView(visual: Visual) {
     const shown = () => text(attrs()["display_as"]) || text(attrs()["speaker"]) || t("Nobody");
     const expression = () => text(attrs()["expression"]).replaceAll("_", " ");
     const label = () => phrases([shown(), text(attrs()["expression"]), Boolean(attrs()["voice"]) && t("voiced")]);
+    const voice = (): Item => ({ kind: "voice", key: text(attrs()["voice"]) });
     return (
-      <FormBeside
-        visual={visual}
-        at={() => props.getPos()}
-        label={t("Speaker: %{label}", { label: label() })}
-        class={`h-7 w-full flex-row items-center gap-2 px-2 ${QUIET} ${RING}`}
-        onPress={() => {
-          visual.attend(props.getPos());
-          visual.editor.focus();
-        }}
-      >
-        <View
-          class={`size-2.5 shrink-0 rounded-full ${card() ? "" : "border border-warning"}`}
-          style={card() ? { backgroundColor: card()!.theme_color } : undefined}
-        />
-        <Text class="max-w-24 shrink-0 truncate text-body font-semibold text-foreground">{shown()}</Text>
-        <Text class="min-w-0 shrink truncate text-note text-faint">{expression()}</Text>
+      <View class="w-full flex-row items-center">
+        <FormBeside
+          visual={visual}
+          at={() => props.getPos()}
+          label={t("Speaker: %{label}", { label: label() })}
+          class={`h-7 min-w-0 flex-1 flex-row items-center gap-2 px-2 ${QUIET} ${RING}`}
+          onPress={() => {
+            visual.attend(props.getPos());
+            visual.editor.focus();
+          }}
+        >
+          <View
+            class={`size-2.5 shrink-0 rounded-full ${card() ? "" : "border border-warning"}`}
+            style={card() ? { backgroundColor: card()!.theme_color } : undefined}
+          />
+          <Text class="max-w-24 shrink-0 truncate text-body font-semibold text-foreground">{shown()}</Text>
+          <Text class="min-w-0 shrink truncate text-note text-faint">{expression()}</Text>
+        </FormBeside>
         <If when={attrs()["voice"]}>
-          <Icon name="sound" size="sm" class="tint-faint" />
+          <If
+            when={fileOf(studio, voice()) !== null}
+            else={
+              <View class="size-7 items-center justify-center" accessibilityLabel={t("%{name}, no file yet", { name: spaced(voice().key) })}>
+                <Icon name="sound" size="sm" class="tint-warning" />
+                <Tooltip label={t("%{name}, no file yet", { name: spaced(voice().key) })} />
+              </View>
+            }
+          >
+            <Listen studio={studio} item={voice()} sign="sound" />
+          </If>
         </If>
-      </FormBeside>
+      </View>
     );
   };
 }

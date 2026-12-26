@@ -3,7 +3,8 @@ import { Radio, RadioGroup } from "nsh/base";
 import type { CharacterSnapshot } from "kuroko-player-ui";
 
 import { layersOf, spriteOf } from "../library/faces";
-import { spaced } from "../library/items";
+import { type Item, spaced } from "../library/items";
+import { inFace } from "../library/trying";
 import { IconButton, RING, Tooltip } from "../ui";
 import { t } from "../words";
 import { PictureOption } from "./PictureOption";
@@ -20,6 +21,13 @@ export function Person(props: { rehearsal: Rehearsal; character: CharacterSnapsh
     const known = Object.keys(sprites());
     const now = props.character.expression;
     return known.includes(now) ? known : [...known, now];
+  };
+
+  const preview = (expression: string) => {
+    const { id } = props.character;
+    const among = () => expressions().map((other): Item => ({ kind: "character", key: id, expression: other }));
+    const now = () => props.character.expression;
+    studio.viewer.show({ kind: "character", key: id, expression }, among, "alone", inFace(now(), now, (next) => rehearsal.express(id, next)));
   };
 
   /** What they wear and how they stand now. */
@@ -46,6 +54,7 @@ export function Person(props: { rehearsal: Rehearsal; character: CharacterSnapsh
                 description={spriteOf(studio, card(), expression(), dress())?.description}
                 checked={props.character.expression === expression()}
                 first={props.character.expression === expression()}
+                onPreview={() => preview(expression())}
                 onChoose={() => rehearsal.express(props.character.id, expression())}
               />
             )}

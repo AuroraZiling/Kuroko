@@ -412,20 +412,29 @@ impl StudioProject {
         self.set(file.to_owned(), &path, &value, change::theme)
     }
 
-    /// Copies a file into the game's assets. Without a `key` it is named
-    /// after the file. Returns its place in the game.
-    pub fn import_asset(
-        &mut self,
-        kind: String,
-        key: Option<String>,
-        from: String,
-    ) -> Result<String, String> {
-        let kind = AssetKind::named(&kind).ok_or_else(|| format!("no asset is a `{kind}`"))?;
-        let from = Path::new(&from);
-        let key = key.unwrap_or_else(|| import::key_of(from));
-        let file = import::import(self.workspace.root(), kind, &key, from).map_err(chain)?;
-        self.sync()?;
-        Ok(file)
+    /// Sets several values of `theme.json` or `kuroko.json` in one go: `values`
+    /// has `[path, value]` for each, and `null` takes one out. What else the
+    /// file says stays as it is.
+    pub fn set_values(&mut self, file: String, values: JsonValue) -> Result<(), String> {
+        let change = match file.as_str() {
+            "theme.json" => change::theme,
+            "kuroko.json" => change::manifest,
+            _ => return Err(format!("`{file}` has no values to set")),
+        };
+        if file == "theme.json" && self.workspace.text(&file).is_none() {
+            self.workspace.create(&file, "{}\n").map_err(message)?;
+        }
+        let text = self.workspace.text(&file);
+        let mut text = text
+            .ok_or_else(|| format!("the game has no file `{file}`"))?
+            .to_owned();
+        let values: Vec<(Vec<String>, JsonValue)> = parse(values)?;
+        for (path, value) in &values {
+            let path: Vec<_> = path.iter().map(String::as_str).collect();
+            text = change(&text, &path, (!value.is_null()).then_some(value))?;
+        }
+        self.stale = true;
+        self.workspace.put(&file, &text).map_err(message)
     }
 
     /// Takes the file of an asset out of the game. Where it is kept; `null`

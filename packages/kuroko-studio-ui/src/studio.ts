@@ -4,6 +4,7 @@ import { StudioProject } from "kuroko/studio";
 
 import { stageOpen } from "./arrangement";
 import { Buffer, type Origin } from "./buffer";
+import { clashing, equal, type Field, fieldsBetween, pruned, valueAt } from "./fields";
 import { urlOf } from "./files";
 import { reviewed } from "./languages/tongues";
 import type { Dress } from "./library/faces";
@@ -76,8 +77,38 @@ interface Change {
 /** How many of them are kept to be taken back. */
 const KEPT = 100;
 
+/** A value to be set, and what it was when the change began, unless that is what it is now. */
+export type Setting = Omit<Field, "from"> & { from?: Json };
+
+/** The files that are changed value by value. */
+type Valued = "theme.json" | "kuroko.json";
+
+/** Something that two have changed: the writer says whose it is to be. Nothing is written until then. */
+export interface Question {
+  title: string;
+  message: string;
+  /** What the button says that goes on with the writer's own. */
+  action: string;
+  /** What the other one says, where that is not taking theirs. */
+  cancel?: string;
+  mine: () => void;
+}
+
 /** How long the writer rests before the game is read again. */
 const REST_MS = 200;
+
+/** The fields that are not what they are to become already, as the project takes them. */
+const changing = (now: Json, fields: readonly Field[]) =>
+  fields.filter(({ path, to }) => !equal(valueAt(now, path), to)).map(({ path, to }) => [[...path], to]);
+
+/** A file of values as it is. One that cannot be read has none. */
+function read(text: string | null): Json {
+  try {
+    return JSON.parse(text ?? "{}") as Json;
+  } catch {
+    return {};
+  }
+}
 
 /**
  * One open game. The truth is on disk; what is not saved yet is in a `Buffer` per file, which the project is told of
@@ -135,6 +166,8 @@ export class Studio {
   readonly making = signal<Made | null>(null);
   /** Counts how often the keyboard went to the details of the caret. */
   readonly detailed = signal(0);
+  /** What only the writer can decide, while they are asked. */
+  readonly question = signal<Question | null>(null);
 
   constructor(project: StudioProject) {
     this.project = project;
@@ -271,8 +304,9 @@ export class Studio {
 
   /** Takes the last change to what is in view back, or does it `again`, wherever the keyboard is. */
   retrace(again: boolean): void {
-    // What was done last may still be waiting.
+    // What was done last may still be waiting. Where the writer is asked about it, it is not done yet.
     this.settle();
+    if (this.question() !== null) return;
     // Of a movement only what is in view: elsewhere, or with the checks over it, something else is meant.
     if (this.view() === "write" && !this.checking() && this.motion.retrace(again)) return;
     if (this.view() === "look") return this.#retake("look", again);
@@ -286,26 +320,97 @@ export class Studio {
     const [from, to] = again ? [this.#undone, this.#done] : [this.#done, this.#undone];
     const at = from.findLastIndex((change) => change.place === place);
     if (at === -1) return;
-    const [change] = from.splice(at, 1) as [Change];
+    const change = from[at]!;
     const { file } = change;
     const [was, next] = again ? [change.before, change.after] : [change.after, change.before];
-    // Somebody else went on from there: what they wrote stays, and what was before it is out of reach.
-    if (this.project.text(file) !== was) {
-      from.splice(0, from.length, ...from.filter((other) => other.file !== file));
-      say({ title: t("It was not taken back"), detail: t("%{file} was changed since, somewhere else.", { file }) });
+    this.#sync();
+    const now = this.project.text(file);
+    const failure = t("It was not taken back");
+    if (now === was) {
+      from.splice(at, 1);
+      this.#do(failure, () => {
+        this.project.edit(file, this.project.version(file) ?? 0, next);
+        this.project.save(file);
+      });
+      this.#reread([file]);
+      to.push(change);
       return;
     }
-    this.#do(t("It was not taken back"), () => {
-      this.project.edit(file, this.project.version(file) ?? 0, next);
-      this.project.save(file);
+    // Somebody else went on from there: what they wrote stays. Only what this change did is done back, value by value,
+    // and where the file is not made of values, what was before it is out of reach.
+    if (now === null || (file !== "theme.json" && file !== "kuroko.json")) {
+      from.splice(0, from.length, ...from.filter((other) => other.file !== file));
+      say({ title: failure, detail: t("%{file} was changed since, somewhere else.", { file }) });
+      return;
+    }
+    const fields = fieldsBetween(read(was), read(next));
+    const retake = () => {
+      const before = this.project.text(file)!;
+      const values = changing(read(before), pruned(read(before), fields));
+      const done = this.#do(failure, () => this.project.setValues(file, values as Json));
+      this.#reread([file]);
+      const after = this.project.text(file)!;
+      const there = from.indexOf(change);
+      if (!done || there === -1) return;
+      from.splice(there, 1);
+      to.push({ ...change, ...(again ? { before, after } : { before: after, after: before }) });
+    };
+    const others = clashing(read(now), fields);
+    if (others.length === 0) return retake();
+    this.#ask(file, others, read(now), again ? t("Do it again all the same") : t("Take it back all the same"), retake);
+  }
+
+  /** Keeps a change to be taken back. */
+  #keep(change: Change): void {
+    this.#done.push(change);
+    this.#done.splice(0, this.#done.length - KEPT);
+    this.#undone.splice(0, this.#undone.length, ...this.#undone.filter(({ place }) => place !== change.place));
+  }
+
+  /** Takes in what is on the disk now, whether or not somebody told of it. */
+  #sync(): void {
+    const changes = this.project.sync() as unknown as Changes;
+    if (changes.files.length > 0 || changes.conflicts.length > 0 || changes.listing) this.#take(changes);
+  }
+
+  /** Asks whether what the writer does is to go over what somebody else made of the same values. */
+  #ask(file: string, fields: readonly Field[], now: Json, action: string, mine: () => void, what?: string): void {
+    const told = (value: Json) => (value === null ? t("nothing||no value") : Array.isArray(value) && value.every((item) => typeof item !== "object") ? value.join(", ") : typeof value === "string" ? value : JSON.stringify(value));
+    this.question.set({
+      title: t("Somebody else changed this too"),
+      message: fields
+        .map(({ path, to }) => t("%{file} has %{theirs} for %{what} now. Yours is %{mine}.", { file, theirs: told(valueAt(now, path)), what: what === undefined ? path.join(".") : `${what} (${path.at(-1)})`, mine: told(to) }))
+        .join("\n"),
+      action,
+      mine,
     });
-    this.#reread([file]);
-    to.push(change);
+  }
+
+  /**
+   * Sets values of a file and leaves everything else that is in it by now. Where somebody else has changed one of them
+   * since the change began, the writer is asked first. Whether they are set.
+   */
+  setFields(file: Valued, failure: string, settings: readonly Setting[], what?: string): boolean {
+    this.settle();
+    const known = read(this.project.text(file));
+    const fields = settings.map(({ path, to, from }) => ({ path, to, from: from === undefined ? valueAt(known, path) : from }));
+    this.#sync();
+    const now = read(this.project.text(file));
+    const others = clashing(now, fields);
+    if (others.length === 0) return this.#setValues(file, failure, fields);
+    this.#ask(file, others, now, t("Keep mine"), () => void this.#setValues(file, failure, fields), what);
+    return false;
+  }
+
+  #setValues(file: Valued, failure: string, fields: readonly Field[]): boolean {
+    const values = changing(read(this.project.text(file)), fields);
+    return values.length === 0 || this.#make(file, failure, () => this.project.setValues(file, values as Json));
   }
 
   /** Makes a change with controls that can be taken back. Whether it was made. */
   #make(file: string, failure: string, change: () => void): boolean {
     this.settle();
+    this.#sync();
     const before = this.project.text(file) ?? "{}\n";
     const done = this.#do(failure, change);
     this.#reread([file]);
@@ -313,9 +418,7 @@ export class Studio {
     if (!done || after === null || after === before) return done;
     // The look is in two files, and one for whoever changes it.
     const place = file === "theme.json" || (file === "kuroko.json" && this.view() === "look") ? "look" : file;
-    this.#done.push({ file, place, before, after });
-    this.#done.splice(0, this.#done.length - KEPT);
-    this.#undone.splice(0, this.#undone.length, ...this.#undone.filter((undone) => undone.place !== place));
+    this.#keep({ file, place, before, after });
     return done;
   }
 
@@ -338,6 +441,7 @@ export class Studio {
 
   /** Takes in what other programs wrote, without waiting to be told of it. */
   readDisk(): { changed: readonly string[]; conflicts: readonly string[] } {
+    // It says what changed, and so does not go through `#sync`.
     this.settle();
     const changes = this.project.sync() as unknown as Changes;
     if (changes.files.length > 0 || changes.conflicts.length > 0 || changes.listing) this.#take(changes);
@@ -401,11 +505,27 @@ export class Studio {
   }
 
   setManifest(path: readonly string[], value: Json): boolean {
-    return this.#make("kuroko.json", t("kuroko.json was not changed"), () => this.project.setManifest([...path], value));
+    return this.setFields("kuroko.json", t("kuroko.json was not changed"), [{ path, to: value }]);
   }
 
-  setTheme(path: readonly string[], value: Json): void {
-    this.#make("theme.json", t("The theme was not changed"), () => this.project.setTheme([...path], value));
+  setTheme(path: readonly string[], value: Json): boolean {
+    return this.setFields("theme.json", t("The theme was not changed"), [{ path, to: value }]);
+  }
+
+  /** What `theme.json` itself says at a place, whatever the look makes of it. */
+  themeAt(path: readonly string[]): Json {
+    return valueAt(read(this.project.text("theme.json")), path);
+  }
+
+  /** Makes `change`, unless somebody else has given the same value another one (`theirs`) while the writer was at it: then they are asked. */
+  unlessChanged(what: string, mine: string, theirs: string | undefined, change: () => void): void {
+    if (theirs === undefined) return change();
+    this.question.set({
+      title: t("Somebody else changed this too"),
+      message: t("%{what} is %{theirs} now. Yours is %{mine}.", { what, theirs, mine }),
+      action: t("Keep mine"),
+      mine: change,
+    });
   }
 
   addScene(title: string): void {

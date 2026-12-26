@@ -19,7 +19,7 @@ import type { Studio } from "../studio";
 import { storyFont } from "../theme";
 import { RING } from "../ui";
 import { t } from "../words";
-import { type Arranging, type Hold, type ScreenName, UPRIGHT } from "./arranging";
+import { type Arranging, type Hold, partName, type ScreenName, UPRIGHT } from "./arranging";
 
 /** How far an arrow key moves a part, in points, and with Shift. */
 const [NUDGE, STRIDE] = [1, 10];
@@ -28,15 +28,6 @@ const GRIP = 14;
 /** How far the frame is around the part, so that it covers nothing of it. */
 const AROUND = 4;
 
-export const partName = (part: PartName): string =>
-  ({
-    title: t("The title"),
-    title_menu: t("The buttons"),
-    dialogue: t("The dialogue box"),
-    nameplate: t("The nameplate"),
-    choices: t("The choices"),
-    menu: t("The list of pages"),
-  })[part];
 
 export interface ShotProps {
   studio: Studio;

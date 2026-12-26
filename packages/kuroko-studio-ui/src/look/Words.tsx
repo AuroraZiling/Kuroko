@@ -52,7 +52,11 @@ export function Edges(props: { studio: Studio; ink: string }): JSX.Element {
               step={0.5}
               format={points}
               value={look().outline?.width ?? 0}
-              onChange={(width) => set("outline", width === 0 ? null : { color: look().outline?.color ?? props.ink, width })}
+              onChange={(width, theirs) =>
+                studio.unlessChanged(t("Text outline"), points(width), theirs === undefined ? undefined : points(theirs), () =>
+                  set("outline", width === 0 ? null : { color: look().outline?.color ?? props.ink, width }),
+                )
+              }
             />
           </View>
         </Field>
@@ -64,7 +68,7 @@ export function Edges(props: { studio: Studio; ink: string }): JSX.Element {
                   label={t("Color of the outline")}
                   swatches={colorsOf(studio.snapshot())}
                   value={outline().color}
-                  onChange={(color) => set("outline", { ...outline(), color })}
+                  onChange={(color, theirs) => studio.unlessChanged(t("Color of the outline"), color, theirs, () => set("outline", { ...outline(), color }))}
                 />
               </View>
             </Field>
@@ -85,7 +89,7 @@ export function Edges(props: { studio: Studio; ink: string }): JSX.Element {
                     alpha
                     swatches={colorsOf(studio.snapshot())}
                     value={now().color}
-                    onChange={(color) => change({ color })}
+                    onChange={(color, theirs) => studio.unlessChanged(t("Color of the shadow"), color, theirs, () => change({ color }))}
                   />
                 </View>
               </Field>
@@ -97,7 +101,9 @@ export function Edges(props: { studio: Studio; ink: string }): JSX.Element {
                     max={24}
                     format={(value) => `${value} pt`}
                     value={now().blur}
-                    onChange={(blur) => change({ blur })}
+                    onChange={(blur, theirs) =>
+                      studio.unlessChanged(t("Softness of the shadow"), points(blur), theirs === undefined ? undefined : points(theirs), () => change({ blur }))
+                    }
                   />
                 </View>
               </Field>

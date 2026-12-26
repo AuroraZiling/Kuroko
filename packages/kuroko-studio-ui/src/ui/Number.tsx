@@ -16,9 +16,12 @@ export interface NumberInputProps {
   step?: number;
   placeholder?: string;
   class?: string;
-  /** Hears the value once it is done. */
-  onChange: (value: number | null) => void;
+  /** Hears the value once it is done, and what somebody else made of it while it was typed. */
+  onChange: (value: number | null, theirs?: number | null) => void;
 }
+
+/** What a value became while somebody was at it, unless it is what they had before them, or what they want. */
+export const meanwhile = <T,>(began: T, now: T, mine: T): T | undefined => (now === began || now === mine ? undefined : now);
 
 /** A number with steppers. */
 export function NumberInput(props: NumberInputProps) {
@@ -33,8 +36,11 @@ export function NumberInput(props: NumberInputProps) {
       known = value;
     },
   );
+  /** What it was when it was gone into. */
+  let began = known;
   const commit = () => {
-    if (draft() !== props.value) props.onChange(draft());
+    if (draft() !== props.value) props.onChange(draft(), editing ? meanwhile(began, props.value, draft()) : undefined);
+    began = props.value;
   };
   let left = () => {};
   cleanup(() => left());
@@ -55,12 +61,14 @@ export function NumberInput(props: NumberInputProps) {
       }}
       onFocus={() => {
         editing = true;
+        began = props.value;
         left = typing(commit);
       }}
       onBlur={() => {
-        editing = false;
         left();
         commit();
+        editing = false;
+        draft.set(props.value);
       }}
       onSubmit={commit}
       class={`h-9 flex-row items-center overflow-hidden focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/25 ${FIELD} ${props.class ?? ""}`}
@@ -84,14 +92,15 @@ export interface SliderProps {
   format: (value: number) => string;
   /** Hears it move. */
   onInput?: (value: number) => void;
-  /** Hears where it was let go. */
-  onChange: (value: number) => void;
+  /** Hears where it was let go, and what somebody else made of it while it was held. */
+  onChange: (value: number, theirs?: number) => void;
 }
 
 /** A slider with its value beside it. */
 export function Slider(props: SliderProps) {
   const moving = signal<number | null>(null);
   const value = () => moving() ?? props.value;
+  let began = 0;
   return (
     <View class="h-9 flex-row items-center gap-3">
       <BaseSlider
@@ -102,11 +111,12 @@ export function Slider(props: SliderProps) {
         step={props.step ?? 1}
         onChange={({ value }) => {
           if (typeof value !== "number") return;
+          if (moving() === null) began = props.value;
           moving.set(value);
           props.onInput?.(value);
         }}
         onChangeEnd={({ value }) => {
-          if (typeof value === "number") props.onChange(value);
+          if (typeof value === "number") props.onChange(value, moving() === null ? undefined : meanwhile(began, props.value, value));
           moving.set(null);
         }}
         class="flex-1"

@@ -116,7 +116,9 @@ export function Theme(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Elem
   const theme = () => studio.snapshot().theme;
   const look = () => studio.snapshot().look;
   const preset = () => PRESETS.find(({ preset }) => preset === look().preset) ?? PRESETS[0]!;
-  const set = (name: Name, value: Json) => studio.setTheme(VALUES[name].path, value);
+  /** `theirs` is what somebody else made of it while the writer was at it. */
+  const set = (name: Name, value: Json, theirs?: string | number) =>
+    studio.unlessChanged(t(VALUES[name].title), String(value), theirs === undefined ? undefined : String(theirs), () => void studio.setTheme(VALUES[name].path, value));
   /** What `theme.json` says itself. */
   const given = (name: Name): unknown =>
     VALUES[name].path.reduce<unknown>((value, key) => (value as { [key: string]: unknown } | undefined)?.[key], theme());
@@ -155,7 +157,7 @@ export function Theme(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Elem
         swatches={colorsOf(studio.snapshot())}
         value={look()[name]}
         onInput={(value) => trial({ [name]: value })}
-        onChange={(value) => set(name, value)}
+        onChange={(value, theirs) => set(name, value, theirs)}
       />,
       hint,
     );
@@ -247,7 +249,7 @@ export function Theme(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Elem
               swatches={colorsOf(studio.snapshot())}
               value={look().read_text ?? look().dialogue_text}
               onInput={(value) => trial({ read_text: value })}
-              onChange={(value) => set("read_text", value)}
+              onChange={(value, theirs) => set("read_text", value, theirs)}
             />,
             t("Lines the player knows already, and options they chose. As any other text until it has a color."),
           )}
@@ -264,7 +266,7 @@ export function Theme(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Elem
               format={(value) => `${value} px`}
               value={look().radius_px}
               onInput={(radius_px) => trial({ radius_px })}
-              onChange={(value) => set("radius_px", value)}
+              onChange={(value, theirs) => set("radius_px", value, theirs)}
             />,
           )}
           {row(
@@ -275,7 +277,7 @@ export function Theme(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Elem
               max={40}
               format={(value) => `${value} px`}
               value={look().backdrop_blur_px}
-              onChange={(value) => set("backdrop_blur_px", value)}
+              onChange={(value, theirs) => set("backdrop_blur_px", value, theirs)}
             />,
           )}
         </View>
@@ -320,7 +322,7 @@ export function Theme(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Elem
               step={20}
               format={(value) => `${value} pt`}
               value={look().dialogue_width_px}
-              onChange={(value) => set("dialogue_width_px", value)}
+              onChange={(value, theirs) => set("dialogue_width_px", value, theirs)}
             />,
             t("At most, in a window that is 1280 wide."),
           )}
@@ -333,7 +335,7 @@ export function Theme(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Elem
               max={8}
               format={(value) => `${value}`}
               value={look().dialogue_lines}
-              onChange={(value) => set("dialogue_lines", value)}
+              onChange={(value, theirs) => set("dialogue_lines", value, theirs)}
             />,
             t("It has room for as many, and grows with more."),
           )}
@@ -358,7 +360,7 @@ export function Theme(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Elem
               step={4}
               format={(value) => `${value} pt`}
               value={look().face_size_px}
-              onChange={(value) => set("face_size_px", value)}
+              onChange={(value, theirs) => set("face_size_px", value, theirs)}
             />,
           )}
         </View>
@@ -388,7 +390,7 @@ export function Theme(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Elem
               max={40}
               format={(value) => `${value} pt`}
               value={look().dialogue_font_size}
-              onChange={(value) => set("dialogue_font_size", value)}
+              onChange={(value, theirs) => set("dialogue_font_size", value, theirs)}
             />,
           )}
           {row(
@@ -400,7 +402,7 @@ export function Theme(props: { studio: Studio; rehearsal: Rehearsal }): JSX.Elem
               step={0.05}
               format={(value) => `×${value.toFixed(2)}`}
               value={look().line_height}
-              onChange={(value) => set("line_height", Math.round(value * 100) / 100)}
+              onChange={(value, theirs) => set("line_height", Math.round(value * 100) / 100, theirs)}
             />,
           )}
         </View>

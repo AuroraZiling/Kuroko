@@ -1,8 +1,28 @@
 import { type JSX, Text, View } from "nsh";
 
 import type { Studio } from "../studio";
-import { Button, Icon } from "../ui";
+import { Button, Dialog, Icon } from "../ui";
 import { t } from "../words";
+
+/** Asks whose value it is to be, where somebody else changed the one the writer was at. */
+export function Asked(props: { studio: Studio }): JSX.Element {
+  const { question } = props.studio;
+  return (
+    <Dialog
+      open={question() !== null}
+      title={question()?.title ?? ""}
+      message={question()?.message}
+      cancel={question()?.cancel ?? t("Take theirs")}
+      action={question()?.action ?? t("Keep mine")}
+      onClose={() => question.set(null)}
+      onConfirm={() => {
+        const asked = question();
+        question.set(null);
+        asked?.mine();
+      }}
+    />
+  );
+}
 
 /** What needs a decision before the files are right again. */
 export function Conflicts(props: { studio: Studio }): JSX.Element {

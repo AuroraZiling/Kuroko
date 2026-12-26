@@ -11,6 +11,8 @@ export interface DialogProps {
   message?: string;
   /** What the button that does it says; the owner closes the dialog. */
   action: string;
+  /** What the other one says, where nothing is called off. */
+  cancel?: string;
   danger?: boolean;
   disabled?: boolean;
   onConfirm: () => void;
@@ -41,7 +43,7 @@ export function Dialog(props: DialogProps) {
         </View>
         {props.children}
         <View class="flex-row justify-end gap-2">
-          <Button variant="ghost" onPress={props.onClose}>{t("Cancel")}</Button>
+          <Button variant="ghost" onPress={props.onClose}>{props.cancel ?? t("Cancel")}</Button>
           <Button
             variant={props.danger ? "danger" : "primary"}
             disabled={props.disabled}

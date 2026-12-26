@@ -267,3 +267,139 @@ test("a movement that is open in the script is not what Look takes back", async 
     await end();
   }
 });
+
+// Somebody else may write into the theme while a part is on its way. What the writer moves goes into it, and nothing else.
+
+const TITLE = { wide: ["label:Move: The title", "label:In a wide window", 1280], upright: ["label:Move in the upright window: The title", "label:In an upright window", 640] } as const;
+
+/** Opens Arrangement with the title at a place of its own. */
+async function atTitle(way: keyof typeof TITLE) {
+  const studio = await openStudio({ reducedMotion: true, platform: "linux" });
+  const { app, read, write } = studio;
+  const [move, window, width] = TITLE[way];
+  await app.press("Look");
+  await app.press("Arrangement");
+  await app.waitFor(window);
+  await app.wait(800);
+  await app.press("label:Hold on to middles and to other parts");
+  const scale = app.layout(window)!.width / width;
+  await app.drag(move, { x: 30 * scale, y: way === "wide" ? 32 * scale : -40 * scale });
+  const theme = async () => JSON.parse(await read("theme.json")) as { layout?: Layout };
+  /** Changes the title in the file as another program does, and waits until Studio has seen it. */
+  const elsewhere = async (change: object) => {
+    const now = await theme();
+    await write("theme.json", `${JSON.stringify({ ...now, layout: { ...now.layout, title: { ...now.layout?.title, ...change } } }, null, 2)}\n`);
+    await pause(app, 300);
+  };
+  return { ...studio, move, elsewhere, title: async () => (await theme()).layout?.title };
+}
+
+for (const way of ["wide", "upright"] as const) {
+  test(`what somebody else gave the title meanwhile stays with it, in the ${way} window`, async () => {
+    const { app, move, title, elsewhere, end } = await atTitle(way);
+    try {
+      const put = (await title())!;
+      expect(put.offset).toBeDefined();
+      await app.press(move);
+      await app.keyboard.press("Shift+ArrowDown");
+      await elsewhere({ width: 620 });
+      await app.wait(RESTED);
+      const moved = (await title())!;
+      expect(moved.width).toBe(620);
+      expect(Math.abs(moved.offset![1] - put.offset![1])).toBe(10);
+      await app.keyboard.press("Control+z");
+      expect(await title()).toEqual({ ...put, width: 620 });
+      await app.keyboard.press("Control+Shift+z");
+      expect(await title()).toEqual(moved);
+      // Also before the keys rest, and also what was done before the other program came.
+      await app.press(move);
+      await app.keyboard.press("Shift+ArrowDown");
+      await elsewhere({ width: 640 });
+      await app.keyboard.press("Control+z");
+      expect(await title()).toEqual({ ...moved, width: 640 });
+      await app.keyboard.press("Control+z");
+      expect(await title()).toEqual({ ...put, width: 640 });
+      await app.keyboard.press("Control+z");
+      expect((await title())!.offset).toBeUndefined();
+      expect((await title())!.width).toBe(640);
+      for (const _ of [1, 2]) await app.keyboard.press("Control+Shift+z");
+      expect(await title()).toEqual({ ...moved, width: 640 });
+      await app.wait(RESTED);
+      await app.press("The Last Lamp on Lantern Hill");
+      await app.press("Close the game");
+      await app.waitFor("New game");
+      await app.press("label:Open The Last Lamp on Lantern Hill");
+      await app.waitFor("Look");
+      expect(await title()).toEqual({ ...moved, width: 640 });
+    } finally {
+      await end();
+    }
+  });
+}
+
+test("a title that is made wider leaves alone where somebody else put it", async () => {
+  const { app, move, title, elsewhere, end } = await atTitle("wide");
+  try {
+    const put = (await title())!;
+    await app.press(move);
+    for (const _ of [1, 2]) await app.keyboard.press("Control+Shift+ArrowLeft");
+    await elsewhere({ offset: [140, 90] });
+    await app.wait(RESTED);
+    const pulled = (await title())!;
+    expect(pulled).toEqual({ ...put, offset: [140, 90], width: 740 });
+    await app.keyboard.press("Control+z");
+    expect(await title()).toEqual({ anchor: put.anchor, offset: [140, 90] });
+    await app.keyboard.press("Control+Shift+z");
+    expect(await title()).toEqual(pulled);
+  } finally {
+    await end();
+  }
+});
+
+test("where two change the same of a part, the writer says whose it is to be", async () => {
+  const { app, move, title, elsewhere, end } = await atTitle("wide");
+  const asked = "text:/has 40, 20 for The title \\(offset\\) now/";
+  try {
+    const put = (await title())!;
+    const nudge = async () => {
+      await app.press(move);
+      await app.keyboard.press("Shift+ArrowDown");
+      await elsewhere({ offset: [40, 20] });
+      await app.wait(RESTED);
+      await app.waitFor(asked);
+      expect((await title())!.offset).toEqual([40, 20]);
+    };
+    await nudge();
+    await picture(app, "screens-asked");
+    await app.press("Take theirs");
+    await app.wait(RESTED);
+    expect((await title())!.offset).toEqual([40, 20]);
+    // What was done before is not taken back over it without asking either.
+    await app.keyboard.press("Control+z");
+    await app.waitFor("Take it back all the same");
+    await app.keyboard.press("escape");
+    expect((await title())!.offset).toEqual([40, 20]);
+
+    await elsewhere(put);
+    await nudge();
+    await app.press("Keep mine");
+    expect((await title())!.offset).toEqual([put.offset![0], put.offset![1] + 10]);
+    await app.keyboard.press("Control+z");
+    expect((await title())!.offset).toEqual([40, 20]);
+
+    // The same of a number that is being typed.
+    const field = "label:/^From the (top|bottom)/";
+    await app.press(field);
+    await app.clear(field);
+    await app.type(field, "77");
+    await elsewhere({ offset: [40, 25] });
+    await app.keyboard.press("tab");
+    await app.waitFor("Keep mine");
+    expect((await title())!.offset).toEqual([40, 25]);
+    await app.press("Take theirs");
+    expect((await title())!.offset).toEqual([40, 25]);
+    expect(Number(app.value(field))).toBe(25);
+  } finally {
+    await end();
+  }
+});

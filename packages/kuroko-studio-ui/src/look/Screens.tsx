@@ -7,8 +7,8 @@ import { Dark } from "../stage/Stage";
 import type { Studio } from "../studio";
 import { Button, Choice, ChoiceTitle, Choose, ColorInput, IconButton, NumberInput, Section, Sheet, Slider, Tabs, Tooltip } from "../ui";
 import { t } from "../words";
-import { partName, Shot } from "./Arrange";
-import { Arranging, READY, SCREENS, type ScreenName, UPRIGHT, WIDTHS, WINDOW } from "./arranging";
+import { Shot } from "./Arrange";
+import { Arranging, partName, READY, SCREENS, type ScreenName, UPRIGHT, WIDTHS, WINDOW } from "./arranging";
 import { colorsOf } from "./colors";
 import { Own } from "./Own";
 import { Sample } from "./sample";
@@ -190,10 +190,7 @@ function PartForm(props: { studio: Studio; arranging: Arranging; part: PartName 
   const keeps = () => keepsOf(now().anchor);
   const places = part === "nameplate" ? (["top-left", "top", "top-right"] as const) : ANCHORS;
   /** Its usual distance to what it is put to, until it has one of its own. */
-  const put = (anchor: Anchor) => {
-    const { width } = given() ?? {};
-    arranging.set(part, { anchor, ...(width === undefined ? {} : { width }) });
-  };
+  const put = (anchor: Anchor) => arranging.change(part, { anchor, offset: null });
   /** What each distance is as long as the theme has none of its own. */
   const usual = () => wholePart({ ...arranging.look(), layout: { [part]: { anchor: now().anchor } } }, part).offset;
   const shift = (at: 0 | 1, value: number | null) => {
@@ -205,12 +202,15 @@ function PartForm(props: { studio: Studio; arranging: Arranging; part: PartName 
     if (offset.every((points, axis) => points === usual()[axis])) arranging.forget(part, plain ? ["anchor", "offset"] : ["offset"]);
     else arranging.change(part, { anchor: now().anchor, offset });
   };
+  /** Changes something with a control: `theirs` is what somebody else made of it while the writer was at it. */
+  const settle = (label: string, mine: number | null, theirs: number | null | undefined, change: () => void) =>
+    studio.unlessChanged(`${partName(part)}, ${label}`, String(mine), theirs === undefined ? undefined : String(theirs), change);
   const undo = t("%{part}: as the player has it", { part: partName(part) });
   const across = () => ({ start: t("From the left"), center: t("Right of center"), end: t("From the right") })[keeps().x];
   const down = () => ({ start: t("From the top"), center: t("Below center"), end: t("From the bottom") })[keeps().y];
   const distance = (at: 0 | 1, label: () => string) => (
     <Own label={label()} own={now().offset[at] !== usual()[at]} undo={t("%{what}: as it would be", { what: label() })} onReset={() => shift(at, usual()[at])}>
-      <NumberInput label={label()} value={now().offset[at]} onChange={(value) => shift(at, value)} />
+      <NumberInput label={label()} value={now().offset[at]} onChange={(value, theirs) => settle(label(), value, theirs, () => shift(at, value))} />
     </Own>
   );
   return (
@@ -250,7 +250,7 @@ function PartForm(props: { studio: Studio; arranging: Arranging; part: PartName 
                 step={10}
                 format={(value) => `${value} pt`}
                 value={now().width}
-                onChange={(width) => arranging.change(part, { width })}
+                onChange={(width, theirs) => settle(t("Width"), width, theirs, () => arranging.change(part, { width }))}
               />
             </Own>
           </Group>
@@ -335,13 +335,25 @@ function Drawn(props: { studio: Studio; part: PartName }): JSX.Element {
       undo={t("%{what}: as it would be", { what: label })}
       onReset={() => studio.setTheme(path, null)}
     >
-      <Slider label={label} {...range} format={format} value={value()} onChange={(value) => studio.setTheme(path, Math.round(value * 100) / 100)} />
+      <Slider
+        label={label}
+        {...range}
+        format={format}
+        value={value()}
+        onChange={(value, theirs) => studio.unlessChanged(label, format(value), theirs === undefined ? undefined : format(theirs), () => studio.setTheme(path, Math.round(value * 100) / 100))}
+      />
     </Own>
   );
   const points = (value: number) => `${value} pt`;
   const color = (label: string, name: "title_text" | "choice_bg" | "choice_text" | "dialogue_text" | "dialogue_bg" | "nameplate_bg", usual: () => string, alpha = false) => (
     <Own label={label} own={theme().tokens[name] !== undefined} undo={t("%{what}: as it would be", { what: label })} onReset={() => studio.setTheme(["tokens", name], null)}>
-      <ColorInput label={label} alpha={alpha} swatches={swatches()} value={look()[name] ?? usual()} onChange={(value) => studio.setTheme(["tokens", name], value)} />
+      <ColorInput
+        label={label}
+        alpha={alpha}
+        swatches={swatches()}
+        value={look()[name] ?? usual()}
+        onChange={(value, theirs) => studio.unlessChanged(label, value, theirs, () => studio.setTheme(["tokens", name], value))}
+      />
     </Own>
   );
   switch (part) {

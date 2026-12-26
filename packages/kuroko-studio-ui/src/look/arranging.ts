@@ -1,10 +1,11 @@
-import { type Accessor, cleanup, computed, signal } from "nsh";
+import { type Accessor, cleanup, computed, signal, untracked } from "nsh";
 import { anchorOf, keepsOf, keptAt, type PartLayout, type PartName, rectOf, type Room, spotOf, type ThemeInfo, wholePart } from "kuroko-player-ui";
 
 import { Later } from "../later";
+import { equal, valueAt } from "../fields";
 import type { Json } from "../native/types";
-import type { Studio } from "../studio";
-import { w } from "../words";
+import type { Setting, Studio } from "../studio";
+import { t, w } from "../words";
 
 export type ScreenName = "title" | "dialogue" | "choices" | "menu";
 
@@ -67,6 +68,19 @@ export interface Moving {
 /** A side that is pulled, or all of the part. */
 export type Hold = "all" | "left" | "right";
 
+/** What becomes of a part. The rest of it is as the theme has it, also what somebody else writes there meanwhile. */
+export type Changed = { readonly [value in keyof PartLayout]?: PartLayout[value] | null };
+
+export const partName = (part: PartName): string =>
+  ({
+    title: t("The title"),
+    title_menu: t("The buttons"),
+    dialogue: t("The dialogue box"),
+    nameplate: t("The nameplate"),
+    choices: t("The choices"),
+    menu: t("The list of pages"),
+  })[part];
+
 const between = (value: number, least: number, most: number) => Math.max(least, Math.min(Math.max(least, most), value));
 
 /** The screens of a game while somebody arranges them: what is chosen, and what moves. */
@@ -83,8 +97,8 @@ export class Arranging {
   /** Where the parts of each window are now. */
   readonly #places = new Map<string, () => Rect>();
   readonly #part = signal<PartName>("title");
-  /** What is moved, before it is written. */
-  readonly #draft = signal<{ part: PartName; layout: PartLayout } | null>(null);
+  /** What is moved, before it is written, and what the theme said of the part when that began. */
+  readonly #draft = signal<{ part: PartName; changed: Changed; from: Json } | null>(null);
   /** The look with that in it. */
   readonly look: Accessor<ThemeInfo>;
   /** What the arrow keys moved, until it is written. */
@@ -94,7 +108,7 @@ export class Arranging {
     this.#studio = studio;
     this.look = computed(() => {
       const [{ look }, draft] = [studio.snapshot(), this.#draft()];
-      return draft === null ? look : { ...look, layout: { ...look.layout, [draft.part]: draft.layout } };
+      return draft === null ? look : { ...look, layout: { ...look.layout, [draft.part]: { ...look.layout[draft.part], ...draft.changed } as PartLayout } };
     });
     cleanup(() => this.#steps.now());
   }
@@ -134,27 +148,38 @@ export class Arranging {
   }
 
   /** The part that moves, and what it keeps to now. */
-  get moving(): Accessor<{ part: PartName; layout: PartLayout } | null> {
+  get moving(): Accessor<{ part: PartName } | null> {
     return this.#draft;
-  }
-
-  set(part: PartName, layout: PartLayout | null): void {
-    this.#steps.now();
-    this.#studio.setTheme(["layout", part], layout as Json);
-    this.letGo();
   }
 
   /** Lets go of some of what the theme says of a part. */
   forget(part: PartName, what: readonly (keyof PartLayout)[]): void {
-    this.#steps.now();
-    const rest = Object.entries(this.given(part) ?? {}).filter(([key]) => !what.includes(key as keyof PartLayout));
-    this.set(part, rest.length > 0 ? (Object.fromEntries(rest) as PartLayout) : null);
+    this.change(part, Object.fromEntries(what.map((value) => [value, null])));
   }
 
-  /** Changes something of a part, and leaves the rest of it as it is. */
-  change(part: PartName, change: PartLayout): void {
+  /**
+   * Changes something of a part, and leaves the rest of it as it is. `from` is what the theme said of the part when that
+   * began, if it was not just now. A value that somebody else has changed since is asked about.
+   */
+  change(part: PartName, changed: Changed, from?: Json): void {
     this.#steps.now();
-    this.set(part, { ...this.given(part), ...change });
+    const names = Object.keys(changed) as (keyof PartLayout)[];
+    const now = this.#studio.themeAt(["layout", part]);
+    const settings = names.map((name): Setting => ({
+      path: ["layout", part, name],
+      to: (changed[name] ?? null) as Json,
+      ...(from === undefined ? {} : { from: valueAt(from, [name]) }),
+    }));
+    // A part that nothing is said of any more is not in the theme at all.
+    const empty = now !== null && Object.keys(now).every((name) => name in changed && changed[name as keyof PartLayout] === null);
+    this.#studio.setFields("theme.json", t("The theme was not changed"), empty ? [{ path: ["layout", part], to: null }] : settings, partName(part));
+    this.letGo();
+  }
+
+  #move(part: PartName, changed: Changed): void {
+    const draft = untracked(this.#draft);
+    const from = draft?.part === part ? draft.from : this.#studio.themeAt(["layout", part]);
+    this.#draft.set({ part, changed, from });
   }
 
   /** How far something with `points` is from the nearest line of another part, and where that line is. */
@@ -177,12 +202,11 @@ export class Arranging {
 
   /** Shows a part that was at `from` moved by so much, or a side of it. */
   drag(part: PartName, hold: Hold, from: Rect, by: { x: number; y: number }, room: Room, { upright = false, exactly = !this.snapping() }: Moving = {}): void {
-    const given = this.given(part);
     if (part === "nameplate") {
       // It is on the edge of the box: up and down it only leaves the line a little.
       const x = between(from.x + by.x, 0, room.width - from.width);
       const { anchor, offset } = keptAt({ x, y: 0, width: from.width, height: 0 }, { width: room.width, height: 1000 }, exactly);
-      return this.#draft.set({ part, layout: { anchor, offset: [offset[0], Math.round(between(from.y + by.y, -24, 24))] } });
+      return this.#move(part, { anchor, offset: [offset[0], Math.round(between(from.y + by.y, -24, 24))] });
     }
     if (hold === "all") {
       let x = between(from.x + by.x, 0, room.width - from.width);
@@ -199,7 +223,7 @@ export class Arranging {
         x: middle.x ? room.width / 2 : (lines?.line ?? null),
         y: this.screen() !== "title" ? null : middle.y ? room.height / 2 : (rows?.line ?? null),
       });
-      return this.#draft.set({ part, layout: { ...given, ...(upright ? this.#fromUpright(part, kept, by, room) : kept) } });
+      return this.#move(part, upright ? this.#fromUpright(part, kept, by, room) : kept);
     }
     // Pulled at a side, one in the middle grows to both.
     const whole = wholePart(this.#studio.snapshot().look, part);
@@ -212,7 +236,10 @@ export class Arranging {
     const width = between(from.width + (middle ? 2 * more : more), WIDTHS[0], Math.min(WIDTHS[1], room.width));
     const grown = width - from.width;
     const x = middle ? from.x - grown / 2 : hold === "left" ? from.x - grown : from.x;
-    this.#draft.set({ part, layout: { ...given, ...(middle || upright ? {} : keptAt({ ...from, x, width }, room, exactly)), width: Math.round(width) } });
+    const kept = middle || upright ? null : keptAt({ ...from, x, width }, room, exactly);
+    // Where the other side stays is no part of the change.
+    const stays = kept === null || (kept.anchor === whole.anchor && equal(kept.offset as Json, whole.offset as Json));
+    this.#move(part, { ...(stays ? {} : kept), width: Math.round(width) });
   }
 
   /**
@@ -237,7 +264,7 @@ export class Arranging {
   /** Writes what was moved. */
   drop(): void {
     const draft = this.#draft();
-    if (draft !== null) this.set(draft.part, draft.layout);
+    if (draft !== null) this.change(draft.part, draft.changed, draft.from);
   }
 
   /** Writes it once no further step comes, or before anything else is done. */

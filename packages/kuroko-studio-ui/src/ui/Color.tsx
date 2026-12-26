@@ -6,6 +6,7 @@ import { Later } from "../later";
 import { t } from "../words";
 import { TextInput } from "./Input";
 import { Popover } from "./Popover";
+import { meanwhile } from "./Number";
 import { FIELD, RING } from "./surface";
 import { Tooltip } from "./Tooltip";
 
@@ -24,8 +25,8 @@ export interface ColorInputProps {
   swatches?: readonly Swatch[];
   /** Hears the color move. */
   onInput?: (value: string) => void;
-  /** Hears the color once it is chosen. */
-  onChange: (value: string) => void;
+  /** Hears the color once it is chosen, and what somebody else made of it meanwhile. */
+  onChange: (value: string, theirs?: string) => void;
 }
 
 const THUMB = "rounded-full border-2 border-white shadow-md";
@@ -37,12 +38,14 @@ export function ColorInput(props: ColorInputProps) {
   const value = () => moving() ?? props.value;
   const resting = new Later(REST_MS);
   cleanup(() => resting.now());
+  let began = "";
   const move = (color: string) => {
+    if (moving() === null) began = props.value;
     moving.set(color);
     props.onInput?.(color);
     resting.put(() => {
       moving.set(null);
-      if (color !== props.value) props.onChange(color);
+      if (color !== props.value) props.onChange(color, meanwhile(began, props.value, color));
     });
   };
   /** Takes a color as it is, but lets through as much as before. */

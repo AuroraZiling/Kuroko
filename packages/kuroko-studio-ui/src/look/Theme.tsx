@@ -4,7 +4,7 @@ import { type BoxImage, type Boxes, gameTheme, type MenuColors, plain, textOn } 
 
 import { bring } from "../library/Files";
 import { lookOf } from "../library/items";
-import { AssetSelect } from "../script/CardForm";
+import { AssetSelect } from "../script/AssetSelect";
 import type { Json, ThemeInfo } from "../native/types";
 import type { Rehearsal } from "../stage/rehearsal";
 import type { Studio } from "../studio";

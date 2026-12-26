@@ -2,7 +2,7 @@ import { type JSX, View } from "nsh";
 import type { InterfaceSound } from "kuroko-player-ui";
 
 import { keyFor } from "../files";
-import { AssetSelect } from "../script/CardForm";
+import { AssetSelect } from "../script/AssetSelect";
 import type { Json } from "../native/types";
 import type { Studio } from "../studio";
 import { Button, ColorInput, Field, IconButton, type Option, Section, Slider, Suggest, Switch, Tabs, TextInput } from "../ui";

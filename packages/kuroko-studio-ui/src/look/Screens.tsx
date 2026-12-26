@@ -2,7 +2,7 @@ import { cleanup, type JSX, Scroll, signal, Text, View, type ViewRef } from "nsh
 import { type Anchor, follow, keepsOf, type PartName, type ThemeInfo, wholePart } from "kuroko-player-ui";
 
 import type { Json } from "../native/types";
-import { AssetSelect } from "../script/CardForm";
+import { AssetSelect } from "../script/AssetSelect";
 import { Dark } from "../stage/Stage";
 import type { Studio } from "../studio";
 import { Button, Choice, ChoiceTitle, Choose, ColorInput, IconButton, NumberInput, Section, Sheet, Slider, Tabs, Tooltip } from "../ui";

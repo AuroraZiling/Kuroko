@@ -20,6 +20,7 @@ mod check;
 mod data;
 mod directives;
 mod extensions;
+mod fields;
 mod freeze;
 mod glossary;
 mod graph;
@@ -55,7 +56,10 @@ pub use crate::{
     },
     check::{CheckReport, check},
     directives::DIRECTIVES_FILE,
-    extensions::{ArgSpec, CallKind, CallSpec, Extensions, ReturnSpec, UI_PARTS, UiPart},
+    extensions::{
+        ArgSpec, CallKind, CallSpec, Extensions, NamedResult, ReturnSpec, UI_PARTS, UiPart,
+    },
+    fields::{Control, FieldHint, FieldOption, FieldType},
     freeze::{FrozenScene, freeze_ids},
     glossary::GlossaryEntry,
     graph::{Edge, EdgeKind, EndingRef, Node, NodeId, Scenery, StoryGraph},

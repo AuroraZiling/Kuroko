@@ -57,6 +57,30 @@ fn the_whole_sample_is_reached() {
     assert_eq!(report["beats_reached"], report["beats"], "{report}");
 }
 
+#[test]
+fn a_call_declared_as_a_component_plays_the_same() {
+    let dir = tempfile::tempdir().expect("a folder");
+    sample(dir.path());
+    let swept = || kuroko(dir.path(), &["playtest", "game", "--sweep", "--json"]).json();
+    let inline = swept();
+    let ui = dir.path().join("game/ui");
+    fs::create_dir(ui.join("Tuner")).expect("a folder");
+    fs::rename(ui.join("Tuner.tsx"), ui.join("Tuner/Tuner.tsx")).expect("moved");
+    let results = ["numbers", "ship", "music", "static"];
+    let component = json!({
+        "id": "ui:Tuner", "kind": "ui", "name": "Tuner", "module": "./Tuner.tsx",
+        "args_schema": { "night": { "type": "int", "editor": { "control": "number", "min": 1, "max": 5 } } },
+        "returns_schema": { "type": "string" },
+        "results": results.map(|value| json!({ "value": value, "name": value })),
+    });
+    fs::write(ui.join("Tuner/component.json"), component.to_string()).expect("written");
+    let extensions = json!({ "components": ["./Tuner/component.json"] });
+    fs::write(ui.join("extensions.json"), extensions.to_string()).expect("written");
+    let check = kuroko(dir.path(), &["check", "game", "--json"]);
+    assert_eq!(check.code, 0, "{}", check.stdout);
+    assert_eq!(swept(), inline);
+}
+
 /// How many pictures are drawn at the same time.
 const PAINTERS: usize = 6;
 

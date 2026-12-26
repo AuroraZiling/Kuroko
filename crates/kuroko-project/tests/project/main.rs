@@ -4,6 +4,7 @@
 mod anchors;
 mod assets;
 mod checks;
+mod components;
 mod files;
 mod graph;
 mod menu;

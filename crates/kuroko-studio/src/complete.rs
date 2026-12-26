@@ -675,7 +675,7 @@ impl Finder<'_> {
             }
             let arguments = spec.args_schema.iter().map(|(name, argument)| {
                 Item::new(name)
-                    .detail(argument.value_type.to_string())
+                    .detail(argument.value_type().to_string())
                     .insert(format!("{name}="))
             });
             return arguments.collect();

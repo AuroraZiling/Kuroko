@@ -181,6 +181,8 @@ pub(crate) struct DataFiles {
     pub(crate) manifest: DataFile,
     pub(crate) theme: Option<DataFile>,
     pub(crate) extensions: Option<DataFile>,
+    /// The files `ui/extensions.json` names, by path.
+    pub(crate) components: BTreeMap<String, DataFile>,
     /// By key.
     pub(crate) glossary: BTreeMap<String, DataFile>,
     /// By character id.
@@ -236,14 +238,10 @@ impl Project {
 
         let extensions_file = files.get(EXTENSIONS_FILE);
         let extensions_file = extensions_file.and_then(|path| read(path, &mut diagnostics));
-        let extensions = extensions_file
+        let (extensions, components) = extensions_file
             .as_ref()
-            .map_or_else(Extensions::default, |file| {
-                let mut extensions: Extensions =
-                    or_report(file.json(), &mut diagnostics).unwrap_or_default();
-                extensions.validate(file, &mut diagnostics);
-                extensions
-            });
+            .map(|file| Extensions::read(file, &files, &read, &mut diagnostics))
+            .unwrap_or_default();
 
         let mut cast = Cast::default();
         let mut characters = BTreeMap::new();
@@ -369,6 +367,7 @@ impl Project {
             manifest: manifest_file,
             theme: theme_file,
             extensions: extensions_file,
+            components,
             glossary: glossary_files,
             characters,
             translations: translation_files,

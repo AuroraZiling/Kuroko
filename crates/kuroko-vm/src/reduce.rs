@@ -6,7 +6,7 @@ use std::{
 };
 
 use kuroko_project::{
-    AssetKind, Dress, Key, Keyframes, LOCAL_PREFIX, PERSISTENT_PREFIX, Rest, Tint,
+    ArgSpec, AssetKind, Dress, Key, Keyframes, LOCAL_PREFIX, PERSISTENT_PREFIX, Rest, Tint,
 };
 use kuroko_script::{
     Expr, Value,
@@ -791,7 +791,7 @@ impl<'a> Reducer<'a> {
         let mut args = std::collections::BTreeMap::new();
         for (name, value) in &call.args {
             if let Some(value) = self.evaluate(value, op) {
-                let declared = spec.args_schema.get(name).map(|arg| arg.value_type);
+                let declared = spec.args_schema.get(name).map(ArgSpec::value_type);
                 let coerced = declared.and_then(|declared| value.clone().coerce(declared));
                 args.insert(name.clone(), coerced.unwrap_or(value));
             }

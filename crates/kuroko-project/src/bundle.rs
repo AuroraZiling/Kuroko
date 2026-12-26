@@ -39,7 +39,7 @@ pub struct ProjectBundle {
 }
 
 /// Where a player reads text files, and how those are called.
-const TEXTS: [(&str, &str); 9] = [
+const TEXTS: [(&str, &str); 10] = [
     (GLOSSARY, ".md"),
     (TRANSLATIONS, ".json"),
     (EFFECT_FOLDER, EFFECT_SUFFIX),
@@ -49,6 +49,8 @@ const TEXTS: [(&str, &str); 9] = [
     (ANIMATIONS, ANIMATION_SUFFIX),
     ("characters/", ".yaml"),
     ("scenes/", SCENE_SUFFIX),
+    // The components that `ui/extensions.json` names are among them.
+    ("ui/", ".json"),
 ];
 
 impl ProjectBundle {

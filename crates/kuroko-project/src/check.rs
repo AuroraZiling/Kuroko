@@ -9,7 +9,7 @@ use kuroko_script::{
         InlineKind, JumpTarget, LabelCall, Subject, TRANSITIONS,
     },
     diagnostic::did_you_mean,
-    expr::{BinaryOp, ExprError, evaluate, infer_type},
+    expr::{BinaryOp, ExprError, ExprKind, evaluate, infer_type},
     name_fits, name_vars,
 };
 use serde::Serialize;
@@ -17,6 +17,8 @@ use serde::Serialize;
 use crate::{
     assets::{AssetKind, AssetUse, FileUse, NamedBy, PROP_FOLDER, PROP_SUFFIX, UnresolvedAsset},
     character::{Character, Dress},
+    extensions::ArgSpec,
+    fields::FieldType,
     glossary::each,
     graph::{NodeId, StoryGraph},
     keyframes::ANIMATIONS,
@@ -150,6 +152,7 @@ fn missing(project: &Project, asset: &UnresolvedAsset) -> Diagnostic {
             let data = [&project.data.extensions, &project.data.theme]
                 .into_iter()
                 .flatten()
+                .chain(project.data.components.values())
                 .chain(project.data.characters.values())
                 .chain(project.data.translations.values())
                 .chain(project.data.cards.values())
@@ -620,6 +623,9 @@ impl Checker<'_> {
             return;
         };
         for (target, spec) in &project.extensions.calls {
+            let own = spec.component.as_ref();
+            let own = own.and_then(|path| project.data.components.get(path));
+            let file = own.unwrap_or(file);
             let path = spec.module_path();
             if !project.files.contains(&path) {
                 let (line, col) = file.line_col(file.find_key(target));
@@ -1217,8 +1223,11 @@ impl Checker<'_> {
                 self.unknown(scene, Code::Variable, *value.span, &what, name, known);
                 continue;
             };
-            if let Some(found) = found.filter(|found| !arg.value_type.accepts(*found)) {
-                let expected = arg.value_type;
+            if let ExprKind::Literal(Value::String(named)) = &value.kind {
+                self.named(scene, arg, named, *value.span);
+            }
+            if let Some(found) = found.filter(|found| !arg.value_type().accepts(*found)) {
+                let expected = arg.value_type();
                 let message = format!("`{name}` of `{target}` is {expected}, but this is {found}");
                 self.report(scene, Code::Variable, *value.span, message);
             }
@@ -1244,6 +1253,28 @@ impl Checker<'_> {
             _ => return,
         };
         self.report(scene, Code::Variable, span, message);
+    }
+
+    /// What an argument names, where it says which it is.
+    fn named(&mut self, scene: &Scene, arg: &ArgSpec, name: &str, span: Span) {
+        match (arg.field_type, arg.kind) {
+            (FieldType::Asset, Some(kind)) => self.asset(scene, kind, name, None, span),
+            (FieldType::Character, _) => _ = self.character(scene, name, span),
+            (FieldType::Label, _) => match name.split_once('#') {
+                Some((id, label)) => {
+                    let target = JumpTarget {
+                        scene: (!id.is_empty()).then(|| id.to_owned()),
+                        label: label.to_owned(),
+                    };
+                    self.target(scene, &target, span);
+                }
+                None => {
+                    let message = format!("`{name}` is no label: write `#label` or `scene#label`");
+                    self.report(scene, Code::JumpTarget, span, message);
+                }
+            },
+            _ => {}
+        }
     }
 
     fn sprite(&mut self, id: &str, expression: &str, at: AssetUse) {

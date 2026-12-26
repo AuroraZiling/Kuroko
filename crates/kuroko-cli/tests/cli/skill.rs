@@ -209,6 +209,12 @@ fn the_part_that_is_called_plays() {
 
 #[test]
 fn the_directives_of_a_game_are_read() {
+    let hinted = &blocks("references/staging.md", "yaml")[2];
+    let found = codes("directives.yaml", hinted);
+    assert!(
+        found.iter().all(|found| found.starts_with("KRK-W001")),
+        "{found:#?}"
+    );
     let own = &blocks("references/staging.md", "yaml")[1];
     let found = codes("directives.yaml", own);
     assert!(found.is_empty(), "{found:#?}");
@@ -285,8 +291,8 @@ fn the_settings_of_releases_are_read() {
 #[test]
 fn the_cards_and_the_calls_are_read() {
     let blocks_of = blocks("references/staging.md", "yaml");
-    let [nod, _, rin, haru, layers, cut, pictures, moving] = &blocks_of[..] else {
-        panic!("a movement, directives, two cards, layers, two faces and pictures that move")
+    let [nod, _, _, rin, haru, layers, cut, pictures, moving] = &blocks_of[..] else {
+        panic!("a movement, directives twice, two cards, layers, two faces and pictures that move")
     };
     let found = codes("animations/nod.yaml", nod);
     assert!(found.is_empty(), "{found:#?}");
@@ -324,9 +330,27 @@ fn the_cards_and_the_calls_are_read() {
         found.iter().all(|found| found.starts_with("KRK-W0")),
         "{found:#?}"
     );
-    let [calls] = &blocks("references/custom-ui.md", "json")[..] else {
-        panic!("one manifest")
+    let [calls, listed, component] = &blocks("references/custom-ui.md", "json")[..] else {
+        panic!("two manifests, and a component")
     };
+    let dir = starter();
+    let ui = dir.path().join("game/ui");
+    fs::create_dir_all(ui.join("Tuner")).expect("a folder");
+    for (file, text) in [
+        ("extensions.json", listed.as_str()),
+        ("Tuner/component.json", component),
+        ("Tuner/Tuner.tsx", ""),
+    ] {
+        fs::write(ui.join(file), text).expect("written");
+    }
+    let report = kuroko(dir.path(), &["check", "game", "--json"]).json();
+    let mut found = report["diagnostics"].as_array().expect("a list").clone();
+    found.retain(|found| {
+        found["file"]
+            .as_str()
+            .is_some_and(|file| file.starts_with("ui/"))
+    });
+    assert!(found.is_empty(), "{found:#?}");
     let found = codes("ui/extensions.json", calls);
     assert!(
         found.iter().all(|found| found.starts_with("KRK-W001")),

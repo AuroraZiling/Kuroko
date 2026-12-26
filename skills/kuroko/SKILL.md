@@ -14,7 +14,7 @@ kuroko.json              title, id, entry scene, stage, sound, variables, langua
 theme.json               colors, fonts, menus, the dialogue box, the HUD, sounds of the interface
 characters/<id>.yaml     a card per character: names, color, expressions, outfits
 scenes/<id>.scene.md     the script
-ui/extensions.json       what `@call` may call; ui/*.tsx are its screens, and the game's own title, menu and so on
+ui/extensions.json       what `@call` may call, or the component.json files that say so; ui/*.tsx are its screens, and the game's own title, menu and so on
 directives.yaml          directives of the game's own, made of the ones every game has
 animations/*.yaml        movements of the game's own
 glossary/*.md            words of the story that players can look up

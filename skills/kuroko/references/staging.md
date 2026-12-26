@@ -149,6 +149,21 @@ all its parts may stand there. A parameter with nothing after the colon has to b
 every game has, not for others of the game's own; there is no code in it. `kuroko check` reports a mistake where it is
 defined and where it is used.
 
+How Studio asks for the parameters can be said beside them. What the directive stands for stays the same:
+
+```yaml
+heartbeat:
+  params: { strength: 0.4, sound: heart }
+  fields:
+    strength: { label: How hard, control: slider, min: 0, max: 1, step: 0.05 }
+    sound: { label: What is heard, control: audio, kind: se }
+  do:
+    - "@camera shake={strength}(300ms)"
+    - "@se {sound}"
+```
+
+The hints are those of `editor` in [custom-ui.md](custom-ui.md#in-a-file-of-its-own); `image` and `audio` need a `kind`.
+
 ## Files
 
 A key is a file name without its ending.

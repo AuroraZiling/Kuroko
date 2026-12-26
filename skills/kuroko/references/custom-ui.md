@@ -34,10 +34,51 @@ before the screen exists:
 @call logic:roll_check(dc=12) -> passed
 ```
 
-Types are those of variables. A call that returns something needs a `mock_return`: `playtest` uses it, and so does the
+Types are those of variables, and three more that a script writes as a text: `asset`, with the `kind` of it (`bg`, `prop`,
+`bgm`, `se` and so on), `character` and `label` (`"night2#boxes"`). `check` knows what these name: a missing file is an
+unresolved asset, a wrong character or label an error. A call that returns something needs a `mock_return`: `playtest` uses it, and so does the
 player while the screen is missing. Where the story goes by the result, list the others that matter too, such as
 `"mock_return": "lost", "other_mock_returns": ["won", "fled"]`: a sweep tries them all, or it calls what is behind them
 unreached. Of a `bool` it tries both without that.
+
+### In a file of its own
+
+A screen that writers use often is better declared beside its module, with names for people. `ui/extensions.json` lists
+the file; nothing is looked for in folders, and both ways can stand side by side:
+
+```json
+{ "components": ["./Tuner/component.json"] }
+```
+
+```json
+{
+  "id": "ui:Tuner",
+  "kind": "ui",
+  "name": "Tuner",
+  "description": "The green receiver. What it stays on is what is heard.",
+  "module": "./Tuner.tsx",
+  "args_schema": {
+    "night": { "type": "int", "editor": { "label": "Night", "options": [1, 2, { "value": 3, "label": "The third" }] } },
+    "cover": { "type": "asset", "kind": "bg", "optional": true, "editor": { "advanced": true } }
+  },
+  "returns_schema": { "type": "string" },
+  "results": [{ "value": "numbers", "name": "The numbers" }, { "value": "static", "name": "Noise" }]
+}
+```
+
+- `module` is relative to this file, and stays in its folder. The script calls it as before: `@call ui:Tuner(night=3) -> heard`.
+- `results` are what it can return, by name. The first is its mock, the others are tried by a sweep, and Studio offers all
+  of them under "Simulate result".
+- `editor` says how Studio asks for a value. It changes nothing of what the value is or what `check` takes. The same hints
+  stand in inline `calls` too:
+
+| In `editor` | |
+|---|---|
+| `label`, `help` | What it is called, and a line below it |
+| `control` | `text`, `multiline`, `number`, `slider` (needs `min` and `max`), `switch`, `select` and `multi-select` (need `options`), `color`, `image`, `audio`, `character`, `label`, `variable`. Without one it follows from the type |
+| `options` | What can be chosen: values, or `{ "value": …, "label": … }` |
+| `min`, `max`, `step` | Of a number |
+| `advanced` | Seldom needed: it stands in a fold |
 
 ## A screen
 
@@ -63,7 +104,8 @@ export default function NameInput(props: CallProps) {
 
 - `props.args`: the arguments. `props.variables`: the story's variables, to read. `props.complete(value)`: ends the
   call; a value that does not fit `returns_schema` leaves the screen open. `props.language`: the language the story is
-  told in, such as `ja`, for words of the screen's own.
+  told in, such as `ja`, for words of the screen's own. `props.asset(kind, key)`: where the picture or sound of an `asset`
+  argument is, for `<Image src>`; `null` while there is none.
 - A component runs once. Read signals and props inside the JSX; do not take props apart.
 - The screen stands over the dimmed stage. Lay it out for 1280 × 720; the player scales it.
 - Colors come from the game's theme: `bg-card`, `text-card-foreground`, `bg-muted`, `text-muted-foreground`,
@@ -121,7 +163,7 @@ A file with one of these names takes the place of a part. No manifest names it, 
 | `ui/DialogueBox.tsx` | The box with name, words and quick actions | `DialogueProps`: `speaker()`, `face()`, `words(style)`, `text()`, `finished()`, `read()`, `opacity()`, `actions()` |
 | `ui/ChoiceList.tsx` | The options of a menu | `ChoiceProps`: `options`, each with `text`, `words(style)`, `enabled`, `hint`, `chosen`, `fallback`, `choose()`; `time()` |
 | `ui/GameMenu.tsx` | The menu with saves, settings, backlog, gallery, map and glossary | `MenuProps`: `page()`, `pages()`, `content()`, `inStory()`, `close()`, `toTitle()`, and what pages of its own need |
-| `ui/HudOverlay.tsx` | The values in the corner | `HudProps` |
+| `ui/HudOverlay.tsx` | The values in the corner | `HudProps`: `readouts()`, the `hud` items of `theme.json` with their `label` and `value` as they are now. It shows them and changes nothing |
 | `ui/SpeechBubble.tsx` | A bubble of `@mode bubble`, which the player puts beside who speaks | `BubbleProps`: as `DialogueProps`, without `face()` and `actions()`; `tail()` says where its tail goes |
 | `ui/ChatScreen.tsx` | The conversation of `@mode chat` | `ChatProps`: `messages()`, each with `speaker`, `own`, `words(style)`; `others()`, `finished()`, `opacity()` |
 

@@ -14,6 +14,7 @@ import { Hand } from "./library/hand";
 import { type FileKind, FILES as FILE_KINDS, spaced } from "./library/items";
 import { Listener } from "./library/listener";
 import { Library } from "./library/shown";
+import { Viewer } from "./library/looking";
 import { Motion } from "./motion/motion";
 import { takeDirectives } from "./native/script";
 import type { AssetKind, AssetUses, Changes, CharacterCard, Flow, Found, Json, Naming, Position, Saved, SceneInfo, Snapshot } from "./native/types";
@@ -153,6 +154,7 @@ export class Studio {
   readonly hand = new Hand();
   readonly listener: Listener;
   readonly library = new Library(this);
+  readonly viewer = new Viewer();
   /** The movement that is open below the stage. */
   readonly motion: Motion;
 

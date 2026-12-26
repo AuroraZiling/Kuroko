@@ -22,6 +22,7 @@ import { t, told, w } from "../words";
 import { Checks } from "./Checks";
 import { Arrivals } from "../library/Arrivals";
 import { Changing } from "../library/Changing";
+import { Viewing } from "../library/Viewer";
 import { Asked, Conflicts } from "./Conflicts";
 import { toggleChecks } from "./diagnosis";
 import { Finder } from "./Finder";
@@ -79,7 +80,7 @@ export function Shell(props: ShellProps): JSX.Element {
   });
   studio.onDisk = (files) => playtest.outdated(files);
   // Two of them at once are too many.
-  rehearsal.hushed = () => playing() || playtest.state() !== "off" || (studio.listener.heard() !== null && !studio.listener.mixed());
+  rehearsal.hushed = () => playing() || playtest.state() !== "off" || (studio.listener.heard() !== null && !studio.listener.mixed()) || studio.viewer.item()?.kind === "video";
   const { hand } = studio;
   hand.scenery = () => rehearsal.scene()?.backdrop ?? null;
   hand.aim = (item) => rehearsal.aim(item);
@@ -280,6 +281,7 @@ export function Shell(props: ShellProps): JSX.Element {
         <Asked studio={studio} />
         <Arrivals studio={studio} />
         <Changing studio={studio} />
+        <Viewing studio={studio} rehearsal={rehearsal} />
         <If when={studio.hand.holding()}>
           {/* Nothing under the pointer is to be pressed meanwhile, and nothing looks as if it was. */}
           <View class="absolute inset-0 cursor-grabbing" />

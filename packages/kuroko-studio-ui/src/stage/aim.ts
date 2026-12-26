@@ -2,10 +2,11 @@
 
 import type { Aim } from "../library/hand";
 import { type Item, sourceOf, spaced } from "../library/items";
-import { directiveName, readCard } from "../script/directives";
+import { directiveName, fieldTitle, readCard } from "../script/directives";
 import { glance } from "../script/glance";
 import { isBelow, passage } from "../script/passage";
 import type { Studio } from "../studio";
+import { listed } from "../wording";
 import { t } from "../words";
 
 /** How many letters of a line are enough to know it by. */
@@ -32,6 +33,15 @@ function firstChange(before: string, after: string): { was: string; is: string }
   return { was: old.length === now.length ? (old[at] ?? "") : "", is: now[at]! };
 }
 
+/** In whose place something comes, and what is given up with it: what was said about the other one alone. */
+export function instead(studio: Studio, was: string, is: string): string {
+  const says = t("Instead of “%{words}”", { words: glance(studio, was).words });
+  const [old, now] = [readCard(was), readCard(is)];
+  if (typeof old === "string" || typeof now === "string") return says;
+  const gone = old.fields.filter(({ key, value }) => value !== null && (now.fields.find((field) => field.key === key)?.value ?? null) === null);
+  return gone.length === 0 ? says : t("%{says}. Reset: %{fields}", { says, fields: listed(gone.map((field) => (field.key === "description" ? t("Description") : fieldTitle(field)))) });
+}
+
 /** What a change of the script does to it: `before` and `after` are the whole file, `words` what is said there. */
 export function aimOf(studio: Studio, item: Item, before: string, after: string, words: string | null): Aim {
   const change = firstChange(before, after);
@@ -45,7 +55,7 @@ export function aimOf(studio: Studio, item: Item, before: string, after: string,
     return face ? { does: "replace", says: t("Instead of “%{words}”", { words: spaced(face) }) } : { does: "insert", says: t("Says it: %{expression}", { expression: "expression" in item ? spaced(item.expression ?? "") : "" }) };
   }
   const it = glance(studio, was).words;
-  if (item.kind !== "mask") return { does: "replace", says: t("Instead of “%{words}”", { words: it }) };
+  if (item.kind !== "mask") return { does: "replace", says: instead(studio, was, is) };
   const read = readCard(was);
   const follows = typeof read !== "string" && ["bg", "cg"].includes(directiveName(was)) && read.fields.some(({ key, value }) => key === "transition" && value);
   return { does: follows ? "replace" : "insert", says: t("“%{key}” comes with it", { key: it }) };

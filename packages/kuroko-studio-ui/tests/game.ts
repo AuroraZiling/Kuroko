@@ -31,6 +31,9 @@ export const PICTURES = `${REPOSITORY}/packages/kuroko-player-ui/tests/stage`;
 /** Somebody drawn in layers: outfits and faces in folders, packed as Photoshop does. */
 export const DRAWING = `${REPOSITORY}/packages/kuroko-studio-ui/tests/pictures/Mio.psd`;
 
+/** Two colors, one after the other, a second and a half each. */
+export const CLIP = `${REPOSITORY}/packages/kuroko-studio-ui/tests/pictures/change.mp4`;
+
 /** Somebody who is a model of Inochi2D: `kuroko_model::sample`, with its picture as a PNG. */
 export const DOLL = `${PICTURES}/doll.inp`;
 

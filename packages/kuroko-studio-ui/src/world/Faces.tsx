@@ -2,6 +2,7 @@ import { type JSX, Scroll, signal, Text, View } from "nsh";
 import { Button as Base } from "nsh/base";
 
 import { Closeup } from "../library/Closeup";
+import { commandsForFace, facesOf } from "../library/commands";
 import { layersOf, usualFace } from "../library/faces";
 import { spaced } from "../library/items";
 import { Stack } from "../library/Stack";
@@ -130,27 +131,30 @@ function Face(props: { studio: Studio; character: CharacterCard; face: string; b
   const described = () => props.character.sprites[props.face]?.description;
   return (
     <Puttable studio={studio} item={item()} class="min-w-0" buttonClass="inset-x-1 bottom-0.5">
-    <Lift studio={studio} item={item()}>
-      <Peek
-        beyond={props.beyond}
-        studio={studio}
-        item={item()}
-        title={pair(props.character.name, spaced(props.face))}
-        detail={drawn() ? t("Expression") : (described() ?? t("Still to be drawn"))}
-        label={`${pair(props.character.name, spaced(props.face))}${drawn() ? "" : t(", still to be drawn")}`}
-        hint={t("Shows it large. Enter puts it in at this line")}
-        class="gap-0.5 rounded-(--radius-control) p-1 transition-colors duration-120 hover:bg-hover active:bg-press"
-        picture={<If when={drawn()}><View class="h-80 overflow-hidden rounded-(--radius-control) bg-muted"><Stack layers={layers()} fit="contain" at="bottom" /></View></If>}
-      >
-        <View class={`h-15 items-center justify-center overflow-hidden rounded-(--radius-control) border ${drawn() ? "border-border bg-muted" : "border-dashed border-input"}`}>
-          <If when={drawn()} else={<Icon name="person" class="tint-faint" />}>
-            <Closeup character={props.character} layers={layers()} />
-          </If>
-        </View>
-        <Text class={`truncate text-center text-note ${drawn() ? "text-muted-foreground" : "text-faint"}`}>{spaced(props.face)}</Text>
-        <Tooltip label={drawn() ? spaced(props.face) : (described() ?? t("Still to be drawn"))} />
-      </Peek>
-    </Lift>
+      <ContextMenu commands={commandsForFace(studio, props.character, props.face)}>
+        <Lift studio={studio} item={item()}>
+          <Peek
+            onPreview={() => studio.viewer.show(item(), () => facesOf(props.character))}
+            beyond={props.beyond}
+            studio={studio}
+            item={item()}
+            title={pair(props.character.name, spaced(props.face))}
+            detail={drawn() ? t("Expression") : (described() ?? t("Still to be drawn"))}
+            label={`${pair(props.character.name, spaced(props.face))}${drawn() ? "" : t(", still to be drawn")}`}
+            hint={t("Shows it large. Enter puts it in at this line")}
+            class="gap-0.5 rounded-(--radius-control) p-1 transition-colors duration-120 hover:bg-hover active:bg-press"
+            picture={<If when={drawn()}><View class="h-80 overflow-hidden rounded-(--radius-control) bg-muted"><Stack layers={layers()} fit="contain" at="bottom" /></View></If>}
+          >
+            <View class={`h-15 items-center justify-center overflow-hidden rounded-(--radius-control) border ${drawn() ? "border-border bg-muted" : "border-dashed border-input"}`}>
+              <If when={drawn()} else={<Icon name="person" class="tint-faint" />}>
+                <Closeup character={props.character} layers={layers()} />
+              </If>
+            </View>
+            <Text class={`truncate text-center text-note ${drawn() ? "text-muted-foreground" : "text-faint"}`}>{spaced(props.face)}</Text>
+            <Tooltip label={drawn() ? spaced(props.face) : (described() ?? t("Still to be drawn"))} />
+          </Peek>
+        </Lift>
+      </ContextMenu>
     </Puttable>
   );
 }

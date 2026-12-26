@@ -131,11 +131,13 @@ export function inPlaceOf(source: string, item: Item): string | null {
     case "bg":
     case "cg":
       if (name !== "bg" && name !== "cg") return null;
+      if (name === item.kind && value("key") === item.key) return source;
       // The words were about the other picture.
       if (name === item.kind) return written({ key: item.key, description: null });
       return setField(`@${item.kind} ${item.key}`, "transition", value("transition"));
     case "prop":
-      return name === "prop" ? written({ key: item.key, description: null }) : null;
+      if (name !== "prop") return null;
+      return value("key") === item.key ? source : written({ key: item.key, description: null });
     case "bgs":
       if (name !== "bgs") return null;
       return written({ key: item.key, ...(value("id") === value("key") ? { id: item.key } : {}) });

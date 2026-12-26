@@ -1,7 +1,7 @@
 // The JSON of `kuroko-studio`: the Rust types of the same names, field by
 // field. Lines and columns count from 0, columns in UTF-16 units.
 
-import type { Boxes, InterfaceSound, Json, Keyframes, MenuColors, ThemeInfo } from "kuroko-player-ui";
+import type { Boxes, FitMode, InterfaceSound, Json, Keyframes, MenuColors, ThemeInfo } from "kuroko-player-ui";
 
 export type { Json, ThemeInfo };
 
@@ -70,7 +70,7 @@ export interface Manifest {
   icon?: string;
   entry_scene: string;
   entry_label: string;
-  stage: { width: number; height: number };
+  stage: { width: number; height: number; fit_mode: FitMode };
   variables: { [name: string]: VariableDecl };
   persistent_variables: { [name: string]: VariableDecl };
   /** The map of the story in the players' menu. */

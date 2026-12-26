@@ -1,4 +1,4 @@
-import { type JSX, Scroll, Text, View } from "nsh";
+import { type JSX, Scroll, signal, Text, Video, View } from "nsh";
 import { Button as Base } from "nsh/base";
 
 import type { Studio } from "../studio";
@@ -57,14 +57,16 @@ export function Pictures(props: { studio: Studio }): JSX.Element {
         )}
       </Shelf>
       <If when={looked()}>
-        {(entry) => <Closely studio={studio} entry={entry()} onClose={() => list.chosen.set([])} />}
+        {(entry) => (
+          <Closely studio={studio} entry={entry()} among={() => list.entries(entry().kind)} onClose={() => list.chosen.set([])} />
+        )}
       </If>
     </View>
   );
 }
 
 /** One picture as large as there is room, where it is, and what can be done with it. */
-function Closely(props: { studio: Studio; entry: Entry; onClose: () => void }): JSX.Element {
+function Closely(props: { studio: Studio; entry: Entry; among: () => readonly Entry[]; onClose: () => void }): JSX.Element {
   const { studio } = props;
   // It stays while another one is looked at, which may be of another kind.
   const item = (): Item => ({ kind: props.entry.kind, key: props.entry.key });
@@ -73,6 +75,7 @@ function Closely(props: { studio: Studio; entry: Entry; onClose: () => void }): 
     <View testID="closely" class="w-80 border-l border-border bg-background" role="group" accessibilityLabel={spaced(props.entry.key)}>
       <View class="h-12 flex-row items-center gap-1 pr-2 pl-4">
         <Text role="header" class="min-w-0 flex-1 truncate text-body font-semibold text-foreground">{spaced(props.entry.key)}</Text>
+        <IconButton icon="expand" size="sm" label={t("Preview")} keys="space" onPress={() => studio.viewer.show(item(), props.among)} />
         <IconButton icon="close" size="sm" label={t("Close")} onPress={props.onClose} />
       </View>
       <Scroll class="flex-1">
@@ -83,7 +86,7 @@ function Closely(props: { studio: Studio; entry: Entry; onClose: () => void }): 
             onFiles={([file]) => file && void studio.replaceAsset(props.entry.kind, props.entry.key, file)}
           >
             <Lift studio={studio} item={item()}>
-              <Face studio={studio} entry={props.entry} whole class="rounded-(--radius-card)" />
+              <Face studio={studio} entry={props.entry} whole film class="rounded-(--radius-card)" />
             </Lift>
           </FileDrop>
           <View class="gap-0.5">
@@ -141,6 +144,7 @@ export function Written(props: WrittenProps): JSX.Element {
             entry={props.pictured ? entry() : undefined}
             commands={commandsFor(props.studio, entry(), () => props.entries)}
             selected={props.chosen?.(entry())}
+            onPreview={() => props.studio.viewer.show({ kind: entry().kind, key: entry().key }, () => props.entries)}
             onPress={props.onPress && ((how) => props.onPress!(entry(), how))}
           />
         )}
@@ -153,7 +157,9 @@ export function Written(props: WrittenProps): JSX.Element {
 function Movements(props: { studio: Studio; list: Listing }): JSX.Element {
   const { studio, list } = props;
   const names = () => list.movements();
+  const show = (key: string) => studio.viewer.show({ kind: "animation", key }, () => names().map((name) => ({ kind: "animation", key: name })));
   const commands = (key: string): Commands => [
+    { label: t("Preview"), icon: "eye", keys: "space", run: () => show(key) },
     { label: t("Insert at this line"), icon: "plus", keys: "enter", run: () => studio.hand.put({ kind: "animation", key }) },
     { label: t("Change it…"), icon: "move", run: () => studio.motion.open(key) },
     null,
@@ -174,6 +180,7 @@ function Movements(props: { studio: Studio; list: Listing }): JSX.Element {
                 studio={studio}
                 item={{ kind: "animation", key: name() }}
                 commands={commands(name())}
+                onPreview={() => show(name())}
                 onPress={() => studio.motion.open(name())}
               />
             )}
@@ -191,6 +198,7 @@ export interface LineProps {
   entry?: Entry;
   commands: Commands;
   selected?: boolean;
+  onPreview?: () => void;
   onPress?: (how: How) => void;
 }
 
@@ -204,12 +212,13 @@ export function Line(props: LineProps): JSX.Element {
   return (
     <Puttable studio={studio} item={props.item} buttonClass={props.entry ? "top-2.5 right-1.5" : "top-1 right-1"}>
       <ContextMenu commands={props.commands}>
-        <Lift enters={props.onPress !== undefined} studio={studio} item={props.item}>
+        <Lift enters={props.onPress !== undefined} studio={studio} item={props.item} onPreview={props.onPreview}>
           <If
             when={props.onPress}
             else={
               <Peek
                 studio={studio}
+                onPreview={props.onPreview}
                 item={props.item}
                 title={look().name}
                 detail={props.item.kind in FILES ? t(FILES[props.item.kind as FileKind].title) : ""}
@@ -228,7 +237,7 @@ export function Line(props: LineProps): JSX.Element {
                     role="button"
                     accessibilityLabel={phrases([look().name, facts(entry())])}
                     accessibilityState={{ selected: open() }}
-                    onPress={(event) => press()(howOf(event))}
+                    onPress={(event) => (event.clickCount === 2 ? props.onPreview?.() : press()(howOf(event)))}
                     class={`h-12 flex-row items-center gap-3 rounded-(--radius-control) px-1.5 transition-colors duration-120 active:bg-press ${open() ? "bg-chosen" : "hover:bg-hover"} ${RING}`}
                   >
                     <Face studio={studio} entry={entry()} whole={entry().kind === "prop"} class="h-9 w-16 rounded-(--radius-control)" />
@@ -265,7 +274,9 @@ export function Tile(props: TileProps): JSX.Element {
   const { studio } = props;
   const item = (): Item => ({ kind: props.entry.kind, key: props.entry.key });
   const missing = () => props.entry.missing !== null;
+  const over = signal(false);
   const among = () => props.among?.() ?? [props.entry];
+  const preview = () => studio.viewer.show(item(), among);
   const label = () => phrases([spaced(props.entry.key), missing() && t("still to be made"), props.marked && props.mark]);
   const LOOK = "gap-1 rounded-(--radius-card) p-1 transition-colors duration-120 hover:bg-hover active:bg-press";
   const inside = () => (
@@ -274,6 +285,7 @@ export function Tile(props: TileProps): JSX.Element {
         studio={studio}
         entry={props.entry}
         whole={props.entry.kind === "prop"}
+        film={over()}
         class={`rounded-(--radius-control) ${props.marked ? (missing() ? "border-accent" : "outline-2 outline-offset-1 outline-accent") : ""}`}
       />
       <Text class={`truncate px-0.5 text-note ${props.marked ? "font-semibold text-foreground" : missing() ? "text-faint" : "text-muted-foreground"}`}>
@@ -292,20 +304,21 @@ export function Tile(props: TileProps): JSX.Element {
     >
       <Puttable studio={studio} item={item()} buttonClass="top-2 right-2">
         <ContextMenu commands={commandsFor(studio, props.entry, among)}>
-          <Lift enters={props.onPress !== undefined} studio={studio} item={item()}>
+          <Lift enters={props.onPress !== undefined} studio={studio} item={item()} onPreview={preview}>
             <If
               when={props.onPress}
               else={
                 <Peek
                   studio={studio}
+                  onPreview={preview}
                   item={item()}
                   title={spaced(props.entry.key)}
                   detail={props.entry.missing?.description ?? t(FILES[props.entry.kind].title)}
                   beyond={props.beyond}
                   label={label()}
-                  hint={t("Shows it large. Enter puts it in at this line")}
+                  hint={t("Shows it beside the list. Space shows it large, Enter puts it in at this line")}
                   class={LOOK}
-                  picture={<Face studio={studio} entry={props.entry} whole={props.entry.kind === "prop"} class="rounded-(--radius-control)" />}
+                  picture={<Face studio={studio} entry={props.entry} whole={props.entry.kind === "prop"} film class="rounded-(--radius-control)" />}
                 >
                   {inside()}
                 </Peek>
@@ -315,9 +328,11 @@ export function Tile(props: TileProps): JSX.Element {
                 <View
                   role="button"
                   accessibilityLabel={label()}
-                  accessibilityHint={t("Shows it large. Enter puts it in at this line")}
+                  accessibilityHint={t("Shows it beside the list. Space shows it large, Enter puts it in at this line")}
                   accessibilityState={{ selected: props.marked }}
-                  onPress={(event) => press()(howOf(event))}
+                  onMouseEnter={() => over.set(true)}
+                  onMouseLeave={() => over.set(false)}
+                  onPress={(event) => (event.clickCount === 2 ? preview() : press()(howOf(event)))}
                   class={`${LOOK} ${RING}`}
                 >
                   {inside()}
@@ -331,19 +346,39 @@ export function Tile(props: TileProps): JSX.Element {
   );
 }
 
+interface FaceProps {
+  studio: Studio;
+  entry: Entry;
+  whole?: boolean;
+  /** A video shows its first picture. That takes a decoder, so that only the one that is looked at does. */
+  film?: boolean;
+  class: string;
+}
+
 /** The picture itself, or what is to be on it once it is made. */
-function Face(props: { studio: Studio; entry: Entry; whole?: boolean; class: string }): JSX.Element {
+function Face(props: FaceProps): JSX.Element {
   const icon = () => FILES[props.entry.kind].icon;
   return (
     <If
       when={props.entry.missing}
       else={
-        <Picture
-          layers={lookOf(props.studio, { kind: props.entry.kind, key: props.entry.key }).layers}
-          icon={icon()}
-          whole={props.whole}
-          class={`aspect-video w-full ${props.class}`}
-        />
+        <If
+          when={props.film && props.entry.kind === "video" ? props.entry.file : null}
+          else={
+            <Picture
+              layers={lookOf(props.studio, { kind: props.entry.kind, key: props.entry.key }).layers}
+              icon={icon()}
+              whole={props.whole}
+              class={`aspect-video w-full ${props.class}`}
+            />
+          }
+        >
+          {(file) => (
+            <View class={`aspect-video w-full overflow-hidden bg-stage ${props.class}`}>
+              <Video src={props.studio.url(file())} paused muted class="absolute inset-0" style={{ objectFit: "contain" }} />
+            </View>
+          )}
+        </If>
       }
     >
       {(asset) => (

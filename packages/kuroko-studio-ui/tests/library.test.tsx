@@ -279,7 +279,7 @@ test("the button does what it says while the stage is still at a line that is go
   const { app } = studio;
   await app.press("Assets");
   await app.hover("label:/^parting, /");
-  await app.waitFor("label:Replace. Instead of “evening”");
+  await app.waitFor("label:Replace. Instead of “evening”. Reset: Loop from, Loop to");
   await studio.write(FILE, "---\nid: ch01_post_office\n---\n\n## start\n\n@bgm evening\n");
   const button = "label:Insert. Below the line at the caret";
   // It is pressed in the very frame it says so: the stage follows the script a moment later.

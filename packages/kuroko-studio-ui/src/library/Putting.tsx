@@ -5,7 +5,7 @@ import { inputModality, type JSX, signal, Text, untracked, View } from "nsh";
 import { Button as Base, Popover } from "nsh/base";
 
 import type { Studio } from "../studio";
-import { Button, POPUP, RING, Tooltip } from "../ui";
+import { Button, IconButton, POPUP, RING, Tooltip } from "../ui";
 import { t } from "../words";
 import type { Item } from "./items";
 
@@ -100,12 +100,18 @@ export interface PeekProps extends PuttingProps {
   children: JSX.Element;
   /** It, large. */
   picture?: JSX.Element;
+  /** Shows it as large as the window: a double click, Space, and a button beside it. */
+  onPreview?: () => void;
 }
 
 /** Something of a list whose press shows it large, beside the list. Nothing is written until its button is pressed. */
 export function Peek(props: PeekProps): JSX.Element {
   const { studio } = props;
   const open = signal(false);
+  const preview = () => {
+    open.set(false);
+    props.onPreview?.();
+  };
   return (
     <Popover
       accessibilityLabel={t("%{name}, large", { name: props.title })}
@@ -121,9 +127,14 @@ export function Peek(props: PeekProps): JSX.Element {
           accessibilityLabel={props.label}
           accessibilityHint={props.hint}
           accessibilityState={props.selected === undefined ? undefined : { selected: props.selected }}
-          captureKeys={["Enter"]}
+          captureKeys={["Enter", ...(props.onPreview ? ["space"] : [])]}
           onKeyDown={({ key, repeat }) => {
-            if (key === "Enter" && !repeat) studio.hand.put(props.item);
+            if (repeat) return;
+            if (key === "Enter") studio.hand.put(props.item);
+            if (key === " ") props.onPreview?.();
+          }}
+          onPress={({ clickCount }) => {
+            if (clickCount === 2) preview();
           }}
           class={`${props.class} ${RING}`}
         >
@@ -133,9 +144,14 @@ export function Peek(props: PeekProps): JSX.Element {
     >
       <View class="gap-3">
         {props.picture}
-        <View class="gap-0.5">
-          <Text class="text-body font-semibold text-popover-foreground">{props.title}</Text>
-          <Text class="text-note text-pretty text-faint">{props.detail}</Text>
+        <View class="flex-row items-start gap-2">
+          <View class="min-w-0 flex-1 gap-0.5">
+            <Text class="text-body font-semibold text-popover-foreground">{props.title}</Text>
+            <Text class="text-note text-pretty text-faint">{props.detail}</Text>
+          </View>
+          <If when={props.onPreview}>
+            <IconButton size="sm" icon="expand" label={t("Preview")} keys="space" onPress={preview} />
+          </If>
         </View>
         <Destination studio={studio} item={props.item} first onDone={() => open.set(false)} />
       </View>

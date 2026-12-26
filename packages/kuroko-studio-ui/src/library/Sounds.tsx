@@ -72,7 +72,7 @@ export function Sound(props: SoundProps): JSX.Element {
     if (props.entry.kind === "se") hear(studio, item(), { again: true, among });
     else toggle();
   };
-  const listen = () => void (file() !== null && toggle());
+  const preview = () => (file() === null ? studio.viewer.show(item(), among) : toggle());
   const time = () => {
     const whole = length();
     if (whole === null || whole === undefined) return "";
@@ -107,7 +107,7 @@ export function Sound(props: SoundProps): JSX.Element {
             )}
           </If>
           <Puttable studio={studio} item={item()} class="min-w-0 flex-1" buttonClass="top-1.25 right-1">
-            <Lift enters studio={studio} item={item()} onPreview={listen}>
+            <Lift enters studio={studio} item={item()} onPreview={preview}>
               <View
                 role="button"
                 accessibilityLabel={phrases([name(), file() === null ? t("still to be made") : time()])}

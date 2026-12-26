@@ -71,6 +71,18 @@ function cameraAt(ms: number, { zoom, x, y, roll = 0 }: StageSnapshot["camera"],
   return { zoom: zoom * now.scale, x: x + now.x, y: y + now.y, roll: roll + now.rotate };
 }
 
+/** What of a stage is another at the moment `ms` of a movement of `who`; `null` where they are not there. */
+export function posed(now: StageSnapshot, who: string, ms: number, keyframes: Keyframes, ended = false): Partial<StageSnapshot> | null {
+  if (who === "camera") {
+    const base = ended ? cameraBefore(now.camera, keyframes) : now.camera;
+    return { camera: cameraAt(ms, base, keyframes), ...(keyframes.loop ? { camera_animation: undefined } : {}) };
+  }
+  if (!spritesOf(now).some(({ id }) => id === who)) return null;
+  const moved = (all: CharacterSnapshot[]) =>
+    all.map((other) => (other.id === who ? at(ms, ended ? before(other, keyframes) : other, keyframes) : other));
+  return { characters: moved(now.characters), ...(now.props ? { props: moved(now.props) } : {}) };
+}
+
 /** The movement that is open below the stage: what of it is chosen, and the moment the stage shows. */
 export class Motion {
   readonly #studio: Studio;
@@ -218,15 +230,6 @@ export class Motion {
   changes(now: StageSnapshot): Partial<StageSnapshot> | null {
     const [open, keyframes, who] = [this.#open(), this.#keyframes(), this.who()];
     if (open === null || keyframes === null) return null;
-    const time = this.time();
-    const ended = open.from === who && !keyframes.loop;
-    if (who === "camera") {
-      const base = ended ? cameraBefore(now.camera, keyframes) : now.camera;
-      return { camera: cameraAt(time, base, keyframes), ...(keyframes.loop ? { camera_animation: undefined } : {}) };
-    }
-    if (!spritesOf(now).some(({ id }) => id === who)) return null;
-    const moved = (all: CharacterSnapshot[]) =>
-      all.map((other) => (other.id === who ? at(time, ended ? before(other, keyframes) : other, keyframes) : other));
-    return { characters: moved(now.characters), ...(now.props ? { props: moved(now.props) } : {}) };
+    return posed(now, who, this.time(), keyframes, open.from === who && !keyframes.loop);
   }
 }

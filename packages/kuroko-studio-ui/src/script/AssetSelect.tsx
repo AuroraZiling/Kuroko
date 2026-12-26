@@ -83,7 +83,7 @@ export function AssetSelect(props: AssetSelectProps): JSX.Element {
 }
 
 /** An option as it looks. */
-function Thumb(props: { layers: readonly Layer[]; character?: CharacterCard }): JSX.Element {
+export function Thumb(props: { layers: readonly Layer[]; character?: CharacterCard }): JSX.Element {
   return (
     <View class={`overflow-hidden rounded-sm bg-track ${props.character ? "size-7" : "h-5 w-8.5"}`}>
       <If when={props.layers.length > 0 ? props.character : undefined} else={<Stack layers={[...props.layers]} fit="cover" at="center" />}>

@@ -23,6 +23,7 @@ const KINDS: Record<TextRow["kind"], string> = {
   hud: w("On screen"),
   hint: w("Why not"),
   glossary: w("Glossary"),
+  record: w("Content"),
   menu: w("Menu"),
 };
 

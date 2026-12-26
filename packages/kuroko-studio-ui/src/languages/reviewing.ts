@@ -241,6 +241,8 @@ const keyOf = (line: VoiceLine) => line.key ?? `${line.file}:${line.line}`;
 
 /** Shows on the stage where something is said. */
 function show(studio: Studio, file: string, line: number): void {
+  // Only scenes are played.
+  if (!file.endsWith(".scene.md")) return;
   const place = { line: line - 1, column: 0 };
   studio.follow(file, place);
   studio.look(file, place);

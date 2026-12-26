@@ -92,6 +92,8 @@ export interface SuggestProps {
   lead?: (option: Option) => JSX.Element;
   /** What can be done with an option without choosing it. */
   trail?: (option: Option) => JSX.Element;
+  /** Hears what is typed before it is taken. */
+  onType?: (words: string) => void;
   onChange: (value: string) => void;
 }
 
@@ -117,6 +119,7 @@ export function Suggest(props: SuggestProps) {
       offset={4}
       onQueryChange={({ query }) => {
         typed = query;
+        if (query.trim() !== "") props.onType?.(query.trim());
       }}
       onChange={({ value }) => {
         typed = "";

@@ -2,7 +2,7 @@
 
 import { actionsOf, mergeScene, ownDirectives, readScene } from "../native/script";
 import type { DocNode, Json, OwnDirective, Placed, Range } from "../native/types";
-import type { Studio } from "../studio";
+import type { Caret, Studio } from "../studio";
 import { directiveName, LEADS, readCard } from "./directives";
 import { blockWrittenAt, optionAtLine } from "./document";
 
@@ -18,15 +18,14 @@ export interface Passage {
 
 let read: { text: string; own: readonly OwnDirective[]; placed: Placed } | null = null;
 
-function placedOf(text: string): Placed {
+export function placedOf(text: string): Placed {
   const own = ownDirectives();
   if (read?.text !== text || read.own !== own) read = { text, own, placed: readScene(text) };
   return read.placed;
 }
 
-/** What the caret is in. */
-export function passage(studio: Studio): Passage | null {
-  const caret = studio.caret();
+/** What the caret is in, or this place. */
+export function passage(studio: Studio, caret: Caret | null = studio.caret()): Passage | null {
   const text = caret && studio.buffer(caret.file)?.text();
   if (!caret || text === null || text === undefined) return null;
   const { doc, ranges } = placedOf(text);
@@ -58,7 +57,7 @@ export function lastAbove(studio: Studio, names: readonly string[]): (Passage & 
 }
 
 /** Writes a scene with other blocks in place of some of its own. */
-function rewrite(studio: Studio, file: string, change: (blocks: DocNode[]) => DocNode[]): void {
+export function rewrite(studio: Studio, file: string, change: (blocks: DocNode[]) => DocNode[]): void {
   studio.settle();
   const text = studio.buffer(file)?.text();
   if (text === undefined) return;
@@ -149,7 +148,7 @@ export function hasOtherwise(studio: Studio, at: Passage): boolean {
 }
 
 /** The other lines of the condition that starts at `first`, up to its `@endif`. */
-function branchesOf(blocks: readonly DocNode[], first: number): number[] {
+export function branchesOf(blocks: readonly DocNode[], first: number): number[] {
   const found: number[] = [];
   let deep = 0;
   for (let index = first + 1; index < blocks.length; index += 1) {
@@ -181,7 +180,7 @@ function leading(actions: string, label: string): string {
   return [...others, `@jump #${label}`].join("; ");
 }
 
-function labelFor(title: string, blocks: readonly DocNode[]): string {
+export function labelFor(title: string, blocks: readonly DocNode[]): string {
   const taken = new Set(blocks.map(({ attrs }) => attrs?.["label"]));
   const words = title.toLowerCase().match(/[a-z0-9]+/g) ?? [];
   let name = "";

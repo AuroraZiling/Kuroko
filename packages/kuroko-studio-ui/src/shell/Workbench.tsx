@@ -25,6 +25,8 @@ import { BibleParts } from "../world/BibleParts";
 import { CastList } from "../world/CastList";
 import { NoteList } from "../world/NoteList";
 import { CastPage, NotesPage } from "../world/Pages";
+import { RecordList } from "../world/RecordList";
+import { RecordPage } from "../world/RecordPage";
 import { VariableList } from "../world/VariableList";
 import { Drawer } from "./Drawer";
 import { Kept } from "./Kept";
@@ -32,7 +34,7 @@ import { least, Pane, Panes, squeezed } from "./Panes";
 import { CAST_MIN, DROP_MIN } from "./room";
 
 /** The parts of the Bible with a list of their own beside the page. */
-const LISTED: readonly Section[] = ["cast", "notes"];
+const LISTED: readonly Section[] = ["cast", "notes", "records"];
 /** What the form below the stage keeps of the pane: that of the caret, and that of a text, which has to be read in full. */
 const [DETAILS, TEXT] = [200, 260];
 
@@ -94,11 +96,13 @@ export function Workbench(props: { studio: Studio; rehearsal: Rehearsal; playtes
         <Pane name="list" fixed most={most().list} visible={listed()}>
           <Kept shown={at("cast")}>{() => <CastList studio={studio} />}</Kept>
           <Kept shown={at("notes")}>{() => <NoteList studio={studio} />}</Kept>
+          <Kept shown={at("records")}>{() => <RecordList studio={studio} />}</Kept>
         </Pane>
         <Pane name={pageName()} fixed={look()} most={look() ? most().controls : undefined} least={pageMin()} visible={!full()}>
           <Kept shown={studio.scripting()}>{() => <Script studio={studio} rehearsal={rehearsal} />}</Kept>
           {page("cast", () => <CastPage studio={studio} />)}
           {page("notes", () => <NotesPage studio={studio} />)}
+          {page("records", () => <RecordPage studio={studio} />)}
           {page("pictures", () => <Pictures studio={studio} />)}
           {page("sound", () => <Sounds studio={studio} />)}
           {page("variables", () => <VariableList studio={studio} rehearsal={rehearsal} playtest={playtest} />)}

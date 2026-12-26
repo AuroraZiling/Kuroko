@@ -2,7 +2,7 @@
 // How each is asked for is said in the game's files. What they do not say follows from the type.
 
 import { ownCalls, ownDirectives } from "../native/script";
-import type { AssetKind, Control, Field, FieldHint, FieldType, Json, OwnArg, OwnCall, Snapshot, VariableType } from "../native/types";
+import type { AssetKind, Control, Field, FieldHint, FieldType, ItemSpec, Json, OwnArg, OwnCall, RecordField, Snapshot, VariableType } from "../native/types";
 import type { Option } from "../ui";
 import { typeOf } from "./conditions";
 import { labelOptions, variableOptions } from "./variables";
@@ -13,12 +13,19 @@ export interface Asked {
   /** What it is called in the form. */
   title: string;
   help: string | null;
-  /** `list` is for a list without options: a text in each line. */
-  control: Control | "list";
+  /**
+   * `list` is for a list without options: a text in each line. `record` is for one of a collection, and `items` for
+   * several things of the game, in their order.
+   */
+  control: Control | "list" | "record" | "items";
   /** What it has to be; `null` where any text will do. */
   type: FieldType | null;
   /** For a picture or a sound: of which kind. */
   kind: AssetKind | null;
+  /** For a record: of which collection. */
+  collection: string | null;
+  /** For a list of things of the game: how each of them is asked for. */
+  item: Asked | null;
   options: { value: Json; title: string }[];
   min: number | null;
   max: number | null;
@@ -52,14 +59,23 @@ function controlFor(type: FieldType | null, kind: AssetKind | null, { min, max, 
     case "character":
     case "label":
       return type;
+    case "ref":
+      return "record";
     default:
       return min !== undefined || max !== undefined ? "number" : "text";
   }
 }
 
-function asked(name: string, type: FieldType | null, hint: FieldHint, rest: Pick<Asked, "required" | "usual"> & { kind?: AssetKind }): Asked {
+/** The things of the game that a list can have, one below the other. */
+const NAMED: readonly FieldType[] = ["asset", "character", "label", "ref"];
+
+type Rest = Pick<Asked, "required" | "usual"> & { kind?: AssetKind; collection?: string; items?: ItemSpec };
+
+function asked(name: string, type: FieldType | null, hint: FieldHint, rest: Rest): Asked {
   const kind = rest.kind ?? hint.kind ?? null;
-  const control = hint.control ?? controlFor(type, kind, hint);
+  const { items } = rest;
+  const item = items !== undefined && NAMED.includes(items.type) ? asked(name, items.type, {}, { ...items, required: true, usual: null }) : null;
+  const control = item !== null && hint.options === undefined ? "items" : (hint.control ?? controlFor(type, kind, hint));
   const { min = null, max = null, step = null } = hint;
   return {
     name,
@@ -69,6 +85,8 @@ function asked(name: string, type: FieldType | null, hint: FieldHint, rest: Pick
     control: control === "slider" && (min === null || max === null || min >= max) ? "number" : control,
     type,
     kind,
+    collection: rest.collection ?? null,
+    item,
     options: (hint.options ?? []).map(({ value, label }) => ({ value, title: label ?? String(value) })),
     min,
     max,
@@ -80,8 +98,12 @@ function asked(name: string, type: FieldType | null, hint: FieldHint, rest: Pick
 }
 
 /** An argument of one of the game's screens. */
-export const askedOfArg = ({ name, type, kind, optional, editor }: OwnArg): Asked =>
-  asked(name, type, editor ?? {}, { kind, required: !optional, usual: null });
+export const askedOfArg = ({ name, type, kind, collection, items, optional, editor }: OwnArg): Asked =>
+  asked(name, type, editor ?? {}, { kind, collection, items, required: !optional, usual: null });
+
+/** What a record says in one of its fields. */
+export const askedOfField = ({ name, type, kind, collection, items, optional, multiline, editor }: RecordField): Asked =>
+  asked(name, type, multiline ? { ...editor, control: "multiline" } : (editor ?? {}), { kind, collection, items, required: !optional, usual: null });
 
 /** How a directive of the game's own asks for a parameter; `null` where it says nothing about that. */
 export function askedOfParam(directive: string, field: Pick<Field, "key" | "required"> & { usual?: string | null }): Asked | null {
@@ -100,7 +122,7 @@ export const callTitle = (target: string): string => callNamed(target)?.name ?? 
 export function fitting(snapshot: Snapshot, type: FieldType | null): Option[] {
   const all = variableOptions(snapshot);
   if (type === null) return all;
-  const held: readonly VariableType[] = type === "float" ? ["float", "int"] : type === "asset" || type === "character" || type === "label" ? ["string"] : [type];
+  const held: readonly VariableType[] = type === "float" ? ["float", "int"] : type === "asset" || type === "character" || type === "label" || type === "ref" ? ["string"] : [type];
   return all.filter(({ value }) => {
     const holds = typeOf(snapshot, value);
     return holds !== null && held.includes(holds);
@@ -108,7 +130,7 @@ export function fitting(snapshot: Snapshot, type: FieldType | null): Option[] {
 }
 
 /** What a value begins with that has to be given: something of this game, or the least there is. */
-export function startOf(snapshot: Snapshot, file: string | null, { control, type, kind, options, min, max }: Asked): Json {
+export function startOf(snapshot: Snapshot, file: string | null, { control, type, kind, collection, options, min, max }: Asked): Json {
   const least = min !== null && min > 0 ? min : max !== null && max < 0 ? max : (min ?? 0);
   if (control === "slider" || control === "number") return least;
   if (options.length > 0) return type === "list" ? [] : options[0]!.value;
@@ -116,6 +138,7 @@ export function startOf(snapshot: Snapshot, file: string | null, { control, type
     const { assets, unresolved } = snapshot;
     return [...assets, ...unresolved].find((asset) => asset.kind === kind)?.key ?? `new_${kind ?? "asset"}`;
   }
+  if (control === "record") return snapshot.collections.find(({ name }) => name === collection)?.records[0]?.id ?? "";
   if (control === "color") return "#ffffff";
   if (control === "character" || type === "character") return snapshot.characters[0]?.id ?? "somebody";
   if (control === "label" || type === "label") return labelOptions(snapshot, file)[0]?.value ?? "#start";

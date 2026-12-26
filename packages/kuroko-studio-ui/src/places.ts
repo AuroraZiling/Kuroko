@@ -38,6 +38,8 @@ export interface Place {
   mode: ScriptMode;
   scene: string | null;
   person: string | null;
+  collection: string | null;
+  record: string | null;
   page: string | null;
   /** The caret in the scene, and in the page. */
   spot: Spot | null;

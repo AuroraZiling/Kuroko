@@ -13,7 +13,9 @@ import { Button, ColorInput, type Command, Field, MoreButton, NumberInput, type 
 import { t } from "../words";
 import { AssetSelect } from "./AssetSelect";
 import { expressionProblem } from "./conditions";
-import { type Asked, fitting } from "./asking";
+import { Listed } from "./Listed";
+import { RecordSelect } from "./RecordSelect";
+import { type Asked, fitting, startOf } from "./asking";
 import { labelOptions, variableOptions } from "./variables";
 
 /** How a value is written: as itself, as the variable that has it, or as something that is worked out. */
@@ -84,6 +86,8 @@ function shown(asked: Asked, value: Json | null): Json | null {
       return Array.isArray(value) && value.every((one) => asked.options.some((option) => same(option.value, one))) ? value : null;
     case "list":
       return Array.isArray(value) && value.every((one) => typeof one === "string" && !one.includes("\n")) ? value : null;
+    case "items":
+      return Array.isArray(value) && value.every((one) => typeof one === "string") ? value : null;
     case "color":
       return typeof value === "string" && value.startsWith("#") ? value : null;
     default:
@@ -167,12 +171,12 @@ export function AskedField(props: AskedFieldProps): JSX.Element {
 }
 
 /** These say in themselves that they are empty. */
-const SAYS: readonly string[] = ["text", "multiline", "number", "select", "list", "variable", "character"];
+const SAYS: readonly string[] = ["text", "multiline", "number", "select", "list", "items", "variable", "character", "record"];
 /** As a lamp has it, for a color that is chosen for the first time. */
 const A_COLOR = "#ffd9b0";
 
 /** A plain value in the control that fits it. */
-function Plain(props: AskedFieldProps): JSX.Element {
+export function Plain(props: AskedFieldProps): JSX.Element {
   const { studio, asked, given } = props;
   const { snapshot } = studio;
   const label = asked.title;
@@ -281,6 +285,36 @@ function Plain(props: AskedFieldProps): JSX.Element {
           placeholder={usual ?? t("Nobody")}
           onChange={choose}
         />
+      );
+    case "record":
+      return (
+        <RecordSelect
+          studio={studio}
+          label={label}
+          collection={asked.collection!}
+          value={text() || null}
+          required={asked.required}
+          placeholder={usual}
+          onChange={choose}
+        />
+      );
+    case "items":
+      return (
+        <Listed
+          label={label}
+          values={(now() as string[] | null) ?? []}
+          empty={t("Nothing chosen")}
+          onAdd={() => startOf(snapshot(), studio.scene(), asked.item!) as string}
+          onChange={(values) => (values.length === 0 && !asked.required ? given.write(null) : given.put(values))}
+        >
+          {(value, put, title) => (
+            <Plain
+              studio={studio}
+              asked={{ ...asked.item!, title }}
+              given={{ text: value, value, variable: () => null, open: false, put: (next) => put(String(next)), write: (next) => next !== null && put(next) }}
+            />
+          )}
+        </Listed>
       );
     case "label":
       return <Suggest label={label} options={labelOptions(snapshot(), studio.scene())} value={text()} placeholder={usual} onChange={choose} />;

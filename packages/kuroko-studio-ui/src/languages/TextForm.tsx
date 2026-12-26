@@ -112,9 +112,18 @@ function Editor(props: EditorProps): JSX.Element {
         </View>
         <If when={props.row.file}>
           {(file) => (
-            <Button size="sm" variant="ghost" icon="scene" hint={t("Opens the script at this line")} onPress={() => studio.go(file(), { line: (props.row.line ?? 1) - 1, column: 0 })}>
-              {t("Edit in Write")}
-            </Button>
+            <If
+              when={props.row.kind === "record"}
+              else={
+                <Button size="sm" variant="ghost" icon="scene" hint={t("Opens the script at this line")} onPress={() => studio.go(file(), { line: (props.row.line ?? 1) - 1, column: 0 })}>
+                  {t("Edit in Write")}
+                </Button>
+              }
+            >
+              <Button size="sm" variant="ghost" icon="book" hint={t("Opens the record this is from")} onPress={() => studio.go(file())}>
+                {t("Edit in the Bible")}
+              </Button>
+            </If>
           )}
         </If>
       </View>

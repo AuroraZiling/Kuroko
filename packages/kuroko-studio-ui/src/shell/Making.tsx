@@ -5,6 +5,7 @@ import { colorsOf, freshColor } from "../look/colors";
 import type { Made, Studio } from "../studio";
 import { ColorInput, Dialog, Field, TextInput } from "../ui";
 import { t } from "../words";
+import { AddRecord } from "../world/AddRecord";
 
 /** What is asked before something new is there, wherever it was asked for. */
 export function Making(props: { studio: Studio }): JSX.Element {
@@ -16,6 +17,7 @@ export function Making(props: { studio: Studio }): JSX.Element {
       <Titled studio={studio} made="entry" title={t("New glossary entry")} placeholder={t("Night mail")} onCreate={(title) => studio.addEntry(title)} />
       <Titled studio={studio} made="movement" title={t("New movement")} placeholder={t("Nod")} onCreate={(title) => studio.addAnimation(title)} />
       <Somebody studio={studio} />
+      <AddRecord studio={studio} />
     </>
   );
 }

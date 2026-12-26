@@ -40,6 +40,7 @@ export const KINDS: { readonly [kind in FoundKind]: { icon: IconName; group: str
   asset: { icon: "image", group: w("Assets") },
   animation: { icon: "move", group: w("Movements") },
   variable: { icon: "variable", group: w("Variables") },
+  record: { icon: "book", group: w("Content") },
   use: { icon: "enter", group: w("Where it is used") },
   line: { icon: "speech", group: w("Script") },
   lore: { icon: "book", group: w("Notes") },
@@ -284,6 +285,8 @@ export function doesOf(row: Row): string {
       return t("Open it below the stage");
     case "variable":
       return t("Show it in %{place}", { place: pair(t("Bible"), t("Variables")) });
+    case "record":
+      return t("Open the record");
     case "lore":
     case "glossary":
       return t("Open the page");
@@ -311,6 +314,8 @@ export function aboutOf(found: Found): string {
       return phrases([t(FILES[asset as FileKind].one), file ?? t("still to be made"), used(uses)]);
     case "animation":
       return `animations/${key}.yaml`;
+    case "record":
+      return phrases([found.excerpt, used(uses)]);
     case "variable":
       return used(uses);
     case "use":

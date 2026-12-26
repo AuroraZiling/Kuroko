@@ -33,6 +33,8 @@ export interface Snapshot {
   directives: OwnDirective[];
   /** The screens and functions that its scripts can call. */
   calls: OwnCall[];
+  /** The content of those screens, by name. */
+  collections: Collection[];
   /** How people, props and the camera move by themselves, by name. */
   animations: { [name: string]: Keyframes };
   assets: AssetFile[];
@@ -403,7 +405,7 @@ export interface OwnDirective {
 }
 
 /** What a value of the game's own is: `fields.rs`. */
-export type FieldType = VariableType | "asset" | "character" | "label";
+export type FieldType = VariableType | "asset" | "character" | "label" | "ref";
 
 /** The controls that a game can choose for a value. */
 export type Control =
@@ -441,8 +443,19 @@ export interface OwnArg {
   name: string;
   type: FieldType;
   kind?: AssetKind;
+  /** Whose id a `ref` is. */
+  collection?: string;
+  /** What each of a list is. */
+  items?: ItemSpec;
   optional: boolean;
   editor?: FieldHint;
+}
+
+/** What each value of a list is. */
+export interface ItemSpec {
+  type: FieldType;
+  kind?: AssetKind;
+  collection?: string;
 }
 
 /** What a `@call` can lead to in the game's own TSX, as its files declare it. */
@@ -456,8 +469,76 @@ export interface OwnCall {
   declared: string;
   args: OwnArg[];
   returns: VariableType | null;
+  /** The collections that its screen shows. */
+  reads: string[];
   /** What it can be tried with, the usual first. */
-  results: { value: Json; name: string | null }[];
+  results: Answer[];
+}
+
+/** One of the things that a call can answer. */
+export interface Answer {
+  value: Json;
+  /** What writers know it by; without one it is called by its value. */
+  name: string | null;
+}
+
+/** One thing that every record of a collection has. */
+export interface RecordField {
+  name: string;
+  type: FieldType;
+  kind?: AssetKind;
+  collection?: string;
+  items?: ItemSpec;
+  optional?: boolean;
+  /** Players read it, each in their language. */
+  localized?: boolean;
+  multiline?: boolean;
+  editor?: FieldHint;
+}
+
+/** One thing of a collection. */
+export interface ContentRecord {
+  /** What scripts, translations and other records call it. */
+  id: string;
+  /** What people know it by. */
+  title: string;
+  file: string;
+  order?: number;
+  values: { [field: string]: Json };
+  /** How many places name it. */
+  uses: number;
+}
+
+/** The content of a screen of the game, as its files declare it, with its records in their order. */
+export interface Collection {
+  name: string;
+  title: string | null;
+  description: string | null;
+  /** The call that declares it. */
+  call: string;
+  declared: string;
+  display: { title?: string; thumbnail?: string };
+  fields: RecordField[];
+  records: ContentRecord[];
+  /** The files that cannot be read. */
+  damaged: string[];
+}
+
+/** Every place that has to do with a record: `StudioProject.recordUses`. */
+export interface RecordUses {
+  /** Those that name it. */
+  places: RecordUse[];
+  /** Those that can come to any of its collection. */
+  whole: RecordUse[];
+}
+
+export interface RecordUse {
+  /** By its name as something that is given, or as what an answer is compared with; `null` where any can be meant. */
+  by: "word" | "result" | null;
+  file: string;
+  /** Counted from 0. */
+  line: number;
+  words: string;
 }
 
 export type AssetKind =
@@ -613,7 +694,7 @@ export interface Kept {
 
 // `find.rs`
 
-export type FoundKind = "scene" | "label" | "character" | "expression" | "asset" | "animation" | "variable" | "use" | "line" | "lore" | "glossary" | "text";
+export type FoundKind = "scene" | "label" | "character" | "expression" | "asset" | "animation" | "variable" | "record" | "use" | "line" | "lore" | "glossary" | "text";
 
 /** Something of the game, and where it is. */
 export interface Found {
@@ -815,7 +896,7 @@ export type TextState = "missing" | "outdated" | "done";
 /** A text of the game with its translation. */
 export interface TextRow {
   key: string;
-  kind: "line" | "option" | "name" | "title" | "hud" | "hint" | "glossary" | "menu";
+  kind: "line" | "option" | "name" | "title" | "hud" | "hint" | "glossary" | "record" | "menu";
   scene?: string;
   file?: string;
   /** From 1. */

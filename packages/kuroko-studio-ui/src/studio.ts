@@ -20,7 +20,7 @@ import { Titling } from "./look/titling";
 import { Memory } from "./memory";
 import { Motion } from "./motion/motion";
 import { takeCalls, takeDirectives } from "./native/script";
-import type { AssetKind, AssetUses, Changes, CharacterCard, Compared, DocNode, Flow, Found, Json, Naming, Outcome, Position, Saved, SceneInfo, Snapshot, VariableUse, VariableUses } from "./native/types";
+import type { Answer, AssetKind, AssetUses, Changes, CharacterCard, Collection, Compared, ContentRecord, DocNode, Flow, Found, Json, Naming, Outcome, Position, RecordUses, Saved, SceneInfo, Snapshot, VariableUse, VariableUses } from "./native/types";
 import { found, left, type Mark, NOWHERE, type Place, type Spot, spotAt, type Trail, turned } from "./places";
 import { References } from "./references";
 import { settings } from "./settings";
@@ -33,7 +33,7 @@ import type { Pasting } from "./script/pasting";
 /** The workspaces: the script beside its stage, the story as a map, what it is made of, and how it looks. */
 export type View = "write" | "map" | "bible" | "look";
 /** The parts of the Bible. */
-export type Section = "cast" | "notes" | "pictures" | "sound" | "variables" | "languages";
+export type Section = "cast" | "notes" | "records" | "pictures" | "sound" | "variables" | "languages";
 /** What the drawer beside the script has: the way through the story, and what is put into it. */
 export type DrawerPart = "outline" | "cast" | "assets";
 /** The parts of the look. */
@@ -51,7 +51,7 @@ export type Made = "scene" | "character" | "page" | "entry" | "movement";
 export type ScriptMode = "visual" | "source";
 
 const VIEWS: readonly View[] = ["write", "map", "bible", "look"];
-const SECTIONS: readonly Section[] = ["cast", "notes", "pictures", "sound", "variables", "languages"];
+const SECTIONS: readonly Section[] = ["cast", "notes", "records", "pictures", "sound", "variables", "languages"];
 const LOOKS: readonly LookPart[] = ["theme", "title", "screens", "screen", "again"];
 const DRAWERS: readonly DrawerPart[] = ["outline", "cast", "assets"];
 
@@ -154,6 +154,15 @@ export interface Question {
   mine: () => void;
 }
 
+/** A record that is to be made. */
+export interface Adding {
+  collection: string;
+  /** What it is called, as far as that is known. */
+  title?: string;
+  /** What is done with it once it is there, in place of opening it. */
+  then?: (id: string) => void;
+}
+
 /** How long the writer rests before the game is read again. */
 const REST_MS = 200;
 /** Whoever is on another tab again after so many milliseconds only passed the one before. */
@@ -164,8 +173,8 @@ const entryOf = (scenes: readonly SceneInfo[]): string | null => (scenes.find((s
 
 /** Whether two places are one to somebody who looks: a caret that only moved is no other place. */
 function same(one: Place, other: Place): boolean {
-  const seen = ({ view, section, lookPart, tongue, scene, person, page }: Place) => {
-    const part = section === "cast" ? person : section === "notes" ? page : section === "languages" ? `${tongue.part} ${tongue.tag}` : "";
+  const seen = ({ view, section, lookPart, tongue, scene, person, page, collection, record }: Place) => {
+    const part = section === "cast" ? person : section === "notes" ? page : section === "records" ? `${collection} ${record}` : section === "languages" ? `${tongue.part} ${tongue.tag}` : "";
     return view === "write" ? scene : view === "bible" ? `${section} ${part}` : view === "look" ? lookPart : "";
   };
   return one.view === other.view && seen(one) === seen(other);
@@ -221,7 +230,7 @@ export class Studio {
   /** Where the caret was in each text that was open, for when it is opened again. */
   readonly #carets = new Map<string, { at: Position; mark: Mark | null }>();
   /** Where the caret was in the script when that was left. */
-  #left: Spot | null = null;
+  readonly #left = signal<Spot | null>(null);
   readonly #trail = signal<Trail>(NOWHERE);
   #jumping = false;
   /** When a tab was opened last. */
@@ -259,6 +268,11 @@ export class Studio {
   readonly person: Signal<string | null>;
   /** The page of the notes that is open, by file. */
   readonly page: Signal<string | null>;
+  /** The collection that is open, and which of its records. */
+  readonly collection = signal<string | null>(null);
+  readonly record = signal<string | null>(null);
+  /** A record that is to be made. */
+  readonly adding = signal<Adding | null>(null);
   /** The part of the look that is open. */
   readonly lookPart = signal<LookPart>("theme");
   /** The part of the languages that is open. */
@@ -290,6 +304,8 @@ export class Studio {
     this.scene = signal(entryOf(scenes));
     this.person = signal(characters[0]?.id ?? null);
     this.page = signal([...lore, ...snapshot.glossary][0]?.file ?? null);
+    this.collection.set(snapshot.collections[0]?.name ?? null);
+    this.record.set(snapshot.collections[0]?.records[0]?.id ?? null);
     this.memory = new Memory(snapshot.folder);
     const last = this.memory.recall<Place>("place");
     this.references = new References(this);
@@ -336,6 +352,15 @@ export class Studio {
 
   character(id: string): CharacterCard | undefined {
     return this.#snapshot().characters.find((character) => character.id === id);
+  }
+
+  /** What the game has of a collection. */
+  collectionOf(name: string): Collection | null {
+    return this.#snapshot().collections.find((collection) => collection.name === name) ?? null;
+  }
+
+  recordOf(collection: string, id: string): ContentRecord | null {
+    return this.collectionOf(collection)?.records.find((record) => record.id === id) ?? null;
   }
 
   /** Where to load a file of the game from. */
@@ -670,7 +695,7 @@ export class Studio {
     this.settle();
     // The line may have changed on the disk a moment ago.
     this.#sync();
-    const left = this.#left;
+    const left = this.#left();
     const there = left === null || left.file !== this.scene() ? null : this.#placeOf(left);
     if (left === null || there === null || there.mark === null) return this.#noLine(left !== null);
     this.jump(() => this.toScript());
@@ -714,7 +739,7 @@ export class Studio {
       queueMicrotask(() => {
         // What was typed last is part of the line by then.
         this.buffer(editor.file)?.collect();
-        this.#left = this.#spotIn(editor.file);
+        this.#left.set(this.#spotIn(editor.file));
       });
     };
   }
@@ -780,6 +805,10 @@ export class Studio {
       if (!scenes.some((scene) => scene.file === this.scene())) this.scene.set(entryOf(scenes));
       if (!characters.some((character) => character.id === this.person())) this.person.set(characters[0]?.id ?? null);
       if (!pages.some((page) => page.file === this.page())) this.page.set(pages[0]?.file ?? null);
+      const { collections } = snapshot;
+      const open = collections.find(({ name }) => name === this.collection()) ?? collections[0];
+      this.collection.set(open?.name ?? null);
+      if (!open?.records.some(({ id }) => id === this.record())) this.record.set(open?.records[0]?.id ?? null);
     });
   }
 
@@ -929,6 +958,80 @@ export class Studio {
     if (done === null) return false;
     say({ title: t("%{name} was removed", { name: path }), action: { label: t("Put it back"), run: this.#backTo() } });
     return true;
+  }
+
+  // The content of the game's own screens
+
+  /** Every place that has to do with a record. */
+  recordUses(collection: string, id: string): RecordUses {
+    this.settle();
+    return this.ask<RecordUses>((project) => project.recordUses(collection, id));
+  }
+
+  /**
+   * Sets what a record says in one field, for every place that uses it; `null` takes it out. Where somebody else has given it
+   * another value meanwhile, the writer is asked first. Whether it is set.
+   */
+  setRecord(collection: string, id: string, field: string, value: Json): boolean {
+    const known = this.recordOf(collection, id);
+    this.settle();
+    this.#sync();
+    const now = this.recordOf(collection, id);
+    if (known === null || now === null) {
+      say({ kind: "problem", title: t("It was not changed"), detail: t("The game has no %{id} anymore.", { id }) });
+      return false;
+    }
+    const [was, theirs] = [known.values[field] ?? null, now.values[field] ?? null];
+    const set = () => this.#changed(t("It was not changed"), [now.file], (project) => project.setRecord(collection, id, field, value));
+    if (equal(was, theirs) || equal(theirs, value)) return equal(theirs, value) || set();
+    const told = (value: Json) => (value === null ? t("nothing||no value") : typeof value === "string" ? value : JSON.stringify(value));
+    this.unlessChanged(`${now.title} (${field})`, told(value), told(theirs), () => void set());
+    return false;
+  }
+
+  /** Makes a record with these values. Whether it is there. */
+  addRecord(collection: string, id: string, values: { [field: string]: Json }): boolean {
+    return this.#changed(t("It was not made"), [], (project) => project.addRecord(collection, id, values));
+  }
+
+  /** Has the records of a collection come in this order. */
+  arrangeRecords(collection: string, ids: readonly string[]): boolean {
+    const files = this.collectionOf(collection)?.records.map(({ file }) => file) ?? [];
+    return this.#changed(t("The order was not changed"), files, (project) => project.arrangeRecords(collection, [...ids]));
+  }
+
+  /** Gives a record another id, wherever it is named. Whether it could. */
+  renameRecord(collection: string, id: string, to: string): boolean {
+    this.readDisk();
+    if (!this.#changed(t("It was not renamed"), null, (project) => project.renameRecord(collection, id, to))) return false;
+    if (this.collection() === collection && this.recordOf(collection, to) !== null) this.record.set(to);
+    say({ kind: "done", title: t("%{name} is called %{to} now", { name: id, to }), action: { label: t("Take it back"), run: this.#backTo() } });
+    return true;
+  }
+
+  /** Takes a record out of the game, with a way back. */
+  removeRecord(collection: string, id: string): boolean {
+    const record = this.recordOf(collection, id);
+    if (record === null) return false;
+    const { title: name, file } = record;
+    if (!this.#changed(t("%{name} was not removed", { name }), [file], (project) => project.removeRecord(collection, id))) return false;
+    say({ title: t("%{name} was removed", { name }), action: { label: t("Put it back"), run: this.#backTo() } });
+    return true;
+  }
+
+  /** Declares what a screen of the game can answer, the usual first. Whether it is. */
+  setAnswers(target: string, answers: readonly Answer[]): boolean {
+    return this.#changed(t("It was not changed"), null, (project) => project.setAnswers(target, answers as unknown as Json));
+  }
+
+  /** Changes files of the game in one step; `files` are those that are written, where that is known. Whether it could. */
+  #changed(failure: string, files: readonly string[] | null, change: (project: StudioProject) => unknown): boolean {
+    if (!this.#ready(files ?? undefined)) return false;
+    const done = this.#whole<true>(failure, (project) => {
+      change(project);
+      return true;
+    });
+    return done === true;
   }
 
   // Languages and voices
@@ -1224,6 +1327,8 @@ export class Studio {
       mode: this.mode(),
       scene,
       person: this.person(),
+      collection: this.collection(),
+      record: this.record(),
       page,
       spot: scene === null ? null : this.#spotIn(scene),
       leaf: page === null ? null : this.#spotIn(page),
@@ -1253,7 +1358,7 @@ export class Studio {
   /** Opens what of a place there still is. */
   #open(place: Partial<Place>): void {
     const { scenes, characters, lore, glossary } = this.#snapshot();
-    const { view, section, lookPart, tongue, drawer, mode, scene, person, page } = place;
+    const { view, section, lookPart, tongue, drawer, mode, scene, person, page, collection, record } = place;
     batch(() => {
       if (VIEWS.includes(view!)) this.view.set(view!);
       if (SECTIONS.includes(section!)) this.section.set(section!);
@@ -1264,13 +1369,17 @@ export class Studio {
       if (scenes.some(({ file }) => file === scene)) this.scene.set(scene!);
       if (characters.some(({ id }) => id === person)) this.person.set(person!);
       if ([...lore, ...glossary].some(({ file }) => file === page)) this.page.set(page!);
+      if (this.collectionOf(collection ?? "") !== null) {
+        this.collection.set(collection!);
+        this.record.set((this.recordOf(collection!, record ?? "") ?? this.collectionOf(collection!)!.records[0])?.id ?? null);
+      }
     });
   }
 
   /** Goes on where the writer was when the game was closed. Nothing is written or played for it. */
   #takeUp(place: Partial<Place>): void {
     this.#open(place);
-    this.#left = place.spot ?? null;
+    this.#left.set(place.spot ?? null);
     for (const spot of [place.leaf, place.spot]) {
       const there = spot && this.#placeOf(spot);
       if (!spot || !there) continue;
@@ -1314,10 +1423,11 @@ export class Studio {
     this.settle();
     const { scenes, characters, lore, glossary } = this.#snapshot();
     // A list that had nothing in it is a place as well.
-    const there = ({ view, section, scene, person, page }: Place) => {
+    const there = ({ view, section, scene, person, page, collection, record }: Place) => {
       if (view === "write") return scene === null || scenes.some(({ file }) => file === scene);
       if (view !== "bible") return true;
       if (section === "cast") return person === null || characters.some(({ id }) => id === person);
+      if (section === "records") return collection !== null && (record === null || this.recordOf(collection, record) !== null);
       return section !== "notes" || page === null || [...lore, ...glossary].some(({ file }) => file === page);
     };
     const next = turned(this.#trail(), forth, this.here(), there);
@@ -1375,6 +1485,40 @@ export class Studio {
     });
   }
 
+  /** Opens a record, or a collection where it was left. */
+  openRecord(collection: string, id: string | null = null): void {
+    this.jump(() => {
+      const records = this.collectionOf(collection)?.records ?? [];
+      if (id !== null || this.collection() !== collection) this.record.set(id ?? records[0]?.id ?? null);
+      this.collection.set(collection);
+      this.open("records");
+    });
+  }
+
+  /**
+   * Where the caret is in the script, or was when that was left: at the same words, whatever was written since. `null` where
+   * they are gone.
+   */
+  scriptCaret(): Caret | null {
+    if (this.#editing?.type !== undefined) return this.caret();
+    const spot = this.#left();
+    const there = spot === null || spot.file !== this.scene() ? null : this.#placeOf(spot);
+    return spot === null || there === null || there.mark === null ? null : { file: spot.file, at: there.at };
+  }
+
+  /**
+   * Brings the writer back to the script, with the caret in this place, and does something there once the editor is in view:
+   * it can take that back.
+   */
+  toPlace({ file, at }: Caret, then: () => void = () => {}): void {
+    if (this.#editing?.type !== undefined && this.scene() === file) return then();
+    this.jump(() => {
+      this.openScene(file);
+      this.#turnTo(file, at, true);
+    });
+    this.#onceThere(then);
+  }
+
   /** Opens a language. */
   openTongue(tongue: Tongue): void {
     this.jump(() => {
@@ -1398,10 +1542,12 @@ export class Studio {
       say({ title: t("The game's own directives are edited outside Studio"), detail: t("%{file}, line %{line}", { file, line: at.line + 1 }) });
       return;
     }
-    const { characters, lore, glossary, problems, animations } = this.#snapshot();
+    const { characters, lore, glossary, problems, animations, collections } = this.#snapshot();
+    const holder = collections.find(({ records }) => records.some((record) => record.file === file));
+    if (holder !== undefined) return this.openRecord(holder.name, holder.records.find((record) => record.file === file)!.id);
     const movement = /^animations\/(.+)\.yaml$/.exec(file)?.[1];
     if (movement !== undefined && movement in animations) return this.motion.open(movement);
-    if (/^(animations|assets)\//.test(file)) {
+    if (/^(animations|assets|data|ui)\//.test(file)) {
       say({ title: t("This file is edited outside Studio"), detail: t("%{file}, line %{line}", { file, line: at.line + 1 }) });
       return;
     }

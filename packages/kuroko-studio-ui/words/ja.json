@@ -331,6 +331,7 @@
   "Down": "縦",
   "Drag a part to where it is to be, or pull it at its sides. Both windows share one arrangement.": "部品を置きたい場所へドラッグするか、両端を引いて幅を変えます。どちらのウィンドウも同じ配置を使います。",
   "Drag it, or press the arrow keys": "ドラッグするか矢印キーを押します",
+  "Drag it, or press the arrow keys; with Ctrl they make it wider": "ドラッグするか矢印キーを押します。Ctrlを押しながらだと幅が変わります",
   "Drag one into the script or onto the stage. Drop pictures on a face, or beside them to add new ones.": "スクリプトかステージにドラッグできます。画像を表情に落とすと替わり、横に落とすと追加されます。",
   "Drag one into words to say its value, or between lines to change it there.": "言葉の中にドラッグすると値が出て、行の間にドラッグすると値を変えられます。",
   "Draw it with the layers": "レイヤーで描く",

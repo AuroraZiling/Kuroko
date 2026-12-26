@@ -153,8 +153,11 @@ function Frame(props: { arranging: Arranging; part: PartName; room: () => Room; 
     };
     const step = steps[event.key];
     if (step === undefined || !free.place) return;
-    pulled.set(false);
-    arranging.drag(part, "all", here(), step, props.room(), { upright, exactly: true });
+    // With Ctrl they pull its right side, as the hand does.
+    const wider = event.modifiers.control || event.modifiers.platform;
+    if (wider && (!free.width || step.x === 0)) return;
+    pulled.set(wider);
+    arranging.drag(part, wider ? "right" : "all", here(), step, props.room(), { upright, exactly: true });
     arranging.dropSoon();
   };
   const responder = (hold: Hold) => ({
@@ -176,7 +179,9 @@ function Frame(props: { arranging: Arranging; part: PartName; room: () => Room; 
       focusable
       role="button"
       accessibilityLabel={upright ? t("Move in the upright window: %{part}", { part: partName(part) }) : t("Move: %{part}", { part: partName(part) })}
-      accessibilityHint={free.place ? t("Drag it, or press the arrow keys") : t("An upright window has it in its own place")}
+      accessibilityHint={
+        !free.place ? t("An upright window has it in its own place") : free.width ? t("Drag it, or press the arrow keys; with Ctrl they make it wider") : t("Drag it, or press the arrow keys")
+      }
       accessibilityState={{ selected: chosen() }}
       class={`absolute inset-0 outline-none ${!free.place ? "cursor-pointer" : moves() ? "cursor-grabbing" : "cursor-grab"} focus-visible:bg-accent/15`}
       onMouseEnter={() => over.set(true)}

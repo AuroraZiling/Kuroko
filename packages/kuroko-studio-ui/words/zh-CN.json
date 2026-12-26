@@ -331,6 +331,7 @@
   "Down": "纵向",
   "Drag a part to where it is to be, or pull it at its sides. Both windows share one arrangement.": "把部件拖到想要的位置，或拉动两侧改变宽度。两种窗口共用一套布局。",
   "Drag it, or press the arrow keys": "拖动，或按方向键",
+  "Drag it, or press the arrow keys; with Ctrl they make it wider": "拖动，或按方向键；按住 Ctrl 则改变宽度",
   "Drag one into the script or onto the stage. Drop pictures on a face, or beside them to add new ones.": "拖进脚本或舞台。把图片拖到表情上可以替换，拖到旁边可以添加。",
   "Drag one into words to say its value, or between lines to change it there.": "拖进文字中可以显示它的值，拖到行间可以更改它。",
   "Draw it with the layers": "用图层绘制",

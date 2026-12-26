@@ -8,7 +8,7 @@ import { follow } from "kuroko-player-ui";
 import type { GameLanguage, Json, TextRow, VoiceLine, VoiceSheet } from "../native/types";
 import type { Rehearsal } from "../stage/rehearsal";
 import type { Studio } from "../studio";
-import { focusNext } from "../ui";
+import { focusNext, keepTyped } from "../ui";
 import { t } from "../words";
 import { languageOf, reviewed } from "./tongues";
 
@@ -51,6 +51,8 @@ export class Texts implements Queue {
   readonly #chosen = signal<string | null>(null);
   /** How often a text was opened to be written: each time its field is a new one, which takes the keyboard. */
   readonly opened = signal(0);
+  /** What was typed and could not be kept, by language and key, until its field is there again. */
+  readonly #typed = signal<{ readonly [text: string]: string }>({});
   /** What stays in the list although it no longer belongs there: what was just written. */
   readonly #kept = signal<string | null>(null);
 
@@ -99,11 +101,36 @@ export class Texts implements Queue {
   choose(index: number, from: "list" | "stage" = "list"): void {
     const next = this.shown()[index];
     if (next === undefined) return;
+    // What could not be kept stays where it is typed, until it can be.
+    if (next.key !== this.#chosen() && !keepTyped()) {
+      const at = this.at();
+      if (at !== null) this.table?.select({ row: at });
+      return;
+    }
     this.astray.set(null);
     this.#kept.set(next.key);
     this.#chosen.set(next.key);
     // The stage shows where it is said.
     if (from === "list" && next.file !== undefined && next.line !== undefined) show(this.#studio, next.file, next.line);
+  }
+
+  /** Keeps what was typed for a text. Whether it could. */
+  keep(tag: string, key: string, text: string): boolean {
+    const kept = this.#studio.translate(tag, key, text);
+    this.#typed.update(({ [`${tag}/${key}`]: _, ...others }) => (kept ? others : { ...others, [`${tag}/${key}`]: text }));
+    return kept;
+  }
+
+  /** Whether something typed in a language waits for its field. */
+  waits(tag: string): boolean {
+    return Object.keys(this.#typed()).some((text) => text.startsWith(`${tag}/`));
+  }
+
+  /** What was typed for a text and could not be kept. It is the field's from here on. */
+  takeTyped(tag: string, key: string): string | undefined {
+    const { [`${tag}/${key}`]: typed, ...others } = untracked(this.#typed);
+    if (typed !== undefined) this.#typed.set(others);
+    return typed;
   }
 
   /** Writes the text of a row, wherever the keyboard was. */
@@ -114,6 +141,7 @@ export class Texts implements Queue {
   }
 
   step(by: number): void {
+    if (!keepTyped()) return;
     const next = Math.max(0, Math.min(this.count() - 1, (this.at() ?? -1) + by));
     focusNext();
     this.choose(next);

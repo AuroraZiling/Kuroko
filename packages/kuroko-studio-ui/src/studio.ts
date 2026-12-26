@@ -939,9 +939,9 @@ export class Studio {
     return read(this.project) as T;
   }
 
-  /** Gives a text a translation. */
-  translate(tag: string, key: string, text: string): void {
-    this.#do(t("The translation was not kept"), () => this.project.translate(tag, key, text));
+  /** Gives a text a translation. Whether it is kept. */
+  translate(tag: string, key: string, text: string): boolean {
+    return this.#do(t("The translation was not kept"), () => this.project.translate(tag, key, text));
   }
 
   /** The translation of a text is right, although the text is another one now. */

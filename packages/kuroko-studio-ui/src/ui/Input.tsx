@@ -27,6 +27,10 @@ export interface TextInputProps {
   onInput?: (value: string) => void;
   /** Hears the value once it is done: Enter, or the focus goes. */
   onChange?: (value: string) => void;
+  /** In place of `onChange`, for what can fail: whether it was kept. What was not stays typed, and goes nowhere. */
+  keep?: (value: string) => boolean;
+  /** What was typed when the field was there before, and could not be kept: it is typed again, with the keyboard in it. */
+  typed?: string;
   onCancel?: () => void;
   /** Hears Enter. */
   onEnter?: () => void;
@@ -36,10 +40,11 @@ export interface TextInputProps {
 
 /** A text field that keeps its own draft while it is being typed in. */
 export function TextInput(props: TextInputProps) {
-  const draft = signal(untracked(() => props.value));
+  const typed = untracked(() => props.typed);
+  const draft = signal(typed ?? untracked(() => props.value));
   const arrive = focusing();
   let input: InputRef | undefined;
-  let editing = false;
+  let editing = typed !== undefined;
   let dropped = false;
   // What changes elsewhere shows, but never over what was typed.
   let known = untracked(() => props.value);
@@ -50,9 +55,20 @@ export function TextInput(props: TextInputProps) {
       known = value;
     },
   );
-  const commit = () => {
-    if (!dropped && draft() !== props.value) props.onChange?.(draft());
+  const commit = (): boolean => {
+    let kept = true;
+    if (!dropped && draft() !== props.value) {
+      if (props.keep) kept = props.keep(draft());
+      else props.onChange?.(draft());
+    }
     dropped = false;
+    return kept;
+  };
+  /** The same for who asks for it from elsewhere: what could not be kept has the keyboard again. */
+  const settle = () => {
+    const kept = commit();
+    if (!kept) input?.focus();
+    return kept;
   };
   let left = () => {};
   // A panel that goes away keeps what was typed in it.
@@ -78,19 +94,20 @@ export function TextInput(props: TextInputProps) {
         autoCorrect={false}
         multiline={props.rows !== undefined}
         disabled={props.disabled}
-        autoFocus={props.autoFocus}
+        autoFocus={props.autoFocus || typed !== undefined}
         onChange={({ value }) => {
           draft.set(value);
           props.onInput?.(value);
         }}
         onFocus={() => {
           editing = true;
-          left = typing(commit);
+          left();
+          left = typing(settle);
         }}
         onBlur={() => {
           editing = false;
+          if (!commit()) return;
           left();
-          commit();
           draft.set(props.value);
         }}
         onSubmit={() => {

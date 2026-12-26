@@ -427,3 +427,28 @@ test("a line pressed on a stage that fills the screen opens its translation", as
   expect(await file()).toBe(before);
   expect(await read(FIRST.file)).toBe(scene);
 });
+
+test("a translation that cannot be kept stays where it was typed", async () => {
+  await openChinese();
+  const { app, read, write } = studio;
+  const file = "locales/zh-CN.json";
+  const before = await read(file);
+  await app.press("id:review >> label:The next one");
+  const key = app.texts().map((text) => /^beat:(\S+) · scenes\//.exec(text)?.[1]).find(Boolean)!;
+  await app.clear("label:In 简体中文");
+  await app.type("label:In 简体中文", "还没有保存的译文");
+  // Another program is halfway through the file.
+  await write(file, "{");
+  await app.waitFor("text:/^\\d+ problems?$/");
+  await app.waitFor("text:/^What you typed last is not lost/");
+  await picture(app, "typed-and-unread");
+  expect(await read(file)).toBe("{");
+  await write(file, before);
+  await app.waitFor("label:In 简体中文");
+  expect(app.value("label:In 简体中文")).toBe("还没有保存的译文");
+  expect(app.shows(`text:/^beat:${key} · scenes/`)).toBe(true);
+  // The keyboard is in it as before.
+  await app.keyboard.press("mod+enter");
+  await until(app, async () => (await read(file)).includes("还没有保存的译文"));
+  expect(JSON.parse(await read(file)).beats[key].text).toBe("还没有保存的译文");
+});

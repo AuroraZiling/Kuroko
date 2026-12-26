@@ -1685,6 +1685,7 @@
   "What was not read yet is there, without its name.": "未読のパートも名前なしで表示します。",
   "What was read": "読んだところ",
   "What was replaced, removed or not chosen stays in %{folder}. Nothing of it is in the game.": "置き換えたもの、取り除いたもの、選ばなかったものは %{folder} に残ります。ゲームには含まれません。",
+  "What you typed last is not lost. It is in its field again once the file can be read.": "直前に入力した内容は失われていません。ファイルが読めるようになると、元の入力欄に戻ります。",
   "When": "条件",
   "Where %{name} is used": "「%{name}」の使用箇所",
   "Where in %{name} it is": "「%{name}」の再生位置",

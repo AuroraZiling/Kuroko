@@ -46,7 +46,7 @@ export function Languages(props: LanguagesProps): JSX.Element {
           const now = untracked(language);
           const { part } = untracked(tongue);
           if (now === null || part === "numbers") return <Numbers studio={studio} />;
-          if (now.damaged) return <Damaged studio={studio} language={now} />;
+          if (now.damaged) return <Damaged studio={studio} language={now} waits={reviewing.texts.waits(now.tag)} />;
           cleanup(() => listener.stop());
           return part === "texts" ? (
             <Texts studio={studio} queue={reviewing.texts} name={now.name} width={width()} />
@@ -60,7 +60,7 @@ export function Languages(props: LanguagesProps): JSX.Element {
 }
 
 /** In place of a language whose file cannot be read. Nothing can be typed here: it would be written over what is there. */
-function Damaged(props: { studio: Studio; language: GameLanguage }): JSX.Element {
+function Damaged(props: { studio: Studio; language: GameLanguage; waits: boolean }): JSX.Element {
   const file = `locales/${props.language.tag}.json`;
   const problem = () => props.studio.snapshot().problems.find((problem) => problem.file === file && problem.severity === "error");
   return (
@@ -75,6 +75,9 @@ function Damaged(props: { studio: Studio; language: GameLanguage }): JSX.Element
             {t("Line %{line}: %{words}", { line: problem().range.start.line + 1, words: problem().message })}
           </Text>
         )}
+      </If>
+      <If when={props.waits}>
+        <Text class="max-w-80 text-center text-note text-pretty text-muted-foreground">{t("What you typed last is not lost. It is in its field again once the file can be read.")}</Text>
       </If>
     </Empty>
   );

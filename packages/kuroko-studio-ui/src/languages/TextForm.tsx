@@ -21,7 +21,7 @@ export function TextForm(props: { studio: Studio; queue: Texts; tag: string; nam
       <Each of={forms()} key={({ form }) => form}>
         {(shown) => (
           <If when={row()?.key === shown().key ? row() : null}>
-            {(now) => <Editor studio={studio} tag={props.tag} name={props.name} row={now()} />}
+            {(now) => <Editor studio={studio} queue={queue} tag={props.tag} name={props.name} row={now()} />}
           </If>
         )}
       </Each>
@@ -90,6 +90,7 @@ function LeftOut(props: LeftOutProps): JSX.Element {
 
 interface EditorProps {
   studio: Studio;
+  queue: Texts;
   tag: string;
   name: string;
   row: TextRow;
@@ -97,9 +98,10 @@ interface EditorProps {
 
 /** One text and its translation. What is typed is kept when the field is left. */
 function Editor(props: EditorProps): JSX.Element {
-  const { studio } = props;
+  const { studio, queue } = props;
   // The field may be left because another text is there.
   const { tag, name, key } = untracked(() => ({ tag: props.tag, name: props.name, key: props.row.key }));
+  const typed = queue.takeTyped(tag, key);
   const place = () => (props.row.file === undefined ? "" : `${props.row.file}:${props.row.line}`);
   return (
     <View role="group" accessibilityLabel={t("Translate")} class="gap-3">
@@ -131,7 +133,8 @@ function Editor(props: EditorProps): JSX.Element {
         rows={3}
         value={props.row.text}
         placeholder={t("In %{name}", { name })}
-        onChange={(text) => studio.translate(tag, key, text)}
+        typed={typed}
+        keep={(text) => queue.keep(tag, key, text)}
       />
       <Each of={props.row.problems ?? []} key={(problem) => problem}>
         {(problem) => (

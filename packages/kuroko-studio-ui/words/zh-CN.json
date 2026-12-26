@@ -1685,6 +1685,7 @@
   "What was not read yet is there, without its name.": "没读过的也在，但不显示名称。",
   "What was read": "读过的剧情段落",
   "What was replaced, removed or not chosen stays in %{folder}. Nothing of it is in the game.": "被替换、移除或未选用的内容都留在 %{folder}，不属于游戏本身。",
+  "What you typed last is not lost. It is in its field again once the file can be read.": "刚才输入的内容没有丢失。文件可以读取后，会回到原来的输入框。",
   "When": "条件",
   "Where %{name} is used": "“%{name}”的使用位置",
   "Where in %{name} it is": "“%{name}”播放到的位置",

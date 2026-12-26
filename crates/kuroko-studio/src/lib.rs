@@ -30,6 +30,7 @@ pub mod stage;
 mod step;
 pub mod text;
 mod uses;
+mod variables;
 pub mod watch;
 pub mod workspace;
 

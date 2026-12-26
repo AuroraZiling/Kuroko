@@ -46,7 +46,7 @@ use crate::{
     snapshot, stage,
     step::{Before, Step},
     text::{Lines, Position},
-    uses,
+    uses, variables,
     watch::Watch,
     workspace::{Keep, Workspace, WorkspaceError},
 };
@@ -598,6 +598,41 @@ impl StudioProject {
         let kind = asset_kind(&kind)?;
         self.sync()?;
         self.whole(|this| uses::rename(&mut this.workspace, kind, &key, &to))
+    }
+
+    /// Every place that has to do with a variable: `{ places: [{ file, line,
+    /// words, writes, clear }], files, unsure }`. `clear`: its name can be told
+    /// there from the other words.
+    pub fn variable_uses(&self, path: String) -> JsonValue {
+        json(&variables::of(&self.workspace, &path))
+    }
+
+    /// Declares the variable `from` as `to`, and writes that name wherever it is
+    /// clear that the variable is meant. The places that still have the old one.
+    pub fn rename_variable(
+        &mut self,
+        from: String,
+        to: String,
+        declared: JsonValue,
+    ) -> Result<JsonValue, String> {
+        self.sync()?;
+        let left =
+            self.whole(|this| variables::rename(&mut this.workspace, &from, &to, &declared))?;
+        Ok(json(&left))
+    }
+
+    /// Takes a variable out of what the story declares. The places that name it
+    /// stay as they are.
+    pub fn remove_variable(&mut self, path: String) -> Result<(), String> {
+        self.sync()?;
+        self.whole(|this| variables::remove(&mut this.workspace, &path))
+    }
+
+    /// Whether a condition holds with these values of variables, by their paths;
+    /// `null` where that cannot be told.
+    pub fn holds(&self, condition: String, values: JsonValue) -> Result<Option<bool>, String> {
+        let project = self.workspace.project();
+        Ok(variables::holds(project, &condition, &parse(values)?))
     }
 
     /// A text that was written elsewhere, as it could go into the scene `file`:

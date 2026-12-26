@@ -18,6 +18,7 @@ use serde_json::{Value, json};
 use crate::{Client, protocol::OFFLINE, starter};
 
 const SCENE: &str = "scenes/ch01_post_office.scene.md";
+const OTHER: &str = "scenes/ch02_dusk.scene.md";
 const LINE: &str = "The clock over the counter has stopped at seven.";
 
 /// A Studio, closed as its user would.
@@ -118,6 +119,79 @@ fn an_agent_edits_and_looks() {
     assert!(studio.close(), "Studio did not close");
     assert!(!game.path().join(".cache/studio-ipc.json").exists());
     assert!(wait(|| client.tools().len() == OFFLINE.len()));
+}
+
+/// The author has a draft that is not saved. An agent finds that out, works on
+/// another scene, shows it, and brings the author back to their line.
+#[test]
+#[ignore = "needs a packaged Studio, named by `KUROKO_STUDIO`, and a screen"]
+fn an_agent_leaves_drafts_alone() {
+    let game = starter();
+    let (mine, other) = (game.path().join(SCENE), game.path().join(OTHER));
+    let bytes = fs::read(&mine).expect("the script");
+    let base = String::from_utf8(bytes.clone()).expect("a text");
+    let base = base.replace("\r\n", "\n");
+    let draft = base.replace("For good.", "For good. Mine.");
+    assert_ne!(draft, base);
+    // As a Studio leaves it that ended before the draft was saved.
+    let left = game.path().join(".cache/unsaved/1");
+    fs::create_dir_all(&left).expect("made");
+    let unsaved = json!({ "file": SCENE, "base": base, "text": draft });
+    fs::write(left.join("draft.json"), unsaved.to_string()).expect("written");
+
+    let studio = Studio::open(game.path());
+    let mut client = Client::new(game.path());
+    let mut focus = Value::Null;
+    assert!(wait(|| {
+        client.tools().len() == OFFLINE.len() + 4 && {
+            focus = client.call("studio_get_focus", json!({}));
+            !focus["place"].is_null()
+        }
+    }));
+    assert_eq!(focus["unsaved"], json!([SCENE]), "{focus}");
+    assert_eq!(focus["conflicts"], json!([]));
+
+    // The line the author is at.
+    let line = 1 + draft
+        .lines()
+        .position(|line| line.contains("Mine."))
+        .expect("the line");
+    let there = json!({ "scene": "ch01_post_office", "line": line });
+    client.call("studio_jump_to", there);
+    let was = client.call("studio_get_focus", json!({}))["place"].clone();
+    assert_eq!(was["line"], line, "{was}");
+
+    // The draft is left alone: the edit goes into another scene.
+    let script = fs::read_to_string(&other).expect("the script");
+    let label = script.find("## ").expect("a label");
+    let first = label + script[label..].find("\n\n").expect("its end") + 2;
+    let (before, after) = script.split_at(first);
+    fs::write(&other, format!("{before}{LINE}\n\n{after}")).expect("written");
+    client.call("studio_reload", json!({}));
+    let shown = json!({ "scene": "ch02_dusk", "line": before.lines().count() + 1 });
+    let place = client.call("studio_jump_to", shown);
+    assert_eq!(place["scene"], "ch02_dusk", "{place}");
+    picture(&mut client, "stage");
+
+    // And back, as the place of before says.
+    let back = json!({ "scene": was["scene"], "line": was["line"] });
+    client.call("studio_jump_to", back);
+    let focus = client.call("studio_get_focus", json!({}));
+    assert_eq!(focus["place"], was, "{focus}");
+    assert_eq!(focus["unsaved"], json!([SCENE]), "{focus}");
+    assert_eq!(focus["conflicts"], json!([]));
+    assert_eq!(fs::read(&mine).expect("the script"), bytes);
+
+    // Whoever writes to it all the same finds out that somebody has to choose.
+    fs::write(&mine, base.replace("closes today", "closes tomorrow")).expect("written");
+    client.call("studio_reload", json!({}));
+    let focus = client.call("studio_get_focus", json!({}));
+    assert_eq!(focus["conflicts"], json!([SCENE]), "{focus}");
+    assert_eq!(focus["unsaved"], json!([SCENE]));
+    let disk = fs::read_to_string(&mine).expect("the script");
+    assert!(disk.contains("closes tomorrow") && !disk.contains("Mine."));
+    // Its window asks before it closes now, and is ended instead.
+    drop(studio);
 }
 
 /// Has the server take a picture, and returns its size. It is in the folder for

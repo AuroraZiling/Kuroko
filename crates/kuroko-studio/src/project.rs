@@ -37,7 +37,7 @@ use crate::{
     condition::{self, Condition},
     cover,
     document::{Doc, Placed},
-    editor,
+    editor, find,
     flow::{self, Flow, Moved},
     pictures,
     playtest::{Playtest, Said},
@@ -906,13 +906,8 @@ impl StudioProject {
             index.update(self.workspace.project()).map_err(message)?;
             self.stale = false;
         }
-        let hits = index.search(&query).map_err(message)?;
-        let hits = hits.into_iter().map(|hit| {
-            let text = self.workspace.text(&hit.file).unwrap_or_default();
-            let at = Position::of(text, hit.start);
-            json!({ "hit": hit, "at": at })
-        });
-        Ok(hits.collect())
+        let found = find::find(&self.workspace, index, &query).map_err(message)?;
+        Ok(json(&found))
     }
 
     /// What can be written at a place of `text`, the text of `file`.

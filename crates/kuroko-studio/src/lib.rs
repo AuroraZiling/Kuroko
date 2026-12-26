@@ -15,6 +15,7 @@ mod dialog;
 pub mod document;
 pub mod editor;
 mod example;
+mod find;
 pub mod flow;
 pub mod language;
 mod listen;

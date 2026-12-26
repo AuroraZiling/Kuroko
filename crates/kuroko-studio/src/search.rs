@@ -5,21 +5,22 @@
 
 use std::{collections::BTreeMap, fs, path::Path};
 
-use kuroko_project::{BeatKind, ExpressionSource, Project};
+use kuroko_project::{BeatKind, ExpressionSource, Project, translation_file};
 use rusqlite::{Connection, params, params_from_iter};
 use serde::Serialize;
 
 /// The index's file in the game's cache folder.
 pub const INDEX: &str = "studio.sqlite";
 /// Raised when the tables change.
-const VERSION: i64 = 1;
-const LIMIT: usize = 60;
+const VERSION: i64 = 2;
 
 /// A place where the words are.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Hit {
-    /// `line`, `label`, `character`, `lore` or `glossary`.
+    /// `line`, `character`, `lore`, `glossary` or `text` for a translated one.
     pub kind: String,
+    /// What it is known by; nothing for a line.
+    pub key: String,
     /// The file.
     pub file: String,
     /// Who says it, or what the page is called.
@@ -30,6 +31,19 @@ pub struct Hit {
     pub start: usize,
 }
 
+/// What is looked for.
+#[derive(Debug, Clone, Copy)]
+pub struct Wanted<'a> {
+    /// The words, each of which is in what is found.
+    pub words: &'a str,
+    /// What it is one of.
+    pub kinds: &'a [&'a str],
+    /// Who says it. Without words that is everything they say.
+    pub by: Option<&'a str>,
+    /// How many of them.
+    pub most: usize,
+}
+
 /// The search index.
 pub struct Index {
     db: Connection,
@@ -37,6 +51,7 @@ pub struct Index {
 
 struct Passage {
     kind: &'static str,
+    key: String,
     title: String,
     body: String,
     start: usize,
@@ -65,7 +80,7 @@ impl Index {
                  DROP TABLE IF EXISTS passages;
                  CREATE TABLE files(path TEXT PRIMARY KEY, content TEXT NOT NULL);
                  CREATE VIRTUAL TABLE passages USING fts5(
-                     title, body, kind UNINDEXED, file UNINDEXED, start UNINDEXED,
+                     title, body, kind UNINDEXED, file UNINDEXED, start UNINDEXED, key UNINDEXED,
                      tokenize = 'trigram');
                  PRAGMA user_version = {VERSION};"
             ))?;
@@ -93,7 +108,8 @@ impl Index {
             }
             change.execute("DELETE FROM passages WHERE file = ?1", [path])?;
             let mut add = change.prepare_cached(
-                "INSERT INTO passages(title, body, kind, file, start) VALUES (?1, ?2, ?3, ?4, ?5)",
+                "INSERT INTO passages(title, body, kind, file, start, key)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
             )?;
             for passage in passages {
                 let start = passage.start as i64;
@@ -102,7 +118,8 @@ impl Index {
                     passage.body,
                     passage.kind,
                     path,
-                    start
+                    start,
+                    passage.key
                 ])?;
             }
             change.execute(
@@ -113,10 +130,10 @@ impl Index {
         change.commit()
     }
 
-    /// The passages with every word of `query`, the best first.
-    pub fn search(&self, query: &str) -> rusqlite::Result<Vec<Hit>> {
-        let words: Vec<&str> = query.split_whitespace().collect();
-        if words.is_empty() {
+    /// The passages with every one of the words, the best first.
+    pub fn search(&self, wanted: &Wanted<'_>) -> rusqlite::Result<Vec<Hit>> {
+        let words: Vec<&str> = wanted.words.split_whitespace().collect();
+        if words.is_empty() && wanted.by.is_none() {
             return Ok(Vec::new());
         }
         // The index knows runs of three letters; shorter words are looked for one by one.
@@ -140,14 +157,23 @@ impl Index {
                 .replace('_', "\\_");
             values.extend([format!("%{escaped}%"), format!("%{escaped}%")]);
         }
+        let kinds = vec!["?"; wanted.kinds.len()].join(", ");
+        conditions.push(format!("kind IN ({kinds})"));
+        values.extend(wanted.kinds.iter().map(|&kind| kind.to_owned()));
+        if let Some(name) = wanted.by {
+            conditions.push("title = ?".to_owned());
+            values.push(name.to_owned());
+        }
         let order = if long.is_empty() {
             "rowid"
         } else {
             "bm25(passages, 4.0, 1.0)"
         };
         let mut found = self.db.prepare(&format!(
-            "SELECT kind, file, title, body, start FROM passages WHERE {} ORDER BY {order} LIMIT {LIMIT}",
-            conditions.join(" AND ")
+            "SELECT kind, file, title, body, start, key FROM passages
+             WHERE {} ORDER BY {order} LIMIT {}",
+            conditions.join(" AND "),
+            wanted.most
         ))?;
         let rows = found.query_map(params_from_iter(values), |row| {
             let body: String = row.get(3)?;
@@ -158,6 +184,7 @@ impl Index {
                 title: row.get(2)?,
                 excerpt: excerpt(&body, &words),
                 start: usize::try_from(start).unwrap_or_default(),
+                key: row.get(5)?,
             })
         })?;
         rows.collect()
@@ -168,7 +195,8 @@ fn fingerprint(passages: &[Passage]) -> String {
     use std::hash::{DefaultHasher, Hash, Hasher};
     let mut hasher = DefaultHasher::new();
     for passage in passages {
-        (passage.kind, &passage.title, &passage.body, passage.start).hash(&mut hasher);
+        (passage.kind, &passage.key, &passage.title).hash(&mut hasher);
+        (&passage.body, passage.start).hash(&mut hasher);
     }
     format!("{}-{:016x}", passages.len(), hasher.finish())
 }
@@ -211,14 +239,8 @@ fn passages(project: &Project) -> BTreeMap<String, Vec<Passage>> {
     let mut files = BTreeMap::new();
     for scene in project.scenes() {
         let mut found = Vec::new();
-        for (label, beats) in scene.ast.labels.iter().zip(scene.beats()) {
-            found.push(Passage {
-                kind: "label",
-                title: label.title.clone().unwrap_or_else(|| label.id.clone()),
-                body: format!("{} {}", scene.title(), label.id),
-                start: label.span.start,
-            });
-            for beat in &beats.beats {
+        for part in scene.beats() {
+            for beat in &part.beats {
                 if !matches!(
                     beat.kind,
                     BeatKind::Dialogue | BeatKind::Narration | BeatKind::Choice
@@ -234,6 +256,7 @@ fn passages(project: &Project) -> BTreeMap<String, Vec<Passage>> {
                 };
                 found.push(Passage {
                     kind: "line",
+                    key: String::new(),
                     title: title.to_owned(),
                     body: beat.text.clone(),
                     start: beat.span.start,
@@ -253,6 +276,7 @@ fn passages(project: &Project) -> BTreeMap<String, Vec<Passage>> {
         let expressions: Vec<_> = expressions.collect();
         let passage = Passage {
             kind: "character",
+            key: character.id.clone(),
             title: character.name.clone(),
             body: format!(
                 "{}\n{}\n{}",
@@ -268,6 +292,7 @@ fn passages(project: &Project) -> BTreeMap<String, Vec<Passage>> {
         let words = [page.tags.join(" "), page.keywords.join(" ")].join(" ");
         let passage = Passage {
             kind: "lore",
+            key: page.file.clone(),
             title: page.title.clone(),
             body: format!("{}\n{words}", page.body),
             start: 0,
@@ -277,11 +302,23 @@ fn passages(project: &Project) -> BTreeMap<String, Vec<Passage>> {
     for entry in &project.glossary {
         let passage = Passage {
             kind: "glossary",
+            key: entry.key.clone(),
             title: entry.title.clone(),
             body: entry.text.clone(),
             start: 0,
         };
         files.insert(entry.file.clone(), vec![passage]);
+    }
+    for made in project.translations() {
+        let rows = project.text_rows(&made.language).into_iter();
+        let texts = rows.filter(|row| !row.text.is_empty()).map(|row| Passage {
+            kind: "text",
+            title: row.speaker.unwrap_or_default(),
+            body: row.text,
+            start: 0,
+            key: row.key,
+        });
+        files.insert(translation_file(&made.language), texts.collect());
     }
     files
 }
@@ -301,9 +338,20 @@ mod tests {
         Project::load(&source).expect("a game").project
     }
 
-    fn kinds(index: &Index, query: &str) -> Vec<String> {
-        let hits = index.search(query).expect("searched");
-        hits.into_iter().map(|hit| hit.kind).collect()
+    fn search(index: &Index, words: &str, by: Option<&str>) -> Vec<Hit> {
+        let kinds = &["line", "character", "lore", "glossary", "text"];
+        let wanted = Wanted {
+            words,
+            kinds,
+            by,
+            most: 9,
+        };
+        index.search(&wanted).expect("searched")
+    }
+
+    fn kinds(index: &Index, words: &str) -> Vec<String> {
+        let hits = search(index, words, None).into_iter();
+        hits.map(|hit| hit.kind).collect()
     }
 
     #[test]
@@ -312,13 +360,16 @@ mod tests {
         index
             .update(&project("The lantern is out."))
             .expect("indexed");
-        let hits = index.search("LANTERN out").expect("searched");
+        let hits = search(&index, "LANTERN out", None);
         assert_eq!(hits.len(), 1);
         assert_eq!((hits[0].title.as_str(), hits[0].start), ("Rin", 20));
         assert_eq!(kinds(&index, "lantern"), ["lore", "line"]);
         assert_eq!(kinds(&index, "mail"), ["character"]);
         assert_eq!(kinds(&index, "letters"), ["glossary"]);
-        assert_eq!(kinds(&index, "closing"), ["label"]);
+        // What somebody says, and nothing of anybody else.
+        assert_eq!(search(&index, "", Some("Rin")).len(), 2);
+        assert_eq!(search(&index, "lantern", Some("Rin")).len(), 1);
+        assert!(search(&index, "lantern", Some("Haru")).is_empty());
         // Two letters are a word in Japanese and Chinese.
         assert_eq!(kinds(&index, "郵便"), ["lore"]);
         assert_eq!(kinds(&index, "郵便局"), ["lore"]);

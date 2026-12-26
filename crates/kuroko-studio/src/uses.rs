@@ -18,6 +18,14 @@ pub(crate) struct Uses {
     unsure: bool,
 }
 
+impl Uses {
+    /// The file, the line from 0 and what that says, of every place.
+    pub(crate) fn places(&self) -> impl Iterator<Item = (Option<&str>, u32, &str)> {
+        let places = self.places.iter();
+        places.map(|place| (place.file.as_deref(), place.line, place.words.as_str()))
+    }
+}
+
 #[derive(Debug, Serialize)]
 struct Place {
     /// What the place asks for, which can be another kind: a background is

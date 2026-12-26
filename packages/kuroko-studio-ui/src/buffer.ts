@@ -1,4 +1,4 @@
-import { type Accessor, signal } from "nsh";
+import { type Accessor, batch, signal } from "nsh";
 
 /** Who changed a text last: an editor takes in what others did, and leaves alone what it did itself. */
 export type Origin = "source" | "visual" | "tool" | "disk";
@@ -31,8 +31,11 @@ export class Buffer {
   write(text: string, origin: Origin): boolean {
     if (text === this.#text()) return false;
     this.origin = origin;
-    this.#text.set(text);
-    for (const heard of [...this.#heard]) heard();
+    // Editors hear of it before anything that follows the text, or one could write its older form over it.
+    batch(() => {
+      this.#text.set(text);
+      for (const heard of [...this.#heard]) heard();
+    });
     return true;
   }
 

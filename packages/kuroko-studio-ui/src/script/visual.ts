@@ -558,7 +558,7 @@ export class Visual {
     const { block, index, start } = this.current();
     const [step] = steps as { stepType: string; from: number; to: number; slice?: { content: DocNode[] } }[];
     const first = step!.stepType === "replace" ? blockAt(this.blocks(), step!.from) : 0;
-    this.editor.dispatch({ steps });
+    this.editor.dispatch({ steps, meta: APART });
     const content = step!.slice?.content ?? [];
     if (step!.stepType !== "replace" || start < step!.from || start >= step!.to || content.length === 0) return;
     const at = Math.min(index - first, content.length - 1);
@@ -575,7 +575,6 @@ export class Visual {
   /** The text with this document in it. Remembers where its blocks are, and shows how deep they are. */
   #settle(): string {
     const doc = this.editor.getJSON() as DocNode;
-    this.#written = this.editor.revision;
     const merged = mergeScene(this.buffer.text(), doc);
     this.#ranges = merged.ranges;
     let at = 0;
@@ -586,6 +585,8 @@ export class Visual {
       return depth === 0 ? [] : [{ from, to: at, kind: "node" as const, attrs: { class: STEPS[depth] } }];
     });
     this.editor.setDecorations("depth", deep);
+    // How deep they are shown is no change of the page.
+    this.#written = this.editor.revision;
     return merged.text;
   }
 
@@ -851,7 +852,7 @@ export class Visual {
   /** Gives a node other attributes. */
   change(start: number, attrs: { [name: string]: Json }): void {
     const steps = Object.entries(attrs).map(([attr, value]) => ({ stepType: "attr", pos: start, attr, value }));
-    this.editor.dispatch({ steps });
+    this.editor.dispatch({ steps, meta: APART });
   }
 
   /** Puts the block that starts at `start` into a condition, and goes to what that asks. */

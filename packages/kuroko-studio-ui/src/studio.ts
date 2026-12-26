@@ -649,6 +649,8 @@ export class Studio {
   type(tag: string): void {
     if (this.#editing?.type !== undefined) return void (this.#editing.type(tag) || this.#noLine());
     this.settle();
+    // The line may have changed on the disk a moment ago.
+    this.#sync();
     const left = this.#left;
     const there = left === null || left.file !== this.scene() ? null : this.#placeOf(left);
     if (left === null || there === null || there.mark === null) return this.#noLine(left !== null);

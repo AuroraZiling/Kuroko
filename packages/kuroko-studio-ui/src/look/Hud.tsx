@@ -2,9 +2,10 @@ import { Image, type JSX, Text, View } from "nsh";
 import { Radio, RadioGroup } from "nsh/base";
 
 import type { HudItem, HudPosition } from "../native/types";
+import { Reading } from "../script/Asked";
 import { variableOptions } from "../script/variables";
 import type { Studio } from "../studio";
-import { Button, Empty, Field, IconButton, RING, Section, Sheet, Suggest, Switch, TextInput } from "../ui";
+import { Button, Empty, Field, IconButton, RING, Section, Sheet, Switch, TextInput } from "../ui";
 import { t, told, w } from "../words";
 import { pictureOf } from "./Theme";
 
@@ -63,13 +64,7 @@ export function HudPanel(props: { studio: Studio }): JSX.Element {
                   <View class="w-32">
                     <TextInput label={t("Name of value %{index}", { index: index() + 1 })} value={item().label} onChange={(label) => change(index(), { label })} />
                   </View>
-                  <Suggest
-                    class="flex-1"
-                    label={t("Value %{index}", { index: index() + 1 })}
-                    options={known()}
-                    value={item().expr}
-                    onChange={(expr) => expr && change(index(), { expr })}
-                  />
+                  <Reading studio={studio} label={t("Value %{index}", { index: index() + 1 })} value={item().expr} onChange={(expr) => change(index(), { expr })} />
                   <IconButton
                     size="sm"
                     icon="close"
@@ -105,7 +100,7 @@ function Corners(props: { studio: Studio }): JSX.Element {
   const hud = () => studio.snapshot().theme.hud;
   const look = () => studio.snapshot().look;
   return (
-    <RadioGroup accessibilityLabel={t("Corner")} class="aspect-video w-80 overflow-hidden rounded-(--radius-card) bg-stage">
+    <RadioGroup accessibilityLabel={t("Corner")} class="aspect-video w-full max-w-80 overflow-hidden rounded-(--radius-card) bg-stage">
       <If when={pictureOf(studio)}>{(picture) => <Image src={picture()} class="absolute inset-0 object-cover" />}</If>
       <View
         class="absolute inset-x-3 bottom-2 h-7"

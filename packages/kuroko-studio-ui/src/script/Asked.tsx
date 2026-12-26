@@ -292,3 +292,30 @@ function Plain(props: AskedFieldProps): JSX.Element {
       return <TextInput label={label} value={text()} placeholder={usual} onChange={say} />;
   }
 }
+
+/** What a value that only shows reads: a variable, or something worked out of some. It never changes them. */
+export function Reading(props: { studio: Studio; label: string; value: string; onChange: (expression: string) => void }): JSX.Element {
+  const { studio } = props;
+  const known = () => variableOptions(studio.snapshot());
+  const calculated = signal(false);
+  follow(() => props.value, () => calculated.set(false));
+  const plain = () => /^[\p{L}_][\p{L}\p{N}_.]*$/u.test(props.value.trim());
+  const way = (): Way => (calculated() || !plain() ? "expression" : "variable");
+  return (
+    <View class="min-w-0 flex-1 flex-row items-center gap-1">
+        <If
+          when={way() === "variable"}
+          else={<TextInput class="flex-1" label={props.label} mono value={props.value} invalid={expressionProblem(props.value) !== null} onChange={(next) => next.trim() !== "" && props.onChange(next.trim())} />}
+        >
+          <Suggest class="flex-1" label={props.label} options={known()} value={props.value} onChange={(next) => next.trim() !== "" && props.onChange(next.trim())} />
+        </If>
+        <MoreButton
+          label={t("How %{label} is given", { label: props.label })}
+          commands={[
+            { label: t("What a variable holds"), checked: way() === "variable", disabled: known().length === 0, run: () => (plain() ? calculated.set(false) : props.onChange(known()[0]!.value)) },
+            { label: t("Worked out from others"), checked: way() === "expression", run: () => calculated.set(true) },
+          ]}
+        />
+    </View>
+  );
+}

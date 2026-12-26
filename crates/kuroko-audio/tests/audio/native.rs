@@ -14,12 +14,12 @@ use kuroko_vm::NextBgm;
 
 use crate::{bgm, voice};
 
-const RATE: u32 = 8000;
+pub(crate) const RATE: u32 = 8000;
 /// A callback of 10 ms, as sound devices ask for.
-const BLOCK: usize = 80;
+pub(crate) const BLOCK: usize = 80;
 
 /// A sound device whose sound can be looked at.
-struct Memory(Option<Renderer>);
+pub(crate) struct Memory(pub(crate) Option<Renderer>);
 
 impl Backend for Memory {
     type Settings = ();
@@ -40,7 +40,7 @@ type Native = NativeOutput<Memory>;
 /// Time for the threads that decode, which are ahead by two seconds then. On a
 /// busy computer they have to wait for their turn, as the threads that begin
 /// here do.
-fn decode() {
+pub(crate) fn decode() {
     for _ in 0..16 {
         let turn = std::thread::spawn(|| std::thread::sleep(Duration::from_millis(1)));
         turn.join().unwrap();
@@ -73,7 +73,7 @@ fn render_both(output: &mut Native, ms: usize) -> Vec<f32> {
 }
 
 /// A 16-bit WAV file at the rate of the device, so nothing is resampled.
-fn wav(samples: impl IntoIterator<Item = f32>) -> Arc<[u8]> {
+pub(crate) fn wav(samples: impl IntoIterator<Item = f32>) -> Arc<[u8]> {
     let data: Vec<u8> = samples
         .into_iter()
         .flat_map(|sample| ((sample * 32767.0).round() as i16).to_le_bytes())

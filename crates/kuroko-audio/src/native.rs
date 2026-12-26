@@ -296,7 +296,7 @@ impl<B: Backend> NativeOutput<B> {
 }
 
 /// The part of a sound of `length` seconds that repeats.
-fn region(path: &str, repeat: Repeat, length: f64) -> Option<Region> {
+pub(crate) fn region(path: &str, repeat: Repeat, length: f64) -> Option<Region> {
     let Repeat::Loop { start, end } = repeat else {
         return None;
     };
@@ -470,7 +470,7 @@ impl Handle {
     }
 }
 
-fn failed(path: &str, error: FromFileError) -> OutputError {
+pub(crate) fn failed(path: &str, error: FromFileError) -> OutputError {
     let path = path.to_owned();
     match error {
         FromFileError::IoError(source) => OutputError::Read { path, source },

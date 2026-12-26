@@ -17,6 +17,8 @@
 #[cfg(not(target_arch = "wasm32"))]
 mod ahead;
 #[cfg(not(target_arch = "wasm32"))]
+mod audition;
+#[cfg(not(target_arch = "wasm32"))]
 mod chain;
 mod config;
 mod engine;
@@ -29,7 +31,10 @@ mod native;
 pub use kuroko_vm::{AudioCommand, Tone};
 
 #[cfg(not(target_arch = "wasm32"))]
-pub use crate::native::{NativeOutput, SoundFile, SoundSource, folder, length};
+pub use crate::{
+    audition::{Audition, Place},
+    native::{NativeOutput, SoundFile, SoundSource, folder, length},
+};
 pub use crate::{
     config::AudioBusConfig,
     engine::{Audio, Output, OutputError, SilentOutput},

@@ -2,6 +2,7 @@
 //! rendering to memory instead of a sound device.
 #![allow(missing_docs)]
 
+mod audition;
 mod engine;
 mod mixer;
 mod native;

@@ -1,6 +1,6 @@
 use std::collections::BTreeSet;
 
-use kuroko_project::{BeatAnchor, BeatKind, MatchLevel, Project, freeze_ids};
+use kuroko_project::{BeatAnchor, BeatKind, MatchLevel, Project, TracedBeat, freeze_ids};
 use kuroko_script::{Shorthands, parse_scene};
 
 use crate::{load, source};
@@ -155,4 +155,82 @@ fn freezing_adds_only_id_lines() {
         &Shorthands::default(),
     );
     assert_eq!((again.added.len(), again.source), (0, frozen.source));
+}
+
+/// Three lines, of which the first and the last are the same.
+const TWINS: &str =
+    "## start\nOne.\n\n**Rin**: You came.\n\n**Rin**: You came.\n\nTwo.\n\n@ending done\n";
+
+/// What becomes of the beat `ordinal` of `scene` when it is `edited`.
+fn traced(scene: &str, ordinal: usize, edited: &str) -> TracedBeat {
+    let held = project(scene).hold_beat(&anchor(scene, ordinal)).unwrap();
+    project(edited).trace_beat(&held)
+}
+
+/// The position of the beat when it is still the same.
+fn kept(scene: &str, ordinal: usize, edited: &str) -> Option<usize> {
+    match traced(scene, ordinal, edited) {
+        TracedBeat::Same { anchor } => Some(anchor.ordinal),
+        _ => None,
+    }
+}
+
+#[test]
+fn a_held_beat_is_followed_through_edits_around_it() {
+    assert_eq!(kept(TWINS, 1, TWINS), Some(1));
+    let below = TWINS.replace("Two.", "Three.\n\nFour.");
+    assert_eq!(kept(TWINS, 1, &below), Some(1));
+    let above = TWINS.replace("One.\n", "Zero.\n\nOne.\n\n@wait 1s\n");
+    assert_eq!(
+        (kept(TWINS, 1, &above), kept(TWINS, 2, &above)),
+        (Some(3), Some(4))
+    );
+    let named = TWINS.replace("## start\n", "## start\nZero.\n\n## later\n");
+    let TracedBeat::Same { anchor } = traced(TWINS, 2, &named) else {
+        panic!("the label was put in above it");
+    };
+    assert_eq!((anchor.label.as_str(), anchor.ordinal), ("later", 2));
+}
+
+#[test]
+fn a_held_beat_is_never_taken_for_its_twin() {
+    // `find_beat` goes on at the other one, which is fine for reading.
+    let edited = TWINS.replacen("You came.", "The register is full.", 1);
+    assert_eq!(
+        project(&edited)
+            .find_beat(&anchor(TWINS, 1))
+            .unwrap()
+            .ordinal,
+        Some(2)
+    );
+    let TracedBeat::Changed { anchor } = traced(TWINS, 1, &edited) else {
+        panic!("it says something else");
+    };
+    assert_eq!(anchor.ordinal, 1);
+    // The other one is where it was.
+    assert_eq!(kept(TWINS, 2, &edited), Some(2));
+
+    // Which of the two is left nobody can say.
+    let one = TWINS.replacen("**Rin**: You came.\n\n", "", 1);
+    assert_eq!(traced(TWINS, 1, &one), TracedBeat::Unclear);
+    assert_eq!(traced(TWINS, 2, &one), TracedBeat::Unclear);
+    let moved = one.replace("Two.", "Two.\n\n**Rin**: You came.");
+    assert_eq!(traced(TWINS, 1, &moved), TracedBeat::Unclear);
+    let none = one.replace("**Rin**: You came.\n\n", "");
+    assert_eq!(traced(TWINS, 1, &none), TracedBeat::Gone);
+}
+
+#[test]
+fn an_id_proves_a_held_beat_until_it_is_there_twice() {
+    let frozen = freeze_ids("main", TWINS, &BTreeSet::new(), &Shorthands::default()).source;
+    let edited = frozen.replacen("You came.", "The register is full.", 1);
+    assert_eq!(kept(&frozen, 1, &edited), Some(1));
+    // Its line is gone, and that of the other one is none of its.
+    let id = "<!-- @id main_002 -->\n";
+    let gone = frozen.replace(&format!("{id}**Rin**: You came.\n\n"), "");
+    assert_eq!(traced(&frozen, 1, &gone), TracedBeat::Gone);
+    let copied = frozen.replace("Two.", &format!("Two.\n\n{id}**Rin**: You came."));
+    assert_eq!(kept(&frozen, 1, &copied), Some(1));
+    // A line that is given an id is the same line.
+    assert_eq!(kept(TWINS, 2, &frozen), Some(2));
 }

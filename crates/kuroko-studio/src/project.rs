@@ -873,6 +873,18 @@ impl StudioProject {
         Ok(place.unwrap_or(JsonValue::Null))
     }
 
+    /// Holds the beat `anchor`, for writing at it once the script may be another
+    /// one: `HeldBeat` of the project crate, or `null` when it is not there.
+    pub fn hold_beat(&self, anchor: JsonValue) -> Result<JsonValue, String> {
+        Ok(json(&self.workspace.project().hold_beat(&parse(anchor)?)))
+    }
+
+    /// What became of a beat that was held: `TracedBeat`. Unlike `place_of` it
+    /// settles for no other one.
+    pub fn trace_beat(&self, held: JsonValue) -> Result<JsonValue, String> {
+        Ok(json(&self.workspace.project().trace_beat(&parse(held)?)))
+    }
+
     /// Lets `session` be heard, or not.
     pub fn sound(&self, session: &mut KurokoSession, on: bool) {
         match on {

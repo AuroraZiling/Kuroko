@@ -172,6 +172,222 @@ impl Project {
     }
 }
 
+/// A beat that something is going to be written at, held among the beats its
+/// file has now.
+///
+/// [`Project::find_beat`] finds a place to go on at and settles for the most
+/// likely one, which is right for whoever reads. Whatever is written has to
+/// reach the very beat it was meant for: [`Project::trace_beat`] finds that one
+/// or says why it cannot.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HeldBeat {
+    /// The scene's file.
+    pub file: String,
+    /// Which of `beats` it is.
+    pub at: usize,
+    /// Every beat of the file in source order.
+    pub beats: Vec<BeatMark>,
+}
+
+/// What a beat is told from others by.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BeatMark {
+    /// What it is.
+    pub kind: BeatKind,
+    /// The fingerprint of its normalized text, as a [`BeatAnchor`] has it.
+    pub text_hash: String,
+    /// The frozen id.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+}
+
+impl BeatMark {
+    /// Whether `now` can be this beat, untouched. One that had no id may have
+    /// been given one.
+    fn is(&self, now: &Self) -> bool {
+        self.kind == now.kind
+            && self.text_hash == now.text_hash
+            && (self.id.is_none() || self.id == now.id)
+    }
+}
+
+/// What became of a [`HeldBeat`].
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "now", rename_all = "lowercase")]
+pub enum TracedBeat {
+    /// It is there, wherever it is now.
+    Same {
+        /// Where it is.
+        anchor: BeatAnchor,
+    },
+    /// Something else is said in its place.
+    Changed {
+        /// Where that is.
+        anchor: BeatAnchor,
+    },
+    /// It is not in the file any more.
+    Gone,
+    /// More than one beat could be it.
+    Unclear,
+}
+
+/// How many pairs of beats are compared, at most, to tell equal ones apart.
+const PAIRS: usize = 4_000_000;
+
+impl Project {
+    /// Holds the beat at `anchor`, for writing at it later. `None` unless it is
+    /// exactly there.
+    pub fn hold_beat(&self, anchor: &BeatAnchor) -> Option<HeldBeat> {
+        let scene = self.scene(&anchor.scene)?;
+        if scene.anchor(&anchor.label, anchor.ordinal).as_ref() != Some(anchor) {
+            return None;
+        }
+        let beats = scene.marked_beats();
+        let own = |(label, ordinal, _): &(&str, usize, BeatMark)| {
+            *label == anchor.label && *ordinal == anchor.ordinal
+        };
+        Some(HeldBeat {
+            file: scene.file.clone(),
+            at: beats.iter().position(own)?,
+            beats: beats.into_iter().map(|(_, _, mark)| mark).collect(),
+        })
+    }
+
+    /// What became of a beat since it was held: by its frozen id, or else by
+    /// what the edits between then and now leave no doubt about.
+    pub fn trace_beat(&self, held: &HeldBeat) -> TracedBeat {
+        let Some(was) = held.beats.get(held.at) else {
+            return TracedBeat::Gone;
+        };
+        if let Some(anchor) = self.beat_with_id(was) {
+            return TracedBeat::Same { anchor };
+        }
+        let Some(scene) = self.scene_in(&held.file) else {
+            return TracedBeat::Gone;
+        };
+        let now = scene.marked_beats();
+        let marks: Vec<_> = now.iter().map(|(_, _, mark)| mark).collect();
+        let at = match counterpart(&held.beats, &marks, held.at) {
+            Counterpart::One(at) => at,
+            Counterpart::None => return TracedBeat::Gone,
+            Counterpart::Several => return TracedBeat::Unclear,
+        };
+        let (label, ordinal, mark) = &now[at];
+        match scene.anchor(label, *ordinal) {
+            Some(anchor) if was.is(mark) => TracedBeat::Same { anchor },
+            Some(anchor) => TracedBeat::Changed { anchor },
+            None => TracedBeat::Gone,
+        }
+    }
+
+    /// The only beat with the id of `mark`, if it still is of its kind.
+    fn beat_with_id(&self, mark: &BeatMark) -> Option<BeatAnchor> {
+        let id = mark.id.as_ref()?;
+        let all = self.scenes().flat_map(|scene| {
+            let beats = scene.marked_beats().into_iter();
+            beats.map(move |(label, ordinal, mark)| (scene, label, ordinal, mark))
+        });
+        let mut own = all.filter(|(_, _, _, mark)| mark.id.as_ref() == Some(id));
+        let (scene, label, ordinal, found) = own.next()?;
+        (own.next().is_none() && found.kind == mark.kind)
+            .then(|| scene.anchor(label, ordinal))
+            .flatten()
+    }
+}
+
+impl Scene {
+    /// Every beat an anchor can point at, with its label and its position there.
+    fn marked_beats(&self) -> Vec<(&str, usize, BeatMark)> {
+        let own = |beats: &&LabelBeats| {
+            let named = self.label_beats(&beats.label);
+            named.is_some_and(|named| std::ptr::eq(named, *beats))
+        };
+        let labels = self.beats().iter().filter(own);
+        let beats = labels.flat_map(|LabelBeats { label, beats }| {
+            let marks = beats.iter().enumerate();
+            marks.map(move |(ordinal, beat)| {
+                let mark = BeatMark {
+                    kind: beat.kind,
+                    text_hash: format!("{:016x}", beat.text_hash),
+                    id: beat.id.clone(),
+                };
+                (label.as_str(), ordinal, mark)
+            })
+        });
+        beats.collect()
+    }
+}
+
+/// What stands for an element after the list was edited.
+#[derive(Debug, PartialEq, Eq)]
+enum Counterpart {
+    One(usize),
+    None,
+    Several,
+}
+
+/// Follows `was[at]` into `now` through the fewest changes that make one list
+/// of the other. Often there are several ways to make as few: of two equal lines
+/// in a row, either may be the one that was taken out. It is followed only
+/// where every one of them agrees.
+fn counterpart(was: &[BeatMark], now: &[&BeatMark], at: usize) -> Counterpart {
+    let (rows, width) = (was.len() + 1, now.len() + 1);
+    let same = |a: usize, b: usize| was[a].is(now[b]);
+    if rows.saturating_mul(width) > PAIRS {
+        let alike = |beats: usize| match beats {
+            0 => Counterpart::None,
+            _ => Counterpart::Several,
+        };
+        let there: Vec<_> = (0..now.len()).filter(|&to| same(at, to)).collect();
+        let before = was.iter().filter(|other| other.is(&was[at])).count();
+        return match there[..] {
+            [only] if before == 1 => Counterpart::One(only),
+            _ => alike(there.len()),
+        };
+    }
+    // How many changes make `now[..b]` of `was[..a]`, and `now[b..]` of `was[a..]`.
+    let cell = |a: usize, b: usize| a * width + b;
+    let mut before = vec![0_u32; rows * width];
+    let mut after = vec![0_u32; rows * width];
+    for a in 0..rows {
+        for b in 0..width {
+            before[cell(a, b)] = match (a, b) {
+                (0, left) | (left, 0) => left as u32,
+                _ => {
+                    let other = u32::from(!same(a - 1, b - 1));
+                    (before[cell(a - 1, b - 1)] + other)
+                        .min(before[cell(a - 1, b)] + 1)
+                        .min(before[cell(a, b - 1)] + 1)
+                }
+            };
+        }
+    }
+    for a in (0..rows).rev() {
+        for b in (0..width).rev() {
+            after[cell(a, b)] = match (was.len() - a, now.len() - b) {
+                (0, left) | (left, 0) => left as u32,
+                _ => {
+                    let other = u32::from(!same(a, b));
+                    (after[cell(a + 1, b + 1)] + other)
+                        .min(after[cell(a + 1, b)] + 1)
+                        .min(after[cell(a, b + 1)] + 1)
+                }
+            };
+        }
+    }
+    let fewest = before[cell(was.len(), now.len())];
+    let taken_out = (0..width).any(|b| before[cell(at, b)] + 1 + after[cell(at + 1, b)] == fewest);
+    let mut stands = (0..now.len()).filter(|&b| {
+        let other = u32::from(!same(at, b));
+        before[cell(at, b)] + other + after[cell(at + 1, b + 1)] == fewest
+    });
+    match (stands.next(), stands.next(), taken_out) {
+        (Some(only), None, false) => Counterpart::One(only),
+        (None, _, true) => Counterpart::None,
+        _ => Counterpart::Several,
+    }
+}
+
 pub(crate) fn label_beats(label: &Label) -> LabelBeats {
     let mut beats = Vec::new();
     collect(&label.body, &mut beats);

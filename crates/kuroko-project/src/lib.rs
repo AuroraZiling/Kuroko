@@ -44,7 +44,10 @@ mod translation;
 
 pub use crate::{
     assets::{AssetKind, AssetUse, Face, Frames, Sprite, UnresolvedAsset},
-    beats::{AnchorMatch, BeatAnchor, BeatInfo, BeatKind, LabelBeats, MatchLevel},
+    beats::{
+        AnchorMatch, BeatAnchor, BeatInfo, BeatKind, BeatMark, HeldBeat, LabelBeats, MatchLevel,
+        TracedBeat,
+    },
     bundle::{BUNDLE_FORMAT, ProjectBundle},
     character::{
         Cast, Character, Dress, ExpressionSource, FaceCut, FaceSource, Facing, Layer, Offset,

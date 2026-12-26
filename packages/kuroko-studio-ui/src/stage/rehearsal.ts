@@ -12,7 +12,7 @@ import {
 
 import { Later } from "../later";
 import type { Aim, Point } from "../library/hand";
-import { type Item, sourceOf } from "../library/items";
+import { type Item, sourceOf, spaced } from "../library/items";
 import type { Json, Position, Range } from "../native/types";
 import { writeBelow } from "../script/passage";
 import { settings } from "../settings";
@@ -49,6 +49,17 @@ export interface Told {
   of: number;
 }
 
+/** A beat that something is going to be written at, as it was when that began. */
+export interface Held {
+  /** `HeldBeat` of the project crate. */
+  beat: Json;
+  /** The studio's revision then. */
+  revision: number;
+}
+
+/** What became of it since. */
+type Traced = { now: "same" | "changed"; anchor: Anchor } | { now: "gone" | "unclear" };
+
 /** A change of the script at a beat: what to say when it cannot be made, and the file as it is with it. */
 interface Writing {
   failure: string;
@@ -73,8 +84,14 @@ export interface Aside {
 }
 
 const keyOf = (anchor: Anchor) => `${anchor.scene}#${anchor.label}:${anchor.ordinal}`;
-/** Whether both are one beat: by its id, or else by its words. */
-const same = (a: Anchor, b: Anchor) => (a.beat_id === undefined ? a.text_hash === b.text_hash : a.beat_id === b.beat_id);
+
+/** Why nothing is written at a beat that was held. */
+const lostWhy = (now: "changed" | "gone" | "unclear"): string =>
+  ({
+    changed: t("The line was changed since, somewhere else."),
+    gone: t("The line was taken out since, somewhere else."),
+    unclear: t("The same line is there more than once, and the script was changed since."),
+  })[now];
 
 /** How long the caret takes, at most, to be where the rehearsal sent it. */
 const ECHO_MS = 1000;
@@ -132,7 +149,13 @@ export class Rehearsal {
   /** Where the arrow keys led somebody to, until that is written. */
   readonly #steps = new Later(NUDGED_MS);
   /** Who that is, and the beat it began at. */
-  #nudged: { id: string; anchor: Anchor } | null = null;
+  #nudged: { id: string; held: Held } | null = null;
+  /** The beat on the stage, held as the session and the project agreed on it last. */
+  #here: Held | null = null;
+  /** What somebody on the stage is moved or sized at, for as long as that is only shown. */
+  #gesture: Held | null = null;
+  /** The session takes in a change: that leads nobody anywhere. */
+  #catching = false;
   readonly #draft = signal<StageState | null>(null);
   readonly #ended = signal(false);
   /** The stage with the movement that is open below it. */
@@ -199,21 +222,11 @@ export class Rehearsal {
   attend(): void {
     // The project is told soon, and this is called again.
     if (this.#closed || this.studio.writing) return;
-    // What was moved is moved in the line it was moved in.
-    this.finish();
     try {
       const player = this.#player() ?? this.#open();
-      const revision = this.studio.revision();
-      let lost = false;
-      if (revision !== this.#revision) {
-        this.#revision = revision;
-        player.remote({ op: "reload" });
-        this.#draft.set(null);
-        // What was played no longer leads here: the stage is as it was before the change. With values that were set by
-        // hand it is meant to be.
-        const now = this.#report();
-        lost = now?.exact === false && !now.by_hand;
-      }
+      const lost = this.#catchUp();
+      // What was moved is moved in the line it was moved in.
+      this.finish();
       const anchor = this.#wanted();
       if (anchor === null) return;
       const now = this.#anchor();
@@ -230,6 +243,53 @@ export class Rehearsal {
       // The panel of problems says why; the last picture stays.
       if (this.studio.snapshot().broken === null) complain(t("The rehearsal stopped"), error);
     }
+  }
+
+  /** Gives the session the latest changes, at the beat it is at. Whether what was played no longer leads there. */
+  #catchUp(): boolean {
+    const [player, revision] = [this.#player(), untracked(this.studio.revision)];
+    if (player === null || revision === this.#revision) return false;
+    const was = this.#here;
+    this.#revision = revision;
+    this.#catching = true;
+    try {
+      player.remote({ op: "reload" });
+      // What is in the hand stays there: letting it go says whether it can be written.
+      if (this.#gesture === null) this.#draft.set(null);
+      // For a player any line with the same words will do. Whoever writes is still at this one.
+      const [there, now] = [was && this.#trace(was), this.#anchor()];
+      if (there !== null && "anchor" in there && now !== null && keyOf(there.anchor) !== keyOf(now)) player.remote({ op: "jump", anchor: there.anchor });
+    } finally {
+      this.#catching = false;
+      this.#remember();
+    }
+    // The stage is as it was before the change. With values that were set by hand it is meant to be.
+    const now = this.#report();
+    return now?.exact === false && !now.by_hand;
+  }
+
+  /** Holds on to the beat on the stage. */
+  #remember(): void {
+    const anchor = this.#anchor();
+    const beat = anchor && (this.studio.project.holdBeat(anchor) as Json);
+    this.#here = beat === null ? null : { beat, revision: this.#revision };
+  }
+
+  /** The beat on the stage, for something that is written later. */
+  #grip(): Held | null {
+    if (this.#here === null) this.#remember();
+    return this.#here;
+  }
+
+  #trace(held: Held): Traced {
+    return this.studio.project.traceBeat(held.beat) as unknown as Traced;
+  }
+
+  /** The beat on the stage as the script has it now, after whatever was written into it; `null` where it has it no more. */
+  #standing(): Anchor | null {
+    const held = this.#grip();
+    const there = held && this.#trace(held);
+    return there !== null && "anchor" in there ? there.anchor : null;
   }
 
   /** Shows a place that somebody asked for, whatever goes on now. Whether the stage is there then. */
@@ -262,6 +322,7 @@ export class Rehearsal {
     this.#revision = this.studio.revision();
     player.setAway(true);
     this.#player.set(player);
+    this.#remember();
     this.tell(this.#told);
     this.listen(settings().sound && !this.hushed());
     return player;
@@ -282,6 +343,8 @@ export class Rehearsal {
   #heard(): void {
     const player = this.#player();
     this.#ended.set(player?.view()?.beat.type === "ended");
+    if (this.#catching) return;
+    this.#remember();
     const anchor = this.#anchor();
     if (!this.#led || anchor === null) return;
     const place = this.studio.project.placeOf(anchor) as Place | null;
@@ -303,6 +366,7 @@ export class Rehearsal {
     this.studio.settle();
     const player = this.#player();
     if (player === null) return;
+    this.#catchUp();
     this.#led = true;
     go(player);
     this.#hold(player);
@@ -444,16 +508,16 @@ export class Rehearsal {
   nudge(id: string, x: number, y: number): void {
     if (!this.retouched()) return;
     if (this.#nudged !== null && this.#nudged.id !== id) this.finish();
-    const anchor = this.#nudged?.anchor ?? this.#anchor();
-    if (anchor === null) return;
-    this.#nudged = { id, anchor };
+    const held = this.#nudged?.held ?? this.#grip();
+    if (held === null) return;
+    this.#nudged = { id, held };
     this.held.set(id);
     this.carry(id, x, y);
     this.#steps.put(() => {
       this.#nudged = null;
       this.held.set(null);
       const { failure, write } = this.#placing(id, x, y);
-      this.#change(failure, write, anchor);
+      this.#change(failure, write, { held, id });
     });
   }
 
@@ -468,12 +532,14 @@ export class Rehearsal {
   }
 
   #sketch(id: string, changed: Partial<CharacterSnapshot>): void {
+    this.#gesture ??= this.#grip();
     const sketched = (all: CharacterSnapshot[]) => all.map((other) => (other.id === id ? { ...other, ...changed } : other));
     this.preview(({ characters, props = [] }) => ({ characters: sketched(characters), props: sketched(props) }));
   }
 
   /** Forgets what was only shown. */
   letGo(): void {
+    this.#gesture = null;
     this.#draft.set(null);
   }
 
@@ -497,6 +563,8 @@ export class Rehearsal {
     this.#stop();
     this.studio.settle();
     if (at === undefined && this.#passed()) return false;
+    // What is let go over the stage is meant for what is seen there.
+    this.#gesture = null;
     return this.#change(writing.failure, writing.write);
   }
 
@@ -506,9 +574,9 @@ export class Rehearsal {
     // It changes with the beat, with the caret and with what is written.
     this.#player()?.view();
     studio.revision();
-    const anchor = this.#anchor();
+    const anchor = this.#standing();
     const writing = this.#writing(item);
-    if (anchor === null || writing === null || this.#passed()) return below(studio, item);
+    if (anchor === null || writing === null) return below(studio, item);
     if (this.#stands(item)) return { does: "nothing", says: t("On the stage already") };
     try {
       const { file, text } = writing.write(anchor) as { file: string; text: string };
@@ -521,8 +589,7 @@ export class Rehearsal {
 
   /** Whether the line on the stage is gone from the script: the stage follows it a moment later. */
   #passed(): boolean {
-    const anchor = this.#anchor();
-    return anchor !== null && this.studio.project.placeOf(anchor) === null;
+    return this.#anchor() !== null && this.#standing() === null;
   }
 
   /** Somebody without a word about their face, who is there. */
@@ -605,10 +672,15 @@ export class Rehearsal {
     if (anchor !== null) this.#player()?.remote({ op: "jump", anchor });
   }
 
-  /** Writes where a character or a prop stands into the script. */
+  /** Writes where a character or a prop stands into the script: at the beat they were first carried at, if they were. */
   put(id: string, x: number, y: number): boolean {
     const { failure, write } = this.#placing(id, x, y);
-    return this.#mine() && this.#change(failure, write);
+    return this.#mine() && this.#change(failure, write, this.#begun(id));
+  }
+
+  /** What `id` is moved or sized at; `null` where that is done in one go. */
+  #begun(id: string): { held: Held; id: string } | null {
+    return this.#gesture && { held: this.#gesture, id };
   }
 
   #placing(id: string, x: number, y: number): Writing {
@@ -620,7 +692,7 @@ export class Rehearsal {
 
   /** The prop `key` is `size` of the stage high. */
   resize(key: string, size: number): boolean {
-    return this.#mine() && this.#change(t("The size was not written"), (anchor) => this.studio.project.sizeProp(anchor, key, size));
+    return this.#mine() && this.#change(t("The size was not written"), (anchor) => this.studio.project.sizeProp(anchor, key, size), this.#begun(`prop:${key}`));
   }
 
   /** The prop `key` leaves. */
@@ -662,28 +734,38 @@ export class Rehearsal {
     return this.retouched();
   }
 
-  /** Writes what is changed at a beat into the script: at the one on the stage, or an `earlier` one. Whether there is one. */
-  #change(failure: string, change: (anchor: Anchor) => unknown, earlier: Anchor | null = null): boolean {
+  /**
+   * Writes what is changed at a beat into the script: at the one on the stage, or at the one that was held when somebody
+   * on it began to change. It goes to that very beat or nowhere: unlike a player, who may go on at the likeliest line.
+   * Whether there is one.
+   */
+  #change(failure: string, change: (anchor: Anchor) => unknown, begun: { held: Held; id: string } | null = null): boolean {
     this.#stop();
+    const held = begun?.held ?? this.#grip();
     this.studio.settle();
-    const anchor = earlier ?? this.#anchor();
+    if (held === null) return false;
     try {
-      // Another program may have written over the line since. What stands in its place now is not what was meant.
-      if (earlier !== null && !this.#remains(earlier)) say({ kind: "problem", title: failure, detail: t("The line was changed since, somewhere else.") });
-      else if (anchor !== null) this.#write(change(anchor), anchor, earlier === null);
+      const there = this.#trace(held);
+      // In one go it is the writer who changed the line, a moment ago. Between the first step and the last it is somebody else.
+      const lost = !("anchor" in there) || (begun !== null && there.now === "changed") ? lostWhy(there.now as "changed") : begun && this.#left(begun, there.anchor);
+      if (lost !== null) say({ kind: "problem", title: failure, detail: lost });
+      else if ("anchor" in there) this.#write(change(there.anchor), there.anchor, begun === null);
     } catch (error) {
       complain(failure, error);
     }
     this.letGo();
-    return anchor !== null;
+    return true;
   }
 
-  /** Whether the script still has the beat, wherever it is now. */
-  #remains(anchor: Anchor): boolean {
-    const { project } = this.studio;
-    const place = project.placeOf(anchor) as Place | null;
-    const now = place && (project.beatAt(place.file, place.range.start.line, place.range.start.column) as Anchor | null);
-    return now !== null && same(anchor, now);
+  /** Why somebody or something that was taken at a beat cannot be put down there: they are not on the stage any more. */
+  #left({ held, id }: { held: Held; id: string }, anchor: Anchor): string | null {
+    if (held.revision === untracked(this.studio.revision)) return null;
+    this.#catchUp();
+    const [now, scene] = [this.#anchor(), this.scene()];
+    if (now === null || scene === null || keyOf(now) !== keyOf(anchor)) return null;
+    if ([...scene.characters, ...(scene.props ?? [])].some((other) => other.id === id)) return null;
+    const prop = propOf(id);
+    return t("%{name} is not on the stage there any more.", { name: prop === null ? (this.studio.character(id)?.name ?? id) : spaced(prop) });
   }
 
   /** The beat at the caret. */
@@ -715,10 +797,11 @@ export class Rehearsal {
     this.#stop();
     this.studio.settle();
     const { project } = this.studio;
-    let anchor = this.#anchor();
+    let anchor = this.#standing();
     const text = anchor && project.words(anchor);
     if (anchor === null || text === null) return null;
     const key = keyOf(anchor);
+    let mine = { beat: project.holdBeat(anchor) as Json, words: text };
     const own = this.#player()?.view()?.beat.type === "line";
     return {
       text,
@@ -728,11 +811,15 @@ export class Rehearsal {
       },
       write: (words) => {
         this.studio.settle();
-        const place = project.placeOf(anchor!) as Place | null;
-        this.#write(project.say(anchor!, words), anchor!);
+        const now = this.#trace({ beat: mine.beat, revision: 0 });
+        if (now.now !== "same") throw new Error(lostWhy(now.now));
+        if (project.words(now.anchor) !== mine.words) throw new Error(lostWhy("changed"));
+        const place = project.placeOf(now.anchor) as Place | null;
+        this.#write(project.say(now.anchor, words), now.anchor);
         // A beat is known by its words.
         const { line, column } = place?.range.start ?? { line: 0, column: 0 };
-        if (own && place !== null) anchor = (project.beatAt(place.file, line, column) as Anchor | null) ?? anchor;
+        anchor = (own && place !== null && (project.beatAt(place.file, line, column) as Anchor | null)) || now.anchor;
+        mine = { beat: project.holdBeat(anchor) as Json, words: project.words(anchor) ?? words };
       },
     };
   }

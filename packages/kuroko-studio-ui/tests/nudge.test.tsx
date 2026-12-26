@@ -11,10 +11,14 @@ const RIN = "label:Rin, smile";
 /** Longer than the keys rest before the place is written. */
 const RESTED = 700;
 
+/** With the stage as large as the game, a test finds a view where it is seen. */
+const LARGE = { sizes: { stage: 1312 }, lists: { scenes: false } };
+
 /** Opens the starter game at the line of the register. Without a window, keys come to a view only as they do on Linux. */
-async function atRegister(change: (text: string) => string = (text) => text): Promise<Opened> {
-  const studio = await openStudio({ reducedMotion: true, platform: "linux" });
+async function atRegister(change: (text: string) => string = (text) => text, kept: object = {}): Promise<Opened> {
+  const studio = await openStudio({ reducedMotion: true, platform: "linux" }, { ...kept });
   const { app } = studio;
+  if (kept === LARGE) app.setViewport(1900, 1060);
   await app.waitFor("id:stage");
   const [text, changed] = [await studio.read(FILE), change(await studio.read(FILE))];
   if (changed !== text) {
@@ -153,4 +157,121 @@ test("undoing right after a nudge takes back the nudge, and what others wrote me
   await app.wait(RESTED);
   expect(await script(studio)).toBe(other);
   await end();
+});
+
+const REGISTER = "**Rin** (smile): The register needs a name for today's helper. Write it properly; it's the last page.";
+/** The script with the line of the register twice, one after the other. */
+const twins = (text: string) => text.replace(REGISTER, `${REGISTER}\n\n${REGISTER}`);
+/** Only the first of them says something else. */
+const first = (text: string) => text.replace(REGISTER, "**Rin** (smile): The register is full.");
+
+for (const what of ["Rin", "the lamp"]) {
+  test(`${what}, moved at a line that somebody else changes, does not move at the same line below it`, async () => {
+    const studio = await atRegister((text) => (what === "Rin" ? twins(text) : lamp(twins(text))));
+    const { app, folder, read, write, end } = studio;
+    const step = async () => {
+      await hold(app);
+      if (what === "the lamp") await app.keyboard.press("tab");
+      await app.keyboard.press("right");
+    };
+    const came = what === "Rin" ? "@move rin at=(0.51, 1)" : "@prop lamp at=(0.81, 0.4)";
+    const before = await read(FILE);
+    await step();
+    const other = first(before);
+    await write(FILE, other);
+    await pause(app, 300);
+    const caret = where(app);
+    await app.wait(RESTED);
+    expect(app.shows("text:/^The line was changed since/")).toBe(true);
+    expect(await script(studio)).toBe(other);
+    expect(where(app)).toEqual(caret);
+    // It is in no file later either, and not in the game when it is opened again.
+    await app.press("The Last Lamp on Lantern Hill");
+    await app.press("Close the game");
+    await app.waitFor("New game");
+    expect(await read(FILE)).toBe(other);
+    await app.press("label:Open The Last Lamp on Lantern Hill");
+    await app.waitFor("id:stage");
+    await app.wait(RESTED);
+    expect({ folder, same: (await script(studio)) === other }).toEqual({ folder, same: true });
+    await end();
+  });
+
+  test(`${what}, moved at the first of two equal lines, moves there once although another line is changed`, async () => {
+    const studio = await atRegister((text) => (what === "Rin" ? twins(text) : lamp(twins(text))));
+    const { app, read, write, end } = studio;
+    const came = what === "Rin" ? "@move rin at=(0.51, 1)" : "@prop lamp at=(0.81, 0.4)";
+    const before = await read(FILE);
+    await hold(app);
+    if (what === "the lamp") await app.keyboard.press("tab");
+    await app.keyboard.press("right");
+    const other = before.replace("And I have a train.", "And I have a bus.");
+    await write(FILE, other);
+    await pause(app, 300);
+    await app.wait(RESTED);
+    const after = await script(studio);
+    expect(delta(other, after)).toEqual({ gone: [], came: [came] });
+    expect(after).toContain(`to come.\n\n${came}\n\n${REGISTER}\n\n${REGISTER}`);
+    await app.keyboard.press("mod+z");
+    expect(await script(studio)).toBe(other);
+    await app.keyboard.press("mod+shift+z");
+    expect(await script(studio)).toBe(after);
+    await end();
+  });
+}
+
+test("what is held in the hand while somebody else writes goes to the line it was taken up at, or nowhere", async () => {
+  for (const [other, came] of [
+    [first, []],
+    [(text: string) => text.replace("And I have a train.", "And I have a bus."), ["@move rin at=("]],
+  ] as const) {
+    const studio = await atRegister(twins, LARGE);
+    const { app, read, write, end } = studio;
+    await app.dragAndHold(RIN, { x: 60, y: 0 });
+    const text = other(await read(FILE));
+    await write(FILE, text);
+    await pause(app, 300);
+    await app.drop();
+    await app.wait(RESTED);
+    const after = await script(studio);
+    const { gone, came: new_ } = delta(text, after);
+    expect({ gone, came: new_.map((line) => line.slice(0, 14)) }).toEqual({ gone: [], came: [...came] });
+    if (came.length > 0) expect(after.indexOf("@move rin")).toBeLessThan(after.indexOf(REGISTER));
+    await end();
+  }
+});
+
+test("words that are typed on the stage are not written over the same words elsewhere", async () => {
+  const studio = await atRegister(twins, LARGE);
+  const { app, read, write, end } = studio;
+  await app.press("label:Change the words");
+  await app.waitFor("label:The words");
+  await app.type("label:The words", " Please.");
+  const text = first(await read(FILE));
+  await write(FILE, text);
+  await pause(app, 300);
+  await app.keyboard.press("enter");
+  await app.wait(RESTED);
+  expect(await script(studio)).toBe(text);
+  await end();
+});
+
+test("a step is let go of where its line is there twice, or gone, or without who made it", async () => {
+  const cases: { readonly [what: string]: [change: (text: string) => string, other: (text: string) => string, why: string] } = {
+    "one of two equal lines goes": [twins, (text) => text.replace(`${REGISTER}\n\n`, ""), "/^The same line is there more than once/"],
+    "the line goes": [(text) => text, (text) => text.replace(`${REGISTER}\n\n`, ""), "/^The line was taken out/"],
+    "nobody comes in before it": [(text) => text, (text) => text.replace("@show rin/normal enter=slide_right(0.4s)\n\n", ""), "/is not on the stage there any more/"],
+  };
+  for (const [what, [change, other, why]] of Object.entries(cases)) {
+    const studio = await atRegister(change);
+    const { app, read, write, end } = studio;
+    await hold(app);
+    await app.keyboard.press("right");
+    const text = other(await read(FILE));
+    await write(FILE, text);
+    await pause(app, 300);
+    await app.wait(RESTED);
+    expect({ what, says: app.shows(`text:${why}`), same: (await script(studio)) === text }).toEqual({ what, says: true, same: true });
+    await end();
+  }
 });

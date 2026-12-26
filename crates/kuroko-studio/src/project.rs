@@ -174,11 +174,76 @@ impl StudioProject {
         json!({ "saved": saved, "conflicts": conflicts, "errors": errors })
     }
 
-    /// Settles a conflict: keeps the edits (`mine`) or the version on disk.
-    pub fn resolve(&mut self, file: String, mine: bool) -> Result<(), String> {
+    /// The version on disk of a file in conflict and that with the unsaved
+    /// edits: `Compared` of the workspace, or `null` when there is nothing to
+    /// decide any more.
+    pub fn compare(&mut self, file: String) -> Result<JsonValue, String> {
+        self.stale = true;
+        self.workspace
+            .compare(&file)
+            .map(|compared| json(&compared))
+            .map_err(message)
+    }
+
+    /// What is there now, for whoever compares: when it is not what `compare`
+    /// or `compare_kept` saw, there is another version.
+    pub fn seen(&self, file: String, copy: Option<String>) -> Result<String, String> {
+        self.workspace.seen(&file, copy.as_deref()).map_err(message)
+    }
+
+    /// Settles a conflict as `compare` saw it: keeps the edits (`mine`) or the
+    /// version on disk. `{ moved, kept }`: nothing is done when there is another
+    /// version by now, and otherwise `kept` is where the one that lost is.
+    /// `last_step` has it afterwards.
+    pub fn resolve(&mut self, file: String, mine: bool, seen: String) -> Result<JsonValue, String> {
         let keep = if mine { Keep::Mine } else { Keep::Disk };
         self.stale = true;
-        self.workspace.resolve(&file, keep).map_err(message)
+        let settled = match self.workspace.resolve(&file, keep, &seen) {
+            Ok(settled) => settled,
+            Err(WorkspaceError::Moved(_)) => return Ok(moved()),
+            Err(error) => return Err(message(error)),
+        };
+        let (before, after) = (settled.before, settled.after);
+        self.remember(Step::chosen(self.workspace.root(), file, before, after));
+        Ok(json!({ "moved": false, "kept": settled.kept }))
+    }
+
+    /// The versions of files in `.cache/recovered`, the latest first: `Kept` of
+    /// the workspace.
+    pub fn kept_versions(&self) -> JsonValue {
+        json(&self.workspace.kept_versions())
+    }
+
+    /// A file as it is now, and the version `copy` of it that was kept:
+    /// `Compared` of the workspace.
+    pub fn compare_kept(&self, copy: String, file: String) -> Result<JsonValue, String> {
+        let compared = self.workspace.compare_kept(&copy, &file);
+        Ok(json(&compared.map_err(message)?))
+    }
+
+    /// Puts the version `copy` of a file back into its place, as `compare_kept`
+    /// saw both. `{ moved, kept }` as `resolve` has it.
+    pub fn restore(
+        &mut self,
+        copy: String,
+        file: String,
+        seen: String,
+    ) -> Result<JsonValue, String> {
+        let seen = match self.workspace.make_way(&copy, &file, &seen) {
+            Ok(seen) => seen,
+            Err(WorkspaceError::Moved(_)) => return Ok(moved()),
+            Err(error) => return Err(message(error)),
+        };
+        let mut late = false;
+        let kept = self.whole(|this| {
+            let kept = this.workspace.put_back(&copy, &file, &seen);
+            late = matches!(kept, Err(WorkspaceError::Moved(_)));
+            kept.map_err(message)
+        });
+        match late {
+            true => Ok(moved()),
+            false => Ok(json!({ "moved": false, "kept": kept? })),
+        }
     }
 
     /// Takes a file out of the game. It stays in `.cache/recovered`.
@@ -1309,15 +1374,20 @@ impl StudioProject {
             },
             (done, None) => done,
             (done, Some(step)) => {
-                let number = self.steps.last_key_value().map_or(1, |(last, _)| last + 1);
-                self.steps.insert(number, step);
-                self.steps.retain(|step, _| step + KEPT > number);
-                self.last = Some(number);
+                self.remember(step);
                 done
             }
         };
         self.sync()?;
         done
+    }
+
+    /// Has a step for `last_step` and `turn_step`.
+    fn remember(&mut self, step: Step) {
+        let number = self.steps.last_key_value().map_or(1, |(last, _)| last + 1);
+        self.steps.insert(number, step);
+        self.steps.retain(|step, _| step + KEPT > number);
+        self.last = Some(number);
     }
 
     /// Where pictures for agents are put, one in place of the other.
@@ -1610,6 +1680,11 @@ async fn with_progress<T: Send + 'static>(
         progress.post(what);
     }
     done.await.map_err(message)?.map_err(chain)
+}
+
+/// What `resolve` and `restore` say when there is another version by now.
+fn moved() -> JsonValue {
+    json!({ "moved": true, "kept": null })
 }
 
 fn changed((file, text): stage::Changed) -> JsonValue {

@@ -57,6 +57,9 @@ struct Changed {
 pub(crate) struct Step {
     root: PathBuf,
     changed: Vec<Changed>,
+    /// Whether the texts it replaces are kept in the cache: they may be somebody
+    /// else's, who does not know of the step.
+    keeps: bool,
 }
 
 /// The files of the game before a step.
@@ -111,11 +114,37 @@ impl Before {
             }
         }
         let root = self.root;
-        Ok((!changed.is_empty()).then_some(Step { root, changed }))
+        let step = Step {
+            root,
+            changed,
+            keeps: false,
+        };
+        Ok((!step.changed.is_empty()).then_some(step))
     }
 }
 
 impl Step {
+    /// The choice of one text of `file` over another, as bytes; `None` is no
+    /// file. Taking it back puts the other one there.
+    pub(crate) fn chosen(
+        root: &Path,
+        file: String,
+        before: Option<Vec<u8>>,
+        after: Option<Vec<u8>>,
+    ) -> Self {
+        let state = |text: Option<Vec<u8>>| text.map_or(State::Gone, State::Text);
+        let changed = Changed {
+            file,
+            before: state(before),
+            after: state(after),
+        };
+        Self {
+            root: root.to_owned(),
+            changed: vec![changed],
+            keeps: true,
+        }
+    }
+
     /// The files that it changed.
     pub(crate) fn files(&self) -> impl Iterator<Item = &str> {
         self.changed.iter().map(|changed| changed.file.as_str())
@@ -180,6 +209,9 @@ impl Step {
             match &mut now {
                 State::Gone => {}
                 State::Text(text) => {
+                    if self.keeps && !is_kept(&self.root, &changed.file, text) {
+                        fs::write(cache::recovered(&self.root, &changed.file)?, &*text)?;
+                    }
                     if *then == State::Gone {
                         fs::remove_file(place)?;
                         undo.texts.push((place.clone(), text.clone()));
@@ -268,6 +300,19 @@ fn recovered_in(root: &Path) -> PathBuf {
     root.join(cache::CACHE).join(cache::RECOVERED)
 }
 
+/// Whether this very text of `file` is kept already: going back and forth between
+/// two makes no more of them.
+fn is_kept(root: &Path, file: &str, text: &[u8]) -> bool {
+    let end = file.replace('/', "_");
+    let folder = recovered_in(root);
+    recovered(root).iter().any(|name| {
+        let kept = folder.join(name);
+        name.to_string_lossy().ends_with(&end)
+            && fs::metadata(&kept).is_ok_and(|about| about.len() == text.len() as u64)
+            && fs::read(&kept).is_ok_and(|kept| kept == text)
+    })
+}
+
 /// What is kept already.
 fn recovered(root: &Path) -> BTreeSet<OsString> {
     let entries = fs::read_dir(recovered_in(root)).into_iter().flatten();
@@ -277,6 +322,36 @@ fn recovered(root: &Path) -> BTreeSet<OsString> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_choice_is_taken_back_and_made_again() {
+        const FILE: &str = "characters/rin.yaml";
+        let version = |text: &str| Some(text.as_bytes().to_vec());
+        for (before, after) in [
+            (version("theirs\r\n"), version("mine\n")),
+            (None, version("mine\n")),
+            (version("mine\n"), None),
+        ] {
+            let game = game();
+            let root = game.path();
+            let put = |text: &Option<Vec<u8>>| match text {
+                Some(text) => fs::write(root.join(FILE), text),
+                None => fs::remove_file(root.join(FILE)),
+            };
+            let there = || fs::read(root.join(FILE)).ok();
+            put(&after).expect("decided");
+            let mut step = Step::chosen(root, FILE.to_owned(), before.clone(), after.clone());
+            step.turn(false).expect("taken back");
+            assert_eq!(there(), before);
+            // What was there may be somebody else's.
+            assert_eq!(recovered(root).len(), usize::from(after.is_some()));
+            step.turn(true).expect("made again");
+            assert_eq!(there(), after);
+            write(root, FILE, "newer");
+            assert!(step.turn(false).is_err());
+            assert_eq!(there(), version("newer"));
+        }
+    }
 
     fn game() -> tempfile::TempDir {
         let game = tempfile::tempdir().expect("a folder");

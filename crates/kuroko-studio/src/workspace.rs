@@ -31,6 +31,10 @@ use thiserror::Error;
 
 use crate::pictures::{self, Stamp};
 
+mod versions;
+
+pub use versions::{Change, Compared, Keep, Kept, Passage, Settled, Version, VersionState, Wrong};
+
 /// Why something could not be done with a file.
 #[derive(Debug, Error)]
 pub enum WorkspaceError {
@@ -49,6 +53,9 @@ pub enum WorkspaceError {
     /// Another program changed the file since it was read.
     #[error("`{0}` was changed outside the Studio")]
     Conflict(String),
+    /// There is another version by now than the one that was decided on.
+    #[error("`{0}` was changed again since it was looked at")]
+    Moved(String),
     /// The path leads out of the game, or is not one the Studio writes.
     #[error("`{0}` is not a file of the game")]
     Outside(String),
@@ -111,6 +118,11 @@ impl TextFile {
     fn text(&self) -> &str {
         self.draft.as_deref().unwrap_or(&self.disk)
     }
+
+    /// The bytes that the text is saved as.
+    fn written(&self) -> Vec<u8> {
+        self.encoding.write(self.text()).into_bytes()
+    }
 }
 
 /// The folder in the cache for edits that are not saved. Each Studio has its
@@ -148,15 +160,6 @@ impl Changes {
     pub fn is_empty(&self) -> bool {
         self.files.is_empty() && self.conflicts.is_empty() && !self.listing
     }
-}
-
-/// Which version of a file its writer keeps.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Keep {
-    /// The one with the unsaved edits.
-    Mine,
-    /// The one on disk.
-    Disk,
 }
 
 /// An open game.
@@ -321,9 +324,9 @@ impl Workspace {
     pub fn close(&mut self) {
         let unsaved: Vec<String> = self.unsaved().map(str::to_owned).collect();
         for file in unsaved {
-            let text = self.text(&file).unwrap_or_default().to_owned();
+            let text = self.texts.get(&file).map(TextFile::written);
             // What cannot be put there comes back the next time.
-            if self.recover(&file, &text).is_ok() {
+            if self.recover(&file, &text.unwrap_or_default()).is_ok() {
                 self.forget(&file);
             }
         }
@@ -519,7 +522,7 @@ impl Workspace {
             entry.other = Some(now);
             return Err(WorkspaceError::Conflict(file.to_owned()));
         }
-        write(&path, file, &entry.encoding.write(draft))?;
+        write(&path, file, entry.encoding.write(draft).as_bytes())?;
         entry.disk = entry.draft.take().unwrap_or_default();
         self.forget(file);
         Ok(())
@@ -541,7 +544,7 @@ impl Workspace {
         if self.has(file) || path.exists() {
             return Err(WorkspaceError::Exists(file.to_owned()));
         }
-        write(&path, file, text)?;
+        write(&path, file, text.as_bytes())?;
         let entry = TextFile {
             disk: text.to_owned(),
             ..TextFile::default()
@@ -554,7 +557,7 @@ impl Workspace {
     /// Takes a text file out of the game; it stays in `.cache/recovered`.
     pub fn remove(&mut self, file: &str) -> Result<(), WorkspaceError> {
         let path = self.path(file)?;
-        let text = self.entry(file)?.text().to_owned();
+        let text = self.entry(file)?.written();
         self.recover(file, &text)?;
         match fs::remove_file(&path) {
             Err(error) if error.kind() != io::ErrorKind::NotFound => {
@@ -564,54 +567,6 @@ impl Workspace {
             _ => {}
         }
         self.texts.remove(file);
-        self.forget(file);
-        self.reload();
-        Ok(())
-    }
-
-    /// Settles a conflict.
-    pub fn resolve(&mut self, file: &str, keep: Keep) -> Result<(), WorkspaceError> {
-        let entry = self.entry(file)?;
-        let Some(other) = entry.other.clone() else {
-            return Ok(());
-        };
-        let loses = match keep {
-            Keep::Mine => other.clone(),
-            Keep::Disk => Some(entry.text().to_owned()),
-        };
-        if let Some(text) = loses {
-            self.recover(file, &text)?;
-        }
-        let path = self.path(file)?;
-        // What is no text loses as it is.
-        self.unread.remove(file);
-        if other.is_none()
-            && let Err(error @ SourceError::NotText { .. }) = read(&path, file)
-        {
-            match keep {
-                Keep::Mine => self.recover_from(file, &path)?,
-                Keep::Disk => _ = self.unread.insert(file.to_owned(), error),
-            }
-        }
-        let entry = self.entry(file)?;
-        match (keep, other) {
-            (Keep::Mine, _) => {
-                let mine = entry.text().to_owned();
-                // It stays a conflict when it cannot be written.
-                write(&path, file, &entry.encoding.write(&mine))?;
-                entry.disk = mine;
-                entry.draft = None;
-                entry.other = None;
-            }
-            (Keep::Disk, Some(other)) => {
-                entry.disk = other;
-                entry.draft = None;
-                entry.other = None;
-            }
-            (Keep::Disk, None) => {
-                self.texts.remove(file);
-            }
-        }
         self.forget(file);
         self.reload();
         Ok(())
@@ -680,10 +635,13 @@ impl Workspace {
                     changes.conflicts.push(path);
                 }
                 draft => {
-                    // The same edit made twice is no news to the editors.
+                    // The same edit made twice is no news to the editors, except
+                    // that there is nothing to decide any more.
                     if draft.is_none() {
                         self.taken += 1;
                         entry.version = self.taken;
+                    }
+                    if draft.is_none() || entry.other.is_some() {
                         changes.files.push(path);
                     }
                     entry.encoding = encoding;
@@ -746,26 +704,6 @@ impl Workspace {
     /// The folder for the Studio's own files, which no version control sees.
     pub fn cache(&self) -> io::Result<PathBuf> {
         cache::folder(&self.root)
-    }
-
-    /// Keeps a version of a file that is about to be lost.
-    fn recover(&self, file: &str, text: &str) -> Result<(), WorkspaceError> {
-        let kept = cache::recovered(&self.root, file);
-        let kept = kept.and_then(|kept| files::replace(&kept, text.as_bytes()));
-        kept.map_err(|error| WorkspaceError::Io {
-            path: file.to_owned(),
-            error,
-        })
-    }
-
-    /// Keeps a file that is about to be lost as it is on disk.
-    fn recover_from(&self, file: &str, path: &Path) -> Result<(), WorkspaceError> {
-        let kept = cache::recovered(&self.root, file);
-        let kept = kept.and_then(|kept| fs::copy(path, kept));
-        kept.map(|_| ()).map_err(|error| WorkspaceError::Io {
-            path: file.to_owned(),
-            error,
-        })
     }
 
     fn entry(&mut self, file: &str) -> Result<&mut TextFile, WorkspaceError> {
@@ -857,10 +795,10 @@ fn read(path: &Path, file: &str) -> Result<(Encoding, String), SourceError> {
     read_text(path, file).map(|text| Encoding::read(&text))
 }
 
-fn write(path: &Path, file: &str, text: &str) -> Result<(), WorkspaceError> {
+fn write(path: &Path, file: &str, content: &[u8]) -> Result<(), WorkspaceError> {
     let folder = path.parent().map_or(Ok(()), fs::create_dir_all);
     folder
-        .and_then(|()| files::replace(path, text.as_bytes()))
+        .and_then(|()| files::replace(path, content))
         .map_err(|error| WorkspaceError::Io {
             path: file.to_owned(),
             error,
@@ -903,8 +841,8 @@ pub(crate) mod tests {
 
     use super::*;
 
-    const SCENE: &str = "scenes/a.scene.md";
-    const MANIFEST: &str =
+    pub(crate) const SCENE: &str = "scenes/a.scene.md";
+    pub(crate) const MANIFEST: &str =
         r#"{ "schema_version": 1, "id": "a.b", "title": "T", "version": "1", "entry_scene": "a" }"#;
 
     /// A folder for one test, taken away at its end.
@@ -920,7 +858,7 @@ pub(crate) mod tests {
         }
 
         pub(crate) fn write(&self, file: &str, text: &str) {
-            write(&self.0.join(file), file, text).expect("written");
+            write(&self.0.join(file), file, text.as_bytes()).expect("written");
         }
 
         pub(crate) fn read(&self, file: &str) -> String {
@@ -934,12 +872,18 @@ pub(crate) mod tests {
         }
     }
 
-    fn game(name: &str) -> (Folder, Workspace) {
+    pub(crate) fn game(name: &str) -> (Folder, Workspace) {
         let folder = Folder::new(name);
         folder.write(MANIFEST_FILE, MANIFEST);
         folder.write(SCENE, "## start\r\n\r\nOne.\r\n\r\n@ending x\r\n");
         let workspace = Workspace::open(&folder.0).expect("a game");
         (folder, workspace)
+    }
+
+    /// Decides on a conflict as somebody does who has just looked at it.
+    fn settle(game: &mut Workspace, file: &str, keep: Keep) -> Result<Settled, WorkspaceError> {
+        let seen = game.compare(file)?.expect("a conflict").seen;
+        game.resolve(file, keep, &seen)
     }
 
     #[test]
@@ -1008,7 +952,7 @@ pub(crate) mod tests {
             assert!(game.sync().expect("read").is_empty(), "it is known already");
             assert_eq!(game.conflicts().collect::<Vec<_>>(), [SCENE]);
             assert!(folder.read(SCENE).contains("Theirs."));
-            game.resolve(SCENE, keep).expect("settled");
+            settle(&mut game, SCENE, keep).expect("settled");
             let (kept, lost) = match keep {
                 Keep::Mine => ("Mine.", "Theirs."),
                 Keep::Disk => ("Theirs.", "Mine."),
@@ -1035,7 +979,7 @@ pub(crate) mod tests {
         assert_eq!(game.conflicts().collect::<Vec<_>>(), [SCENE]);
         assert!(matches!(game.save(SCENE), Err(WorkspaceError::Conflict(_))));
         assert!(folder.read(SCENE).contains("Theirs."));
-        game.resolve(SCENE, Keep::Mine).expect("settled");
+        settle(&mut game, SCENE, Keep::Mine).expect("settled");
         assert!(folder.read(SCENE).contains("Mine."));
 
         let now = game.version(SCENE).expect("a file");
@@ -1143,8 +1087,8 @@ pub(crate) mod tests {
         assert_eq!(game.restored(), [SCENE, "world/a.md"], "the third is saved");
         assert_eq!(game.conflicts().collect::<Vec<_>>(), [SCENE, "world/a.md"]);
         assert!(game.save(SCENE).is_err());
-        game.resolve(SCENE, Keep::Disk).expect("settled");
-        game.resolve("world/a.md", Keep::Mine).expect("settled");
+        settle(&mut game, SCENE, Keep::Disk).expect("settled");
+        settle(&mut game, "world/a.md", Keep::Mine).expect("settled");
         assert_eq!(folder.read(SCENE), "# Theirs\n");
         assert_eq!(folder.read("world/a.md"), "# Mine\n");
         assert_eq!(unsaved(&folder), 0);
@@ -1178,7 +1122,7 @@ pub(crate) mod tests {
         let mut game = Workspace::open(&folder.0).expect("a game");
         assert_eq!(game.restored(), ["world/a.md"]);
         assert_eq!(game.text("world/a.md"), Some("Newer.\n"));
-        game.resolve("world/a.md", Keep::Disk).expect("settled");
+        settle(&mut game, "world/a.md", Keep::Disk).expect("settled");
         assert!(!folder.0.join("world/a.md").exists() && !game.has("world/a.md"));
         assert_eq!(unsaved(&folder), 0);
     }
@@ -1208,7 +1152,7 @@ pub(crate) mod tests {
         let recovered = fs::read_dir(folder.0.join(".cache/recovered")).expect("a folder");
         let recovered = recovered.map(|entry| entry.expect("a file").path()).next();
         let recovered = fs::read_to_string(recovered.expect("a file")).expect("text");
-        assert_eq!(recovered, "Mine.\n");
+        assert_eq!(recovered, "Mine.\r\n", "as it would have been saved");
         let game = Workspace::open(&folder.0).expect("a game");
         assert!(game.restored().is_empty());
     }
@@ -1226,7 +1170,7 @@ pub(crate) mod tests {
     }
 
     /// "先輩" as GBK has it.
-    const GBK: &[u8] = b"## start\n\n\xcf\xc8\xdd\x85\n";
+    pub(crate) const GBK: &[u8] = b"## start\n\n\xcf\xc8\xdd\x85\n";
 
     #[test]
     fn a_file_that_is_no_text_is_one_problem_not_the_end() {
@@ -1272,7 +1216,7 @@ pub(crate) mod tests {
             assert_eq!(fs::read(&path).expect("bytes"), GBK);
             game.sync().expect("read");
             assert_eq!(game.conflicts().collect::<Vec<_>>(), [SCENE]);
-            game.resolve(SCENE, keep).expect("settled");
+            settle(&mut game, SCENE, keep).expect("settled");
             let recovered = fs::read_dir(folder.0.join(".cache/recovered")).expect("a folder");
             let recovered = recovered.map(|entry| entry.expect("a file").path()).next();
             let recovered = fs::read(recovered.expect("a file")).expect("bytes");
@@ -1300,13 +1244,12 @@ pub(crate) mod tests {
             fs::set_permissions(&path, permissions).expect("set");
         };
         set(true);
-        game.resolve(SCENE, Keep::Mine)
-            .expect_err("it is read-only");
+        settle(&mut game, SCENE, Keep::Mine).expect_err("it is read-only");
         set(false);
         assert_eq!(game.text(SCENE), Some("Mine.\n"));
         assert_eq!(game.conflicts().collect::<Vec<_>>(), [SCENE]);
         assert_eq!(unsaved(&folder), 1);
-        game.resolve(SCENE, Keep::Mine).expect("settled");
+        settle(&mut game, SCENE, Keep::Mine).expect("settled");
         assert_eq!(folder.read(SCENE).trim_end(), "Mine.");
     }
 

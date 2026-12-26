@@ -106,6 +106,9 @@ webp = { version = "0.3", default-features = false }
 # Fetching a player that is not beside the program
 ureq = { version = "~3.5.2", features = ["platform-verifier"] }
 
+# What differs between two versions of a file, as NSH finds it for its diffs
+imara-diff = "0.2"
+
 # Archives, as players download them
 flate2 = "1"
 tar = { version = "0.4", default-features = false }

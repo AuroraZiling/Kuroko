@@ -2044,6 +2044,7 @@ name = "kuroko-studio"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "imara-diff",
  "kuroko-audio",
  "kuroko-project",
  "kuroko-runtime",

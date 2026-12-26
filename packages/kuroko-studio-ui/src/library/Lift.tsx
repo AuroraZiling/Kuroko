@@ -1,4 +1,4 @@
-import { type GestureResponderEvent, type JSX, Overlay, Text, View } from "nsh";
+import { type GestureResponderEvent, type JSX, Overlay, type PressEvent, Text, View } from "nsh";
 import type { Layer } from "kuroko-player-ui";
 
 import type { Studio } from "../studio";
@@ -16,6 +16,10 @@ export interface LiftProps {
   onCarry: (page: Point) => void;
   onLetGo: () => void;
 }
+
+/** What a press on something that can be chosen does, by the keys that are held. */
+export type How = "alone" | "too" | "through";
+export const howOf = ({ modifiers: { shift, platform, control } }: PressEvent): How => (shift ? "through" : platform || control ? "too" : "alone");
 
 /** What makes a view one that can be dragged. A press on it stays a press. */
 export function lifted({ onLift, onCarry, onLetGo }: LiftProps): object {
@@ -37,6 +41,8 @@ export interface LiftedProps {
   item: Item;
   /** Enter on what is in it puts it in at once, whatever a press does. */
   enters?: boolean;
+  /** What Space on it does, for that. */
+  onPreview?: () => void;
   class?: string;
   children: JSX.Element;
 }
@@ -52,9 +58,11 @@ export function Lift(props: LiftedProps): JSX.Element {
   return (
     <View
       class={props.class}
-      captureKeys={props.enters ? ["Enter"] : "none"}
+      captureKeys={props.enters ? ["Enter", ...(props.onPreview ? ["space"] : [])] : "none"}
       onKeyDown={({ key, repeat }) => {
-        if (props.enters && key === "Enter" && !repeat) hand.put(props.item);
+        if (!props.enters || repeat) return;
+        if (key === "Enter") hand.put(props.item);
+        if (key === " ") props.onPreview?.();
       }}
       {...drag}
     >

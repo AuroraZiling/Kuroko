@@ -1,7 +1,7 @@
 import { type JSX, Scroll, Text, View } from "nsh";
 
-import { filesOf } from "../library/Files";
 import { type FileKind, PICTURES, PROGRAMS, SOUNDS } from "../library/items";
+import { filesIn } from "../library/shown";
 import type { Section, Studio } from "../studio";
 import { Row } from "../ui";
 import { t, told, w } from "../words";
@@ -33,7 +33,7 @@ const GROUPS: { title: string; sections: { section: Section; title: string }[] }
 /** What the game is made of, by name, with how much there is of it, or is to be. */
 export function BibleParts(props: { studio: Studio }): JSX.Element {
   const { studio } = props;
-  const files = (kinds: readonly FileKind[]) => kinds.reduce((sum, kind) => sum + filesOf(studio, kind).length, 0);
+  const files = (kinds: readonly FileKind[]) => filesIn(studio.snapshot(), kinds);
   const count = (section: Section): number => {
     const { characters, lore, glossary, manifest } = studio.snapshot();
     switch (section) {

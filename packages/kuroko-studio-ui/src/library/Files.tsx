@@ -2,34 +2,17 @@
 
 import { type Accessor, type JSX, Scroll, signal, Text, View } from "nsh";
 import { Button as Base } from "nsh/base";
+import { follow } from "kuroko-player-ui";
 
 import { droppedFiles, pickAsset } from "../files";
-import type { AssetKind, MissingAsset } from "../native/types";
+import type { AssetKind } from "../native/types";
 import type { Studio } from "../studio";
-import { type Commands, Heading, IconButton, RING, searching, TextInput, Unfound } from "../ui";
+import { Heading, IconButton, RING, searching, TextInput } from "../ui";
 import { t } from "../words";
 import type { Placed } from "./arriving";
 import { type FileKind, FILES } from "./items";
-
-/** A file of the game: one that is there, or one the script asks for. */
-export interface Entry {
-  kind: FileKind;
-  key: string;
-  file: string | null;
-  missing: MissingAsset | null;
-}
-
-/** The files of a kind that are called something like `query`: first those that are there. */
-export function filesOf(studio: Studio, kind: FileKind, query = ""): Entry[] {
-  const { assets, unresolved } = studio.snapshot();
-  const words = query.trim().toLowerCase();
-  const wanted = (asset: { kind: string | null; key: string }) =>
-    asset.kind === kind && `${asset.key} ${asset.key.replaceAll("_", " ")}`.toLowerCase().includes(words);
-  return [
-    ...assets.filter(wanted).map(({ key, file }) => ({ kind, key, file, missing: null })),
-    ...unresolved.filter(wanted).map((missing) => ({ kind, key: missing.key, file: null, missing })),
-  ];
-}
+import { ListMenu, Narrowed, Nothing, Several } from "./ListMenu";
+import type { Entry, Listing } from "./shown";
 
 /** Asks for a file and takes it into the game: as `key`, or by its own name. What came of it. */
 export async function bring(studio: Studio, kind: AssetKind, key: string | null): Promise<Placed | null> {
@@ -46,21 +29,6 @@ export async function bring(studio: Studio, kind: AssetKind, key: string | null)
 export async function bringFor(studio: Studio, kind: AssetKind, value: string | null): Promise<string | null> {
   const there = value === null || studio.snapshot().assets.some((asset) => asset.kind === kind && asset.key === value);
   return (await bring(studio, kind, there ? null : value))?.key ?? null;
-}
-
-/** What can be done with a file of a list. */
-export function commandsFor(studio: Studio, { kind, key, missing }: Entry): Commands {
-  const put = { label: t("Insert at this line"), icon: "plus" as const, run: () => studio.hand.put({ kind, key }) };
-  if (missing === null) {
-    return [put, null, { label: t("Put another file in its place…"), icon: "export", run: () => void bring(studio, kind, key) }];
-  }
-  const { file, line } = missing;
-  return [
-    put,
-    { label: t("Show where it is used"), icon: "scene", disabled: file === null, run: () => studio.go(file!, { line, column: 0 }) },
-    null,
-    { label: t("Import its file…"), icon: "export", run: () => void bring(studio, kind, key) },
-  ];
 }
 
 export interface FileDropProps {
@@ -97,33 +65,48 @@ export function FileDrop(props: FileDropProps): JSX.Element {
 export interface ShelfProps {
   studio: Studio;
   title: string;
+  list: Listing;
   kinds: readonly FileKind[];
-  /** What stands below them, for what is looked for. */
-  after?: (query: Accessor<string>) => JSX.Element;
+  /** They are pictures, which can be large or small. */
+  pictured: boolean;
+  /** What stands below them, for what is looked for, and whether there is anything of it. */
+  after?: () => JSX.Element;
+  more?: () => boolean;
   /** Draws the files of a kind. */
   children: (entries: Accessor<Entry[]>, kind: FileKind) => JSX.Element;
 }
 
 /** Everything of a few kinds that the game has, and what it still lacks. More is taken in here. */
 export function Shelf(props: ShelfProps): JSX.Element {
-  const { studio } = props;
-  const { query, ref, clear } = searching();
-  const none = () => query().trim() !== "" && props.kinds.every((kind) => filesOf(studio, kind, query()).length === 0);
+  const { studio, list } = props;
+  const { query, ref, clear } = searching(list.query);
+  const none = () => list.narrowed() && props.kinds.every((kind) => list.entries(kind).length === 0) && !props.more?.();
+  const picked = () => list.picked(props.kinds);
+  // What is not listed any more is not chosen either: nothing is done to what nobody sees.
+  follow(
+    () => picked().length < list.chosen().length,
+    (hidden) => hidden && list.prune(props.kinds),
+  );
   return (
     <View class="min-w-0 flex-1">
       <Heading title={props.title}>
         <TextInput class="w-56" label={t("Find a file")} icon="search" placeholder={t("Find")} ref={ref} value={query()} onInput={query.set} />
+        <ListMenu studio={studio} list={list} pictured={props.pictured} />
       </Heading>
+      <Narrowed studio={studio} list={list} class="px-4 pb-2" />
+      <If when={picked().length > 1 || (!props.pictured && picked().length > 0)}>
+        <Several studio={studio} list={list} entries={picked()} />
+      </If>
       <If when={none()}>
-        <Unfound title={t("Nothing is called that.")} onClear={clear} class="px-4 pb-2" />
+        <Nothing list={list} onClear={clear} class="px-4 pb-2" />
       </If>
       <Scroll class="flex-1">
         <View class="@container gap-5 px-2 pt-1 pb-8">
           <Each of={props.kinds as FileKind[]} key={(kind) => kind}>
             {(kind) => {
-              const entries = () => filesOf(studio, kind(), query());
+              const entries = () => list.entries(kind()) as Entry[];
               return (
-                <If when={entries().length > 0 || query().trim() === ""}>
+                <If when={entries().length > 0 || !list.narrowed()}>
                   <FileDrop
                     class="rounded-(--radius-card) border border-dashed"
                     over="border-accent bg-chosen"
@@ -154,7 +137,7 @@ export function Shelf(props: ShelfProps): JSX.Element {
               );
             }}
           </Each>
-          {props.after?.(query)}
+          {props.after?.()}
         </View>
       </Scroll>
     </View>

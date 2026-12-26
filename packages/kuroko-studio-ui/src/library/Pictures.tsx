@@ -1,14 +1,16 @@
-import { type JSX, Scroll, signal, Text, View } from "nsh";
+import { type JSX, Scroll, Text, View } from "nsh";
 import { Button as Base } from "nsh/base";
 
 import type { Studio } from "../studio";
 import { Button, type Commands, ContextMenu, Icon, IconButton, RING, Row, Tooltip } from "../ui";
 import { phrases } from "../wording";
-import { t } from "../words";
-import { bring, commandsFor, type Entry, FileDrop, filesOf, Shelf } from "./Files";
-import { type FileKind, FILES, type Item, lookOf, type PictureKind, PICTURES, PROGRAMS, spaced } from "./items";
-import { Lift, Picture } from "./Lift";
+import { t, tn } from "../words";
+import { commandsFor } from "./commands";
+import { bring, FileDrop, Shelf } from "./Files";
+import { type FileKind, FILES, type Item, lookOf, PICTURES, PROGRAMS, spaced } from "./items";
+import { type How, howOf, Lift, Picture } from "./Lift";
 import { Destination, Peek, Puttable } from "./Putting";
+import { type Entry, formatOf, type Habits, idOf, type Listing, usesOf } from "./shown";
 
 /** The kinds of pictures there are in every game, and those of what a game writes itself once it has any. */
 export const pictureKinds = (studio: Studio): readonly FileKind[] => [
@@ -16,37 +18,47 @@ export const pictureKinds = (studio: Studio): readonly FileKind[] => [
   ...PROGRAMS.filter((kind) => studio.snapshot().assets.some((asset) => asset.kind === kind)),
 ];
 
-const GRID = "grid grid-cols-2 gap-1.5 @min-[480px]:grid-cols-3 @min-[680px]:grid-cols-4 @min-[900px]:grid-cols-5 @min-[1120px]:grid-cols-6";
+const GRIDS: { [size in Habits["size"]]: string } = {
+  small: "grid grid-cols-3 gap-1.5 @min-[480px]:grid-cols-4 @min-[680px]:grid-cols-6 @min-[900px]:grid-cols-7 @min-[1120px]:grid-cols-9",
+  medium: "grid grid-cols-2 gap-1.5 @min-[480px]:grid-cols-3 @min-[680px]:grid-cols-4 @min-[900px]:grid-cols-5 @min-[1120px]:grid-cols-6",
+  large: "grid grid-cols-1 gap-2 @min-[480px]:grid-cols-2 @min-[900px]:grid-cols-3 @min-[1120px]:grid-cols-4",
+};
+
 
 /** Everything the script shows. One that is pressed is looked at closely beside them. */
 export function Pictures(props: { studio: Studio }): JSX.Element {
   const { studio } = props;
-  const chosen = signal<{ kind: FileKind; key: string } | null>(null);
-  const looked = () => {
-    const now = chosen();
-    return now && (filesOf(studio, now.kind).find(({ key }) => key === now.key) ?? null);
-  };
-  const is = ({ kind, key }: Entry) => chosen()?.kind === kind && chosen()?.key === key;
-  const press = ({ kind, key }: Entry) => chosen.set({ kind, key });
+  const list = studio.library.list("pictures");
+  const kinds = () => pictureKinds(studio);
+  const picked = () => list.picked(kinds());
+  /** The one that is looked at beside them: with several there is none that is meant. */
+  const looked = () => (picked().length === 1 ? picked()[0]! : null);
+  const is = (entry: Entry) => list.chosen().includes(idOf(entry));
+  const press = (entry: Entry, how: How) => list.choose(entry, kinds(), how);
+  const more = () => list.movements().length > 0;
   return (
     <View class="flex-1 flex-row">
-      <Shelf studio={studio} title={t("Pictures")} kinds={pictureKinds(studio)} after={(query) => <Movements studio={studio} query={query()} />}>
+      <Shelf studio={studio} title={t("Pictures")} list={list} pictured kinds={kinds()} more={more} after={() => <Movements studio={studio} list={list} />}>
         {(entries, kind) => (
           <If
-            when={(PROGRAMS as readonly string[]).includes(kind)}
+            when={(PROGRAMS as readonly string[]).includes(kind) || studio.library.habits().view === "list"}
             else={
-              <View class={GRID}>
+              <View class={GRIDS[studio.library.habits().size]}>
                 <Each of={entries()} key={({ key }) => key}>
-                  {(entry) => <Tile studio={studio} entry={entry()} marked={is(entry())} onPress={() => press(entry())} />}
+                  {(entry) => (
+                    <Tile studio={studio} entry={entry()} marked={is(entry())} among={() => entries()} onPress={(how) => press(entry(), how)} />
+                  )}
                 </Each>
               </View>
             }
           >
-            <Written studio={studio} entries={entries()} chosen={is} onPress={press} />
+            <Written studio={studio} entries={entries()} pictured={!(PROGRAMS as readonly string[]).includes(kind)} chosen={is} onPress={press} />
           </If>
         )}
       </Shelf>
-      <If when={looked()}>{(entry) => <Closely studio={studio} entry={entry()} onClose={() => chosen.set(null)} />}</If>
+      <If when={looked()}>
+        {(entry) => <Closely studio={studio} entry={entry()} onClose={() => list.chosen.set([])} />}
+      </If>
     </View>
   );
 }
@@ -58,7 +70,7 @@ function Closely(props: { studio: Studio; entry: Entry; onClose: () => void }): 
   const item = (): Item => ({ kind: props.entry.kind, key: props.entry.key });
   const missing = () => props.entry.missing;
   return (
-    <View class="w-80 border-l border-border bg-background" role="group" accessibilityLabel={spaced(props.entry.key)}>
+    <View testID="closely" class="w-80 border-l border-border bg-background" role="group" accessibilityLabel={spaced(props.entry.key)}>
       <View class="h-12 flex-row items-center gap-1 pr-2 pl-4">
         <Text role="header" class="min-w-0 flex-1 truncate text-body font-semibold text-foreground">{spaced(props.entry.key)}</Text>
         <IconButton icon="close" size="sm" label={t("Close")} onPress={props.onClose} />
@@ -100,9 +112,11 @@ function Closely(props: { studio: Studio; entry: Entry; onClose: () => void }): 
 export interface WrittenProps {
   studio: Studio;
   entries: Entry[];
+  /** They are pictures, each of which is on its line. */
+  pictured?: boolean;
   chosen?: (entry: Entry) => boolean;
   /** What a press does. Without it, it shows where one would go in. */
-  onPress?: (entry: Entry) => void;
+  onPress?: (entry: Entry, how: How) => void;
 }
 
 /** What a game brings that is written and not drawn: effects, weather, transitions. */
@@ -114,9 +128,10 @@ export function Written(props: WrittenProps): JSX.Element {
           <Line
             studio={props.studio}
             item={{ kind: entry().kind, key: entry().key }}
-            commands={commandsFor(props.studio, entry())}
+            entry={props.pictured ? entry() : undefined}
+            commands={commandsFor(props.studio, entry(), () => props.entries)}
             selected={props.chosen?.(entry())}
-            onPress={props.onPress && (() => props.onPress!(entry()))}
+            onPress={props.onPress && ((how) => props.onPress!(entry(), how))}
           />
         )}
       </Each>
@@ -125,18 +140,17 @@ export function Written(props: WrittenProps): JSX.Element {
 }
 
 /** How people, props and the camera move by themselves: pressed, one is opened below the stage. */
-function Movements(props: { studio: Studio; query: string }): JSX.Element {
-  const { studio } = props;
-  const words = () => props.query.trim().toLowerCase();
-  const names = () => Object.keys(studio.snapshot().animations).filter((name) => `${name} ${spaced(name)}`.toLowerCase().includes(words()));
+function Movements(props: { studio: Studio; list: Listing }): JSX.Element {
+  const { studio, list } = props;
+  const names = () => list.movements();
   const commands = (key: string): Commands => [
-    { label: t("Insert at this line"), icon: "plus", run: () => studio.hand.put({ kind: "animation", key }) },
+    { label: t("Insert at this line"), icon: "plus", keys: "enter", run: () => studio.hand.put({ kind: "animation", key }) },
     { label: t("Change it…"), icon: "move", run: () => studio.motion.open(key) },
     null,
     { label: t("Remove it"), icon: "trash", run: () => studio.remove(`animations/${key}.yaml`, `“${spaced(key)}”`) },
   ];
   return (
-    <If when={names().length > 0 || words() === ""}>
+    <If when={names().length > 0 || !list.narrowed()}>
       <View class="rounded-(--radius-card) border border-transparent">
         <View class="h-8 flex-row items-center gap-2 pr-0.5 pl-2">
           <Text role="header" class="text-note font-semibold text-muted-foreground">{t("Movements")}</Text>
@@ -146,7 +160,12 @@ function Movements(props: { studio: Studio; query: string }): JSX.Element {
         <View class="gap-0.5 px-1 pb-1">
           <Each of={names()} key={(name) => name}>
             {(name) => (
-              <Line studio={studio} item={{ kind: "animation", key: name() }} commands={commands(name())} onPress={() => studio.motion.open(name())} />
+              <Line
+                studio={studio}
+                item={{ kind: "animation", key: name() }}
+                commands={commands(name())}
+                onPress={() => studio.motion.open(name())}
+              />
             )}
           </Each>
         </View>
@@ -155,13 +174,25 @@ function Movements(props: { studio: Studio; query: string }): JSX.Element {
   );
 }
 
-/** Something without a picture. */
-export function Line(props: { studio: Studio; item: Item; commands: Commands; selected?: boolean; onPress?: () => void }): JSX.Element {
+export interface LineProps {
+  studio: Studio;
+  item: Item;
+  /** With it there is its picture on the line, and what is known of its file. */
+  entry?: Entry;
+  commands: Commands;
+  selected?: boolean;
+  onPress?: (how: How) => void;
+}
+
+/** Something on a line of its own: what has no picture, or a picture in a list. */
+export function Line(props: LineProps): JSX.Element {
   const { studio } = props;
   const look = () => lookOf(studio, props.item);
   const open = () => props.selected || (props.item.kind === "animation" && studio.motion.opened()?.name === props.item.key);
+  const facts = (entry: Entry) =>
+    phrases([usesOf(entry) === 0 ? t("Used nowhere") : tn(usesOf(entry), "Used at 1 place", "Used at %{count} places"), entry.missing !== null ? t("still to be made") : formatOf(entry).toUpperCase()]);
   return (
-    <Puttable studio={studio} item={props.item} buttonClass="top-1 right-1">
+    <Puttable studio={studio} item={props.item} buttonClass={props.entry ? "top-2.5 right-1.5" : "top-1 right-1"}>
       <ContextMenu commands={props.commands}>
         <Lift enters={props.onPress !== undefined} studio={studio} item={props.item}>
           <If
@@ -180,7 +211,23 @@ export function Line(props: { studio: Studio; item: Item; commands: Commands; se
               </Peek>
             }
           >
-            {(press) => <Row title={look().name} icon={look().icon} selected={open()} onPress={press()} />}
+            {(press) => (
+              <If when={props.entry} else={<Row title={look().name} icon={look().icon} selected={open()} onPress={() => press()("alone")} />}>
+                {(entry) => (
+                  <View
+                    role="button"
+                    accessibilityLabel={phrases([look().name, facts(entry())])}
+                    accessibilityState={{ selected: open() }}
+                    onPress={(event) => press()(howOf(event))}
+                    class={`h-12 flex-row items-center gap-3 rounded-(--radius-control) px-1.5 transition-colors duration-120 active:bg-press ${open() ? "bg-chosen" : "hover:bg-hover"} ${RING}`}
+                  >
+                    <Face studio={studio} entry={entry()} whole={entry().kind === "prop"} class="h-9 w-16 rounded-(--radius-control)" />
+                    <Text class={`min-w-0 flex-1 truncate text-body ${entry().missing ? "text-muted-foreground" : "text-foreground"}`}>{look().name}</Text>
+                    <Text class="shrink truncate pr-16 text-note text-faint">{facts(entry())}</Text>
+                  </View>
+                )}
+              </If>
+            )}
           </If>
         </Lift>
       </ContextMenu>
@@ -195,8 +242,10 @@ export interface TileProps {
   marked: boolean;
   /** What the mark says to who cannot see it. */
   mark?: string;
+  /** Those around it, to look through. */
+  among?: () => readonly Entry[];
   /** What a press does. Without it, it shows the picture large, beside the list. */
-  onPress?: () => void;
+  onPress?: (how: How) => void;
   /** For that: how much of the list is right of it. */
   beyond?: number;
 }
@@ -206,6 +255,7 @@ export function Tile(props: TileProps): JSX.Element {
   const { studio } = props;
   const item = (): Item => ({ kind: props.entry.kind, key: props.entry.key });
   const missing = () => props.entry.missing !== null;
+  const among = () => props.among?.() ?? [props.entry];
   const label = () => phrases([spaced(props.entry.key), missing() && t("still to be made"), props.marked && props.mark]);
   const LOOK = "gap-1 rounded-(--radius-card) p-1 transition-colors duration-120 hover:bg-hover active:bg-press";
   const inside = () => (
@@ -231,7 +281,7 @@ export function Tile(props: TileProps): JSX.Element {
       onFiles={([file]) => file && void studio.replaceAsset(props.entry.kind, props.entry.key, file)}
     >
       <Puttable studio={studio} item={item()} buttonClass="top-2 right-2">
-        <ContextMenu commands={commandsFor(studio, props.entry)}>
+        <ContextMenu commands={commandsFor(studio, props.entry, among)}>
           <Lift enters={props.onPress !== undefined} studio={studio} item={item()}>
             <If
               when={props.onPress}
@@ -252,15 +302,16 @@ export function Tile(props: TileProps): JSX.Element {
               }
             >
               {(press) => (
-                <Base
+                <View
+                  role="button"
                   accessibilityLabel={label()}
                   accessibilityHint={t("Shows it large. Enter puts it in at this line")}
                   accessibilityState={{ selected: props.marked }}
-                  onPress={press()}
+                  onPress={(event) => press()(howOf(event))}
                   class={`${LOOK} ${RING}`}
                 >
                   {inside()}
-                </Base>
+                </View>
               )}
             </If>
           </Lift>

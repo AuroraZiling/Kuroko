@@ -48,11 +48,11 @@ export function Empty(props: EmptyProps) {
 }
 
 /** A search that finds nothing. The list itself has something in it: the way back there is right here. */
-export function Unfound(props: { title: string; onClear: () => void; class?: string }) {
+export function Unfound(props: { title: string; action?: string; onClear: () => void; class?: string }) {
   return (
     <View class={`items-start gap-2 ${props.class ?? ""}`}>
       <Text class="text-note text-faint">{props.title}</Text>
-      <Button size="sm" onPress={props.onClear}>{t("Clear the search")}</Button>
+      <Button size="sm" onPress={props.onClear}>{props.action ?? t("Clear the search")}</Button>
     </View>
   );
 }

@@ -84,6 +84,7 @@ export function Shell(props: ShellProps): JSX.Element {
   hand.aim = (item) => rehearsal.aim(item);
   hand.put = (item) => {
     if (!rehearsal.take(item)) writeBelow(studio, sourceOf(studio, item));
+    studio.library.used(item);
     // Out of the Bible, to where it can be seen.
     studio.toScript();
   };

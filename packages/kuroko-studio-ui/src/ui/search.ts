@@ -9,9 +9,8 @@ export interface Search {
   clear: () => void;
 }
 
-/** A list that is looked through by words. */
-export function searching(): Search {
-  const query = signal("");
+/** A list that is looked through by words. `query` is where they are kept, for one that is as it was when it opens again. */
+export function searching(query: Signal<string> = signal("")): Search {
   let field: InputRef | undefined;
   return {
     query,

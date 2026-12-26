@@ -20,8 +20,9 @@ import enterIcon from "./icons/enter.svg";
 import errorIcon from "./icons/error.svg";
 import expandIcon from "./icons/expand.svg";
 import exportIcon from "./icons/export.svg";
-import filmIcon from "./icons/film.svg";
 import eyeIcon from "./icons/eye.svg";
+import filmIcon from "./icons/film.svg";
+import filterIcon from "./icons/filter.svg";
 import fitIcon from "./icons/fit.svg";
 import flagIcon from "./icons/flag.svg";
 import folderIcon from "./icons/folder.svg";
@@ -33,8 +34,8 @@ import imageIcon from "./icons/image.svg";
 import infoIcon from "./icons/info.svg";
 import jumpIcon from "./icons/jump.svg";
 import labelIcon from "./icons/label.svg";
-import layersIcon from "./icons/layers.svg";
 import languagesIcon from "./icons/languages.svg";
+import layersIcon from "./icons/layers.svg";
 import leaveIcon from "./icons/leave.svg";
 import locateIcon from "./icons/locate.svg";
 import magnetIcon from "./icons/magnet.svg";
@@ -54,6 +55,7 @@ import panelRightIcon from "./icons/panel-right.svg";
 import paragraphIcon from "./icons/paragraph.svg";
 import pauseIcon from "./icons/pause.svg";
 import personIcon from "./icons/person.svg";
+import pinIcon from "./icons/pin.svg";
 import playIcon from "./icons/play.svg";
 import playheadIcon from "./icons/playhead.svg";
 import plusIcon from "./icons/plus.svg";
@@ -92,11 +94,12 @@ const ICONS = {
   down: downIcon,
   effect: effectIcon,
   enter: enterIcon,
-  expand: expandIcon,
   error: errorIcon,
+  expand: expandIcon,
   export: exportIcon,
-  film: filmIcon,
   eye: eyeIcon,
+  film: filmIcon,
+  filter: filterIcon,
   fit: fitIcon,
   flag: flagIcon,
   folder: folderIcon,
@@ -108,8 +111,8 @@ const ICONS = {
   info: infoIcon,
   jump: jumpIcon,
   label: labelIcon,
-  layers: layersIcon,
   languages: languagesIcon,
+  layers: layersIcon,
   leave: leaveIcon,
   locate: locateIcon,
   magnet: magnetIcon,
@@ -129,6 +132,7 @@ const ICONS = {
   paragraph: paragraphIcon,
   pause: pauseIcon,
   person: personIcon,
+  pin: pinIcon,
   play: playIcon,
   playhead: playheadIcon,
   plus: plusIcon,

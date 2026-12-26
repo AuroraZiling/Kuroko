@@ -1,5 +1,6 @@
 import { setColorScheme, signal, Storage } from "nsh";
 
+import type { Habits } from "./library/shown";
 import { type Language, speakStudio } from "./words";
 
 /** A game that was open before. */
@@ -41,6 +42,8 @@ export interface Settings {
   first: { folder: string; played: boolean } | null;
   /** Where each game was exported to last, by its folder and the target. */
   exports: { [game: string]: { [target: string]: string } };
+  /** How the library of each game is listed, by the game's folder. */
+  library: { readonly [game: string]: Partial<Habits> };
 }
 
 const KEY = "studio";
@@ -60,6 +63,7 @@ const NONE: Settings = {
   safeArea: false,
   first: null,
   exports: {},
+  library: {},
 };
 
 const state = signal<Settings>(NONE);

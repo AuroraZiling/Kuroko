@@ -13,6 +13,7 @@ import { type Dress, layersOf, spriteOf } from "./library/faces";
 import { Hand } from "./library/hand";
 import { type FileKind, FILES as FILE_KINDS, spaced } from "./library/items";
 import { Listener } from "./library/listener";
+import { Library } from "./library/shown";
 import { Motion } from "./motion/motion";
 import { takeDirectives } from "./native/script";
 import type { AssetKind, Changes, CharacterCard, Flow, Found, Json, Naming, Position, Saved, SceneInfo, Snapshot } from "./native/types";
@@ -151,6 +152,7 @@ export class Studio {
   /** What is dragged out of the lists. */
   readonly hand = new Hand();
   readonly listener: Listener;
+  readonly library = new Library(this);
   /** The movement that is open below the stage. */
   readonly motion: Motion;
 
@@ -727,6 +729,7 @@ export class Studio {
       take: (files) => {
         const placed = this.#whole<string[]>(t("The files were not taken in"), (project) => project.takeIn(kind, files as unknown as Json));
         if (placed === null) return null;
+        this.library.brought(kind, files.map(({ key }) => key));
         this.#tell(files, placed);
         return placed.map((file, at) => ({ key: files[at]!.key, file }));
       },

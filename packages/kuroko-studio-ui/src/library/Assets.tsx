@@ -4,14 +4,16 @@ import { Button as Base } from "nsh/base";
 import type { Playtest } from "../stage/playtest";
 import type { Rehearsal } from "../stage/rehearsal";
 import type { Studio } from "../studio";
-import { Button, Icon, RING, searching, TextInput, Unfound } from "../ui";
+import { Button, Icon, RING, searching, TextInput } from "../ui";
 import { t } from "../words";
 import { variablesOf } from "../world/VariableForm";
 import { Entry as Variable } from "../world/VariableList";
-import { type Entry, FileDrop, filesOf } from "./Files";
+import { FileDrop } from "./Files";
 import { type FileKind, FILES, PROGRAMS, SOUNDS } from "./items";
+import { ListMenu, Narrowed, Nothing } from "./ListMenu";
 import { pictureKinds, Tile, Written } from "./Pictures";
 import { beyondOf } from "./Putting";
+import type { Entry } from "./shown";
 import { Sound } from "./Sounds";
 
 /** From how many points on the pictures stand three in a row. */
@@ -26,22 +28,26 @@ export interface AssetsProps {
 /** What is put into the script most, beside it: pictures, sounds and variables. Only what there is has a place here. */
 export function Assets(props: AssetsProps): JSX.Element {
   const { studio } = props;
-  const { query, ref, clear } = searching();
+  const list = studio.library.list("drawer");
+  const { query, ref, clear } = searching(list.query);
   const folded = signal<readonly string[]>([]);
   const fold = (group: string) =>
     folded.update((now) => (now.includes(group) ? now.filter((other) => other !== group) : [...now, group]));
-  const kinds = () => [...pictureKinds(studio), ...SOUNDS].filter((kind) => filesOf(studio, kind, query()).length > 0);
-  const variables = () => variablesOf(studio.snapshot()).filter(({ path }) => path.toLowerCase().includes(query().trim().toLowerCase()));
+  const kinds = () => [...pictureKinds(studio), ...SOUNDS].filter((kind) => list.entries(kind).length > 0);
+  // What narrows the list is about files.
+  const variables = () => (list.filter() === "all" ? variablesOf(studio.snapshot()).filter(({ path }) => path.toLowerCase().includes(query().trim().toLowerCase())) : []);
   const nothing = () => kinds().length + variables().length === 0;
   return (
     <View class="flex-1">
-      <View class="px-2 pb-2">
-        <TextInput label={t("Find something to put in")} icon="search" placeholder={t("Find")} ref={ref} value={query()} onInput={query.set} />
+      <View class="flex-row items-center gap-1 px-2 pb-2">
+        <TextInput class="min-w-0 flex-1" label={t("Find something to put in")} icon="search" placeholder={t("Find")} ref={ref} value={query()} onInput={query.set} />
+        <ListMenu studio={studio} list={list} pictured={false} />
       </View>
+      <Narrowed studio={studio} list={list} class="px-2 pb-2" />
       <Scroll class="flex-1">
         <View class="gap-2 px-2 pb-6">
           <If when={nothing()}>
-            <If when={query().trim() === ""} else={<Unfound title={t("Nothing is called that.")} onClear={clear} class="px-2" />}>
+            <If when={!list.narrowed()} else={<Nothing list={list} onClear={clear} class="px-2" />}>
               <View class="items-start gap-3 px-2">
                 <Text class="text-note text-pretty text-faint">{t("Pictures and sounds of the game are here, to be put into the script.")}</Text>
                 <Button size="sm" icon="image" onPress={() => studio.open("pictures")}>{t("Bring some in")}</Button>
@@ -55,8 +61,8 @@ export function Assets(props: AssetsProps): JSX.Element {
                 over="bg-chosen"
                 onFiles={(files) => void studio.bring(kind(), files)}
               >
-                <Group title={t(FILES[kind()].title)} count={filesOf(studio, kind(), query()).length} open={!folded().includes(kind())} onFold={() => fold(kind())}>
-                  <Files studio={studio} kind={kind()} entries={filesOf(studio, kind(), query())} />
+                <Group title={t(FILES[kind()].title)} count={list.entries(kind()).length} open={!folded().includes(kind())} onFold={() => fold(kind())}>
+                  <Files studio={studio} kind={kind()} entries={list.entries(kind()) as Entry[]} />
                 </Group>
               </FileDrop>
             )}
@@ -111,7 +117,7 @@ function Files(props: { studio: Studio; kind: FileKind; entries: Entry[] }): JSX
   if ((SOUNDS as readonly string[]).includes(kind)) {
     return (
       <View class="gap-0.5">
-        <Each of={props.entries} key={({ key }) => key}>{(entry) => <Sound small studio={studio} entry={entry()} />}</Each>
+        <Each of={props.entries} key={({ key }) => key}>{(entry) => <Sound small studio={studio} entry={entry()} among={() => props.entries} />}</Each>
       </View>
     );
   }
@@ -124,7 +130,7 @@ function Files(props: { studio: Studio; kind: FileKind; entries: Entry[] }): JSX
       <View class={`grid gap-1 ${columns() === 2 ? "grid-cols-2" : "grid-cols-3"}`}>
         <Each of={props.entries} key={({ key }) => key}>
           {(entry, index) => (
-            <Tile studio={studio} entry={entry()} marked={shown(entry())} mark={t("on the stage")} beyond={beyondOf(index(), columns(), width())} />
+            <Tile studio={studio} entry={entry()} among={() => props.entries} marked={shown(entry())} mark={t("on the stage")} beyond={beyondOf(index(), columns(), width())} />
           )}
         </Each>
       </View>
